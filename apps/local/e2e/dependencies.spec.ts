@@ -373,7 +373,9 @@ test('listing failure and retry stay in the popover, and Add never shifts the pa
   expect(await row.boundingBox()).toEqual(before);
 });
 
-test('a newer optimistic choice wins while the earlier version is still resolving', async ({page}) => {
+test('a chosen version stays busy through a held resolve and the notebook check, without moving its row', async ({
+  page
+}) => {
   await routePackages(page);
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -384,27 +386,62 @@ test('a newer optimistic choice wins while the earlier version is still resolvin
     }
     await route.fallback();
   });
-  await openNotebookText(page, 'race.typerion.md', NOTEBOOK);
-  await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
-  await openDependencies(page, /^Dependencies/);
-  const row = readPanel(page).getByRole('listitem').filter({hasText: PACKAGE});
-  const trigger = row.getByRole('button', {name: /Change version/});
-  await trigger.click();
-  await page.getByRole('menuitem', {name: '3.0.0', exact: true}).click();
-  await started.promise;
-  await expect(trigger).toHaveText('3.0.0');
-  await expect(trigger).not.toHaveAttribute('aria-busy', 'true');
-  await trigger.click();
-  await page.getByRole('menuitem', {name: '2.0.0', exact: true}).click();
-  await expect(trigger).toHaveText('2.0.0');
-  release.resolve();
-  await expect(trigger).toHaveAccessibleName(`${PACKAGE}, pinned to 2.0.0. Change version`, {
-    timeout: CHECK_MS
-  });
-  await expect(page.getByText('Breaks forecast-client.', {exact: true}).first()).toBeAttached({
-    timeout: CHECK_MS
-  });
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  try {
+    await openNotebookText(page, 'pending.typerion.md', NOTEBOOK);
+    await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
+    await openDependencies(page, /^Dependencies/);
+    const row = readPanel(page).getByRole('listitem').filter({hasText: PACKAGE});
+    const trigger = row.getByRole('button', {name: /Change version/});
+    await trigger.click();
+    const before = await row.boundingBox();
+    await sampleChoiceFrame(page);
+    const choice = page.getByRole('menuitem', {name: '3.0.0', exact: true});
+    if (checkIsPhone()) {
+      await choice.tap();
+    } else {
+      await choice.click();
+    }
+    expect(await page.evaluate(() => Reflect.get(window, 'choiceFirstFrame'))).toMatchObject({
+      version: '3.0.0',
+      isBusy: true,
+      opacity: '1',
+      status: 'Type-checking…'
+    });
+    await started.promise;
+    await expect(trigger).toHaveAttribute('aria-busy', 'true');
+    await expect(trigger).toBeDisabled();
+    expect(await row.boundingBox()).toEqual(before);
+    await trigger.press('Enter');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const sample = (remaining: number): void => {
+            const button = document.querySelector('button[aria-label*="Change version"]');
+            if (button?.getAttribute('aria-busy') !== 'true') {
+              reject(new Error('The apply indicator ended before the held resolver.'));
+              return;
+            }
+            if (remaining === 0) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(() => sample(remaining - 1));
+          };
+          sample(12);
+        })
+    );
+    release.resolve();
+    await expect(trigger).not.toHaveAttribute('aria-busy', 'true', {timeout: CHECK_MS});
+    await expect(trigger).toBeEnabled();
+    await expect(trigger).toHaveText('3.0.0');
+    await expect(trigger.locator('[data-button-progress]')).toHaveCount(0);
+    expect(await row.boundingBox()).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  } finally {
+    release.resolve();
+  }
 });
 
 test('an unavailable choice reverts its optimistic version with the registry reason and remains retryable', async ({
@@ -424,16 +461,108 @@ test('an unavailable choice reverts its optimistic version with the registry rea
     await route.fallback();
   });
   await trigger.click();
+  await sampleChoiceFrame(page);
   await page.getByRole('menuitem', {name: '3.0.0', exact: true}).click();
+  expect(await page.evaluate(() => Reflect.get(window, 'choiceFirstFrame'))).toMatchObject({
+    version: '3.0.0',
+    isBusy: true,
+    opacity: '1',
+    status: 'Type-checking…'
+  });
   await expect(trigger).toHaveText(VERSION, {timeout: CHECK_MS});
   await expect(row).toContainText('3.0.0');
+  await expect(trigger).not.toHaveAttribute('aria-busy', 'true');
+  await expect(trigger).toBeEnabled();
+  await expect(trigger.locator('[data-button-progress]')).toHaveCount(0);
   await trigger.click();
   await expect(page.getByRole('menuitem', {name: '3.0.0', exact: true})).toBeVisible();
+});
+
+test('another row can check independently and cannot overwrite a version that landed first', async ({
+  page
+}) => {
+  await routePackages(page);
+  await page.route('https://data.jsdelivr.com/**', route =>
+    route.fulfill({json: {versions: [{version: VERSION}, {version: '3.0.0'}]}})
+  );
+  const releases = {first: Promise.withResolvers<void>(), second: Promise.withResolvers<void>()};
+  const starts = {first: Promise.withResolvers<void>(), second: Promise.withResolvers<void>()};
+  await page.route('https://esm.sh/**', async route => {
+    const url = route.request().url();
+    const key = url.includes('d3-format-alt@3.0.0') ? 'second' : 'first';
+    if (url.includes('@3.0.0')) {
+      starts[key].resolve();
+      await releases[key].promise;
+    }
+    await route.fallback();
+  });
+  try {
+    await openNotebookText(page, 'parallel-pins.typerion.md', NOTEBOOK);
+    await rewriteSource(
+      page,
+      `import {format} from '${PACKAGE}';\nimport 'd3-format-alt';\nexport const value = format('x');`
+    );
+    await openDependencies(page, /^Dependencies/);
+    const panel = readPanel(page);
+    const first = panel.getByRole('button', {name: `${PACKAGE}, pinned to ${VERSION}. Change version`});
+    const second = panel.getByRole('button', {name: `d3-format-alt, pinned to ${VERSION}. Change version`});
+    await expect(second).toBeVisible({timeout: CHECK_MS});
+    await first.click();
+    await page.getByRole('menuitem', {name: '3.0.0', exact: true}).click();
+    await starts.first.promise;
+    await expect(second).not.toHaveAttribute('aria-busy', 'true');
+    await second.click();
+    await page.getByRole('menuitem', {name: '3.0.0', exact: true}).click();
+    await starts.second.promise;
+    const firstPending = panel.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`});
+    const secondPending = panel.getByRole('button', {name: 'd3-format-alt, pinned to 3.0.0. Change version'});
+    await expect(firstPending).toHaveAttribute('aria-busy', 'true');
+    await expect(secondPending).toHaveAttribute('aria-busy', 'true');
+    releases.second.resolve();
+    await expect(secondPending).not.toHaveAttribute('aria-busy', 'true', {timeout: CHECK_MS});
+    await expect(firstPending).toHaveAttribute('aria-busy', 'true');
+    releases.first.resolve();
+    await expect(first).toBeEnabled({timeout: CHECK_MS});
+    await expect(
+      panel.getByText('The notebook changed. Choose the version again to check it.')
+    ).toBeVisible();
+    await expect(secondPending).toBeEnabled();
+  } finally {
+    releases.first.resolve();
+    releases.second.resolve();
+  }
 });
 
 /*
  * Helpers.
  */
+
+/** @sideEffect Samples the paint immediately following the version choice. */
+async function sampleChoiceFrame(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const frame = Promise.withResolvers();
+    Reflect.set(window, 'choiceFirstFrame', frame.promise);
+    document.addEventListener(
+      'pointerup',
+      () => {
+        requestAnimationFrame(() => {
+          const button = document.querySelector('button[aria-label*="Change version"]');
+          const spinner = button?.querySelector('[data-button-progress]');
+          frame.resolve({
+            version: button?.textContent,
+            isBusy: button?.getAttribute('aria-busy') === 'true',
+            opacity:
+              spinner === null || spinner === undefined ? undefined : getComputedStyle(spinner).opacity,
+            status: [...document.querySelectorAll('[role="status"] [aria-hidden]')].find(
+              element => element.textContent === 'Type-checking…'
+            )?.textContent
+          });
+        });
+      },
+      {once: true, capture: true}
+    );
+  });
+}
 
 /** The panel beside the page, which a narrow screen shows as a sheet over it. */
 function readPanel(page: Page): Locator {
@@ -513,14 +642,16 @@ async function routePackages(page: Page): Promise<void> {
       return;
     }
     const headers = {'access-control-allow-origin': '*', 'access-control-expose-headers': '*'};
-    const version = /d3-format@([^/]+)/.exec(url.pathname)?.[1] ?? VERSION;
+    const matched = /\/(d3-format(?:-alt)?)(?:@([^/]+))?/.exec(url.pathname);
+    const name = matched?.[1] ?? PACKAGE;
+    const version = matched?.[2] ?? VERSION;
     if (route.request().method() === 'HEAD') {
       await route.fulfill({
         status: 200,
         headers: {
           ...headers,
-          'x-esm-path': `/${PACKAGE}@${version}/es2022/${PACKAGE}.mjs`,
-          'x-typescript-types': `https://esm.sh/${PACKAGE}@${version}/index.d.ts`
+          'x-esm-path': `/${name}@${version}/es2022/${name}.mjs`,
+          'x-typescript-types': `https://esm.sh/${name}@${version}/index.d.ts`
         }
       });
       return;

@@ -107,11 +107,12 @@ import {
   selectRunNotice
 } from '#/state/cells.ts';
 import type {CellEntry, CheckedCell, CheckSummary} from '#/state/cells.ts';
-import {checkStarted, selectCheck} from '#/state/check.ts';
+import {checkStarted} from '#/state/check.ts';
 import {
   cranNeedsHeard,
   dependenciesChecked,
   packageVersionChosen,
+  selectCheckWithPackageVersions,
   selectDependencies
 } from '#/state/dependencies.ts';
 import {
@@ -1411,7 +1412,7 @@ function CheckLine({
   onRetry: () => void;
   onCheckAgain: () => void;
 }) {
-  const check = useEditorSelector(selectCheck);
+  const check = useEditorSelector(selectCheckWithPackageVersions);
   const runNotice = useEditorSelector(selectRunNotice);
   const uncaught = useRunValue(runs, run => run.uncaught);
   const hasFailed = useRunValue(runs, run => [...run.cells.values()].some(cell => cell.status === 'failed'));
