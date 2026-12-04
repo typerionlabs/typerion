@@ -203,8 +203,19 @@ test('a TypeScript notebook shows only its section, names what a resolved pin is
   await expect.element(panel.getByRole('heading', {name: 'R', exact: true})).not.toBeInTheDocument();
   await expect.element(panel.getByText('helper', {exact: true})).not.toBeInTheDocument();
   const disclosure = panel.getByRole('button', {name: '1 sub-dependencies'});
+  const directName = panel.getByText('idle', {exact: true}).element();
+  const directVersion = directName.nextElementSibling!;
+  const before = directName.getBoundingClientRect().toJSON();
   await disclosure.click();
   await expect.element(panel.getByText('helper', {exact: true})).toBeVisible();
+  const nestedName = panel.getByText('helper', {exact: true}).element();
+  const nestedVersion = nestedName.nextElementSibling!;
+  expect(nestedName.getBoundingClientRect().left - before.left).toBe(16);
+  expect(nestedVersion.getBoundingClientRect().right).toBeCloseTo(
+    directVersion.getBoundingClientRect().right,
+    2
+  );
+  expect(directName.getBoundingClientRect().toJSON()).toEqual(before);
   await disclosure.click();
   await expect.element(panel.getByText('helper', {exact: true})).not.toBeInTheDocument();
   await panel.getByRole('button', {name: 'Remove unused', exact: true}).click();
@@ -359,6 +370,31 @@ test('Find and Cancel leave the lock alone, Pin preserves newer edits, and an ex
   await form.getByRole('button', {name: 'Pin fresh'}).click();
   await expect.element(form.getByRole('alert')).toBeVisible();
   expect((await host.store.readSaved(ID))?.text).toContain('fresh = "1.0.0"');
+});
+
+test.each([1700, 390])('the Add field focus ring clears both buttons at %s px', async width => {
+  const {screen} = await openPanelDraft('core');
+  await resizeViewport(width);
+  const direct = page.getByRole('button', {name: /^Dependencies/});
+  if (direct.query() === null) {
+    await screen.getByRole('button', {name: 'More actions', exact: true}).click();
+    await page.getByRole('menuitem', {name: /^Dependencies/}).click();
+  } else {
+    await direct.click();
+  }
+  await screen.getByRole('button', {name: 'Add a TypeScript package'}).click();
+  const form = screen.getByRole('form', {name: 'Add a package'});
+  const field = form.getByRole('textbox', {name: 'Name'});
+  await expect.element(field).toHaveFocus();
+  const input = field.element();
+  const style = getComputedStyle(input);
+  expect(style.outlineStyle).toBe('solid');
+  const ringEdge =
+    input.getBoundingClientRect().bottom + parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+  for (const name of ['Find', 'Cancel']) {
+    const button = form.getByRole('button', {name, exact: true}).element();
+    expect(button.getBoundingClientRect().top - ringEdge).toBeGreaterThanOrEqual(4);
+  }
 });
 
 /*

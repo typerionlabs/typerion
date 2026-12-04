@@ -332,7 +332,11 @@ function PackageSection({
             onPress={() => setIsExpanded(!isExpanded)}
           />
           {isExpanded && (
-            <ul id={groupId} className={packageList} aria-label={`${section.title} sub-dependencies`}>
+            <ul
+              id={groupId}
+              className={`${packageList} ${nestedPackages}`}
+              aria-label={`${section.title} sub-dependencies`}
+            >
               {indirect.map(row => (
                 <PackageItem
                   key={`${row.source}:${row.name}:${row.from ?? ''}`}
@@ -512,6 +516,7 @@ const packageList = css({
   gap: 'sidePanel',
   listStyle: 'none'
 });
+const nestedPackages = css({'& > li > code': {marginInlineStart: 'valueTree.indent'}});
 const packageItem = css({
   display: 'flex',
   flexDirection: 'column',

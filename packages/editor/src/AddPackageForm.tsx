@@ -137,7 +137,7 @@ const content = css({
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'flex-start',
-  gap: 'field.gap',
+  gap: 'form.actions',
   fontSize: 'hint'
 });
 const actions = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap'});

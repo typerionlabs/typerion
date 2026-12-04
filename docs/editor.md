@@ -586,9 +586,10 @@ the cell body begins, so a cell's own `await` can wait longer without replacing 
 
 ## Dependencies
 
-Each language lists the packages cells use, with sub-dependencies collapsed beneath them. Versions
-and Add share the panel's right edge. Cell names use the code face and link to their existing anchors.
-Following a cell closes the panel first; on a phone, the jump waits until the sheet has left.
+Each language lists the packages cells use, with sub-dependencies collapsed beneath them. Nested
+names take one tree-indent step while their versions keep the main rows' right edge. Cell names use
+the code face and link to their existing anchors. Following a cell closes the panel first; on a phone,
+the jump waits until the sheet has left.
 
 Version menus open with the pinned row and a fixed-height pending viewport. Registry lists load
 only after a 200 ms hover dwell or a press, never on panel open or keyboard focus. TanStack Query
@@ -607,6 +608,9 @@ and outside press close it. A press on plain text returns focus to Add, includin
 A press on another control leaves focus on that control. Menu and popover triggers share the
 sheet-entry guard: opening a child overlay while a phone sheet enters would let the sheet make that
 child inert.
+
+The package form uses the form-action gap below its field, keeping the focused outline clear of Find
+and Cancel on desktop and inside the phone sheet.
 
 ## History
 
