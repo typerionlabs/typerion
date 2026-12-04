@@ -26,8 +26,8 @@ for an RGBA surface). The area bound keeps large desktop drawings from paying th
 units, pointer coordinates and the figure's CSS dimensions do not change. Software rendering remains
 enabled for 2D canvases to avoid Firefox for Android's transform corruption.
 
-Canvas view records retain geometry and page text, not a bitmap. Orbits' drawings therefore appear
-only after their live views run. Recorded chart figures use a separate picture-capture path.
+Canvas view records can retain a saved picture, geometry and page text. The picture stays until the
+live view commits and reports its size. Recorded chart figures use a separate picture-capture path.
 
 ## Recorded first-terminal views
 
@@ -90,6 +90,18 @@ has no permanent line.
 A control change made while a record is showing stays visible and reaches the cell after its first
 live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks
 its axes can hold.
+
+A complete recorded Python or SQL reader keeps its engines stopped until control intent. A
+self-updating custom view declares `data-autoplay` on its HTML element bearing `data-view`. When that
+view enters the viewport, the reader starts its live runtimes without waiting for a control. Reduced
+motion keeps the saved picture until intent. The marker starts no animation itself: the cell still
+owns its loop, reduced-motion response and visibility handling. Offscreen marked views do not trigger
+startup. TypeScript-only readers retain their existing demand-driven startup.
+
+Recorded exports are bounded inspector previews, not runtime inputs. Arrays and objects can be
+truncated, and table records retain formatted display values rather than the original export types.
+Running downstream code from recorded exports would need a separate lossless serialization and
+runtime-restoration contract, including source identity and invalidation after control changes.
 
 `shootPageCard(page, {previewCell})` from `@typerionlabs/run/card` shoots a page's preview card, set
 on a 1200 by 630 card of the page's own surface color, as a PNG and a WebP in base64. A `previewCell`

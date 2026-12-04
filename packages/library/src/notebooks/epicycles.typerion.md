@@ -192,7 +192,7 @@ view.onkeydown = event => {
 ```
 
 ```html {for=drawing}
-<canvas data-view width="640" height="360" tabindex="0" role="slider" aria-label="Drawing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-describedby="drawing-help"></canvas>
+<canvas data-view data-autoplay width="640" height="360" tabindex="0" role="slider" aria-label="Drawing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-describedby="drawing-help"></canvas>
 <span id="drawing-help" class="sr-only">Click to pause or play. Drag or use the arrow keys to scrub. Home and End jump to the start and finish. Space pauses or plays.</span>
 ```
 

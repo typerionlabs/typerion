@@ -2,7 +2,7 @@ import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {AlertNotice, useIntentPreparation, useIsHydrated} from '@typerionlabs/ui';
+import {AlertNotice, useIntentPreparation, useIsHydrated, useMediaQuery} from '@typerionlabs/ui';
 import {startTransition, useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {SyntheticEvent} from 'react';
 
@@ -425,7 +425,7 @@ const readerColumn = css({
  * Hooks.
  */
 
-/** @sideEffect Prepares recorded engines on control intent or an actual recorder's request. */
+/** @sideEffect Prepares recorded engines on control intent, visible autoplay or a recorder's request. */
 function useReaderActivation(
   source: NotebookReaderSource,
   record: RecordedViewSnapshot | undefined,
@@ -438,6 +438,7 @@ function useReaderActivation(
   // Engine preparation must not interrupt the control's first focus and input.
   const prepare = (): void => startTransition(() => setHasIntent(true));
   const preparation = useIntentPreparation(prepare, 'intent');
+  useVisibleAutoplay(container, source, prepare);
   useEffect(() => {
     const focusedControl = container.current?.querySelector('[data-cell-controls]:focus-within');
     if (
@@ -464,6 +465,48 @@ function useReaderActivation(
       }
     }
   };
+}
+
+/** @sideEffect Starts a declared self-updating view when its saved drawing enters the viewport. */
+function useVisibleAutoplay(
+  container: {readonly current: HTMLDivElement | null},
+  source: NotebookReaderSource,
+  prepare: () => void
+): void {
+  const hasReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const start = useEffectEvent(prepare);
+  useEffect(() => {
+    const root = container.current;
+    if (root === null || hasReducedMotion) {
+      return;
+    }
+    const names = new Set<string>();
+    for (const cell of source.page.cells) {
+      if (cell.shell?.html.includes('data-autoplay') !== true) {
+        continue;
+      }
+      const shell = root.ownerDocument.createElement('template');
+      shell.innerHTML = cell.shell.html;
+      if (shell.content.querySelector('[data-view][data-autoplay]') !== null) {
+        names.add(cell.name);
+      }
+    }
+    if (names.size === 0) {
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        start();
+      }
+    });
+    for (const figure of root.querySelectorAll('[data-view-cell]')) {
+      if (names.has(figure.getAttribute('data-view-cell')!)) {
+        observer.observe(figure);
+      }
+    }
+    return () => observer.disconnect();
+  }, [container, source, hasReducedMotion]);
 }
 
 /** @sideEffect Starts admission once wanted, and again for each replacement runtime frame. */

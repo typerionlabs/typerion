@@ -63,7 +63,7 @@ export default defineConfig({
     {...DESKTOP, testIgnore: ['**/*.touch.spec.ts', ...BUILT_APP_SPECS, RUNTIME_FILES_SPEC]},
     {
       name: 'firefox',
-      testMatch: ['dependencies.spec.ts', 'executionAnnouncements.spec.ts'],
+      testMatch: ['dependencies.spec.ts', 'executionAnnouncements.spec.ts', 'epicycles.spec.ts'],
       use: {...devices['Desktop Firefox']}
     },
     {

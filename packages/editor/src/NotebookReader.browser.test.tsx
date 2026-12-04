@@ -330,6 +330,33 @@ test(
 );
 
 test(
+  'a recorded SQL-backed autoplay view starts on visibility without control intent',
+  async () => {
+    const source = await prepare(
+      [
+        '```sql {#query columns="total:number" read=""}\nselect 42 as total\n```',
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '```ts {#drawing}\n' +
+          "import {rows} from 'cell:query';\n" +
+          "import {view} from 'typerion:view';\n" +
+          'view.textContent = `Live total: ${rows[0]!.total}`;\n```',
+        '```html {for=drawing}\n<div data-view data-autoplay style="height: 80px"></div>\n```'
+      ].join('\n\n')
+    );
+    const record = await recordReader(source);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} record={record} />
+    );
+    const drawing = screen.getByTitle('View of cell drawing', {exact: true});
+    expect(drawing.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    await expect.element(screen.getByTitle('Notebook runtime')).not.toHaveAttribute('src');
+    drawing.element().scrollIntoView();
+    await expectViewFrameText(drawing, 'Live total: 42');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'a control moved below the fold runs its prose readers as well as its own cell',
   async () => {
     const source = await prepare(
