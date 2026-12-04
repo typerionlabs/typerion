@@ -9,8 +9,13 @@ import type {ReactNode} from 'react';
 import {previewPackageVersion} from '#/checkedDependencies.ts';
 import type {PackagePreview} from '#/checkedDependencies.ts';
 import {useEditor} from '#/EditorProvider.tsx';
-import {selectPackageChoice} from '#/state/dependencies.ts';
-import {useEditorSelector} from '#/state/store.ts';
+import {
+  packageVersionCheckApplied,
+  packageVersionCheckEnded,
+  packageVersionCheckStarted,
+  selectPackageChoice
+} from '#/state/dependencies.ts';
+import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -34,7 +39,7 @@ export type VersionChooserProps = {
 export function VersionChooser(props: VersionChooserProps) {
   const {name, source, pinned, description} = props;
   const {listing, request} = useVersionListing(source, name);
-  const {optimistic, problem, pick} = useVersionChange(props);
+  const {optimistic, isPending, problem, pick} = useVersionChange(props);
   const [isOpen, setIsOpen] = useState(false);
   const selectRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
@@ -54,6 +59,7 @@ export function VersionChooser(props: VersionChooserProps) {
         versions={listing.data}
         error={listing.isFetching ? undefined : listing.error?.message}
         isOpen={isOpen}
+        isPending={isPending}
         onOpenChange={setIsOpen}
         onChange={candidate => {
           setIsOpen(false);
@@ -112,6 +118,9 @@ function useVersionListing(source: VersionChooserProps['source'], name: string) 
 
 function useVersionChange({api, source, name, pinned}: VersionChooserProps) {
   const {host} = useEditor();
+  const dispatch = useEditorDispatch();
+  const checkId = useId();
+  const isPending = useEditorSelector(state => state.dependencies.versionChecks[checkId] !== undefined);
   const [optimistic, setOptimistic] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const requestRef = useRef(0);
@@ -120,8 +129,9 @@ function useVersionChange({api, source, name, pinned}: VersionChooserProps) {
     () => () => {
       requestRef.current += 1;
       checkerRef.current?.dispose();
+      dispatch(packageVersionCheckEnded(checkId));
     },
-    []
+    [dispatch, checkId]
   );
   const pick = async (candidate: string): Promise<void> => {
     const requestId = ++requestRef.current;
@@ -133,6 +143,7 @@ function useVersionChange({api, source, name, pinned}: VersionChooserProps) {
     }
     const checker = createNotebookChecker({resolve: host.resolve});
     checkerRef.current = checker;
+    dispatch(packageVersionCheckStarted(checkId));
     try {
       const notebook = api.readNotebook();
       const snapshot = writeNotebookFile(notebook);
@@ -140,6 +151,7 @@ function useVersionChange({api, source, name, pinned}: VersionChooserProps) {
       if (requestId !== requestRef.current) {
         return;
       }
+      dispatch(packageVersionCheckApplied(checkId));
       const brokenCells = applyPreview(api, preview, snapshot);
       announce(brokenCells.length > 0 ? `Breaks ${brokenCells.join(', ')}.` : `Pinned ${name} ${candidate}.`);
     } catch (error) {
@@ -147,16 +159,16 @@ function useVersionChange({api, source, name, pinned}: VersionChooserProps) {
         const message = error instanceof Error ? error.message : String(error);
         setProblem(message);
         announce(message);
+        dispatch(packageVersionCheckEnded(checkId));
       }
     } finally {
       checker.dispose();
       if (requestId === requestRef.current) {
         checkerRef.current = undefined;
-        setOptimistic(undefined);
       }
     }
   };
-  return {optimistic, problem, pick};
+  return {optimistic: isPending ? optimistic : undefined, isPending, problem, pick};
 }
 
 /*

@@ -593,10 +593,14 @@ Following a cell closes the panel first; on a phone, the jump waits until the sh
 Version menus open with the pinned row and a fixed-height pending viewport. Registry lists load
 only after a 200 ms hover dwell or a press, never on panel open or keyboard focus. TanStack Query
 caches them. The pinned row stays first, followed by the remaining versions newest first.
-Listing failures offer Retry inside the menu. Choices show immediately without a trigger spinner.
-Each preview has its own checker, and a newer choice cancels the older one. Only a preview whose
-notebook snapshot is still current can commit. A failed preview restores the saved version and
-shows its reason in the metadata line.
+Listing failures offer Retry inside the menu. Choices show immediately. The chosen row's version
+button stays busy and unpressable, with its chevron replaced by the shared spinner, until its preview
+and the notebook's subsequent check settle. The notebook's existing status line shows its checking
+state for the same interval. Neither pending indicator changes its layout.
+
+Each row has its own preview checker, so another row can check independently. Only a preview whose
+notebook snapshot is still current can commit. If another choice or edit lands first, the stale preview
+restores its previous version and shows its reason in the metadata line, as other failed previews do.
 
 Add opens the existing package form in a non-modal popover without moving package rows. Escape
 and outside press close it. Menu and popover triggers share the sheet-entry guard: opening a child

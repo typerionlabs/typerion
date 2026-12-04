@@ -37,9 +37,11 @@ The tint fills the tab's slot through the baseline, with the same fully rounded 
 corners as quiet buttons. There is no hover line or fade on selection. Hover is gated to devices
 that hover. Forced colors replace the tint with a dotted neutral contour. Keyboard focus keeps its
 solid inset `focusRing`.
-After hydration, one decorative selection underline slides with `durations.short` (150 ms) and the
-`out` easing. Reduced motion jumps immediately. The selection underline uses an `accent` border,
-which maps to a system color under forced colors.
+After hydration, the selected tab's CSS-painted underline slides with `durations.short` (150 ms) and
+the `out` easing. The bar exposes these tokens as `--tab-slide-duration` and `--tab-slide-easing`.
+Web Animations owns the transform, with no CSS transition on the indicator. Reduced motion supplies
+a zero duration and skips the slide. Interrupted slides start at the visible ink, while the destination
+comes from the unanimated tab's layout box. The `accent` border maps to a system color in forced colors.
 The animated endpoint is an explicit identity transform with matching functions. A `none` endpoint
 caused a last-frame rollback in WebKit even while the animation clock advanced normally.
 

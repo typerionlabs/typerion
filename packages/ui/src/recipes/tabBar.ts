@@ -47,6 +47,8 @@ export const tabBarRecipe = defineSlotRecipe({
   base: {
     root: {position: 'relative', display: 'flex', flexDirection: 'column', minWidth: '0'},
     bar: {
+      '--tab-slide-duration': 'token(durations.short)',
+      '--tab-slide-easing': 'token(easings.out)',
       display: 'flex',
       flexWrap: 'wrap',
       rowGap: 'tab.gap',
@@ -134,11 +136,7 @@ export const tabBarRecipe = defineSlotRecipe({
       pointerEvents: 'none',
       visibility: 'hidden',
       ':is(:has(input:checked), [aria-current="page"]) > &': {visibility: 'visible'},
-      _highContrast: {forcedColorAdjust: 'none'},
-      transitionProperty: 'transform',
-      transitionDuration: 'short',
-      transitionTimingFunction: 'out',
-      _motionReduce: {transitionProperty: 'none'}
+      _highContrast: {forcedColorAdjust: 'none'}
     },
     badge: {
       minWidth: 'tab.badge',
