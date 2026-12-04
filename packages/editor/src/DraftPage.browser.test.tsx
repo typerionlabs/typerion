@@ -1693,6 +1693,48 @@ test('a closed panel opens after its asynchronous answer without reviving a reti
     .not.toBeInTheDocument();
 });
 
+test('retiring the workspace host panel closes its mode after its notebook leaves', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const retirement = createDeferred<() => void>();
+  function Panel({isOpen, onClose}: DraftPanelProps) {
+    useEffect(() => {
+      if (isOpen) {
+        retirement.resolve(onClose);
+      }
+    }, [isOpen, onClose]);
+    return isOpen ? <aside aria-label="Workspace tools" /> : undefined;
+  }
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}),
+    slots: {
+      draftAction: (_api, togglePanel) => ({
+        id: 'tools',
+        label: 'Workspace tools',
+        onAction: togglePanel
+      }),
+      draftPanel: Panel
+    }
+  };
+  const queryClient = new QueryClient();
+  function Workspace({destination}: {readonly destination: 'editor' | 'reader'}) {
+    return (
+      <AppProvider host={host} queryClient={queryClient}>
+        {destination === 'editor' ? <DraftPage id={SAMPLE_ID} /> : <p>Reader destination</p>}
+      </AppProvider>
+    );
+  }
+  const screen = await render(<Workspace destination="editor" />);
+  await screen.getByRole('button', {name: 'Workspace tools', exact: true}).click();
+  const retire = await retirement.promise;
+  await screen.rerender(<Workspace destination="reader" />);
+  act(() => retire());
+  await screen.rerender(<Workspace destination="editor" />);
+  await expect.element(screen.getByRole('button', {name: 'Workspace tools', exact: true})).toBeVisible();
+  await expect
+    .element(screen.getByRole('complementary', {name: 'Workspace tools', exact: true}))
+    .not.toBeInTheDocument();
+});
+
 test('title focus preserves an editing selection and reveals Edit from Preview without closing the panel', async () => {
   await resizeViewport(DESKTOP_WIDTH);
   const answer = createDeferred<void>();

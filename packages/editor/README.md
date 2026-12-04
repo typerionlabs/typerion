@@ -32,6 +32,8 @@ its host arrives. Only genuinely unknown list and account content uses placehold
 Hosts can provide `pendingDraftPanel` to keep the selected host panel beside `DraftPending`.
 It receives the destination's `draft` identity and `onClose`, never the previous notebook's action API.
 The pending and loaded frames each render one host panel.
+Closing a host panel clears the workspace mode even after its draft retires. Opening remains scoped
+to the mounted draft, so a late asynchronous answer cannot revive a departed notebook.
 
 ## Cold editor input
 
