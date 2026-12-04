@@ -159,7 +159,6 @@ test('a route change slides the existing underline and reduced motion jumps', as
   await screen.rerender(<TabNavigation label="Pages" links={LINKS} currentHref="/files" />);
   const settled = navigation.querySelector<HTMLElement>('[aria-current] > [data-tab-indicator]')!;
   expect(settled.getAnimations()).toEqual([]);
-  expect(getComputedStyle(settled).transitionProperty).toBe('none');
   expect(settled.getBoundingClientRect().left).toBeCloseTo(
     navigation.querySelector('[aria-current="page"]')!.getBoundingClientRect().left,
     0

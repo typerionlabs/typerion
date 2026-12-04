@@ -34,6 +34,7 @@ test('a tab shows its own panel alone, and the arrow keys move to the next', asy
   await userEvent.click(screen.getByText('CSS', {exact: true}));
   await expect.element(screen.getByText('Style editor')).toBeVisible();
   await expect.element(screen.getByText('Script editor')).not.toBeVisible();
+  (screen.getByRole('radio', {name: 'CSS'}).element() as HTMLInputElement).focus();
 
   await userEvent.keyboard('{ArrowLeft}');
   await expect.element(screen.getByText('Markup editor')).toBeVisible();
@@ -196,7 +197,6 @@ test('reduced motion jumps and forced colors retain a structural selection mark'
   const indicator = bar.querySelector<HTMLElement>('label:has(input:checked) > [data-tab-indicator]')!;
   expect(indicator.getAnimations()).toEqual([]);
   expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
-  expect(getComputedStyle(indicator).transitionProperty).toBe('none');
   expect(getComputedStyle(indicator).borderBottomStyle).toBe('solid');
   expect(Number.parseFloat(getComputedStyle(indicator).borderBottomWidth)).toBeGreaterThan(0);
   for (const face of bar.querySelectorAll('label')) {

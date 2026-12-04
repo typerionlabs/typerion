@@ -36,9 +36,11 @@ export function useIndicatorPlace(
       // Read the interrupted position before cancelling, so rapid changes continue from the visible ink.
       const before = prior.getBoundingClientRect();
       motion.current?.cancel();
-      const after = indicator.getBoundingClientRect();
+      const after = indicator.parentElement!.getBoundingClientRect();
       const style = getComputedStyle(indicator);
-      if (style.transitionProperty === 'none' || before.width === 0 || after.width === 0) {
+      const time = style.getPropertyValue('--tab-slide-duration').trim();
+      const duration = Number.parseFloat(time) * (time.endsWith('ms') ? 1 : 1000);
+      if (duration === 0 || before.width === 0 || after.width === 0) {
         return;
       }
       const zoom = after.width / Number.parseFloat(style.width);
@@ -51,20 +53,17 @@ export function useIndicatorPlace(
           {transform: 'translate(0px, 0px) scaleX(1)'}
         ],
         {
-          duration: Number.parseFloat(style.transitionDuration) * 1000,
-          easing: style.transitionTimingFunction
+          duration,
+          easing: style.getPropertyValue('--tab-slide-easing').trim()
         }
       );
     };
     place();
-    const followNativeChange = (): void => {
-      if (value === undefined) {
-        place();
-      }
-    };
-    bar.addEventListener('change', followNativeChange);
+    if (value === undefined) {
+      bar.addEventListener('change', place);
+    }
     return () => {
-      bar.removeEventListener('change', followNativeChange);
+      bar.removeEventListener('change', place);
     };
   }, [barRef, value, items]);
   useLayoutEffect(
