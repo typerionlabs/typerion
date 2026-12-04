@@ -178,7 +178,6 @@ export function DisplayFrame({
     displayState,
     height,
     imageSrc,
-    native,
     shouldAwaitLive: hasChangedInputs
   });
   const words = describeFigure(cellName, {
@@ -231,6 +230,7 @@ export function DisplayFrame({
           isNear={canDraw}
           isCovered={shown.isCovered}
           hasNative={native !== undefined}
+          hasImage={imageSrc !== undefined}
           shouldHoldReservation={native?.eligibility.isEligible === false}
           onShow={requestDrawing}
         />
@@ -363,6 +363,7 @@ function FrameContent({
   isNear,
   isCovered,
   hasNative,
+  hasImage,
   shouldHoldReservation,
   onShow
 }: {
@@ -374,6 +375,7 @@ function FrameContent({
   isNear: boolean;
   isCovered: boolean;
   hasNative: boolean;
+  hasImage: boolean;
   shouldHoldReservation: boolean;
   onShow: (() => void) | undefined;
 }) {
@@ -398,9 +400,8 @@ function FrameContent({
         />
       )}
       <FigurePlaceholder
-        cellName={cellName}
         height={height}
-        isCovered={isCovered}
+        hasImage={hasImage}
         hasNative={hasNative}
         isNear={isNear}
         onShow={onShow}
@@ -416,26 +417,23 @@ function FrameContent({
 
 /** The same action row keeps live and deferred placeholders at their first-paint height. */
 function FigurePlaceholder({
-  cellName,
   height,
-  isCovered,
+  hasImage,
   hasNative,
   isNear,
   onShow
 }: {
-  cellName: string;
   height: number | undefined;
-  isCovered: boolean;
+  hasImage: boolean;
   hasNative: boolean;
   isNear: boolean;
   onShow: (() => void) | undefined;
 }) {
-  if (height !== undefined || isCovered || hasNative) {
+  if (height !== undefined || hasImage || hasNative) {
     return undefined;
   }
   return (
     <div className={placeholder}>
-      <p>Figure of cell {cellName}.</p>
       <Button variant="quiet" size="sm" onPress={onShow} isDisabled={isNear || onShow === undefined}>
         {isNear ? 'Drawing figure…' : 'Show figure'}
       </Button>
@@ -657,18 +655,16 @@ function computeDrawingState({
   displayState,
   height: reportedHeight,
   imageSrc,
-  native,
   shouldAwaitLive
 }: {
   failure: 'draw' | 'load' | undefined;
   displayState: ReturnType<typeof useDisplayHeight>['state'];
   height: number | undefined;
   imageSrc: string | undefined;
-  native: RecordedNativeDrawing | undefined;
   shouldAwaitLive: boolean;
 }) {
   const height = shouldAwaitLive ? undefined : reportedHeight;
-  const isCovered = height === undefined && (imageSrc !== undefined || native !== undefined);
+  const isCovered = height === undefined;
   if (failure !== undefined) {
     return {
       state: 'failed',
@@ -814,7 +810,7 @@ function useDrawing(
   return {figure: loaded.figure, isUnavailable: loaded.figure === undefined};
 }
 
-/** @sideEffect Posts the drawing into the loaded frame, and again as it, its redraw or the theme changes. */
+/** @sideEffect Posts the drawing again on activation so its destination receives a fresh ready report. */
 function useShownDrawing({
   frame,
   isLoaded,
@@ -834,6 +830,7 @@ function useShownDrawing({
   readonly redrawReport: RefObject<RedrawReport | undefined>;
   readonly onRedrawChart: RuntimeHost['redrawChart'] | undefined;
 }): void {
+  const isDestination = useIsDrawingDestination();
   const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
   useEffect(() => subscribeToFrameTheme(setTheme), []);
   useEffect(() => {
@@ -852,7 +849,18 @@ function useShownDrawing({
     );
     const {data: _data, dataError: _dataError, ...figure} = currentFigure;
     showDisplay(frame, sandboxOrigin, figure, theme ?? readFrameTheme());
-  }, [frame, isLoaded, sandboxOrigin, drawing, theme, generation, redrawReport, cellName, onRedrawChart]);
+  }, [
+    frame,
+    isLoaded,
+    sandboxOrigin,
+    drawing,
+    theme,
+    generation,
+    redrawReport,
+    cellName,
+    onRedrawChart,
+    isDestination
+  ]);
 }
 
 /** @sideEffect Follows the figure's size, speaks its first description and relays frame input. */

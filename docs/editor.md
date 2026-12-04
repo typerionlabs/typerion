@@ -130,6 +130,9 @@ row's touch target. The first scalar export replaces that space without moving l
 fragment targets. This reservation stays out of view cells, which own their output dimensions.
 The run hint disappears when a view commits or any output arrives, including a caption, legend,
 readout, console entry, figure or control. A late frame-size report cannot leave it over a drawing.
+A figure's pending action or saved cover paints alone until its live frame acknowledges its final
+size. Activating a prepared presentation requests that acknowledgement again. The figure carries its
+accessible name without a visible cell-name fallback sharing the drawing's track.
 
 Vim bindings load without a loading line or announcement. Editors expose `aria-busy` while waiting
 and reject typing until the requested bindings arrive, so normal-mode commands cannot become source.

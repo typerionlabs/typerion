@@ -968,6 +968,33 @@ test('a figure keeps its final pending size through reports from an obsolete vie
   expect(figure.getBoundingClientRect().height).toBe(heights.current);
 });
 
+test('a figure drawn before its presentation activates replaces its pending form on activation', async () => {
+  const draw = (phase: 'previous' | 'current') => (
+    <DrawingDestinationProvider isActive={phase === 'current'}>
+      <DisplayFrame
+        cellName="prepared"
+        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+        display={LIVE_FIGURE}
+        sizing={RECORDED_SIZING}
+        picking={undefined}
+        renderFoot={() => undefined}
+      />
+    </DrawingDestinationProvider>
+  );
+  const screen = await render(draw('previous'));
+  const previous = screen.getByTitle('Previous figure of cell prepared');
+  await expect
+    .poll(() => commands.readViewFrame(previous.selector), {timeout: LOAD_TIMEOUT_MS})
+    .toMatchObject({bodyText: expect.stringContaining('Live figure')});
+  const frame = previous.element();
+  const figure = frame.closest('figure')!;
+  expect(getComputedStyle(frame).opacity).toBe('0');
+  await screen.rerender(draw('current'));
+  await expect.element(figure, {timeout: LOAD_TIMEOUT_MS}).toHaveAttribute('data-pending', 'false');
+  await expect.element(screen.getByRole('button', {name: 'Drawing figure…'})).not.toBeInTheDocument();
+  expect(getComputedStyle(frame).opacity).toBe('1');
+});
+
 test('a previous presentation keeps its final height when its retired frame reports late', async () => {
   const heights = {finished: 296, late: 202, next: 320};
   const surface = (phase: 'current' | 'previous') => (
