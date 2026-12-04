@@ -154,6 +154,8 @@ its axes can hold.
 
 A complete recorded Python or SQL reader keeps its engines stopped until control intent.
 TypeScript-only readers retain their existing demand-driven startup.
+Clock ticking also observes admission: a recorded Play press can precede runtime creation, so admission
+must start its ticks even when the control already says it is playing.
 
 Recorded exports are bounded inspector previews, not runtime inputs. Arrays and objects can be
 truncated, and table records retain formatted display values rather than the original export types.

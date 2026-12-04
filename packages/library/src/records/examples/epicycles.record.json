@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "94103058776ab0537278a4a93c4cd32505954a434e0c374f92d19bd0c5755e83",
+  "notebookHash": "77edeeb94ab54a75aaf26fd4cf3c0d4e2c44851cf41e3b5a0cc7e2ba91486843",
   "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
   "cells": [
     [
@@ -279,7 +279,14 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": [],
+        "controls": [
+          {
+            "kind": "play",
+            "id": 0,
+            "label": "clock",
+            "isPlaying": false
+          }
+        ],
         "viewImage": {
           "hash": "743b65818e827c891713031b64c7c7b05daa37d47cf0d81f8e341e4da0b52b1d",
           "description": "Drawing progress"

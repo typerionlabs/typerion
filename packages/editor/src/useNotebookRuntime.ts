@@ -206,7 +206,7 @@ export function useNotebookRuntime(
     );
   }, [sandboxOrigin, separation, frameKey, presentation, activation]);
 
-  useRuntimeClock(runs, runtimeRef, cellsOnScreen, frameKey);
+  useRuntimeClock(runs, runtimeRef, cellsOnScreen, frameKey, activation);
 
   const onStopCell: ReaderRuntime['onStopCell'] = cellName => {
     runs.update(current => askToStop(current, cellName));
@@ -317,16 +317,17 @@ function useRuntimeClock(
   runs: RunStore,
   runtimeRef: RefObject<RuntimeHost | undefined>,
   cellsOnScreen: ReadonlySet<string> | undefined,
-  frameKey: number
+  frameKey: number,
+  activation: 'automatic' | 'held'
 ): void {
   const isTicking = useRunValue(runs, run => checkIsClockPlaying(run, cellsOnScreen));
   useEffect(() => {
     const runtime = runtimeRef.current;
-    if (!isTicking || runtime === undefined) {
+    if (activation === 'held' || !isTicking || runtime === undefined) {
       return undefined;
     }
     return startTicking(runtime);
-  }, [isTicking, frameKey, runtimeRef]);
+  }, [activation, isTicking, frameKey, runtimeRef]);
 }
 
 /** @sideEffect Refuses redraws completed by a runtime that has since been replaced. */

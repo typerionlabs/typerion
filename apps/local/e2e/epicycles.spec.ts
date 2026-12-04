@@ -1,3 +1,7 @@
+import {readFile} from 'node:fs/promises';
+
+import type {Page} from '@playwright/test';
+
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -12,7 +16,7 @@ const SETTLED_FRAMES = 12;
  * Tests.
  */
 
-test('the reader keeps its saved drawing until control intent, then animates', async ({page}) => {
+test('the reader keeps its complete drawing until Play, then pauses on a second press', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'});
   await page.goto('/examples/epicycles');
   const picture = page.locator('[data-view-cell="drawing"] img');
@@ -27,7 +31,7 @@ test('the reader keeps its saved drawing until control intent, then animates', a
   }, SETTLED_FRAMES);
   await expect(picture).toBeVisible();
   await expect(page.getByTitle('Notebook runtime', {exact: true})).not.toHaveAttribute('src');
-  await page.getByRole('slider', {name: 'Circles', exact: true}).focus();
+  await page.getByRole('button', {name: 'Play clock', exact: true}).click();
   await page.locator(CANVAS).scrollIntoViewIfNeeded();
   const canvas = page.frameLocator(CANVAS).getByRole('slider', {name: 'Drawing progress'});
   await expect(canvas).toHaveAttribute('aria-valuetext', /drawn with 12 circles/, {timeout: READY_MS});
@@ -35,9 +39,36 @@ test('the reader keeps its saved drawing until control intent, then animates', a
   await expect
     .poll(() => canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL()))
     .not.toBe(first);
+  await page.getByRole('button', {name: 'Pause clock', exact: true}).click();
+  await settleFrames(page);
+  const paused = await canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL());
+  await settleFrames(page);
+  expect(await canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL())).toBe(paused);
   const liveBox = await page.locator(CANVAS).boundingBox();
   expect(liveBox?.width).toBeCloseTo(box!.width, 0);
   expect(liveBox?.height).toBeCloseTo(box!.height, 0);
+});
+
+test('the editor opens with the complete drawing and waits for Play', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.goto('/');
+  await page
+    .getByRole('main')
+    .getByLabel('Open…', {exact: true})
+    .setInputFiles({
+      name: 'epicycles.typerion.md',
+      mimeType: 'text/markdown',
+      buffer: await readFile(
+        new URL('../../../packages/library/src/notebooks/epicycles.typerion.md', import.meta.url)
+      )
+    });
+  await page.locator(CANVAS).scrollIntoViewIfNeeded();
+  const canvas = page.frameLocator(CANVAS).getByRole('slider', {name: 'Drawing progress'});
+  await expect(canvas).toHaveAttribute('aria-valuenow', '100', {timeout: READY_MS});
+  await settleFrames(page);
+  await expect(canvas).toHaveAttribute('aria-valuenow', '100');
+  await page.getByRole('button', {name: 'Play clock', exact: true}).click();
+  await expect(canvas).not.toHaveAttribute('aria-valuenow', '100');
 });
 
 test('a first edit during control startup keeps the latest circles value', async ({page}) => {
@@ -125,33 +156,56 @@ test('reduced motion keeps the complete mark, while the slider and keyboard redr
   await page.locator(CANVAS).scrollIntoViewIfNeeded();
   await expect(canvas).toHaveAttribute('aria-valuetext', '100% drawn with 50 circles', {timeout: READY_MS});
   expect(await canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL())).not.toBe(rough);
+  await page.getByRole('button', {name: 'Play clock', exact: true}).click();
+  await expect(canvas).not.toHaveAttribute('aria-valuenow', '100');
 });
 
-test('click and Space pause the drawing, and leaving the screen suspends it', async ({page}) => {
+test('the drawing waits for Play after startup, scrubbing pauses it, and hiding suspends it', async ({
+  page
+}) => {
   await page.goto('/examples/epicycles');
   await page.getByRole('slider', {name: 'Circles', exact: true}).focus();
   await page.locator(CANVAS).scrollIntoViewIfNeeded();
   const canvas = page.frameLocator(CANVAS).getByRole('slider', {name: 'Drawing progress'});
   await expect(canvas).toHaveAttribute('aria-valuetext', /drawn with 12 circles/, {timeout: READY_MS});
-  const initial = await canvas.getAttribute('aria-valuenow');
-  await expect(canvas).not.toHaveAttribute('aria-valuenow', initial!);
-  await canvas.click();
-  const paused = await canvas.getAttribute('aria-valuenow');
-  await settle();
-  await expect(canvas).toHaveAttribute('aria-valuenow', paused!);
-  await page.keyboard.press('Space');
-  await expect(canvas).not.toHaveAttribute('aria-valuenow', paused!);
+  await expect(canvas).toHaveAttribute('aria-valuenow', '100');
+  await page.getByRole('button', {name: 'Play clock', exact: true}).scrollIntoViewIfNeeded();
+  await settleFrames(page);
+  await expect(canvas).toHaveAttribute('aria-valuenow', '100');
+  await page.getByRole('button', {name: 'Play clock', exact: true}).click();
+  await expect(canvas).not.toHaveAttribute('aria-valuenow', '100');
+  await canvas.focus();
+  await page.keyboard.press('Home');
+  await expect(canvas).toHaveAttribute('aria-valuenow', '0');
+  await expect(page.getByRole('button', {name: 'Play clock', exact: true})).toBeVisible();
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box!.x + box!.width / 4, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, {steps: 5});
+  await page.mouse.up();
+  await expect(canvas).toHaveAttribute('aria-valuenow', '25');
+  await page.getByRole('button', {name: 'Play clock', exact: true}).scrollIntoViewIfNeeded();
+  await settleFrames(page);
+  await expect(canvas).toHaveAttribute('aria-valuenow', '25');
+  await page.getByRole('button', {name: 'Play clock', exact: true}).click();
+  await expect(canvas).not.toHaveAttribute('aria-valuenow', '25');
   await page.evaluate(() => window.scrollTo(0, 0));
-  await settle();
+  await settleFrames(page);
   const hidden = await canvas.getAttribute('aria-valuenow');
-  await settle();
+  await settleFrames(page);
   await expect(canvas).toHaveAttribute('aria-valuenow', hidden!);
-
-  async function settle(): Promise<void> {
-    await page.evaluate(async count => {
-      for (let frame = 0; frame < count; frame += 1) {
-        await new Promise(requestAnimationFrame);
-      }
-    }, SETTLED_FRAMES);
-  }
 });
+
+/*
+ * Helpers.
+ */
+
+async function settleFrames(page: Page): Promise<void> {
+  await page.evaluate(async count => {
+    for (let frame = 0; frame < count; frame += 1) {
+      const next = Promise.withResolvers<number>();
+      requestAnimationFrame(next.resolve);
+      await next.promise;
+    }
+  }, SETTLED_FRAMES);
+}
