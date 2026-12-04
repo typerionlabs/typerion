@@ -1,5 +1,6 @@
 import '#/index.css';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {announce} from '@typerionlabs/ui';
 import axe from 'axe-core';
 import type {ReactNode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -130,6 +131,8 @@ test('a failure shows whole while its sentence fits its room, and folds once it 
 });
 
 test('a failure is announced once, however often it’s reported, and a save never is', async () => {
+  announce('Ready.');
+  await vi.waitFor(() => expect(document.querySelector(LIVE_REGION)?.textContent).toContain('Ready.'));
   const announced = recordAnnouncements();
   const screen = await renderStatus({saveState: {kind: 'saving'}});
   await screen.rerender(wrapStatus({saveState: {kind: 'saved'}}));
@@ -189,7 +192,11 @@ function recordAnnouncements(): string[] {
   const observer = new MutationObserver(records => {
     for (const record of records) {
       for (const node of record.addedNodes) {
-        if (node instanceof HTMLElement && node.closest(LIVE_REGION) !== null && node.textContent !== '') {
+        if (
+          node instanceof HTMLElement &&
+          node.parentElement?.matches(`${LIVE_REGION} > [role="log"]`) === true &&
+          node.textContent !== ''
+        ) {
           spoken.push(node.textContent ?? '');
         }
       }

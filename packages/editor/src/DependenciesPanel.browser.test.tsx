@@ -10,6 +10,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import type {DraftPanelProps} from '#/types/draftActions.ts';
@@ -147,7 +148,7 @@ test('lists an imported notebook with where it comes from, who uses it and a way
       })
     )
     .toBeVisible();
-  await expect.element(missing.getByRole('link')).not.toBeInTheDocument();
+  await expect.element(missing.getByRole('link', {name: /^Open /})).not.toBeInTheDocument();
 });
 
 test('a pinned notebook no cell imports reads as pinned, never as missing, and Remove drops its pin', async () => {
@@ -179,9 +180,7 @@ test('a pinned notebook no cell imports reads as pinned, never as missing, and R
   });
   await expect.element(screen.getByRole('button', {name: 'Dependencies', exact: true})).toBeVisible();
   await expect.element(stars).not.toBeInTheDocument();
-  await expect
-    .element(panel.getByText('Import a package or notebook from a cell to add it here.', {exact: true}))
-    .toBeVisible();
+  await expect.element(panel.getByRole('button', {name: 'Add a TypeScript package'})).toBeVisible();
   await expect.element(panel.getByRole('alert')).not.toBeInTheDocument();
 });
 
@@ -198,20 +197,27 @@ test('a TypeScript notebook shows only its section, names what a resolved pin is
   await button.click();
   const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
 
-  await expect
-    .element(panel.getByText('Each package is pinned to the version every reader of this notebook runs.'))
-    .toBeVisible();
+  await expect.element(panel.getByRole('button', {name: '1 sub-dependencies'})).toBeVisible();
   await expect.element(panel.getByRole('heading', {name: 'TypeScript', exact: true})).toBeVisible();
   await expect.element(panel.getByRole('heading', {name: 'Python', exact: true})).not.toBeInTheDocument();
   await expect.element(panel.getByRole('heading', {name: 'R', exact: true})).not.toBeInTheDocument();
-  await expect
-    .element(
-      panel
-        .getByRole('listitem')
-        .filter({hasText: /^helper/})
-        .getByText('npm · Needed by another package')
-    )
-    .toBeVisible();
+  await expect.element(panel.getByText('helper', {exact: true})).not.toBeInTheDocument();
+  const disclosure = panel.getByRole('button', {name: '1 sub-dependencies'});
+  const directName = panel.getByText('idle', {exact: true}).element();
+  const directVersion = directName.nextElementSibling!;
+  const before = directName.getBoundingClientRect().toJSON();
+  await disclosure.click();
+  await expect.element(panel.getByText('helper', {exact: true})).toBeVisible();
+  const nestedName = panel.getByText('helper', {exact: true}).element();
+  const nestedVersion = nestedName.nextElementSibling!;
+  expect(nestedName.getBoundingClientRect().left - before.left).toBe(16);
+  expect(nestedVersion.getBoundingClientRect().right).toBeCloseTo(
+    directVersion.getBoundingClientRect().right,
+    2
+  );
+  expect(directName.getBoundingClientRect().toJSON()).toEqual(before);
+  await disclosure.click();
+  await expect.element(panel.getByText('helper', {exact: true})).not.toBeInTheDocument();
   await panel.getByRole('button', {name: 'Remove unused', exact: true}).click();
   await expect.element(panel.getByRole('button', {name: /^Remove/})).not.toBeInTheDocument();
   await vi.waitFor(
@@ -267,12 +273,15 @@ test('on a narrow window the notebooks drawer closes the panel’s sheet, so the
   await expect.element(sheet).not.toBeInTheDocument();
 });
 
-test('Cancel restores version focus and a preview cannot overwrite edits made after its check', async () => {
+test('version lists wait for intent, keep their row still, apply a selection, and reuse the cache', async () => {
   const fetchFile = globalThis.fetch;
+  const response = createDeferred<Response>();
+  const requests = {count: 0};
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.includes('data.jsdelivr.com')) {
-      return Promise.resolve(Response.json({versions: [{version: '1.2.0'}, {version: '1.1.0'}]}));
+      requests.count += 1;
+      return response.promise;
     }
     return fetchFile(input, init);
   });
@@ -282,26 +291,27 @@ test('Cancel restores version focus and a preview cannot overwrite edits made af
   const {screen, host} = await openPanelDraft('core');
   await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
   const pinned = screen.getByRole('button', {name: 'idle, pinned to 1.2.0. Change version'});
-  await pinned.click();
-  const chooser = screen.getByRole('group', {name: 'Version of idle'});
-  await userEvent.selectOptions(chooser.getByRole('combobox', {name: 'Version'}), '1.1.0');
-  await expect.element(chooser.getByText('No cell gains an error.'), {timeout: CHECK_MS}).toBeVisible();
-  await chooser.getByRole('button', {name: 'Cancel', exact: true}).click();
-  await expect.element(pinned).toHaveFocus();
-  await pinned.click();
-  await userEvent.selectOptions(chooser.getByRole('combobox', {name: 'Version'}), '1.1.0');
-  await expect.element(chooser.getByText('No cell gains an error.'), {timeout: CHECK_MS}).toBeVisible();
-  await screen.getByRole('textbox', {name: 'Title'}).fill('Changed after preview');
-  await chooser.getByRole('button', {name: 'Use 1.1.0'}).click();
-  await expect.element(chooser.getByRole('alert')).toBeVisible();
-  await vi.waitFor(
-    async () => {
-      const text = (await host.store.readSaved(ID))?.text;
-      expect(text).toContain('Changed after preview');
-      expect(text).toContain('idle = "1.2.0"');
-    },
-    {timeout: CHECK_MS}
-  );
+  const before = pinned.element().closest('li')!.getBoundingClientRect().toJSON();
+  pinned.element().focus();
+  expect(requests.count).toBe(0);
+  await userEvent.keyboard('{Enter}');
+  await expect.element(page.getByRole('menuitem', {name: '1.2.0, pinned'})).toHaveFocus();
+  expect(requests.count).toBe(1);
+  expect(pinned.element().closest('li')!.getBoundingClientRect().toJSON()).toEqual(before);
+  response.resolve(Response.json({versions: [{version: '1.2.0'}, {version: '1.1.0'}]}));
+  await expect.element(page.getByRole('menuitem', {name: '1.1.0', exact: true})).toBeVisible();
+  expect(pinned.element().closest('li')!.getBoundingClientRect().toJSON()).toEqual(before);
+  await page.getByRole('menuitem', {name: '1.1.0', exact: true}).click();
+  await vi.waitFor(async () => expect((await host.store.readSaved(ID))?.text).toContain('idle = "1.1.0"'), {
+    timeout: CHECK_MS
+  });
+  await userEvent.keyboard('{Escape}');
+  await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
+  const reopened = screen.getByRole('button', {name: 'idle, pinned to 1.1.0. Change version'});
+  await expect.element(reopened).toHaveTextContent('1.1.0');
+  await reopened.click();
+  await expect.element(page.getByRole('menuitem', {name: '1.2.0', exact: true})).toBeVisible();
+  expect(requests.count).toBe(1);
 });
 
 test('Find and Cancel leave the lock alone, Pin preserves newer edits, and an existing pin cannot be overwritten', async () => {
@@ -319,20 +329,30 @@ test('Find and Cancel leave the lock alone, Pin preserves newer edits, and an ex
   const {screen, host} = await openPanelDraft('core');
   await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
   const add = screen.getByRole('button', {name: 'Add a TypeScript package'});
+  const rows = screen.getByRole('list', {name: 'TypeScript packages'});
+  const before = rows.element().getBoundingClientRect().toJSON();
   await add.click();
   const form = screen.getByRole('form', {name: 'Add a package'});
   await expect.element(form.getByRole('textbox', {name: 'Name'})).toHaveFocus();
+  expect(rows.element().getBoundingClientRect().toJSON()).toEqual(before);
   await form.getByRole('textbox', {name: 'Name'}).fill('fresh');
   await form.getByRole('button', {name: 'Find', exact: true}).click();
   await expect.element(form.getByRole('button', {name: 'Pin fresh'})).toBeVisible();
   expect((await host.store.readSaved(ID))?.text).not.toContain('fresh =');
   await form.getByRole('button', {name: 'Cancel', exact: true}).click();
   await expect.element(add).toHaveFocus();
+  expect(rows.element().getBoundingClientRect().toJSON()).toEqual(before);
   await add.click();
   await form.getByRole('textbox', {name: 'Name'}).fill('fresh');
   await form.getByRole('button', {name: 'Find', exact: true}).click();
   await userEvent.selectOptions(form.getByRole('combobox', {name: 'Version'}), '1.0.0');
-  await screen.getByRole('textbox', {name: 'Title'}).fill('Changed during lookup');
+  const title = screen.getByRole('textbox', {name: 'Title'}).element();
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+    title,
+    'Changed during lookup'
+  );
+  title.dispatchEvent(new Event('input', {bubbles: true}));
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Changed during lookup');
   await form.getByRole('button', {name: 'Pin fresh'}).click();
   await expect.element(add).toHaveFocus();
   await vi.waitFor(
@@ -350,6 +370,31 @@ test('Find and Cancel leave the lock alone, Pin preserves newer edits, and an ex
   await form.getByRole('button', {name: 'Pin fresh'}).click();
   await expect.element(form.getByRole('alert')).toBeVisible();
   expect((await host.store.readSaved(ID))?.text).toContain('fresh = "1.0.0"');
+});
+
+test.each([1700, 390])('the Add field focus ring clears both buttons at %s px', async width => {
+  const {screen} = await openPanelDraft('core');
+  await resizeViewport(width);
+  const direct = page.getByRole('button', {name: /^Dependencies/});
+  if (direct.query() === null) {
+    await screen.getByRole('button', {name: 'More actions', exact: true}).click();
+    await page.getByRole('menuitem', {name: /^Dependencies/}).click();
+  } else {
+    await direct.click();
+  }
+  await screen.getByRole('button', {name: 'Add a TypeScript package'}).click();
+  const form = screen.getByRole('form', {name: 'Add a package'});
+  const field = form.getByRole('textbox', {name: 'Name'});
+  await expect.element(field).toHaveFocus();
+  const input = field.element();
+  const style = getComputedStyle(input);
+  expect(style.outlineStyle).toBe('solid');
+  const ringEdge =
+    input.getBoundingClientRect().bottom + parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+  for (const name of ['Find', 'Cancel']) {
+    const button = form.getByRole('button', {name, exact: true}).element();
+    expect(button.getBoundingClientRect().top - ringEdge).toBeGreaterThanOrEqual(4);
+  }
 });
 
 /*

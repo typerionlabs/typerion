@@ -23,31 +23,27 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const TextColumnRow: Story = {name: 'Default'};
-export const TextColumnRowHovered: Story = {name: 'Hovered', play: context => hoverFirst(context, 'button')};
-export const TextColumnRowFocused: Story = {name: 'Focused', play: focusByKeyboard};
-
-export const Expanded: Story = {args: {isExpanded: true}};
+export const TextColumnRow: Story = {};
+export const TextColumnRowHovered: Story = {play: context => hoverFirst(context, 'button')};
+export const TextColumnRowFocused: Story = {play: focusByKeyboard};
 
 /*
  * Helpers.
  */
 
-function TextColumnExample({
-  isExpanded: initialIsExpanded,
-  ...props
-}: Pick<DisclosureRowProps, 'label' | 'glyph' | 'isDisabled' | 'isExpanded'>) {
-  const [isExpanded, setIsExpanded] = useState(initialIsExpanded);
+function TextColumnExample(props: Pick<DisclosureRowProps, 'label' | 'glyph' | 'isDisabled'>) {
+  const [isExpanded, setIsExpanded] = useState(false);
   const contentId = useId();
   return (
     <div className={css({padding: 'sidePanel', maxWidth: 'readableColumn'})}>
-      <p>Write notebooks from your terminal.</p>
+      <p>Choose your agent for setup, then approve access.</p>
       <DisclosureRow
         {...props}
         isExpanded={isExpanded}
         controls={isExpanded ? contentId : undefined}
         onPress={() => setIsExpanded(!isExpanded)}
       />
+      <p>Write notebooks from your terminal.</p>
       {isExpanded && <p id={contentId}>Run the setup command in your project folder.</p>}
     </div>
   );

@@ -31,6 +31,7 @@ export type PackageTypes = {
   readonly packages: ReadonlyMap<string, ResolvedPackage>;
   readonly declarationFiles: ReadonlyMap<string, string>;
   readonly revision: string;
+  readonly unreachable?: ReadonlySet<string>;
 };
 
 export type TypeAcquisition = {

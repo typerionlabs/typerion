@@ -5,6 +5,7 @@ import {
   AlertNotice,
   announce,
   Button,
+  checkGlyph,
   Icon,
   PendingLabel,
   resetGlyph,
@@ -12,6 +13,7 @@ import {
   Tooltip
 } from '@typerionlabs/ui';
 import {backGlyph} from '@typerionlabs/ui/history-glyph';
+import {menu} from '@typerionlabs/ui/recipes';
 import {createContext, useContext, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 
@@ -27,7 +29,7 @@ import type {
   NotebookVersionAnswer,
   NotebookVersions
 } from '#/types/host.ts';
-import {css} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -121,7 +123,6 @@ export function HistoryPanel({
     }
     setRestoreStatus('pending');
     setProblem(undefined);
-    announce('Restoring version.');
     try {
       await api.save();
       await api.replaceSaved(async expected => {
@@ -259,16 +260,16 @@ function HistoryFooter({
   readonly onRevert: () => void;
 }) {
   return (
-    <footer className={footer} data-history-footer aria-busy={view === 'preview' && status !== 'settled'}>
+    <footer className={footer} data-history-footer>
       {view === 'preview' && (
         <Button
           aria-label="Restore this version"
-          isDisabled={!canRestore || status !== 'settled'}
+          isDisabled={!canRestore || status === 'complete'}
+          isPending={status === 'pending'}
           onPress={onRevert}
         >
-          <PendingLabel status={status} glyph={resetGlyph}>
-            Restore this version
-          </PendingLabel>
+          <Icon glyph={status === 'complete' ? checkGlyph : resetGlyph} size="text" />
+          Restore this version
         </Button>
       )}
     </footer>
@@ -345,7 +346,7 @@ function HistoryCurrentRow({
   const button = (
     <Button
       variant="quiet"
-      className={row}
+      className={cx(menu().item, row)}
       aria-current="true"
       aria-labelledby={names}
       aria-describedby={hint === undefined ? undefined : `${rowId}-hint`}
@@ -390,61 +391,61 @@ function HistoryVersionRow({
   const time = dates.row(version.capturedAt);
   const Status = slots.historyVersionStatus;
   const extra = slots.historyVersionTooltip?.({draft, versionId: version.id, visit});
+  const place = slots.historyVersionFallbackLabel?.({draft, versionId: version.id, visit});
+  const {label, isPlaceLabel} = readHistoryCredit(version, place);
   const names = [
     `${rowId}-prefix`,
     `${rowId}-time`,
     `${rowId}-actor`,
     `${rowId}-status`,
-    Marker === undefined ? undefined : `${rowId}-marker`
+    Marker === undefined || isPlaceLabel ? undefined : `${rowId}-marker`
   ]
     .filter(value => value !== undefined)
     .join(' ');
-  return (
-    <Tooltip label={formatHistoryHint(time.exact, extra, 'tooltip')}>
-      <Button
-        variant="quiet"
-        className={row}
-        data-history-version={version.id}
-        aria-labelledby={names}
-        aria-describedby={`${rowId}-exact`}
-        onPress={() => onSelect(version)}
-      >
-        {/* Spaces preserve word boundaries for voice control without adding flex items. */}
-        <time
-          role="group"
-          dateTime={time.datetime}
-          title={time.exact}
-          aria-label={time.exact}
-          className={rowTime}
-        >
-          <span className={rowHeading}>
-            <span className={timeLabel} id={`${rowId}-time`} data-history-time>
-              {time.label}
-            </span>{' '}
-            <span className={statusSlot} id={`${rowId}-status`} data-history-status>
-              {Status !== undefined && <Status draft={draft} versionId={version.id} visit={visit} />}
-            </span>
+  const button = (
+    <Button
+      variant="quiet"
+      className={cx(menu().item, row)}
+      data-history-version={version.id}
+      aria-labelledby={names}
+      aria-describedby={`${rowId}-exact`}
+      onPress={() => onSelect(version)}
+    >
+      {/* Spaces preserve word boundaries for voice control without adding flex items. */}
+      <time role="group" dateTime={time.datetime} aria-label={time.exact} className={rowTime}>
+        <span className={rowHeading}>
+          <span className={timeLabel} id={`${rowId}-time`} data-history-time>
+            {time.label}
           </span>{' '}
-          <span className={rowDetail} data-history-detail>
-            {Marker !== undefined && (
-              <span className={markerSlot} id={`${rowId}-marker`} data-history-marker>
-                <Marker draft={draft} versionId={version.id} visit={visit} />
-              </span>
-            )}{' '}
-            <span className={detailText} id={`${rowId}-actor`} data-history-actor>
-              {version.displayLabel}
-            </span>
+          <span className={statusSlot} id={`${rowId}-status`} data-history-status>
+            {Status !== undefined && <Status draft={draft} versionId={version.id} visit={visit} />}
           </span>
-        </time>
-        <span hidden id={`${rowId}-prefix`}>
-          Version,
+        </span>{' '}
+        <span className={rowDetail} data-history-detail>
+          {Marker !== undefined && (
+            <span
+              className={markerSlot}
+              id={`${rowId}-marker`}
+              data-history-marker
+              aria-hidden={isPlaceLabel}
+            >
+              <Marker draft={draft} versionId={version.id} visit={visit} />
+            </span>
+          )}{' '}
+          <span className={detailText} id={`${rowId}-actor`} data-history-actor>
+            {label}
+          </span>
         </span>
-        <span hidden id={`${rowId}-exact`}>
-          {formatHistoryHint(time.exact, extra, 'description')}
-        </span>
-      </Button>
-    </Tooltip>
+      </time>
+      <span hidden id={`${rowId}-prefix`}>
+        Version,
+      </span>
+      <span hidden id={`${rowId}-exact`}>
+        {extra === undefined ? time.exact : `${time.exact}. ${extra}`}
+      </span>
+    </Button>
   );
+  return extra === undefined ? button : <Tooltip label={extra}>{button}</Tooltip>;
 }
 
 function HistoryPreview({
@@ -528,7 +529,9 @@ const scrollRegion = css({
   overflowY: 'auto',
   overflowX: 'hidden',
   scrollbarGutter: 'stable',
-  overflowAnchor: 'none'
+  overflowAnchor: 'none',
+  marginInline: '-row.inline',
+  paddingInline: 'row.inline'
 });
 const groups = css({position: 'relative', display: 'flex', flexDirection: 'column', gap: 'sidePanel'});
 const list = css({
@@ -538,19 +541,19 @@ const list = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'sidebar.rowGap',
+  '& > li': {display: 'flex'},
   '& > li > span': {display: 'flex', width: 'fill'}
 });
 const row = css({
-  width: 'fill',
-  height: 'calc(2 * {sizes.control.md})',
-  minHeight: 'calc(2 * {sizes.control.md})',
+  width: 'calc(100% + token(spacing.row.inline) * 2)',
+  maxWidth: 'initial',
+  marginInline: '-row.inline',
+  height: 'auto',
+  minHeight: 'touchTarget',
   justifyContent: 'flex-start',
   textAlign: 'start',
-  borderRadius: 'row',
   borderWidth: 'none',
-  paddingInline: 'row.inline',
   paddingBlock: 'row.block',
-  fontSize: 'row',
   fontWeight: 'inherit',
   lineHeight: 'body',
   _focusVisible: {outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'},
@@ -561,7 +564,7 @@ const row = css({
 const rowTime = css({
   display: 'flex',
   flexDirection: 'column',
-  gap: 'control.gap',
+  gap: 'none',
   minWidth: 'none',
   width: 'fill',
   '& > span': {
@@ -572,7 +575,13 @@ const rowTime = css({
   }
 });
 const note = css({fontSize: 'note', color: 'text.muted', _highContrast: {color: 'inherit'}});
-const rowHeading = css({display: 'flex', alignItems: 'center', gap: 'control.gap', minWidth: 'none'});
+const rowHeading = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'control.gap',
+  minWidth: 'none',
+  height: 'historyLine'
+});
 const timeLabel = css({
   minWidth: 'none',
   overflow: 'hidden',
@@ -582,11 +591,12 @@ const timeLabel = css({
 });
 const rowDetail = css({
   display: 'flex',
-  alignItems: 'center',
+  alignItems: 'baseline',
   gap: 'control.gap',
   fontSize: 'note',
   color: 'text.muted',
   minHeight: 'historyLine',
+  height: 'historyLine',
   _highContrast: {color: 'inherit'}
 });
 const statusSlot = css({
@@ -604,19 +614,17 @@ const detailText = css({
 });
 const markerSlot = css({
   display: 'inline-flex',
-  alignItems: 'center',
+  alignItems: 'baseline',
   justifyContent: 'center',
   flex: 'none',
   width: 'icon.xs',
-  minWidth: 'icon.xs',
-  overflow: 'hidden'
+  minWidth: 'icon.xs'
 });
 const dayHeading = css({
   fontSize: 'note',
   fontWeight: 'sectionHeading',
   color: 'text.muted',
-  marginBlockEnd: 'sidePanel.gap',
-  paddingInline: 'row.inline'
+  marginBlockEnd: 'sidePanel.gap'
 });
 const footer = css({
   display: 'flex',
@@ -716,6 +724,15 @@ function useHistoryUnavailable(
 /*
  * Helpers.
  */
+function readHistoryCredit(version: NotebookVersion, place: string | undefined) {
+  if (version.displayLabel !== undefined && version.displayLabel.trim() !== '') {
+    return {label: version.displayLabel, isPlaceLabel: false};
+  }
+  if (version.isOwnWork === true) {
+    return {label: 'You', isPlaceLabel: false};
+  }
+  return {label: place, isPlaceLabel: place !== undefined};
+}
 
 /** @sideEffect Returns focus after the preview's opening row mounts again. */
 function returnHistoryFocus(rows: RefObject<HTMLDivElement | null>, versionId: string | undefined): void {
@@ -785,16 +802,4 @@ async function revertSavedVersion({
     message: error instanceof Error ? error.message : String(error)
   }));
   return {version: answer.version, history};
-}
-
-function formatHistoryHint(
-  exact: string,
-  contribution: string | undefined,
-  kind: 'tooltip' | 'description'
-): string {
-  if (contribution === undefined) {
-    return exact;
-  }
-  const separator = kind === 'tooltip' ? '\n' : '. ';
-  return `${exact}${separator}${contribution}`;
 }

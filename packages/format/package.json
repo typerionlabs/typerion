@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./author-text": "./src/authorText.ts",
+    "./cell-imports": "./src/cells/cellImports.ts",
     "./cells": "./src/cells/index.ts",
     "./cran-lock": "./src/cranLockProblems.ts",
     "./cran-packages": "./src/cranPackages.ts",
@@ -24,15 +25,18 @@
     "./notebook-text": "./src/notebookText.ts",
     "./numbers": "./src/numberText.ts",
     "./package-failure": "./src/packageFailure.ts",
+    "./python-cells": "./src/cells/pythonCells.ts",
     "./recording": "./src/recordingHash.ts",
     "./references": "./src/references/index.ts",
     "./reg-exp": "./src/regExp.ts",
     "./schemas": "./src/schemas/notebook.ts",
     "./spec": "./src/spec.ts",
+    "./sql-cells": "./src/cells/sqlCells.ts",
     "./testing/sql": "./src/cells/forgedSql.fixture.ts",
     "./text-html": "./src/textHtml.ts",
     "./text-preparation": "./src/textPreparation.ts",
-    "./text-targets": "./src/textTargets.ts"
+    "./text-targets": "./src/textTargets.ts",
+    "./typescript-cells": "./src/cells/typeScriptCells.ts"
   },
   "scripts": {
     "test": "vp test",

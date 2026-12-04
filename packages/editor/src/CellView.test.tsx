@@ -17,6 +17,7 @@ import type * as EditorModule from '#/cellEditorView.ts';
 import {renderTallCell} from '#/cellFill.fixture.tsx';
 import {holdViewport, LONG_CELL_NAME, PHONE_PX, RAN_RUN, renderPhoneHeader} from '#/cellHeader.fixture.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
+import {computeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
@@ -35,6 +36,7 @@ import {createEditorStore} from '#/state/store.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import type {ArticleCell, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
+import {token} from '#styled-system/tokens/index.js';
 
 const editorLoading = await vi.hoisted(async () => {
   const {createDeferred} = await import('#/async.fixture.ts');
@@ -258,6 +260,38 @@ test("the problem list offers every fix the underline's tooltip does, by its who
   expect(applied).toEqual([FIXABLE_TITLES[1]]);
 });
 
+test.each([
+  {code: 'ty-invalid-assignment', severity: 'error', notice: '1 notice'},
+  {code: 'package-untyped', severity: 'warning', notice: '1 notice'},
+  {code: 'ts2322', severity: 'error', notice: '1 type error'}
+] as const)(
+  '$code keeps its diagnostic visible with the appropriate notice',
+  async ({code, severity, notice}) => {
+    editorLoading.resolve();
+    const [problem] = computeCellProblems(
+      [{kind: 'cell', cell: 'fixable', range: undefined, severity, code, message: 'Check this value.'}],
+      'fixable',
+      'export const total = PLACES;'
+    );
+    const screen = await render(<FixableCell onApplyFix={() => undefined} problem={problem} />);
+    await expect
+      .poll(() => screen.container.querySelector('header [role="status"]')?.getAttribute('title'))
+      .toBe(notice);
+    await expect
+      .element(screen.getByRole('list', {name: 'Type errors'}))
+      .toMatchTextContent(/Check this value\./);
+    const status = screen.container.querySelector('header [role="status"]')!;
+    const expectedColor = token.var(
+      severity === 'error' && code === 'ts2322' ? 'colors.danger' : 'colors.text.muted'
+    );
+    const probe = document.createElement('span');
+    probe.style.color = expectedColor;
+    document.body.append(probe);
+    expect(getComputedStyle(status).color).toBe(getComputedStyle(probe).color);
+    probe.remove();
+  }
+);
+
 test('an unused import is faded in the code, without an underline or a place in the problem list', async () => {
   editorLoading.resolve();
   const unused: CellProblem = {
@@ -350,7 +384,7 @@ test('a Run button with no runtime load around it says what it needs', () => {
   );
 });
 
-test('Run waits, named as loading, until the runtime says it is ready', async () => {
+test('Run keeps its name and marks itself busy until the runtime is ready', async () => {
   const runs = createRunStore();
   const screen = await renderComponent(
     <RuntimeLoadProvider runs={runs}>
@@ -358,7 +392,9 @@ test('Run waits, named as loading, until the runtime says it is ready', async ()
     </RuntimeLoadProvider>
   );
 
-  await expect.element(screen.getByRole('button', {name: 'Run cell running, loading'})).toBeDisabled();
+  const run = screen.getByRole('button', {name: 'Run cell running', exact: true});
+  await expect.element(run).toBeDisabled();
+  await expect.element(run).toHaveAttribute('aria-busy', 'true');
   runs.update(run => applyRuntimeLoad(run, 'ready'));
 
   await expect.element(screen.getByRole('button', {name: 'Run cell running', exact: true})).toBeEnabled();

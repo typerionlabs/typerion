@@ -60,6 +60,7 @@ const PUBLISHED_PAGE_READS_NO_FILES = "A published page can't read a notebook's 
  * `readDataFile` reads one of the notebook's files from its store, and a page without one refuses them.
  * `pinningPage` is the page whose lock pins what each R cell's run installed, with its pinner.
  * `initialRun` is what the page shows before the runtime reports, such as a reader's recorded first render.
+ * `activation` holds the sandbox unopened while a recorded reader waits for intent.
  * @sideEffect Starts and stops the runtime, observes the list's cells, and ticks playing clocks.
  */
 export function useNotebookRuntime(
@@ -70,7 +71,8 @@ export function useNotebookRuntime(
   readDataFile?: (sha256: string) => Promise<FileAnswer>,
   pinningPage?: PinningPage,
   initialRun?: NotebookRun,
-  runtimeFilesOrigin?: string
+  runtimeFilesOrigin?: string,
+  activation: 'automatic' | 'held' = 'automatic'
 ): {
   readonly runs: RunStore;
   readonly runningRecord: RunningSession;
@@ -134,6 +136,9 @@ export function useNotebookRuntime(
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
   useEffect(() => {
+    if (activation === 'held') {
+      return;
+    }
     const frame = frameRef.current;
     if (frame === null) {
       throw new Error('A notebook rendered without its runtime frame.');
@@ -170,10 +175,22 @@ export function useNotebookRuntime(
       }));
       runtimeRef.current = undefined;
     };
-  }, [sandboxOrigin, separation, packageStoreR, runtimeFilesOrigin, runs, frameKey, restartingRef]);
+  }, [
+    sandboxOrigin,
+    separation,
+    packageStoreR,
+    runtimeFilesOrigin,
+    runs,
+    frameKey,
+    restartingRef,
+    activation
+  ]);
 
   // Each presentation owns a different list. The runtime frame and live modules stay in place.
   useEffect(() => {
+    if (activation === 'held') {
+      return;
+    }
     const list = listRef.current;
     const runtime = runtimeRef.current;
     if (list === null || runtime === undefined) {
@@ -187,7 +204,7 @@ export function useNotebookRuntime(
       },
       presentation
     );
-  }, [sandboxOrigin, separation, frameKey, presentation]);
+  }, [sandboxOrigin, separation, frameKey, presentation, activation]);
 
   useRuntimeClock(runs, runtimeRef, cellsOnScreen, frameKey);
 

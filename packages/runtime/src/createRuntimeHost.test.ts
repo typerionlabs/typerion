@@ -1391,6 +1391,76 @@ export const paints = globalThis.viewPaints = (globalThis.viewPaints ?? 0) + 1;`
     expect(readExport(reached, 'view', 'seconds')).toBe('0.1');
   });
 
+  test('a hidden cell completes frame-based initialization on its first run and a remount', async () => {
+    await addViewFrame('drawing', 'light');
+    const runtime = startRuntime();
+    runtime.host.setVisible('drawing', false);
+    await runAndWait(runtime, [
+      {
+        name: 'drawing',
+        javascript: `const frame = Promise.withResolvers();
+requestAnimationFrame(frame.resolve);
+await frame.promise;
+export const initialized = globalThis.initializations = (globalThis.initializations ?? 0) + 1;`,
+        viewShell: {html: '', css: ''}
+      }
+    ]);
+    const initialized = await runtime.waitFor(
+      message => message.type === 'cell-finished' && message.name === 'drawing'
+    );
+    expect(readExport(initialized, 'drawing', 'initialized')).toBe('1');
+
+    runtime.host.remountViews(['drawing']);
+    const remounted = await runtime.waitFor(
+      message => message !== initialized && message.type === 'cell-finished' && message.name === 'drawing'
+    );
+    expect(readExport(remounted, 'drawing', 'initialized')).toBe('2');
+  });
+
+  test('a remount can await a shared frame queue owned by an already-hidden cell', async () => {
+    await addViewFrame('scheduler', 'light');
+    await addViewFrame('consumer', 'light');
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'scheduler',
+        javascript: `export const initialized = globalThis.schedulerStarts = (globalThis.schedulerStarts ?? 0) + 1;
+const waiting = new Set();
+function draw() {
+  for (const resolve of waiting) { resolve(); }
+  waiting.clear();
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+export function nextFrame() {
+  const frame = Promise.withResolvers();
+  waiting.add(frame.resolve);
+  return frame.promise;
+}`,
+        viewShell: {html: '', css: ''}
+      },
+      {
+        name: 'consumer',
+        javascript: `import {nextFrame, initialized} from 'cell:scheduler';
+await nextFrame();
+export const completed = globalThis.consumerRuns = (globalThis.consumerRuns ?? 0) + 1;
+export const sourceStarts = initialized;`,
+        viewShell: {html: '', css: ''}
+      }
+    ]);
+    const first = await runtime.waitFor(
+      message => message.type === 'cell-finished' && message.name === 'consumer'
+    );
+    expect(readExport(first, 'consumer', 'completed')).toBe('1');
+    runtime.host.setVisible('scheduler', false);
+    runtime.host.remountViews(['consumer']);
+    const remounted = await runtime.waitFor(
+      message => message !== first && message.type === 'cell-finished' && message.name === 'consumer'
+    );
+    expect(readExport(remounted, 'consumer', 'completed')).toBe('2');
+    expect(readExport(remounted, 'consumer', 'sourceStarts')).toBe('1');
+  });
+
   test.each(['explicit', 'match'] as const)(
     'remounts detached view owners and dependents without restarting live imports, effects, controls or %s picks',
     async pickKind => {

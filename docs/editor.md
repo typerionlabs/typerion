@@ -5,9 +5,9 @@ Contributor reference for the behavior of the current implementation. For notebo
 `NotebookReader` accepts `headingLevel` for a notebook embedded under a host's section heading.
 The default stays `h1`. Embedded titles use the smaller shared heading style, on the server and live.
 
-Recorded value inspection joins reader hydration before it commits, rather than replacing values
-with a local loading fallback. Live-only results keep that boundary. Server values and cell nodes
-stay in place while the inspector's code loads.
+Recorded values and their lightweight inspector join reader hydration before it commits. Only the
+interactive value tree loads later, inside its resting layout. Server values and cell nodes stay in
+place without suspending the page or replacing values with a local loading fallback.
 
 Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abbreviation and tooltip.
 The reader's badge is decorative because the code group's accessible name already gives its language.
@@ -16,7 +16,19 @@ record. Hidden source has no label. Following a definition shows both its source
 The label hangs above the card, outside the code's clip. Its top and side borders use the card's
 frame tokens and meet its top edge with square joins. Cells with visible source reserve extra space
 above the card in CSS, shared by server paint, reader islands and live pages, including older records.
-Fragment scrolling leaves room for the badge below the page bar.
+Fragment scrolling leaves room for the badge below the page bar. Heading restoration applies only to
+nonempty fragments. Ordinary visits leave focus and scrolling alone.
+
+Hosts may supply `EditorHost.paths.resolveHome` to choose the sidebar logo's destination at ordinary
+activation, including Enter. Its rendered `href` stays `paths.home`, as do native new-tab visits.
+Direct home navigation and other home links never call the resolver.
+
+Draft headers place Run all and Dependencies before History, the mode switch, the host's primary
+action and theme. Preview removes the two authoring actions. `PageModes.hiddenActionCount` keeps
+the same collapse threshold across that change, so persistent controls and the phone overflow trigger
+stay in place. Keyboard order follows the visible order.
+Tools, mode and the primary action use `pageBar.groupGap` between groups, twice `pageBar.gap` within
+groups. Pending and loaded headers share that geometry and the existing narrow overflow menu.
 
 ## Keyboard shortcuts
 
@@ -42,6 +54,8 @@ paint without changing their markup or width.
 Dialogs and sheets use React Aria's initial container focus unless a child explicitly requests
 autofocus. Confirmations keep initial focus on their safe cancel action. Keyboard focus rings remain
 visible, and icon buttons show their names on deliberate keyboard focus or hover.
+Tab traversal settles an entering phone sheet at its edge before its focused control acts.
+Native focus scrolling cannot strand the sheet offscreen or leave its corner menu waiting for entry.
 
 Cell editors describe Tab indentation and Escape, then Tab through a shared, visually hidden
 `aria-describedby` instruction. It is stable while typing, not a live announcement. The Keyboard
@@ -73,10 +87,13 @@ saved reader so creation-only wrappers keep that handoff. It never reopens the k
 behind a skeleton. Existing notebooks still use their cached heading and cells,
 or placeholders while their content is unknown. Known pending titles and descriptions use the
 editable fields' line boxes, padding and borders. An uncached title cannot reserve unknown wrapping.
+Known-empty headings paint the editable fields' placeholders in their muted color from the first
+frame. A title-only list entry does not establish whether the description is empty.
 The live code editor resolves its initial line metrics before first paint, so line numbers do not
 drop into the content padding a frame later.
 
-Empty source stand-ins keep the live editor's first line box. Text previews keep one prose line,
+Empty source stand-ins keep the live editor's first line box. Their layout wrapper shares the live
+editor's grid row, so mounting CodeMirror removes no extra track. Text previews keep one prose line,
 with paragraph spacing only between blocks, so focusing or typing the first line adds no blank strip.
 
 When output is taller, the source surface, CodeMirror content and gutter stretch to the cell's bottom.
@@ -113,6 +130,11 @@ through runtime idle, not just checker completion.
 An empty code output keeps room for its wrapped run hint and one exported value, including the value
 row's touch target. The first scalar export replaces that space without moving later cells or their
 fragment targets. This reservation stays out of view cells, which own their output dimensions.
+The run hint disappears when a view commits or any output arrives, including a caption, legend,
+readout, console entry, figure or control. A late frame-size report cannot leave it over a drawing.
+A figure's pending action or saved cover paints alone until its live frame acknowledges its final
+size. Activating a prepared presentation requests that acknowledgement again. The figure carries its
+accessible name without a visible cell-name fallback sharing the drawing's track.
 
 Vim bindings load without a loading line or announcement. Editors expose `aria-busy` while waiting
 and reject typing until the requested bindings arrive, so normal-mode commands cannot become source.
@@ -127,6 +149,11 @@ the persistent problem list and underline tooltips. Quick fixes keep their full 
 After a source edit, quick fixes disappear from both surfaces until a fresh check provides current edits.
 Source-location buttons include their visible line and column in their accessible name.
 Missing HTML views use the same remedy during checking and running.
+
+`checkStopsRun` in the compiler owns the execution decision. Placed cell diagnostics retain it as
+`isRunStopping` before dropping compiler-only display codes. Only run-stopping findings use error
+status styling or mark an output as needing errors fixed. Advisory findings remain visible to
+authors with a muted notice count. A failed execution still takes precedence over advice.
 
 Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
 `slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object
@@ -165,6 +192,10 @@ reserves its width before the page draws. Blocked storage falls back to the page
 Replaying the reader's root bootstrap during hydration preserves an app page's already chosen default.
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
+
+The host's draft panel stays selected when another notebook opens. Its contents belong to the new
+draft. Explicitly closing it clears that selection. Dependencies remain notebook-specific, and
+History keeps its existing notebook-bound selection.
 
 Local app errors render inside the existing route shell, keeping one sidebar and its actions usable.
 Only an error boundary replacing the shell renders a new shell around the error page.
@@ -229,6 +260,8 @@ rows already shown. Saving the open notebook may move it to the top immediately.
 relative order until the list is next loaded.
 A notebook's status dot and More button share one end slot. Hover or keyboard focus swaps them without
 moving the row. Touch keeps More visible instead of the dot.
+Long notebook titles truncate inside their links. Touch rows reserve room for the More button's
+44 px hit area, so the notebook list has no horizontal scroll.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
@@ -274,13 +307,26 @@ Preview's `ArticleProse` still publishes newly prepared metadata so citations an
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. Live figures without a saved picture draw even below the viewport. Eligible native recordings
 paint their drawing immediately in its intrinsic envelope. Ineligible native charts and waiting views
-share a centered, muted spinner, delayed by `durations.appearDelay`. The existing status is named
+share a centered, muted spinner from their first pending frame. A saved picture keeps that spinner
+until its image has loaded, unless its live drawing finishes first. The existing status is named
 “Loading the view…” for assistive technology, with no visible text or additional live region.
 Their reservation remains in place when the result arrives.
+
+Matplotlib, base R and ggplot figures, and self-contained image outputs reserve their fixed device
+dimensions before hydration. The recorder chooses the smaller verified SVG or sharp 2× PNG, packaged
+for every appearance. Image markup is capped at 256 KiB per figure, with 2 MiB per page for unique
+optional image assets. A figure above either cap reserves the same envelope while its live renderer
+loads. The cap bounds the optional picture, not the original figure data needed by that renderer.
+Saved pictures require recorded inputs and known deterministic code throughout the notebook.
+Network data, clock or random reads, unknown effects and external notebook imports keep the pending
+state until a fresh run draws. Moving a control hides affected saved pictures immediately.
+Markdown images retain their original source with decoded width, height and a fixed aspect ratio, so
+loading the image cannot change its reserved box.
+
 A fixed-width recording keeps its certified intrinsic aspect ratio below its natural width, including
 when changed sandbox code prevents the saved picture from painting. Picture admission does not replace
 that proportional reservation with the full-width height. The live chart uses the same scaled box.
-Reduced motion keeps the same pending delay and a still spinner.
+Reduced motion keeps the same immediate pending indicator and a still spinner.
 An unknown figure keeps the same action row as it moves between live and deferred state.
 Legacy recorded figures still show a saved picture and its description, or a named stand-in with
 **Show figure** when no picture is available. Their drawing bytes and frames wait until the box nears
@@ -292,6 +338,8 @@ New output without a previous drawing can still change a cell's height without m
 
 A figure has 30 seconds to draw after its chart library loads. A library whose bytes stop arriving
 keeps its own 30-second stall deadline, then gets one fresh frame before offering **Retry**.
+A retained native frame that finishes after its drawing deadline clears the timeout notice and shows
+the completed figure without requiring a retry.
 
 `createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
 import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters
@@ -355,12 +403,17 @@ own width. Only the destination owns live frame addresses and accepts size repor
 for drawings that can move the viewport. Distant and reader-hidden outputs keep their lazy admission.
 The preparing presentation is transparent and inert rather than visibility-hidden, so its canvas
 animation callbacks can finish before it becomes interactive.
+A frame receives its address only after its sandbox document loads, so origin checks never target
+its initial `about:blank` document.
 Size reports name their allocated viewport width, including any scrollbar gutter. A frame ignores a
 report from an obsolete width, so even its first accepted measurement fits the destination's reserved box.
 
 `DataTable` adapts runtime selection descriptors once. Its private `SingleRowSelection` contains the
 current-page radio group. `MultipleRowSelection` contains checkbox rows, range picks and filter-wide
 selection. Both supply header, row and footer pieces to the same table frame, preserving its layout.
+Queries wait while the table's cell runs, and a reply retired by that run cannot become an unanswered
+query error. A terminal unanswered query still shows its recovery action. Footer text wraps within
+the table's width and never contributes to its intrinsic width.
 
 Code and Markdown editors use Tab to indent. Press Escape, then Tab, to move on, even when Escape
 also dismisses a completion or language popup.
@@ -396,13 +449,17 @@ reruns use the same flag when execution starts. Output stays mounted, without an
 dimming. After the existing 250 ms typing pause, the caption says “Code changed” or names the changed
 input, such as “days changed”. Several inputs use “days and 2 more changed”, counted once in notebook
 order, including changes through other inputs. A deleted input says “days removed”.
-A recorded page keeps each recorded result until its replacement arrives. Moving a control or picking
-rows marks dependent results without visible words while their automatic replacement waits for the
+A recorded page keeps each recorded result until its replacement arrives, except a saved figure whose
+inputs changed. Moving a control or picking rows marks dependent results without visible words while their automatic replacement waits for the
 engine, the reader to reach the cell, or execution. Their existing changed-input descriptions remain
 accessible, and the delayed sweep covers that entire pending interval. Unreachable runtimes and held
 cells keep their explanation and retry action. Code changes and removed inputs keep their words.
 A cell whose inputs return to their recorded values has no flag. The tracker loads with the first
 move, so an untouched page loads none of it. Moving a control reaches its own cell, even offscreen.
+Published readers admit prose once all of its code inputs have been reached, even when the prose is
+below the fold. A slider's live chart and its dependent sentence therefore share live values without
+starting unrelated offscreen code. Prose with an unreached code input still waits for that input.
+Published headings omit the empty description's editable line box when the notebook has no summary.
 Failed, stopped, skipped and held replacements say “Previous result”. Their reason stays in the header
 and the output message. In Edit, a first run says “Not ready”, and an idle cell says “Not run”. Empty
 and failed first results keep plain “Output”, because the area below already explains them.
@@ -451,7 +508,14 @@ every affected cell. A changed input instead gets its readout after the words ho
 All readouts from that change share one short message. Later background updates stay quiet.
 The input remains eligible while focused, or for five seconds after the change. Each change speaks once,
 and clocks ticking once a second never settle.
+A control can start a recorded notebook's first runtime. Admitting that initial silent run preserves
+the interaction's pending readout. A replacement run still cancels it.
 `ViewReadout` remains navigable with `aria-live="off"` and owns no separate live region.
+Inspect the shared `[role="log"][aria-live="polite"]` outside the notebook, not the cell's status or
+output region. React Aria removes each message after seven seconds. Observe additions before the
+action and wait for the outcome, rather than sampling only the final tree. The empty log mounts
+before its first message. `executionAnnouncements.spec.ts` checks fresh-notebook outcomes and committed
+control edits in Chromium, Firefox and WebKit, with native live properties checked in Chromium.
 
 Editor stories use `Editor/<ComponentName>` entries and production component metadata. Live
 diagnostics, saved failures and output hints stay under `CellView`, with one named story per case.
@@ -531,6 +595,34 @@ Fresh runtimes restore the latest controls and table picks.
 
 A module graph that stops arriving for 30 seconds counts as a load failure. The watch ends when
 the cell body begins, so a cell's own `await` can wait longer without replacing the runtime.
+
+## Dependencies
+
+Each language lists the packages cells use, with sub-dependencies collapsed beneath them. Nested
+names take one tree-indent step while their versions keep the main rows' right edge. Cell names use
+the code face and link to their existing anchors. Following a cell closes the panel first; on a phone,
+the jump waits until the sheet has left.
+
+Version menus open with the pinned row and a fixed-height pending viewport. Registry lists load
+only after a 200 ms hover dwell or a press, never on panel open or keyboard focus. TanStack Query
+caches them. The pinned row stays first, followed by the remaining versions newest first.
+Listing failures offer Retry inside the menu. Choices show immediately. The chosen row's version
+button stays busy and unpressable, with its chevron replaced by the shared spinner, until its preview
+and the notebook's subsequent check settle. The notebook's existing status line shows its checking
+state for the same interval. Neither pending indicator changes its layout.
+
+Each row has its own preview checker, so another row can check independently. Only a preview whose
+notebook snapshot is still current can commit. If another choice or edit lands first, the stale preview
+restores its previous version and shows its reason in the metadata line, as other failed previews do.
+
+Add opens the existing package form in a non-modal popover without moving package rows. Escape
+and outside press close it. A press on plain text returns focus to Add, including inside a phone sheet.
+A press on another control leaves focus on that control. Menu and popover triggers share the
+sheet-entry guard: opening a child overlay while a phone sheet enters would let the sheet make that
+child inert.
+
+The package form uses the form-action gap below its field, keeping the focused outline clear of Find
+and Cancel on desktop and inside the phone sheet.
 
 ## History
 

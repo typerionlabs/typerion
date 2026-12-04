@@ -1,6 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
 import {OVERLAY_FOCUS_RING} from '#/theme/overlayFocus.ts';
+import {BACKDROP_MOTION, DIALOG_MOTION} from '#/theme/overlayMotion.ts';
 
 /** A dialog over a dimmed page, as every confirmation and the settings are drawn. */
 export const dialogRecipe = defineSlotRecipe({
@@ -8,6 +9,7 @@ export const dialogRecipe = defineSlotRecipe({
   slots: ['overlay', 'modal', 'dialog', 'header', 'heading', 'body', 'problem', 'actions'],
   base: {
     overlay: {
+      ...BACKDROP_MOTION,
       position: 'fixed',
       inset: '0',
       zIndex: 'dialog',
@@ -18,6 +20,7 @@ export const dialogRecipe = defineSlotRecipe({
       backgroundColor: 'scrim'
     },
     modal: {
+      ...DIALOG_MOTION,
       width: 'pct100',
       maxWidth: 'dialog',
       maxHeight: 'calc(100dvh - 2 * token(spacing.dialog.edge))',

@@ -15,7 +15,7 @@ const FOCUS_RING = {
   outlineOffset: 'focusRing.field'
 } as const;
 
-/** A square button on the field or the calendar, in the accent, so it reads apart from the digits. */
+/** Shared neutral ink for the calendar opener and its navigation arrows. */
 const CALENDAR_BUTTON = {
   display: 'inline-grid',
   placeItems: 'center',
@@ -23,7 +23,7 @@ const CALENDAR_BUTTON = {
   width: 'pickerButton',
   height: 'pickerButton',
   padding: '0',
-  color: 'accent',
+  color: 'text.muted',
   backgroundColor: 'transparent',
   borderStyle: 'none',
   borderRadius: 'pickerButton',

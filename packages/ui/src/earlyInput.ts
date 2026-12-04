@@ -22,6 +22,7 @@ type EarlyPress = {pressedAt: string; modality: EarlyPressModality};
 
 const EARLY_INPUT_KEY = '__typerionEarlyInput';
 const EARLY_PRESS_MODALITY_KEY = '__typerionEarlyPressModalities';
+const EARLY_VALUE_COMMIT_KEY = '__typerionEarlyValueCommits';
 
 /** Where the page keeps what its code has taken over, on `window`, which the head script then leaves be. */
 const HYDRATED_KEY = '__typerionHydratedInputs';
@@ -32,8 +33,11 @@ export const EARLY_PRESS_ATTRIBUTE = 'data-early-press';
 /** A native range touch stays identifiable across hydration until its real release. */
 export const EARLY_RANGE_TOUCH_ATTRIBUTE = 'data-early-range-touch';
 
+/** A numeric field whose Enter commits must survive hydration, including while it retains focus. */
+export const EARLY_VALUE_COMMIT_ATTRIBUTE = 'data-early-value-commit';
+
 /** The script for the page's `<head>`. It's inline so it runs before the first control can take input. */
-export const EARLY_INPUT_SCRIPT = `(${installEarlyInputCapture.toString()})(${JSON.stringify(EARLY_INPUT_KEY)}, ${JSON.stringify(HYDRATED_KEY)}, ${JSON.stringify(EARLY_PRESS_ATTRIBUTE)}, ${JSON.stringify(EARLY_RANGE_TOUCH_ATTRIBUTE)}, ${JSON.stringify(EARLY_PRESS_MODALITY_KEY)});`;
+export const EARLY_INPUT_SCRIPT = `(${installEarlyInputCapture.toString()})(${JSON.stringify(EARLY_INPUT_KEY)}, ${JSON.stringify(HYDRATED_KEY)}, ${JSON.stringify(EARLY_PRESS_ATTRIBUTE)}, ${JSON.stringify(EARLY_RANGE_TOUCH_ATTRIBUTE)}, ${JSON.stringify(EARLY_PRESS_MODALITY_KEY)}, ${JSON.stringify(EARLY_VALUE_COMMIT_KEY)}, ${JSON.stringify(EARLY_VALUE_COMMIT_ATTRIBUTE)});`;
 
 /*
  * Hooks.
@@ -52,9 +56,11 @@ export function useEarlyInput(
   availability: ControlAvailability = 'enabled'
 ): void {
   const onEarlyInput = useEffectEvent((value: string) => {
-    if (availability === 'enabled') {
-      adopt(value);
+    if (availability === 'disabled') {
+      takeEarlyValueCommit(key);
+      return;
     }
+    adopt(value);
   });
   useEffect(() => {
     const value = takeEarlyInput(key);
@@ -102,6 +108,17 @@ export function takeEarlyPressModality(key: string, pressedAt: string): EarlyPre
   return modality;
 }
 
+/** The last numeric Enter before hydration, consumed separately from any subsequent unfinished text. */
+export function takeEarlyValueCommit(key: string): string | undefined {
+  const pageWindow = window as unknown as Record<string, Record<string, string> | undefined>;
+  const commits = pageWindow[EARLY_VALUE_COMMIT_KEY];
+  const value = commits?.[key];
+  if (commits !== undefined) {
+    delete commits[key];
+  }
+  return value;
+}
+
 /**
  * Listens to `input` and not `change`: a `change` that fires during hydration comes after React has reset
  * the control, and would record the rendered value over the reader's. A slider moved before its code
@@ -115,7 +132,9 @@ function installEarlyInputCapture(
   hydratedKey: string,
   pressAttribute: string,
   rangeTouchAttribute: string,
-  modalityKey: string
+  modalityKey: string,
+  valueCommitKey: string,
+  valueCommitAttribute: string
 ): void {
   // Hydration can execute the head script again. Keep the original record and listeners.
   if (Object.hasOwn(window, key)) {
@@ -124,11 +143,13 @@ function installEarlyInputCapture(
   const recorded: Record<string, string> = {};
   const hydrated: Record<string, true> = {};
   const presses: Record<string, EarlyPress> = {};
+  const valueCommits: Record<string, string> = {};
   const keyboardPresses = new WeakSet<Element>();
   const heldTouches = new WeakMap<HTMLInputElement, Set<number>>();
   (window as unknown as Record<string, unknown>)[key] = recorded;
   (window as unknown as Record<string, unknown>)[hydratedKey] = hydrated;
   (window as unknown as Record<string, unknown>)[modalityKey] = presses;
+  (window as unknown as Record<string, unknown>)[valueCommitKey] = valueCommits;
   const record = (recordKey: string, value: string): void => {
     if (recordKey !== '' && hydrated[recordKey] !== true) {
       recorded[recordKey] = value;
@@ -139,6 +160,18 @@ function installEarlyInputCapture(
       return undefined;
     }
     return target.closest<HTMLButtonElement>(`button[${pressAttribute}]`) ?? undefined;
+  };
+  const findValueCommitInput = (target: EventTarget | null): HTMLInputElement | undefined => {
+    if (
+      !(target instanceof HTMLInputElement) ||
+      target.id === '' ||
+      !target.hasAttribute(valueCommitAttribute) ||
+      target.matches(':disabled') ||
+      hydrated[target.id] === true
+    ) {
+      return undefined;
+    }
+    return target;
   };
   const checkIsValueField = (
     target: EventTarget | null
@@ -205,6 +238,13 @@ function installEarlyInputCapture(
     'keydown',
     event => {
       if (event.key !== 'Enter' && event.key !== ' ') {
+        return;
+      }
+      const input = findValueCommitInput(event.target);
+      if (event.key === 'Enter' && input !== undefined) {
+        recordInput(input);
+        valueCommits[input.id] = input.value;
+        event.preventDefault();
         return;
       }
       const button = findButton(event.target);

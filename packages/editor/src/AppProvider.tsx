@@ -28,6 +28,9 @@ import {createAppStore, useAppDispatch, useAppSelector} from '#/state/app.ts';
 import type {AppStore} from '#/state/app.ts';
 import {
   drawerClosed,
+  drawerOpened,
+  shellConnected,
+  sidebarResized,
   notebookCreationEnded,
   settingsClosed,
   settingsOpened,
@@ -89,17 +92,26 @@ export function AppProvider({
   host,
   queryClient,
   onPreferenceChange,
-  children
+  children,
+  scope
 }: {
   host: EditorHost;
   queryClient: QueryClient;
   onPreferenceChange?: (change: PreferenceChange) => void;
   children: ReactNode;
+  scope?: number;
 }) {
-  const [store] = useState(createAppStore);
-  const [drafts] = useState(createDraftSessions);
-  const [shouldPrepareDialogs, setShouldPrepareDialogs] = useState(false);
-  const prepareDialogs = () => setShouldPrepareDialogs(true);
+  const [state, setState] = useState(() => createProviderState(scope));
+  const current = state.scope === scope ? state : createProviderState(scope, state.store);
+  if (current !== state) {
+    setState(current);
+  }
+  const {store, drafts, shouldPrepareDialogs} = current;
+  const prepareDialogs = () => {
+    if (!current.shouldPrepareDialogs) {
+      setState(previous => (previous === current ? {...current, shouldPrepareDialogs: true} : previous));
+    }
+  };
   const openSettings = useSettingsOpener(store, host, prepareDialogs);
   const openShortcuts = useShortcutsOpener(store, prepareDialogs);
   const notifyChange = useEffectEvent((change: PreferenceChange) => onPreferenceChange?.(change));
@@ -139,11 +151,12 @@ export function AppProvider({
         >
           {children}
           <SettingsLayer
+            key={`settings:${scope}`}
             sections={host.slots?.settings}
             loadSections={host.slots?.loadSettings}
             shouldPrepare={shouldPrepareDialogs}
           />
-          <ShortcutsLayer shouldPrepare={shouldPrepareDialogs} />
+          <ShortcutsLayer key={`shortcuts:${scope}`} shouldPrepare={shouldPrepareDialogs} />
         </AppContext>
       </Provider>
     </QueryClientProvider>
@@ -345,4 +358,22 @@ function SettingsLayer({sections, loadSections, shouldPrepare}: SettingsPreparat
       sections={prepared}
     />
   );
+}
+
+/*
+ * Helpers.
+ */
+
+/** Keeps browser chrome while dropping injected reducers, editor access and account dialogs. */
+function createProviderState(scope: number | undefined, previous?: AppStore) {
+  const store = createAppStore();
+  if (previous !== undefined) {
+    const chrome = previous.getState().chrome;
+    store.dispatch(shellConnected({sidebar: chrome.sidebar, mode: chrome.mode}));
+    store.dispatch(sidebarResized(chrome.sidebarWidth));
+    if (chrome.isDrawerOpen) {
+      store.dispatch(drawerOpened());
+    }
+  }
+  return {scope, store, drafts: createDraftSessions(), shouldPrepareDialogs: false};
 }

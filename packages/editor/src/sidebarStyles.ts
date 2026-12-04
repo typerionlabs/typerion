@@ -110,6 +110,10 @@ const headingLayout = {
 } as const;
 const listHeading = css(headingLayout);
 const rows = css({display: 'flex', flexDirection: 'column', gap: 'sidebar.rowGap'});
+const emptyRow = css({
+  pointerEvents: 'none',
+  '& > span[data-pending-title]': {color: 'text.muted'}
+});
 const row = css({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr) auto',
@@ -119,6 +123,9 @@ const row = css({
   fontSize: 'row',
   borderRadius: 'row',
   paddingInlineStart: 'row.inline',
+  _pointerCoarse: {
+    paddingInlineEnd: 'calc((token(sizes.touchTarget) - token(sizes.control.sm)) / 2)'
+  },
   '& > span button': {color: 'text.muted', _highContrast: {color: 'text'}},
   _nativeHover: {bgGradient: 'hoverTint', '& > span button': {color: 'text'}},
   _focusWithin: {'& > span button': {color: 'text'}},
@@ -153,19 +160,20 @@ const row = css({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    _pointerCoarse: {display: 'flex', alignItems: 'center', minHeight: 'touchTarget'}
+    _pointerCoarse: {alignContent: 'center', minHeight: 'touchTarget'}
   }
 });
 const groupHeading = css({
   ...headingLayout,
   gap: 'row.gap',
   paddingInline: 'row.inline',
-  _pointerCoarse: {minHeight: 'touchTarget'}
+  _pointerCoarse: {minHeight: 'touchTarget'},
+  alignItems: 'baseline'
 });
 const groupGlyph = css({
   position: 'relative',
   display: 'inline-flex',
-  alignItems: 'center',
+  alignItems: 'baseline',
   justifyContent: 'center',
   flexShrink: '0',
   width: 'icon',
@@ -186,11 +194,15 @@ const groupRow = css({
   '& > a': {gridArea: '1 / 1'},
   '& > span:last-child, & > span:last-child button, & > button:last-child': {gridArea: '1 / 2'},
   '@media (hover: hover) and (pointer: fine)': {
-    // Escape can focus an idle control before `:focus-within` reveals its row.
+    // A tooltip's `display: contents` ignores wrapper opacity, so its painted button hides too.
+    // Opacity keeps the idle control focusable for Escape restoration.
     '& > span:last-child:not([data-has-result])': {opacity: 'hidden'},
-    '&:hover > span:last-child, &:focus-within > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
+    // Native :focus-visible can match restored pointer focus; hydrated controls own their modality.
+    '&:hover > span:last-child, &:has([data-focus-visible], button:not([data-rac]):focus-visible) > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
       {opacity: 'visible'},
-    '&:hover [data-tone], &:focus-within [data-tone], &:has([aria-expanded="true"]) [data-tone], &:has([data-has-result]) [data-tone]':
+    '&:not(:hover, :has([data-focus-visible], button:not([data-rac]):focus-visible), :has([aria-expanded="true"])) > span:last-child:not([data-has-result]) button':
+      {opacity: 'hidden'},
+    '&:hover [data-tone], &:has([data-focus-visible], button:not([data-rac]):focus-visible) [data-tone], &:has([aria-expanded="true"]) [data-tone], &:has([data-has-result]) [data-tone]':
       {
         visibility: 'hidden'
       }
@@ -228,6 +240,7 @@ export {
   notebooksSection,
   listHeading,
   rows,
+  emptyRow,
   row,
   groupHeading,
   groupGlyph,

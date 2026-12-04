@@ -281,8 +281,15 @@ function notifyExited(
  * @sideEffect Listens on the overlay and its track until the returned stop, and scrolls the track.
  */
 function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['side']): SlideGuard {
-  const heard = {isOwned: false, isPointerDown: false, hasSlidOff: false, wheelAt: Number.NEGATIVE_INFINITY};
+  const heard = {
+    isOwned: false,
+    isPointerDown: false,
+    isTouchDown: false,
+    hasSlidOff: false,
+    wheelAt: Number.NEGATIVE_INFINITY
+  };
   let frame = 0;
+  const keyboard = {frame: 0};
   const overlay = readOverlay();
   const track = overlay?.querySelector<HTMLElement>('[data-sheet-scroll]') ?? undefined;
   const resume = (): void => {
@@ -296,23 +303,40 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
   const onPointerUp = (): void => {
     heard.isPointerDown = false;
   };
+  // Native panning cancels the pointer before its first scroll, but the finger is still down.
+  const onTouch = (event: TouchEvent): void => {
+    heard.isTouchDown = event.touches.length > 0;
+  };
   const onWheel = (event: WheelEvent): void => {
     heard.wheelAt = event.timeStamp;
   };
   const onScroll = (event: Event): void => {
-    if (heard.isPointerDown || event.timeStamp - heard.wheelAt < WHEEL_REACH_MS) {
+    if (heard.isPointerDown || heard.isTouchDown || event.timeStamp - heard.wheelAt < WHEEL_REACH_MS) {
       heard.isOwned = true;
     }
   };
   const onSlidOff = (): void => {
     heard.hasSlidOff = true;
   };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Tab' || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    // Native Tab scrolling can strand the entry scroll before React Aria marks it complete.
+    cancelAnimationFrame(keyboard.frame);
+    keyboard.frame = requestAnimationFrame(() => {
+      if (!heard.isOwned && !heard.isPointerDown && !heard.isTouchDown) {
+        resume();
+      }
+    });
+  };
   const onScrollEnd = (): void => {
-    if (heard.isPointerDown) {
+    if (heard.isPointerDown || heard.isTouchDown) {
       return;
     }
     if (heard.isOwned) {
-      heard.isOwned = false;
+      // The native `scrollend` can precede React Aria's offscreen intersection and close request.
+      heard.isOwned = !checkIsPartlyOnScreen(readOverlay());
       return;
     }
     // React Aria jumps the sheet out of sight and then slides it in, and its own slide is left to it. A
@@ -326,10 +350,14 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
     });
   };
   overlay?.addEventListener('pointerdown', onPointerDown, {capture: true});
+  overlay?.addEventListener('keydown', onKeyDown, {capture: true});
+  overlay?.addEventListener('touchstart', onTouch, {capture: true, passive: true});
   overlay?.addEventListener('wheel', onWheel, {capture: true, passive: true});
   overlay?.addEventListener(SLID_OFF_EVENT, onSlidOff);
   document.addEventListener('pointerup', onPointerUp, {capture: true});
   document.addEventListener('pointercancel', onPointerUp, {capture: true});
+  document.addEventListener('touchend', onTouch, {capture: true, passive: true});
+  document.addEventListener('touchcancel', onTouch, {capture: true, passive: true});
   track?.addEventListener('scroll', onScroll, {passive: true});
   track?.addEventListener('scrollend', onScrollEnd);
   return {
@@ -343,11 +371,16 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
     },
     stop: () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(keyboard.frame);
       overlay?.removeEventListener('pointerdown', onPointerDown, {capture: true});
+      overlay?.removeEventListener('keydown', onKeyDown, {capture: true});
+      overlay?.removeEventListener('touchstart', onTouch, {capture: true});
       overlay?.removeEventListener('wheel', onWheel, {capture: true});
       overlay?.removeEventListener(SLID_OFF_EVENT, onSlidOff);
       document.removeEventListener('pointerup', onPointerUp, {capture: true});
       document.removeEventListener('pointercancel', onPointerUp, {capture: true});
+      document.removeEventListener('touchend', onTouch, {capture: true});
+      document.removeEventListener('touchcancel', onTouch, {capture: true});
       track?.removeEventListener('scroll', onScroll);
       track?.removeEventListener('scrollend', onScrollEnd);
     }

@@ -1,13 +1,12 @@
 /*
- * A published page's preview card: its preview cell or opening figure, as the page draws it, set on a
- * 1200 by 630 card of the figure's own surface. The image work happens in the recorder's browser, on a
- * canvas, so the image carries no image library: the figure is shot, its pixels read to find the
- * drawing, and the card drawn and encoded there.
+ * A published page's preview card: its preview cell or opening figure, as the page draws it, fitted to a
+ * 1200 by 630 card on the theme's page surface. The image work happens in the recorder's browser, on a
+ * canvas: the figure is shot, its pixels read to find the drawing, and the card drawn and encoded there.
  */
 
 import type {Locator, Page} from 'playwright-core';
 
-import {computeCardBox, computeCardFrame} from '#/record/previewFraming.ts';
+import {computeCardBox, computeCardFrame, INK_THRESHOLD} from '#/record/previewFraming.ts';
 import type {CardFrame, FrameAnchor, Rgb} from '#/record/previewFraming.ts';
 
 /*
@@ -29,7 +28,9 @@ export type PageCardOptions = {
   readonly framing?: CardFrame;
 };
 
-type Opening = {readonly figure: Locator; readonly anchor: FrameAnchor};
+export type PageCardOpening = {readonly figure: Locator; readonly anchor: FrameAnchor};
+
+type CardPixels = {width: number; height: number; data: string; hasInk: boolean};
 
 /*
  * Constants.
@@ -43,9 +44,6 @@ const CARD_PADDING = 24;
 
 /** Empty surface kept round the drawing, so its marks never touch the card's edge. */
 const TRIM_MARGIN = 24;
-
-/** A small figure is enlarged at most this far, so it stays sharp. */
-const MAX_UPSCALE = 2;
 
 /** The frames a page's figures draw in, in the order a card prefers them. */
 const FIGURE_FRAMES = 'iframe[title^="View of cell "], iframe[title^="Figure of cell "]';
@@ -65,17 +63,19 @@ const CODE_WITH_OUTPUT = `${SHOWN_CELLS}:has(pre[aria-label$=" source"]):has(ol[
 /** A block of code still waiting for its colors, which reads `done` once they are set. */
 const PENDING_CODE = 'pre[data-highlight="pending"]';
 
-/** How long a shot waits for the code in view to be colored, so a highlight that fails never hangs it. */
-const HIGHLIGHT_WAIT_MS = 5000;
+/** Bounds capture readiness so an unfinished drawing or highlight never holds a recording. */
+const CAPTURE_WAIT_MS = 5000;
+
+/** A restored width reaches ResizeObserver before its next painted frame. */
+const FIGURE_PAINT_FRAMES = 2;
 
 /** The page's title and summary. */
 const PAGE_HEADING = 'header:has(> h1)';
 
-const WHITE: Rgb = {red: 255, green: 255, blue: 255};
-
 /** Frame edges belong to the reader page, not the picture drawn on the card's own surface. */
 const CAPTURE_STYLE = `
   [data-page-bar] { visibility: hidden !important; }
+  [data-reader-section] { background: transparent !important; }
   [data-reader-section], [data-output-card],
   iframe[title^="View of cell "], iframe[title^="Figure of cell "] {
     outline: none !important;
@@ -98,20 +98,20 @@ export async function shootPageCard(
   page: Page,
   options: PageCardOptions = {}
 ): Promise<PageCard | undefined> {
-  const opening = (await findPreviewCell(page, options.previewCell)) ?? (await findOpening(page));
+  const opening = await findPageCardOpening(page, options.previewCell);
   if (opening === undefined) {
     return undefined;
   }
   const {figure, anchor} = opening;
   await figure.scrollIntoViewIfNeeded();
+  await waitForFigure(page, figure);
   await waitForCodeColors(page);
-  const surface = await readSurface(figure);
+  const surface = await readSurface(page);
   // A same-surface halo keeps fractional screenshot bounds from including the page behind the frame.
   const style = `${CAPTURE_STYLE} :root { --typerion-card-capture-surface: rgb(${surface.red} ${surface.green} ${surface.blue}); }`;
-  const shot = (await figure.screenshot({type: 'png', style})).toString('base64');
   const canvas = await page.context().newPage();
   try {
-    const image = await canvas.evaluate(readPixels, shot);
+    const {shot, image} = await readFigurePixels(figure, canvas, style, surface);
     const room = {
       width: CARD_SIZE.width - 2 * CARD_PADDING,
       height: CARD_SIZE.height - 2 * CARD_PADDING
@@ -125,7 +125,6 @@ export async function shootPageCard(
           TRIM_MARGIN
         ),
         room,
-        MAX_UPSCALE,
         anchor
       );
     return await canvas.evaluate(drawCard, {
@@ -143,11 +142,25 @@ export async function shootPageCard(
 }
 
 /**
+ * The element and anchor the card uses, shared with callers that wait for its theme redraw.
+ * @sideEffect Reads the page's current DOM.
+ */
+export async function findPageCardOpening(
+  page: Page,
+  previewCell: string | undefined
+): Promise<PageCardOpening | undefined> {
+  return (await findPreviewCell(page, previewCell)) ?? (await findOpening(page));
+}
+
+/**
  * The preview cell's part a card shows, or `undefined` when the page doesn't show the cell. A text cell
  * is taken whole. A SQL cell is its query. A data cell is its table without search and paging. Any
  * other cell is its figure, or whole with none.
  */
-async function findPreviewCell(page: Page, cellName: string | undefined): Promise<Opening | undefined> {
+async function findPreviewCell(
+  page: Page,
+  cellName: string | undefined
+): Promise<PageCardOpening | undefined> {
   if (cellName === undefined) {
     return undefined;
   }
@@ -158,7 +171,7 @@ async function findPreviewCell(page: Page, cellName: string | undefined): Promis
   if ((await cell.count()) === 0) {
     return undefined;
   }
-  const whole: Opening = {figure: cell, anchor: 'top'};
+  const whole: PageCardOpening = {figure: cell, anchor: 'top'};
   if ((await cell.locator(TEXT_PROSE).count()) > 0) {
     return whole;
   }
@@ -177,14 +190,18 @@ async function findPreviewCell(page: Page, cellName: string | undefined): Promis
 }
 
 /**
- * What the card opens with when no preview cell is shown: the page's first figure, whole, or with none
- * its first cell of code with what it printed or exported, which keeps its full width and is cut at the
- * card's foot when it runs long, or else the page's title and summary.
+ * What the card opens with when no preview cell is shown: the page's first figure or table, whole, or
+ * its first code cell with printed or exported values, which keeps its width and opening lines, or
+ * else the page's title and summary.
  */
-async function findOpening(page: Page): Promise<Opening | undefined> {
-  const candidates: readonly Opening[] = [
+async function findOpening(page: Page): Promise<PageCardOpening | undefined> {
+  const candidates: readonly PageCardOpening[] = [
     {figure: page.locator(FIGURE_FRAMES), anchor: 'whole'},
     {figure: page.locator(`${SHOWN_CELLS} :is(${IN_PAGE_FIGURES})`), anchor: 'whole'},
+    {
+      figure: page.locator(`${SHOWN_CELLS} [role="group"][aria-label^="Table of cell "] table`),
+      anchor: 'whole'
+    },
     {figure: page.locator(CODE_WITH_OUTPUT), anchor: 'top'},
     {figure: page.locator(PAGE_HEADING), anchor: 'whole'}
   ];
@@ -209,37 +226,86 @@ async function waitForCodeColors(page: Page): Promise<void> {
           return box.bottom <= 0 || box.top >= window.innerHeight;
         }),
       PENDING_CODE,
-      {timeout: HIGHLIGHT_WAIT_MS}
+      {timeout: CAPTURE_WAIT_MS}
     )
     .catch(() => undefined);
 }
 
-/** The color behind the figure: the nearest painted background above its frame, or white. */
-async function readSurface(figure: Locator): Promise<Rgb> {
-  const backgrounds = await figure.evaluate(element => {
-    const colors: string[] = [];
-    for (let node: Element | null = element; node !== null; node = node.parentElement) {
-      colors.push(getComputedStyle(node).backgroundColor);
-    }
-    return colors;
-  });
-  return backgrounds.map(readPaintedColor).find(color => color !== undefined) ?? WHITE;
+/**
+ * A width sweep can leave the chosen frame redrawing after its size has settled.
+ * @sideEffect Waits for the restored viewport and its completed drawing.
+ */
+async function waitForFigure(page: Page, figure: Locator): Promise<void> {
+  const element = await figure.elementHandle();
+  const frame = await element?.contentFrame();
+  if (element === null || frame === null || frame === undefined) {
+    return;
+  }
+  const width = await figure.evaluate(element => element.clientWidth);
+  await frame.waitForFunction(
+    ({width, paint}) => {
+      paint.frames = window.innerWidth === width ? paint.frames + 1 : 0;
+      return paint.frames >= paint.required;
+    },
+    {width, paint: {frames: 0, required: FIGURE_PAINT_FRAMES}},
+    {timeout: CAPTURE_WAIT_MS}
+  );
+  await page.waitForFunction(
+    element => element.closest('figure[data-pending]')?.getAttribute('data-pending') !== 'true',
+    element,
+    {timeout: CAPTURE_WAIT_MS}
+  );
 }
 
-/** A computed background as a color, or `undefined` for one that paints nothing. */
-export function readPaintedColor(background: string): Rgb | undefined {
-  const [red, green, blue, alpha = 1] = background.match(/[\d.]+/g)?.map(Number) ?? [];
-  if (red === undefined || green === undefined || blue === undefined || alpha === 0) {
-    return undefined;
+/** @sideEffect Waits on painted pixels, keeping empty redraws out of stored covers. */
+async function readFigurePixels(
+  figure: Locator,
+  canvas: Page,
+  style: string,
+  surface: Rgb
+): Promise<{shot: string; image: CardPixels}> {
+  const deadline = performance.now() + CAPTURE_WAIT_MS;
+  while (performance.now() < deadline) {
+    await figure.page().bringToFront();
+    const shot = (
+      await figure.screenshot({type: 'png', style, timeout: Math.max(1, deadline - performance.now())})
+    ).toString('base64');
+    const image = await canvas.evaluate(readPixels, {shot, surface, threshold: INK_THRESHOLD});
+    if (image.hasInk) {
+      return {shot, image};
+    }
   }
-  return {red, green, blue};
+  throw new Error('The chosen figure did not finish painting its cover.');
+}
+
+/** Resolves the page's tokens and translucent backgrounds in the browser's color space. */
+async function readSurface(page: Page): Promise<Rgb> {
+  return page.evaluate(() => {
+    const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+    context.fillStyle = 'Canvas';
+    context.fillRect(0, 0, 1, 1);
+    for (const element of [document.documentElement, document.body]) {
+      context.fillStyle = getComputedStyle(element).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+    }
+    const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+    return {red, green, blue};
+  });
 }
 
 /**
  * Runs in the canvas page: the shot's pixels at one pixel a CSS pixel, which is enough to find where
  * its drawing is.
  */
-async function readPixels(shot: string): Promise<{width: number; height: number; data: string}> {
+async function readPixels({
+  shot,
+  surface,
+  threshold
+}: {
+  shot: string;
+  surface: Rgb;
+  threshold: number;
+}): Promise<CardPixels> {
   const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
   const width = Math.round(bitmap.width / devicePixelRatio);
   const height = Math.round(bitmap.height / devicePixelRatio);
@@ -247,12 +313,30 @@ async function readPixels(shot: string): Promise<{width: number; height: number;
   const context = canvas.getContext('2d')!;
   context.drawImage(bitmap, 0, 0, width, height);
   const {data} = context.getImageData(0, 0, width, height);
+  // Mutable offsets avoid allocating a color object for each pixel.
+  let hasInk = false;
+  for (let at = 0; at < data.length; at += 4) {
+    if (
+      data[at + 3] !== 0 &&
+      Math.max(
+        Math.abs(data[at]! - surface.red),
+        Math.abs(data[at + 1]! - surface.green),
+        Math.abs(data[at + 2]! - surface.blue)
+      ) > threshold
+    ) {
+      hasInk = true;
+      break;
+    }
+  }
+  if (!hasInk) {
+    return {width, height, data: '', hasInk};
+  }
   // In chunks, since one call can't take every byte as an argument.
   const chunks: string[] = [];
   for (let start = 0; start < data.length; start += 32_768) {
     chunks.push(String.fromCharCode(...data.subarray(start, start + 32_768)));
   }
-  return {width, height, data: btoa(chunks.join(''))};
+  return {width, height, data: btoa(chunks.join('')), hasInk};
 }
 
 /**

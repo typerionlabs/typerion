@@ -22,6 +22,10 @@ Before measuring a restored notebook's reload paints, wait for both the saved dr
 initial type check. Saving alone does not settle the checker worker's imports. WebKit can report
 navigation-cancelled worker downloads as access-control errors. Keep the console guard strict.
 
+Pending-shell box comparisons start once optional fonts settle, so they compare the pending and live
+shells in the same font. Layout-shift observation still starts at navigation. Keep prose preparation
+held until the pending font-ready baseline has painted.
+
 Reload guards wait for the live check line, not matching words anywhere on the page. The inert saved
 paint retains the last check's text but strips live roles and IDs. Hold the draft chunk to exercise
 that interval, then keep sampling the real status and returning cells through the new check.
@@ -151,11 +155,13 @@ archive fails instead of reaching a mirror. On a cache miss, a test job emits a 
 missing key, then installs from the mirrors with preparation's fatal index refresh, three fetch
 retries and IPv4 policy. This fallback keeps a cache-visibility failure from blocking every shard.
 Playwright's `install-deps --dry-run` verifies the installed set on either path.
-Browser binaries install separately, without `--with-deps`.
+Browser binaries install separately, without `--with-deps`. Both system-package preparation and
+binary installation include Chromium, Firefox and WebKit. Changing that browser set invalidates
+the system-package cache, even when the Playwright version stays the same.
 
-Chromium uses a certificate-pinned local
-proxy to preserve browser caching. WebKit uses context routing: Linux WebKit does not honor
-`ignoreHTTPSErrors` for every cross-origin frame request through the proxy.
+Chromium uses a certificate-pinned local proxy to preserve browser caching. Firefox and WebKit use
+context routing instead: Chromium's per-launch certificate pin does not apply to them, and Linux
+WebKit rejects some cross-origin proxy requests even with `ignoreHTTPSErrors`.
 Linux WebKit's emulated user agent matches its native Linux platform, keeping app shortcuts and
 Playwright's `ControlOrMeta` modifier consistent.
 The drawer appearance spec disables Chromium's LCD text rendering so a layer handoff compares
@@ -235,6 +241,11 @@ Matplotlib zoom in Chromium and WebKit. `chartGestures.touch.spec.ts` proves pho
 held brushing, pinch zoom, hints and reset through the real language lanes.
 The reader's recording regression checks that a figure draw failure remains a failed-cell fact with an
 error string, without pinning the message's wording or punctuation.
+Reader-island and recording fixtures produce records in Chromium, matching the publishing recorder,
+then exercise the saved page in each target engine. Firefox and WebKit checks consume those records
+rather than running the recorder in those engines.
+Formula paint checks respect a face's `font-display: block` period. Its fallback boxes have geometry,
+but its glyphs are not painted.
 `CellEditor.browser.test.tsx`, `lib/nearScreen.test.ts` and `NotebookArticle.browser.test.tsx` also run
 in WebKit for deferred editor focus and near-screen admission.
 `matplotlibChart.test.ts` skips WebKit on Linux because Matplotlib's native libraries intermittently
@@ -246,6 +257,9 @@ label must keep its first letters once it overflows.
 Tests that inspect resting feedback must move the pointer away first. Removing a hovered control
 does not move the browser's pointer, so its replacement can inherit hover. In forced colors,
 buttons draw a dotted hover contour and a solid keyboard-focus ring.
+
+Speech tests settle the polite announcer's native startup before replacing its clock or observing new
+messages. Earlier cases' queued announcements must finish before the next observation starts.
 
 Idle-preparation tests use non-interactive probes and explicitly release idle callbacks, held loads
 and fake timers. Intent tests move the pointer away before mounting a trigger, then hover it
@@ -435,7 +449,7 @@ Clear the default macOS cache with `rm -rf "$HOME/Library/Caches/typerion-test-a
 Linux cache with `rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets"`. With an override,
 delete that directory instead. The next fill or test run recreates it.
 
-Local e2e browsers and persistent runtime-file profiles use Mockttp over the same cache to preserve
-the browser's native HTTP cache. Vitest contexts use route replay. Proxy certificates are trusted only
-by the test browser. Upstream downloads still verify TLS.
+Local e2e Chromium browsers and persistent runtime-file profiles use Mockttp over the same cache to
+preserve the browser's native HTTP cache. Other e2e engines and Vitest contexts use route replay.
+Proxy certificates are trusted only by the test browser. Upstream downloads still verify TLS.
 Replays declare the decoded body length, so cached streaming reads retain every pinned byte.

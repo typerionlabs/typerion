@@ -1,7 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {settingsGlyph} from '#/deferredGlyphs.tsx';
-import {closeGlyph} from '#/glyphs.tsx';
+import {closeGlyph, playGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {Example, focusForTooltip, hoverForTooltip, pressFirst, Row} from '#/storybook.fixture.tsx';
 
@@ -33,6 +33,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Pending: Story = {args: {isPending: true}};
+
+export const AccentGlyph: Story = {
+  name: 'Accent glyph',
+  args: {glyph: playGlyph, label: 'Run all', shortcut: undefined, variant: 'secondary'},
+  render: args => <IconButton {...args} glyphTone="accent" />
+};
 
 /** Every look at both sizes. */
 export const Looks: Story = {

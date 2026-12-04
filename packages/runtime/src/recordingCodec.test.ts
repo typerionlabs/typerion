@@ -108,7 +108,8 @@ const SNAPSHOT: RecordedViewSnapshot = {
     ['e\u0301', {status: 'skipped', blockedBy: 'é', waitingForFile: 'Source', logs: [], omittedLogs: 0}],
     ['图 😀', {...FINISHED, display: undefined}]
   ]),
-  omitted: ['pending']
+  omitted: ['pending'],
+  images: [{src: 'original.jpg', width: 40, height: 80}]
 };
 
 const IDENTITY: RecordedViewIdentity = {
@@ -120,6 +121,23 @@ const IDENTITY: RecordedViewIdentity = {
 /*
  * Tests.
  */
+
+test('refuses a view image whose content-addressed asset is not an image', async () => {
+  const json = JSON.stringify({kind: 'vega-lite', specJson: VEGA_SPEC});
+  const hash = await hashText(json);
+  const snapshot = {
+    ...SNAPSHOT,
+    cells: new Map(SNAPSHOT.cells).set('图 😀', {
+      ...FINISHED,
+      display: undefined,
+      viewImage: {hash, description: 'Saved canvas'}
+    })
+  };
+  const {manifest, assets} = await serializeRecordedView(snapshot);
+  const files = new Map(assets).set(hash, json);
+
+  await expect(readRecordedView(manifest, IDENTITY, async key => files.get(key))).rejects.toThrow();
+});
 
 describe('recorded view JSON transport', () => {
   test('roundtrips raw names and genuine visible values with separate deduplicated figures', async () => {

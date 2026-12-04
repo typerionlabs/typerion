@@ -3,8 +3,8 @@ import {useHotkey} from '@tanstack/react-hotkeys';
 import {replaceEqualDeep, useQueries, useQueryClient} from '@tanstack/react-query';
 import {createLazyPart, useIntentPreparation, useIsHydrated, useNeededPart} from '@typerionlabs/ui';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
-import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
-import type {ReactNode} from 'react';
+import {useContext, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import type {ComponentProps, ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
@@ -87,6 +87,18 @@ export function AppShell({
   sidebarMount?: DeferredSidebarProps;
   children: ReactNode;
 }) {
+  const shell = useContext(ShellContext);
+  if (shell !== undefined && sidebarMount === undefined) {
+    return children;
+  }
+  return (
+    <OwnedShell currentId={currentId} sidebarMount={sidebarMount}>
+      {children}
+    </OwnedShell>
+  );
+}
+
+function OwnedShell({currentId, sidebarMount, children}: ComponentProps<typeof AppShell>) {
   const {host} = useApp();
   useDialogPreparation(sidebarMount);
   const store = useAppStore();
@@ -231,6 +243,9 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
   const activeOwnership = computeGroupOwnership(host, groups, ownership);
   if (activeOwnership !== ownership) {
     setOwnership(activeOwnership);
+    setRemovals(
+      previous => new Map([...previous].filter(([owner]) => activeOwnership.groups.includes(owner)))
+    );
   }
   const keys = activeOwnership.groups.map(owner => [
     ...NOTEBOOKS_QUERY_KEY,

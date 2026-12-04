@@ -3,13 +3,19 @@ import {createFirstRenderCapture, serializeRecordedView} from '@typerionlabs/run
 import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 
 import type {ReaderRecording} from '#/readerRecording.ts';
+import type {NotebookReaderSource} from '#/types/reader.ts';
 
 /** The first-render capture for one recorder-driven reader. */
 export function createReaderRecording(
   identity: RecordedViewIdentity,
-  recorder: PageRecorder
+  recorder: PageRecorder,
+  source: NotebookReaderSource
 ): ReaderRecording {
   const open: {stop: (() => void) | undefined} = {stop: undefined};
+  recorder.pictureSource = {
+    cells: source.page.cells,
+    hasImports: source.program.imports !== undefined
+  };
   return {
     begin: (runs, runId, exportTable) => {
       // A runtime that restarts runs again, and the newest run is the one a recorder gets.

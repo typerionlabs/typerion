@@ -23,9 +23,17 @@ export function changeReaderControl(
   controlId: number,
   value: ControlValue
 ): void {
-  const isTaken = runtime !== undefined && runs.read().load === 'ready';
+  const run = runs.read();
+  const cell = run.cells.get(cellName);
+  const isRecordedControl =
+    cell?.hasRecordedResult === true && !cell.controlState.some(control => control.id === controlId);
+  // File choices already wait in the host until their live field exists.
+  const shouldSend = !isRecordedControl || (typeof value === 'object' && 'files' in value);
+  const isTaken = runtime !== undefined && run.load === 'ready' && shouldSend;
   noteAct(runs);
-  runtime?.setControl(cellName, controlId, value);
+  if (shouldSend) {
+    runtime?.setControl(cellName, controlId, value);
+  }
   runs.update(current => {
     const moved = sendControlValue(current, cellName, controlId, value);
     return isTaken ? moved : holdUnsentMove(moved, cellName, controlId);

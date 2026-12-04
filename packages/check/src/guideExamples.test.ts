@@ -7,6 +7,7 @@ import {createLibraryResolver} from '@typerionlabs/library';
 import {GUIDE_TOPICS, readGuideTopic} from '@typerionlabs/library/guide';
 import {describe, expect, it} from 'vite-plus/test';
 
+import {computeCacheRoot} from '#/cache.ts';
 import {computeWebRCacheDir, loadRParser} from '#/rParser.ts';
 
 /*
@@ -80,7 +81,11 @@ async function loadExampleRParser(): Promise<RParserOutcome> {
   if (!IS_WEBR_RUN) {
     return {kind: 'skipped'};
   }
-  return loadRParser({cacheDir: computeWebRCacheDir(homedir()), fetch, report: () => {}});
+  return loadRParser({
+    cacheDir: computeWebRCacheDir(computeCacheRoot(process.platform, homedir())),
+    fetch,
+    report: () => {}
+  });
 }
 
 /** An example names no npm package, so a test never waits on the network. */

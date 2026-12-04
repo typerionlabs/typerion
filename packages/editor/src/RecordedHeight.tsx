@@ -73,8 +73,7 @@ const pending = css({
   fontSize: 'note',
   color: 'text.muted',
   pointerEvents: 'none',
-  opacity: 'hidden',
-  animation: 'ty-appear token(durations.immediate) linear token(durations.appearDelay) forwards',
+  '& svg': {opacity: 'visible', animation: 'ty-spin token(durations.spin) steps(8) infinite'},
   _motionReduce: {
     '& svg': {animation: 'none', opacity: 'visible'}
   }

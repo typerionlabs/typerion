@@ -137,6 +137,13 @@ for (const article of ARTICLES) {
 
     await page.goto(`/${article}`);
     await waitForHydration(page);
+    const control = page
+      .getByRole('list', {name: /^Controls of cell /})
+      .locator(':is(input, button):visible:enabled')
+      .first();
+    if ((await control.count()) > 0) {
+      await control.evaluate(element => (element as HTMLElement).focus({preventScroll: true}));
+    }
     for (const {title, sizingKey} of frames) {
       // The figure survives the handoff from its recorded sizer to its live frame.
       await page
@@ -145,7 +152,7 @@ for (const article of ARTICLES) {
           has: page.locator(`iframe[title="${title}"], [data-recorded-height="${sizingKey}"]`)
         })
         .first()
-        .scrollIntoViewIfNeeded();
+        .evaluate(element => element.scrollIntoView({block: 'center'}));
       const frame = page.locator(`iframe[title="${title}"]`);
       await expect(frame).toBeAttached({timeout: DRAW_MS});
       await expect
@@ -306,29 +313,25 @@ function recordFormulaFrames(faces: readonly FormulaFace[]): void {
   }
   const browser = window as FormulaFrameWindow;
   browser.formulaFrames = [];
-  const checkHasLoaded = (): boolean =>
-    faces.every(({family, style, weight}) =>
-      [...document.fonts].some(
-        face =>
-          face.family === family && face.style === style && face.weight === weight && face.status === 'loaded'
-      )
-    );
   const record = (hasLoaded: boolean): void => {
     const formulas = [...document.querySelectorAll('.katex')];
-    if (formulas.length > 0) {
-      browser.formulaFrames?.push(
-        formulas
-          .map(
-            formula => `${formula.getBoundingClientRect().width}x${formula.getBoundingClientRect().height}`
-          )
-          .join(' ')
-      );
+    const geometry = formulas
+      .map(formula => `${formula.getBoundingClientRect().width}x${formula.getBoundingClientRect().height}`)
+      .join(' ');
+    const availableFaces = [...document.fonts];
+    const formulaFaces = faces.map(({family, style, weight}) =>
+      availableFaces.find(face => face.family === family && face.style === style && face.weight === weight)
+    );
+    // A blocking face reserves fallback metrics while its glyphs remain invisible.
+    const hasBlockedFace = formulaFaces.some(face => face?.display === 'block' && face.status === 'loading');
+    if (formulas.length > 0 && !hasBlockedFace) {
+      browser.formulaFrames?.push(geometry);
     }
     if (hasLoaded && formulas.length > 0) {
       browser.formulaFrames?.push('done');
       return;
     }
-    const isLoaded = checkHasLoaded();
+    const isLoaded = formulaFaces.every(face => face?.status === 'loaded');
     requestAnimationFrame(() => record(isLoaded));
   };
   requestAnimationFrame(() => record(false));

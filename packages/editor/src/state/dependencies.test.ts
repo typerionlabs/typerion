@@ -1,14 +1,18 @@
 import type {Notebook} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
-import {notebookClosed, notebookOpened} from '#/state/cells.ts';
+import {checkLanded, notebookClosed, notebookOpened} from '#/state/cells.ts';
+import {checkStarted} from '#/state/check.ts';
 import {
   cranNeedsHeard,
   cranPinsRemoved,
   dependenciesSlice,
   draftPanelChanged,
   panelHeldForReopen,
-  panelHoldDropped
+  panelHoldDropped,
+  packageVersionCheckStarted,
+  packageVersionCheckApplied,
+  packageVersionCheckEnded
 } from '#/state/dependencies.ts';
 import {notebookLaidOut} from '#/state/notebook.ts';
 
@@ -68,6 +72,32 @@ test('History belongs to its notebook, across engine reopens but not another not
   expect(reduceReopen(reducer(reopened, draftPanelChanged(undefined)), 'pins').panel).toBeUndefined();
 });
 
+test('the host panel follows notebook switches until explicitly closed', () => {
+  const {reducer} = dependenciesSlice;
+  const chosen = reducer(undefined, draftPanelChanged('host'));
+  const switched = reduceReopen(chosen, 'another');
+  expect(switched.panel).toBe('host');
+  expect(reduceReopen(switched, 'pins').panel).toBe('host');
+  expect(reduceReopen(reducer(switched, draftPanelChanged(undefined)), 'pins').panel).toBeUndefined();
+});
+
+test('version pending survives old checks and the install delay, ending only on its notebook check', () => {
+  const {reducer} = dependenciesSlice;
+  const landed = checkLanded({
+    cells: {},
+    summary: {kind: 'checked', errorCount: 0, checkMs: 1, notebookProblem: undefined},
+    valueExports: undefined
+  });
+  const preview = reducer(undefined, packageVersionCheckStarted('first'));
+  expect(reducer(preview, landed).versionChecks).toEqual({first: 'preview'});
+  const scheduled = reducer(preview, packageVersionCheckApplied('first'));
+  expect(reducer(scheduled, landed).versionChecks).toEqual({first: 'scheduled'});
+  const checking = reducer(scheduled, checkStarted());
+  const second = reducer(checking, packageVersionCheckStarted('second'));
+  expect(reducer(second, landed).versionChecks).toEqual({second: 'preview'});
+  expect(reducer(second, packageVersionCheckEnded('second')).versionChecks).toEqual({first: 'checking'});
+  expect(reducer(second, notebookClosed()).versionChecks).toEqual({});
+});
 /*
  * Helpers.
  */

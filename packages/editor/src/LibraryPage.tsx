@@ -10,6 +10,7 @@ import type {ConstantEntry} from '#/ConstantsArticle.tsx';
 import {CopyProblem, useNotebookCopy} from '#/EditCopyButton.tsx';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookReader} from '#/NotebookReader.tsx';
+import {EDIT_COPY_LABEL} from '#/notebookWords.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import type {ReadRecordedFigure} from '#/recordedFigures.ts';
@@ -142,7 +143,7 @@ function NotebookPage({
   const actions = [
     {
       id: 'edit-copy',
-      label: 'Edit a copy',
+      label: EDIT_COPY_LABEL,
       glyph: renameGlyph,
       isPending: copying.isPending,
       onAction: () => void copying.editCopy()

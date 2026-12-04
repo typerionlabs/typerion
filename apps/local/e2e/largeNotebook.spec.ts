@@ -82,6 +82,8 @@ const TYPING_CELL = 'cell-496';
 const TYPED_KEYS = ' // typed';
 const SCROLL_STEPS = 20;
 const SCROLL_STEP_PX = 700;
+/** Starting all cells must leave the scroll observation its own readiness window. */
+const SCROLL_TEST_MS = TEST_READY_MS * 2;
 
 const ROUTE_CHUNK_PATTERN = /\/assets\/.*\.js$/;
 const RELOAD_KEY_PREFIX = 'tanstack_router_reload';
@@ -254,7 +256,7 @@ test(
 test('maximum-count: PoC 500 TypeScript cells scroll without filtered layout shifts', async ({
   page
 }, testInfo) => {
-  test.setTimeout(TEST_READY_MS);
+  test.setTimeout(SCROLL_TEST_MS);
   const observations: {lastRun?: string; wheelMs?: number; shifts?: ShiftStats} = {};
   try {
     await openNotebookText(page, 'scroll-notebook.typerion.md', makeScrollNotebook());

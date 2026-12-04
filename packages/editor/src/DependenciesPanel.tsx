@@ -1,19 +1,26 @@
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Lock} from '@typerionlabs/format';
-import {announce, Button, ButtonLink, SidePanel} from '@typerionlabs/ui';
-import {useRef, useState} from 'react';
+import {computeCellAnchor} from '@typerionlabs/format/text-targets';
+import {
+  announce,
+  Button,
+  ButtonLink,
+  DisclosureRow,
+  Popover,
+  PopoverTrigger,
+  SidePanel
+} from '@typerionlabs/ui';
+import {useId, useRef, useState} from 'react';
 
 import {AddPackageForm} from '#/AddPackageForm.tsx';
 import {computePackageRows} from '#/dependencyRows.ts';
 import type {Dependencies, NodeRow, PackageRow} from '#/dependencyRows.ts';
 import {
   cranPinsRemoved,
-  packageVersionChosen,
   panelHeldForReopen,
   panelHoldDropped,
   selectCranUsers,
-  selectDependencies,
-  selectPackageChoice
+  selectDependencies
 } from '#/state/dependencies.ts';
 import {selectCellLanguages} from '#/state/notebook.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -22,6 +29,7 @@ import type {NotebookStore} from '#/types/host.ts';
 import {VersionChooser} from '#/VersionChooser.tsx';
 import type {VersionChooserProps} from '#/VersionChooser.tsx';
 import {css} from '#styled-system/css/index.js';
+import {link} from '#styled-system/recipes/index.js';
 
 /*
  * Constants.
@@ -32,8 +40,7 @@ const CHANGED_PIN_REFUSAL = "This notebook couldn't take the changed pin. Reopen
 const SOURCE_LABELS = {
   npm: 'npm',
   pypi: 'PyPI',
-  cran: 'CRAN, built for webR',
-  python: 'Comes with Typerion’s Python'
+  cran: 'CRAN, built for webR'
 };
 /** What stands where a package's version would, for a node the library holds. */
 const NODE_ORIGIN_LABELS = {notebook: 'From the library', constants: 'Comes with Typerion'} as const;
@@ -76,6 +83,11 @@ export function DependenciesPanel({
 }) {
   const [problem, setProblem] = useState<string | undefined>();
   const contentRef = useRef<HTMLDivElement>(null);
+  const pendingCell = useRef<string | undefined>(undefined);
+  const followCell = (name: string): void => {
+    pendingCell.current = name;
+    onClose();
+  };
   const languages = useEditorSelector(selectCellLanguages);
   const dispatch = useEditorDispatch();
   const finish = (names: readonly string[]): void => {
@@ -136,7 +148,6 @@ export function DependenciesPanel({
     }
   };
   const unusedRows = dependencies.rows.filter(row => row.isUnused);
-  const isEmpty = dependencies.rows.length === 0 && dependencies.nodes.length === 0;
   // One press for every unused pin, offered once there is more than one.
   const removeUnused =
     unusedRows.length > 1 ? (
@@ -145,13 +156,20 @@ export function DependenciesPanel({
       </Button>
     ) : undefined;
   return (
-    <SidePanel title="Dependencies" isOpen={isOpen} onClose={onClose} actions={removeUnused}>
+    <SidePanel
+      title="Dependencies"
+      isOpen={isOpen}
+      onClose={onClose}
+      actions={removeUnused}
+      onExited={() => {
+        const name = pendingCell.current;
+        pendingCell.current = undefined;
+        if (name !== undefined) {
+          window.location.hash = computeCellAnchor(name);
+        }
+      }}
+    >
       <div ref={contentRef} className={panelContent}>
-        <p className={meta}>
-          {isEmpty
-            ? 'Import a package or notebook from a cell to add it here.'
-            : 'Each package is pinned to the version every reader of this notebook runs.'}
-        </p>
         {problem !== undefined && (
           <p role="alert" className={failure}>
             {problem}
@@ -169,6 +187,7 @@ export function DependenciesPanel({
               api={api}
               rows={rows}
               onRemove={row => removePackages([row])}
+              onFollowCell={followCell}
             />
           );
         })}
@@ -183,6 +202,7 @@ export function DependenciesPanel({
                   path={readNodePath(row.specifier)}
                   isRemoving={removingNode === row.specifier}
                   onRemove={() => void removeNotebook(row.specifier)}
+                  onFollowCell={followCell}
                 />
               ))}
             </ul>
@@ -201,12 +221,14 @@ function NodeItem({
   row,
   path,
   isRemoving,
-  onRemove
+  onRemove,
+  onFollowCell
 }: {
   readonly row: NodeRow;
   readonly path: string | undefined;
   readonly isRemoving: boolean;
   readonly onRemove: () => void;
+  readonly onFollowCell: (name: string) => void;
 }) {
   const name = readNodeName(row.specifier);
   const origin = readNodeOrigin(row, name);
@@ -218,7 +240,7 @@ function NodeItem({
         {origin !== undefined && <span>{origin}</span>}
       </div>
       <p className={meta}>
-        {describeNode(row, name)} · {describeNodeUse(row)}
+        {describeNode(row, name)} · <CellUse names={row.cellNames} onFollow={onFollowCell} />
       </p>
       {(path !== undefined || checkIsNodeUnimported(row)) && (
         <div className={nodeActions}>
@@ -243,50 +265,91 @@ function PackageSection({
   section,
   api,
   rows,
-  onRemove
+  onRemove,
+  onFollowCell
 }: {
   readonly section: (typeof SECTIONS)[number];
   readonly api: DraftActionApi;
   readonly rows: readonly PackageRow[];
   readonly onRemove: (row: PackageRow) => void;
+  readonly onFollowCell: (name: string) => void;
 }) {
   const [isAdding, setIsAdding] = useState(false);
   const addRef = useRef<HTMLButtonElement>(null);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const groupId = useId();
+  const direct = rows.filter(row => row.origin !== 'resolved' || (row.cellNames?.length ?? 0) > 0);
+  const indirect = rows.filter(row => row.origin === 'resolved' && (row.cellNames?.length ?? 0) === 0);
   return (
-    <section className={panelContent}>
-      <div className={packageHeading}>
-        <h3 className={sectionHeading}>{section.title}</h3>
-        <Button
-          ref={addRef}
-          size="sm"
-          aria-label={section.source === 'cran' ? 'Add an R package' : `Add a ${section.title} package`}
-          aria-expanded={isAdding}
-          onPress={() => setIsAdding(!isAdding)}
-        >
-          Add
-        </Button>
+    <section className={languageSection}>
+      <div className={languageHeading}>
+        <div className={languageTitle}>
+          <h3 className={sectionHeading}>{section.title}</h3>
+          <span className={registry}>{SOURCE_LABELS[section.source]}</span>
+        </div>
+        <PopoverTrigger isOpen={isAdding} onOpenChange={setIsAdding}>
+          <Button
+            ref={addRef}
+            size="sm"
+            aria-haspopup="dialog"
+            aria-label={section.source === 'cran' ? 'Add an R package' : `Add a ${section.title} package`}
+          >
+            Add
+          </Button>
+          <Popover
+            label={section.source === 'cran' ? 'Add an R package' : `Add a ${section.title} package`}
+            placement="bottom end"
+            isNonModal
+          >
+            <AddPackageForm
+              api={api}
+              source={section.source}
+              onDone={() => {
+                setIsAdding(false);
+                addRef.current?.focus({preventScroll: true});
+              }}
+            />
+          </Popover>
+        </PopoverTrigger>
       </div>
-      {isAdding && (
-        <AddPackageForm
-          api={api}
-          source={section.source}
-          onDone={() => {
-            setIsAdding(false);
-            addRef.current?.focus();
-          }}
-        />
-      )}
-      {rows.length === 0 && <p className={meta}>None yet.</p>}
       <ul className={packageList} aria-label={`${section.title} packages`}>
-        {rows.map(row => (
+        {direct.map(row => (
           <PackageItem
             key={`${row.source}:${row.name}:${row.from ?? ''}`}
             row={row}
             api={api}
             onRemove={() => onRemove(row)}
+            onFollowCell={onFollowCell}
           />
         ))}
       </ul>
+      {indirect.length > 0 && (
+        <>
+          <DisclosureRow
+            label={`${indirect.length} sub-dependencies`}
+            isExpanded={isExpanded}
+            controls={isExpanded ? groupId : undefined}
+            onPress={() => setIsExpanded(!isExpanded)}
+          />
+          {isExpanded && (
+            <ul
+              id={groupId}
+              className={`${packageList} ${nestedPackages}`}
+              aria-label={`${section.title} sub-dependencies`}
+            >
+              {indirect.map(row => (
+                <PackageItem
+                  key={`${row.source}:${row.name}:${row.from ?? ''}`}
+                  row={row}
+                  api={api}
+                  onRemove={() => onRemove(row)}
+                  onFollowCell={onFollowCell}
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -294,63 +357,93 @@ function PackageSection({
 function PackageItem({
   row,
   api,
-  onRemove
+  onRemove,
+  onFollowCell
 }: {
   readonly row: PackageRow;
   readonly api: DraftActionApi;
   readonly onRemove: () => void;
+  readonly onFollowCell: (name: string) => void;
 }) {
-  const choosing = useEditorSelector(selectPackageChoice);
-  const dispatch = useEditorDispatch();
-  const isChoosing = choosing?.source === row.source && choosing.name === row.name;
-  const versionRef = useRef<HTMLButtonElement>(null);
   const choice = readVersionChoice(row);
+  const description = [describeUse(row), row.failure].filter(text => text !== undefined).join(' · ');
+  const fullDescription =
+    row.neededBy !== undefined && row.neededBy.length > 0
+      ? [`Needed by ${row.neededBy.join(', ')}`, row.failure].filter(text => text !== undefined).join(' · ')
+      : description;
+  const content = <PackageUse row={row} onFollow={onFollowCell} />;
   return (
-    <li className={packageItem}>
-      <div className={packageHeading}>
-        <code>{row.name}</code>
-        {choice !== undefined ? (
-          <Button
-            ref={versionRef}
-            size="sm"
-            aria-expanded={isChoosing}
-            aria-label={`${row.name}, pinned to ${row.version}. Change version`}
-            onPress={() => {
-              if (isChoosing) {
-                dispatch(packageVersionChosen(undefined));
-                return;
-              }
-              dispatch(packageVersionChosen({source: choice.source, name: row.name}));
-            }}
-          >
-            {row.version}
-          </Button>
-        ) : (
-          <span>{row.version}</span>
-        )}
-      </div>
-      <p className={meta}>
-        {SOURCE_LABELS[row.source]} · {describeUse(row)}
-      </p>
-      {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
+    <li className={packageRow}>
+      <code className={packageName} title={row.name}>
+        {row.name}
+      </code>
+      {choice !== undefined ? (
+        <VersionChooser api={api} {...choice} name={row.name} description={content} />
+      ) : (
+        <>
+          <span className={plainVersion}>{row.version}</span>
+          <p className={packageMeta} title={fullDescription}>
+            <span aria-hidden={fullDescription !== description || undefined}>{content}</span>
+            {fullDescription !== description && <span className={visuallyHidden}>{fullDescription}</span>}
+          </p>
+        </>
+      )}
       {row.isUnused && (
         <Button size="sm" aria-label={`Remove ${row.name}`} onPress={onRemove}>
           Remove
         </Button>
       )}
-      {isChoosing && choice !== undefined && (
-        <VersionChooser
-          key={row.version}
-          api={api}
-          {...choice}
-          name={row.name}
-          onDone={() => {
-            dispatch(packageVersionChosen(undefined));
-            versionRef.current?.focus();
-          }}
-        />
-      )}
     </li>
+  );
+}
+
+function PackageUse({row, onFollow}: {readonly row: PackageRow; readonly onFollow: (name: string) => void}) {
+  const usage =
+    row.from === undefined && (row.cellNames?.length ?? 0) > 0 ? (
+      <CellUse names={row.cellNames ?? []} onFollow={onFollow} />
+    ) : (
+      describeUse(row)
+    );
+  return (
+    <>
+      {usage}
+      {row.failure !== undefined && <> · {row.failure}</>}
+    </>
+  );
+}
+
+function CellUse({
+  names,
+  onFollow
+}: {
+  readonly names: readonly string[];
+  readonly onFollow: (name: string) => void;
+}) {
+  if (names.length === 0) {
+    return <>Not imported by any cell</>;
+  }
+  return (
+    <>
+      Used in{' '}
+      {names.map((name, index) => (
+        <span key={name}>
+          {index > 0 && ', '}
+          <a
+            className={link()}
+            href={`#${computeCellAnchor(name)}`}
+            onClick={event => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+              }
+              event.preventDefault();
+              onFollow(name);
+            }}
+          >
+            <code>{name}</code>
+          </a>
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -359,12 +452,71 @@ function PackageItem({
  */
 
 const panelContent = css({display: 'flex', flexDirection: 'column', gap: 'sidePanel.gap'});
+const languageSection = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'sidePanel.gap',
+  '& + section': {
+    marginTop: 'sidePanel',
+    paddingTop: 'sidePanel',
+    borderTopWidth: 'control',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border'
+  }
+});
+const languageHeading = css({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'control.gap',
+  '& > button': {whiteSpace: 'nowrap', flexShrink: '0'}
+});
+const languageTitle = css({minWidth: 'none'});
+const registry = css({fontSize: 'hint', color: 'text.muted'});
+const packageRow = css({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) max-content',
+  // Remove shares the metadata row, so a late check result cannot change its height.
+  gridTemplateRows: '{sizes.control.sm} {sizes.control.sm}',
+  _pointerCoarse: {gridTemplateRows: '{sizes.touchTarget} {sizes.touchTarget}'},
+  alignItems: 'center',
+  columnGap: 'control.gap',
+  rowGap: 'field.gap',
+  minWidth: 'none'
+});
+const packageName = css({
+  minWidth: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontSize: 'note'
+});
+const plainVersion = css({
+  whiteSpace: 'nowrap',
+  textAlign: 'end',
+  justifySelf: 'end',
+  fontSize: 'control.sm',
+  fontVariantNumeric: 'tabular-nums',
+  _pointerCoarse: {minHeight: 'touchTarget', display: 'flex', alignItems: 'center'}
+});
+const packageMeta = css({
+  gridColumn: '1',
+  minWidth: 'none',
+  minHeight: 'readout.line',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontSize: 'hint',
+  color: 'text.muted'
+});
+const visuallyHidden = css({srOnly: true});
 const packageList = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'sidePanel',
   listStyle: 'none'
 });
+const nestedPackages = css({'& > li > code': {marginInlineStart: 'valueTree.indent'}});
 const packageItem = css({
   display: 'flex',
   flexDirection: 'column',
@@ -458,11 +610,7 @@ function describeNode(row: NodeRow, name: string): string {
   return `${NODE_KIND_LABELS[row.kind]}, ${row.title ?? name}`;
 }
 
-function describeNodeUse(row: NodeRow): string {
-  return row.cellNames.length === 0 ? 'Not imported by any cell' : `Used in ${row.cellNames.join(', ')}`;
-}
-
-function describeUse(row: PackageRow): string {
+function describeUse(row: PackageRow): string | undefined {
   if (row.from !== undefined) {
     return `from ${row.from}`;
   }
@@ -473,7 +621,12 @@ function describeUse(row: PackageRow): string {
     return 'Not imported by any cell';
   }
   if (row.neededBy !== undefined) {
-    return row.neededBy.length === 0 ? 'Needed by another package' : `Needed by ${row.neededBy.join(', ')}`;
+    if (row.neededBy.length === 0) {
+      return undefined;
+    }
+    const parents = row.neededBy.slice(0, 3).join(', ');
+    const remaining = row.neededBy.length - 3;
+    return `Needed by ${parents}${remaining > 0 ? ` and ${remaining} more` : ''}`;
   }
   return 'Waiting for a check';
 }

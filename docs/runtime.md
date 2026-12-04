@@ -26,8 +26,8 @@ for an RGBA surface). The area bound keeps large desktop drawings from paying th
 units, pointer coordinates and the figure's CSS dimensions do not change. Software rendering remains
 enabled for 2D canvases to avoid Firefox for Android's transform corruption.
 
-Canvas view records retain geometry and page text, not a bitmap. Orbits' drawings therefore appear
-only after their live views run. Recorded chart figures use a separate picture-capture path.
+Canvas view records can retain a saved picture, geometry and page text. The picture stays until the
+live view commits and reports its size. Recorded chart figures use a separate picture-capture path.
 
 ## Recorded first-terminal views
 
@@ -72,6 +72,13 @@ given that record as `record` shows it before its runtime exists, each frame's b
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
 `frameCssHash`.
 
+A host may pass `pictureSignal` to stop optional figure pictures before its recording deadline. A stop
+closes the isolated capture pages and keeps every completed picture, the completed run, original
+figure assets and measured heights. Each figure has its own 60-second capture budget, overridable
+with `pictureTimeoutMs`. A failed or expired capture leaves only that picture out, then the next
+figure gets its turn. Partial capture assets are discarded. Pictures finish before the host's
+optional cover work. Drawing admission and byte limits are unchanged.
+
 Recorded results stay unmarked until their inputs change or live results replace them. A recorded
 result awaiting its engine or first reach uses the same delayed sweep as a queued or running result,
 without visible changed-input words. Its accessible changed-input description and announcement remain.
@@ -84,19 +91,40 @@ A control change made while a record is showing stays visible and reaches the ce
 live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks
 its axes can hold.
 
+A complete recorded Python or SQL reader keeps its engines stopped until control intent. A
+self-updating custom view declares `data-autoplay` on its HTML element bearing `data-view`. When that
+view enters the viewport, the reader starts its live runtimes without waiting for a control. Reduced
+motion keeps the saved picture until intent. The marker starts no animation itself: the cell still
+owns its loop, reduced-motion response and visibility handling. Offscreen marked views do not trigger
+startup. TypeScript-only readers retain their existing demand-driven startup.
+
+Recorded exports are bounded inspector previews, not runtime inputs. Arrays and objects can be
+truncated, and table records retain formatted display values rather than the original export types.
+Running downstream code from recorded exports would need a separate lossless serialization and
+runtime-restoration contract, including source identity and invalidation after control changes.
+
 `shootPageCard(page, {previewCell})` from `@typerionlabs/run/card` shoots a page's preview card, set
 on a 1200 by 630 card of the page's own surface color, as a PNG and a WebP in base64. A `previewCell`
 the page shows is the card: a text cell whole, a SQL cell's highlighted query, a data cell's table
 without its search and paging, any other cell its figure, or whole with none. Without one, or when the page doesn't show it, the card is
-the page's first figure, or its first code cell that printed or exported something, or its title and
-summary. Capture uses the chosen element's bounds, not a page offset. The app's sticky page bar,
-outer cell edges and rounded clipping are hidden only during capture. A surface-colored halo keeps
-fractional screenshot bounds from adding page-background pixels to the crop. It draws on a canvas in
-the page's own browser, so it needs no image library.
+the page's first figure or table, or its first code cell that printed or exported something, or its
+title and summary. Capture uses the chosen element's bounds, not a page offset. The app's sticky page
+bar, outer cell edges, cell backgrounds and rounded clipping are hidden only during capture.
+The browser resolves the page's painted background, including theme tokens and translucent colors,
+instead of guessing a surface from the figure's enclosing card or falling back to white.
+The drawing scales to fit the 1200 by 630 box with modest padding, without a small-figure enlargement
+cap. Figures and tables stay whole. A long code fallback keeps its width and shows its opening lines.
+A surface-colored halo keeps fractional screenshot bounds from adding stray edge pixels to the crop.
+Capture draws on a canvas in the page's own browser, so it needs no image library.
+After a sizing sweep, capture waits for the chosen frame's restored viewport and painted pixels,
+not just its unchanged height. These waits are bounded, so a stalled redraw fails only its cover.
 
 The returned `framing` holds the crop and scale. Pass it to a paired appearance's `shootPageCard`
 call so theme contrast cannot choose a different crop. Both shots must use the same viewport and
 figure geometry. Published cards keep the browser's WebP encoding.
+
+`findPageCardOpening(page, previewCell)` exposes that same element and anchor to hosts that wait for
+the chosen figure's redraw. An unrelated frame must not hold up a card it does not appear in.
 
 `bun run cards:write data-cells sql-cells` reshoots only the named notebooks from
 `TYPERION_CARDS_ORIGIN`, in light and dark, at 1200 and 640 pixels wide. Install the WebP tools
@@ -151,10 +179,10 @@ reading that document's fonts. Offscreen frames can still be loading their initi
 shifts remain observed from navigation onward. Run `records:write` when a recorded height drifts, or
 whenever the warning is convenient to clear.
 
-The TypeScript imports swatches and environment list, and phyllotaxis's comparison captions, set
-explicit line heights. Their system fonts have different `normal` line metrics across platforms.
-The line boxes retain the recorded geometry without changing a reader's font or allowing extra
-layout shift in the sizing check.
+The TypeScript imports swatches and environment list, phyllotaxis's comparison captions, and the
+packages badge set explicit line heights. Their system fonts have different `normal` line metrics
+across platforms. The line boxes retain the recorded geometry without changing a reader's font or
+allowing extra layout shift in the sizing check.
 
 `/examples/forecast`, "Live earthquakes", fetches the past day's events from USGS's public-domain feed,
 which needs no key and allows any origin, each time a reader reaches it. A failed fetch says why and
@@ -205,11 +233,29 @@ and library versions. Formatting includes locale and timezone: a fixed-width loc
 still move its ticks between readers. An explicit UTC scale removes that dependency.
 The guard does not infer those identities or turn matching samples into a proof of arbitrary code.
 
+The library build's record test reads native pictures through the reader's `by-hash` admission path.
+It fails when a committed picture becomes `drawing-mismatch` against the built runtime, naming the
+notebook and cells to recapture with `records:write`. Height-only records may still report older
+frames without failing. A renderer update must recapture affected pictures before it lands.
+
 Vega-Lite and Altair records now use this contract. The recorder retains the actual renderer's SVG,
 embeds its used shipped faces, and checks all 102 width/appearance combinations before admitting a
 first drawing. Fixed authored widths can qualify. Container sizing, responsive legends, compositions,
 remote drawing data, local-time axes, expressions, image marks, custom fonts and unverified glyphs
 remain pending. The current portable-font admission is deliberately limited to basic Latin text.
+
+Fixed SVG pictures from Matplotlib, R and image outputs also require conservatively recognized
+deterministic notebook code. Declarative Vega-Lite and Altair figures otherwise use their captured
+specs and rendered geometry as their admission proof. An unrelated simulation or SQL cell must not
+reject a fixed declarative chart such as Comparing's small multiples.
+
+A declarative figure fed by SQL also checks its transitive runtime inputs. Type-only imports do not
+count. A single `SELECT` over earlier recorded cells can qualify when its calls are known pure and
+its parameters come from recorded inputs. Network-fed tables, clocks, RNG, sampling, temporal context,
+additional statements and unknown SQL stay pending. An input change drops the picture immediately,
+using the same recorded-input invalidation as other figures. Fixed layout, drawn-content proofs and
+picture byte limits still apply. A responsive chart needs an authored fixed width before it can
+qualify.
 
 `@typerionlabs/run/native-drawing` exposes the same capture and its first/live/settled proofs for
 record-asset regeneration. Use the workspace source loader or the existing bundled record writer when
@@ -219,6 +265,9 @@ The reader paints eligible drawings as SVG images in the exact intrinsic envelop
 scripts disabled. The SVG carries deduplicated media-selected appearances and embedded fonts, never
 author markup in the host DOM. Each appearance scopes its SVG identifiers so hidden gradients and
 clip paths cannot change another mode's drawing. The frame identity includes the shipped font bytes.
+SVG text uses geometric precision, so scaling a chart preserves the same glyph outlines in its
+live drawing and saved image. Capture carries that computed text rendering into the image rather
+than depending on the surrounding page's stylesheet.
 Vega's embed is a block so its inline baseline cannot add an extra font-dependent gap below that
 envelope.
 
@@ -228,8 +277,8 @@ plus an integer-rounding guard, stays reserved after live admission. View frames
 component. Reduced motion keeps the spinner still. Fast results replace the blank reservation before the
 spinner paints.
 
-Every shipped Vega-Lite and Altair record has native admission metadata. The checkout example admits
-its intrinsic drawing. Responsive or unverified examples use the reserved pending state instead of
+Every shipped Vega-Lite and Altair record has native admission metadata, including Comparing's
+fixed-width small multiples. Compositions, responsive or unverified examples use the reserved pending state instead of
 showing an approximation that the live chart would replace at another size.
 
 Other result libraries still use their existing raster-in-SVG pictures and fitted heights. Native
@@ -266,8 +315,11 @@ manifest or restarting unrelated modules, controls or picks. Completed targets a
 do not run twice. Invalid or unknown names are refused atomically. Requests retain their manifest
 and cell incarnations, so dropping and reusing a name cannot revive its queued work.
 
-Visibility still controls clock ticks, not initial admission. Making a held cell visible or
-remounting its view does not start it. The host starts it when the reader reaches it.
+Visibility controls clock ticks and steady package animation frames, not initial admission. While
+any run is pending, shared frame queues remain available through module evaluation and display
+preparation: a cached package can serve that run from an already-hidden cell's queue. Once all runs
+settle, finished hidden cells retain their pending callbacks until visible again. Making a held cell
+visible or remounting its view does not start it. The host starts it when the reader reaches it.
 
 ## Cell failure metadata
 

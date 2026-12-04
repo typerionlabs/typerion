@@ -38,7 +38,10 @@ export function computeViewFrame(
   // A reader's view that won't draw has a notice beside it saying why, so it doesn't claim to be loading.
   const isNotComing =
     run.status === 'skipped' || run.status === 'failed' || (run.status === 'idle' && run.error !== undefined);
-  const shown = placeholder === 'loading' && isNotComing ? 'none' : placeholder;
+  const shown =
+    (placeholder === 'loading' && isNotComing) || (placeholder === 'run-hint' && !checkShouldShowRunHint(run))
+      ? 'none'
+      : placeholder;
   return (
     <ViewFrame
       key={runtimeKey}
@@ -48,6 +51,7 @@ export function computeViewFrame(
       completedRevision={run.completedRevision}
       placeholder={shown}
       sizing={run.sizing?.view}
+      image={run.viewImage}
     />
   );
 }
@@ -67,6 +71,7 @@ export function computeFigure(
     readonly onLoadFigure?: LoadRecordedFigure | undefined;
   }
 ): ReactNode {
+  const queryPhase = run.status === 'running' ? 'running' : 'ready';
   if (run.display?.kind === 'table') {
     return (
       <DataTable
@@ -74,6 +79,7 @@ export function computeFigure(
         numberPrecision={cell.language === 'data' ? 'source' : 'computed'}
         table={run.display}
         picks={run.picks}
+        queryPhase={queryPhase}
         onQuery={tables.onQueryTable}
         onPick={tables.onPickRows}
         onMatch={tables.onMatchRows}
@@ -99,7 +105,9 @@ export function computeFigure(
       sandboxOrigin={sandboxOrigin}
       figure={figure}
       sizing={run.sizing?.display}
+      recordedInputs={run.hasRecordedResult && run.outdated !== undefined ? 'changed' : 'matching'}
       control={chartControl}
+      queryPhase={queryPhase}
       onQuery={tables.onQueryTable}
       onControlChange={tables.onControlChange}
       onRedrawChart={tables.onRedrawChart}
@@ -111,6 +119,21 @@ export function computeFigure(
 /** The figure a display frame draws, or `undefined` for none, or for a table, which no frame draws. */
 export function readFigure(display: CellRun['display']): FigureValue | DeferredFigure | undefined {
   return display === undefined || display.kind === 'table' ? undefined : display;
+}
+
+/** A committed view or any other output replaces the instruction to run an empty cell. */
+export function checkShouldShowRunHint(run: CellRun): boolean {
+  return (
+    run.completedRevision === 0 &&
+    run.exports.length === 0 &&
+    run.logs.length === 0 &&
+    run.controls.length === 0 &&
+    run.display === undefined &&
+    run.viewImage === undefined &&
+    run.caption === undefined &&
+    run.readout === undefined &&
+    run.legend.length === 0
+  );
 }
 
 export function ConsoleLogList({run}: {readonly run: CellRun}) {

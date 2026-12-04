@@ -11,7 +11,10 @@ export const popoverRecipe = defineSlotRecipe({
     popover: {
       ...POPOVER_PANEL,
       maxWidth: 'popover',
-      padding: 'popover'
+      padding: 'popover',
+      maxHeight: 'var(--available-height)',
+      overflowY: 'auto',
+      overscrollBehavior: 'contain'
     },
     dialog: {
       display: 'flex',

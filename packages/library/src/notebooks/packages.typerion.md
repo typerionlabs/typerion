@@ -134,6 +134,7 @@ import {view} from 'typerion:view';
 
 const pill = css`
   display: inline-block;
+  line-height: 1.0625rem;
   padding: 0.4rem 1rem;
   border: 2px solid currentColor;
   border-radius: 999px;

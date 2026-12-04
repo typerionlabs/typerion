@@ -60,7 +60,7 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
         hideWhenEmpty: true
       }
     ],
-    paths: {home: '/', edit, node: readLibraryPath},
+    paths: {home: '/', about: '/about', edit, node: readLibraryPath},
     navigate,
     usePathname,
     useHash,

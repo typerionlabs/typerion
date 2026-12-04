@@ -271,6 +271,8 @@ export type NotebookGroup = {
   readonly store: NotebookStore;
   readonly edit: (id: string) => string;
   readonly hideWhenEmpty?: boolean;
+  readonly pendingRows?: 'always' | 'none';
+  readonly emptyMessage?: string;
   /** Serializable rows already loaded for this group, used on the server and during hydration. */
   readonly initialNotebooks?: readonly NotebookSummary[];
   /** A defined key admits only a matching `{ownerKey, entries}` cache. */
@@ -284,6 +286,9 @@ export type EditorHost = {
   readonly notebookGroups?: readonly NotebookGroup[];
   readonly paths: {
     readonly home: string;
+    readonly about?: string;
+    /** Resolves an ordinary sidebar logo activation. Native new-tab links keep `home`. */
+    readonly resolveHome?: () => string;
     readonly edit: (id: string) => string;
     /**
      * Where another notebook a `typerion:` import names shows its definition of `name`, or `undefined`

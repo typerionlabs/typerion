@@ -2,6 +2,7 @@ import {isAnyOf, SHOULD_AUTOBATCH} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
+import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import type {Cell, Notebook, ViewShell} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
 import type {NotebookText} from '@typerionlabs/format/notebook-text';
@@ -88,6 +89,7 @@ import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
+import {RuntimeFrame} from '#/RuntimeFrame.tsx';
 import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {useSavedInstall} from '#/savedInstall.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
@@ -105,11 +107,12 @@ import {
   selectRunNotice
 } from '#/state/cells.ts';
 import type {CellEntry, CheckedCell, CheckSummary} from '#/state/cells.ts';
-import {checkStarted, selectCheck} from '#/state/check.ts';
+import {checkStarted} from '#/state/check.ts';
 import {
   cranNeedsHeard,
   dependenciesChecked,
   packageVersionChosen,
+  selectCheckWithPackageVersions,
   selectDependencies
 } from '#/state/dependencies.ts';
 import {
@@ -1224,7 +1227,7 @@ export function NotebookView({
         {cellContent}
         {sourcesEditor}
         <EditorKeyboardHint />
-        <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
+        <RuntimeFrame key={frameKey} ref={frameRef} />
         {pageActions.dialog}
       </div>
     )
@@ -1409,7 +1412,7 @@ function CheckLine({
   onRetry: () => void;
   onCheckAgain: () => void;
 }) {
-  const check = useEditorSelector(selectCheck);
+  const check = useEditorSelector(selectCheckWithPackageVersions);
   const runNotice = useEditorSelector(selectRunNotice);
   const uncaught = useRunValue(runs, run => run.uncaught);
   const hasFailed = useRunValue(runs, run => [...run.cells.values()].some(cell => cell.status === 'failed'));
@@ -2658,7 +2661,7 @@ function computeCheckReadiness(
     return {kind: 'crashed', cause: 'type-checker', message: summary.message};
   }
   const problems = outcome.kind === 'checked' ? outcome.result.problems : [];
-  const errors = problems.filter(problem => problem.severity === 'error');
+  const errors = problems.filter(checkStopsRun);
   const isEveryErrorATypeError = errors.every(problem => checkIsTypeCheckerCode(problem.code));
   return {...summary, isEveryErrorATypeError};
 }
@@ -2671,8 +2674,8 @@ function summarizeCheck(outcome: CheckOutcome): CheckSummary {
   const {problems} = outcome.result;
   return {
     kind: 'checked',
-    errorCount: problems.filter(problem => problem.severity === 'error').length,
-    notebookProblem: problems.find(problem => problem.kind === 'notebook')?.message,
+    errorCount: problems.filter(checkStopsRun).length,
+    notebookProblem: problems.find(problem => problem.kind === 'notebook' && checkStopsRun(problem))?.message,
     checkMs: outcome.checkMs
   };
 }

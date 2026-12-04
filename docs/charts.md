@@ -26,6 +26,10 @@ Both `point` and `points` pick the visible SVG shape when marks overlap. Legend 
 independent categorical color scales in composed charts. Their categories form a first-seen union.
 A picked value belongs to every view that shows it, even when the views give it different colors.
 The reader control uses that value's first swatch.
+Vega-Lite, ggplot2 and Matplotlib share category paint for marks and legend entries. Selected kinds
+keep their authored SVG opacity, and the others dim. SVG legends use their own category metadata,
+not Vega scene data. Clearing or retiring the pick restores authored opacity. Native Plotly repaints
+its legend from the same pick after each plot, including layout and theme changes.
 
 Vega-Lite charts with inline or top-level named data have **Show data** below the figure. The
 table uses the same search, filters, sorting and pages as other notebook tables, without fetching

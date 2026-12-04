@@ -166,7 +166,11 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
   runs.subscribeRuntimeMessages(report => hear(state, report.message, runs.read(), speak));
   return {
     expect: run => {
-      silence();
+      // A control can activate a recorded page before its first run is admitted.
+      const hasEarlyInput = state.cellNames.size === 0 && checkCanSpeakInput(state);
+      if (run.speech !== 'silent' || !hasEarlyInput) {
+        silence();
+      }
       state.cellNames = run.cellNames;
       if (run.speech !== 'silent') {
         state.tallies.set(run.runId, {

@@ -6,8 +6,8 @@ import type {NotebookMode, PageAction} from '#/types/chrome.ts';
 import type {ChangeAuthor, DraftIdentity, NotebookStore} from '#/types/host.ts';
 
 /**
- * Its `errorCount` counts every error that keeps the notebook from publishing: the compiler's, and each
- * diagram that won't draw. The editor's other checks find what a run meets on its own, so they stay out.
+ * Its `errorCount` counts run-stopping compiler errors and diagrams that won't draw. Advisory Python
+ * and prose findings stay out, as do checks of conditions a run meets on its own.
  * `isEveryErrorATypeError` says whether a type checker found each of them, so a host names them "type
  * errors" or "errors" as the run plan does. `checked` waits for both checks of the text as it stands.
  * `crashed` also covers a check that never answered, as when a checker died, stalled or couldn't load.
@@ -132,6 +132,8 @@ export type DraftSlots = {
     readonly checkHasColumn: (draft: DraftIdentity) => boolean;
     readonly render: ComponentType<HistoryVersionSlotProps>;
   };
+  /** Names a version's place when its author was not recorded. */
+  readonly historyVersionFallbackLabel?: (props: HistoryVersionSlotProps) => string | undefined;
   /** Additional plain text for the row's tooltip. Return `undefined` when there is no contribution. */
   readonly historyVersionTooltip?: (props: HistoryVersionSlotProps) => string | undefined;
 };

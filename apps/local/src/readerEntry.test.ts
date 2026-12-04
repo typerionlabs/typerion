@@ -26,7 +26,8 @@ type EmittedChunk = {
 const BUILD_TIMEOUT_MS = 30_000;
 /** What only an author's page loads, which a reader's must never reach. */
 const AUTHOR_MODULES: readonly RegExp[] = [
-  /\/packages\/compiler\//,
+  // Run diagnostics use a pure classifier, not the compiler engines.
+  /\/packages\/compiler\/(?!src\/runProblems\.ts$)/,
   /\/packages\/check\//,
   /\/@codemirror\//,
   /\/@replit\/codemirror-vim\//,

@@ -52,12 +52,7 @@ export function EarlyButton({
         return false;
       }
       adopted.current = queued.pressedAt;
-      const {modality} = queued;
-      if (modality !== undefined) {
-        // Document capture classifies `.click()` as virtual before this target's capture phase.
-        target.addEventListener('click', () => setInteractionModality(modality), {capture: true, once: true});
-      }
-      target.click();
+      replayPress(target, queued.modality);
       return true;
     };
     if (replay()) {
@@ -121,9 +116,26 @@ export function EarlyButton({
   );
 }
 
+/** @sideEffect Transfers one captured press from separately painted markup to its live control. */
+export function forwardEarlyPress(source: HTMLButtonElement, target: HTMLButtonElement): void {
+  const pressedAt = takeEarlyInput(source.id);
+  if (pressedAt === undefined || target.disabled) {
+    return;
+  }
+  replayPress(target, takeEarlyPressModality(source.id, pressedAt));
+}
+
 /*
  * Helpers.
  */
+
+function replayPress(target: HTMLButtonElement, modality: EarlyPressModality | undefined): void {
+  if (modality !== undefined) {
+    // Document capture classifies `.click()` as virtual before this target's capture phase.
+    target.addEventListener('click', () => setInteractionModality(modality), {capture: true, once: true});
+  }
+  target.click();
+}
 
 /** @sideEffect Consumes the original press's recorded input mode. */
 function takeQueuedPress(buttonId: string, pressedAt: string, clickDetail: number | undefined): QueuedPress {

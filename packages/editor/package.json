@@ -34,6 +34,7 @@
     "./linked-definition": "./src/linkedDefinition.ts",
     "./node-not-found": "./src/NodeNotFoundNote.tsx",
     "./notebook-copy": "./src/notebookCopy.ts",
+    "./notebook-words": "./src/notebookWords.ts",
     "./page-title": "./src/lib/pageTitle.ts",
     "./panda/*": "./dist/panda/*",
     "./patterns": {

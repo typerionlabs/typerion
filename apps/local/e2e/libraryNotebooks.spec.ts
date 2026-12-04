@@ -1,7 +1,7 @@
 /*
- * Every library notebook runs each cell to "Ran in", except the R packages example's deliberate Arrow
- * error. Dependency requests use the shared machine cache. Fill it once, then run in strict mode so a
- * notebook check cannot depend on an upstream host staying available.
+ * Every library notebook finishes without a runtime error, except the R packages example's deliberate
+ * Arrow error. Dependency requests use the shared machine cache. Fill it once, then run in strict mode
+ * so a notebook check cannot depend on an upstream host staying available.
  */
 
 import {readdir, readFile} from 'node:fs/promises';
@@ -9,7 +9,7 @@ import {readdir, readFile} from 'node:fs/promises';
 import type {Page} from '@playwright/test';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
-import {gotoHydrated, LANGUAGE_LOAD_MS} from './page.fixture.ts';
+import {gotoHydrated, LANGUAGE_LOAD_MS, waitForRuntimeIdle} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -82,6 +82,7 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
     if (unsettled !== undefined) {
       throw unsettled;
     }
+    await waitForRuntimeIdle(page);
     const statuses = await readStatuses(page);
     if (fileName === 'r-packages.typerion.md') {
       expect(statuses.find(cell => cell.name === 'columns')?.status).toBe('Failed');
@@ -90,6 +91,7 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
     const unfinished = statuses.filter(
       cell =>
         !cell.status.startsWith('Ran in') &&
+        !/^\d+ notices?$/.test(cell.status) &&
         !(fileName === 'r-packages.typerion.md' && cell.name === 'columns')
     );
     const reasons = await Promise.all(

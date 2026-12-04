@@ -240,10 +240,19 @@ describe('chart picking geometry', () => {
         <g class="role-legend-symbol"><circle cx="232" cy="36" r="3" fill="orange" /></g>
         <g class="role-legend-label"><text x="240" y="40">Second: A</text></g>
       </g>
+      <g class="mark-symbol role-mark">
+        <circle data-kind="A" cx="20" cy="20" r="4" opacity="0.6" />
+        <circle data-kind="B" cx="40" cy="20" r="4" />
+        <circle data-kind="C" cx="60" cy="20" r="4" />
+      </g>
     </svg>`;
     const labels = [...root.querySelectorAll<SVGElement>('.role-legend-label > *')];
     const symbols = [...root.querySelectorAll<SVGElement>('.role-legend-symbol > *')];
     const values = ['A', 'B', 'C', 'A'];
+    const marks = [...root.querySelectorAll<SVGElement>('[data-kind]')];
+    for (const mark of marks) {
+      Object.assign(mark, {__data__: {datum: {group: mark.getAttribute('data-kind')}}});
+    }
     for (const [index, label] of labels.entries()) {
       Object.assign(label, {__data__: {datum: {value: values[index]}, mark: {role: 'legend-label'}}});
       Object.assign(symbols[index]!, {
@@ -302,12 +311,15 @@ describe('chart picking geometry', () => {
     };
     try {
       picking.show([{kind: 'categories', categories: ['A']}]);
+      expect(marks.map(mark => getComputedStyle(mark).opacity)).toEqual(['0.6', '0.35', '0.35']);
       addCategory(labels[2]!);
       expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['A', 'C']}]);
       expect(labels.map(label => label.style.opacity)).toEqual(['', '0.35', '', '']);
       picking.show([{kind: 'all'}]);
       addCategory(labels[2]!);
       expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['A', 'B', 'D']}]);
+      picking.show([{kind: 'all'}]);
+      expect(marks.map(mark => getComputedStyle(mark).opacity)).toEqual(['0.6', '1', '1']);
     } finally {
       picking.dispose();
       root.remove();

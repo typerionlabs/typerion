@@ -1,7 +1,10 @@
 import {execFile} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
+import {fillSandboxConfig, readSandboxFile} from '@typerionlabs/runtime/pages';
+import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {chromium} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
 
@@ -83,6 +86,175 @@ test('an unfinished run is captured only after its run deadline', async () => {
 
   expect(performance.now() - started).toBeGreaterThanOrEqual(RUN_TIMEOUT_MS);
 });
+
+test('records decoded prose image dimensions without replacing the original asset', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  const src =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="blue"/></svg>'
+    );
+  await page.setContent(`<div data-text-prose><img alt="Original" src="${src}"></div>`);
+  await page.evaluate(name => {
+    Object.assign(window, {
+      [name]: {
+        ran: Promise.resolve(),
+        finish: async () => ({manifest: {cells: []}, assets: [], stuck: []})
+      }
+    });
+  }, PAGE_RECORDER);
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+  expect(record.manifest.images).toEqual([{src, width: 320, height: 180}]);
+  expect(await page.locator('img').getAttribute('src')).toBe(src);
+});
+
+test('stopping optional pictures preserves completed results and closes only the capture pages', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const pictures = new AbortController();
+  const markup =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/></svg>';
+  const json = JSON.stringify({kind: 'svg', markup});
+  const hash = createHash('sha256').update(json).digest('hex');
+  await page.context().route('http://record.example/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/style.css') {
+      if (route.request().isNavigationRequest()) {
+        pictures.abort();
+        return;
+      }
+      await route.fulfill({contentType: 'text/css', body: 'body{margin:0}'});
+      return;
+    }
+    const body =
+      path === '/display.html'
+        ? `<body style="margin:0"><style>svg{display:block}</style>${markup}</body>`
+        : '<link rel="stylesheet" href="/style.css"><section data-cell="chart"><figure data-pending="false"><iframe title="Figure of cell chart" src="/display.html" style="height:100px;border:0"></iframe></figure></section>';
+    await route.fulfill({contentType: 'text/html', body});
+  });
+  await page.goto('http://record.example/');
+  await page.evaluate(
+    ({name, hash, json}) => {
+      Object.assign(window, {
+        [name]: {
+          ran: Promise.resolve(),
+          finish: async (sizing: unknown) => ({
+            manifest: {
+              cells: [['chart', {status: 'finished', display: {kind: 'figure', hash}}]],
+              sizing
+            },
+            assets: [[hash, json]],
+            stuck: []
+          })
+        }
+      });
+    },
+    {name: PAGE_RECORDER, hash, json}
+  );
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS, pictureSignal: pictures.signal});
+  expect(record).toMatchObject({
+    manifest: {
+      cells: [['chart', {status: 'finished', display: {kind: 'figure', hash}}]],
+      unfinishedOutputs: [],
+      sizing: [
+        [
+          'chart',
+          {
+            display: [
+              {fromWidth: 200, height: 100, slope: 0},
+              {fromWidth: 1000, height: 100, slope: 0}
+            ]
+          }
+        ]
+      ]
+    },
+    assets: [[hash, json]],
+    stuck: [],
+    unsized: []
+  });
+  expect(page.context().pages()).toEqual([page]);
+});
+
+for (const stop of ['cancel', 'timeout'] as const) {
+  test(`a ${stop} during a later picture keeps completed pictures and the original run`, async () => {
+    const browser = await chromium.launch({headless: true});
+    onTestFinished(() => browser.close());
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const pictures = new AbortController();
+    const markup =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="red"/></svg>';
+    const json = JSON.stringify({kind: 'svg', markup});
+    const hash = createHash('sha256').update(json).digest('hex');
+    const names = ['first', 'slow', 'last'];
+    await context.route('http://record.example/**', async route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/slow/display.html' && url.searchParams.has('parent')) {
+        if (stop === 'cancel') {
+          pictures.abort();
+        }
+        return;
+      }
+      const file = readPictureSandboxFile(url);
+      if (file !== undefined) {
+        await route.fulfill(file);
+        return;
+      }
+      await route.fulfill({
+        contentType: url.pathname === '/style.css' ? 'text/css' : 'text/html',
+        body:
+          url.pathname === '/'
+            ? `<link rel="stylesheet" href="/style.css">${names.map(name => `<section data-cell="${name}"><figure data-pending="false"><iframe title="Figure of cell ${name}" src="http://record.example/${name}/display.html" style="height:100px;border:0"></iframe></figure></section>`).join('')}`
+            : `<body style="margin:0">${markup}</body>`
+      });
+    });
+    await page.goto('http://record.example/');
+    await page.evaluate(
+      ({name, names, hash, json}) => {
+        Object.assign(window, {
+          [name]: {
+            ran: Promise.resolve(),
+            finish: async (sizing: unknown) => ({
+              manifest: {
+                cells: names.map(name => [name, {status: 'finished', display: {kind: 'figure', hash}}]),
+                sizing
+              },
+              assets: [[hash, json]],
+              stuck: []
+            })
+          }
+        });
+      },
+      {name: PAGE_RECORDER, names, hash, json}
+    );
+    const record = await recordPage(page, {
+      runTimeoutMs: RUN_TIMEOUT_MS,
+      pictureSignal: pictures.signal,
+      pictureTimeoutMs: 5000
+    });
+    const cells = new Map(record.manifest.cells);
+    const first = cells.get('first');
+    expect(first).toMatchObject({status: 'finished', display: {image: {hash: expect.any(String)}}});
+    if (first?.status !== 'finished' || first.display?.kind !== 'figure') {
+      throw new Error('The first figure did not finish.');
+    }
+    const imageHash = first.display.image!.hash;
+    const image = await readRecordedFigure(imageHash, new Map(record.assets).get(imageHash)!);
+    expect(image.kind).toBe('svg');
+    expect(cells.get('slow')).toMatchObject({status: 'finished', display: {hash}});
+    expect(cells.get('slow')).not.toHaveProperty('display.image');
+    if (stop === 'timeout') {
+      expect(cells.get('last')).toMatchObject({display: {image: {hash: expect.any(String)}}});
+    }
+    expect(record.stuck).toEqual([]);
+    expect(record.unsized).toEqual([]);
+    expect(context.pages()).toEqual([page]);
+  }, 30_000);
+}
 
 test('a figure under tall code loads its frame and is sized, though its cell already shows its top', async () => {
   const browser = await chromium.launch({headless: true});
@@ -175,6 +347,72 @@ test('an attached figure that never reports a drawing is not mistaken for a read
   expect(record.unsized).toEqual(['chart']);
 }, 40_000);
 
+test(
+  'a canvas view records an actual drawing rather than an empty reserved box',
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent('<iframe title="View of cell sketch" style="width:640px;border:0"></iframe>');
+    const frame = page.frames()[1]!;
+    await frame.setContent(
+      '<body style="margin:0"><canvas data-view aria-label="Red light" width="640" height="400" style="width:100%;height:auto"></canvas></body>'
+    );
+    await frame.evaluate(() => {
+      const canvas = document.querySelector('canvas')!;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = 'red';
+      context.fillRect(0, 0, 640, 400);
+    });
+    await page.evaluate(name => {
+      Object.assign(window, {
+        [name]: {
+          ran: Promise.resolve(),
+          finish: async (sizing: [string, unknown][]) => ({
+            manifest: {
+              cells: [
+                [
+                  'sketch',
+                  {
+                    status: 'finished',
+                    exports: [],
+                    controls: [],
+                    logs: [],
+                    omittedLogs: 0,
+                    sizing: new Map(sizing).get('sketch')
+                  }
+                ]
+              ]
+            },
+            assets: [],
+            stuck: []
+          })
+        }
+      });
+    }, PAGE_RECORDER);
+
+    const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+    const image = record.manifest.cells[0]![1].viewImage!;
+    const asset = new Map(record.assets).get(image.hash)!;
+    const drawing = await readRecordedFigure(image.hash, asset);
+    if (drawing.kind !== 'svg') {
+      throw new Error('The saved canvas must be an image.');
+    }
+    const pixel = await page.evaluate(async svg => {
+      const image = new Image();
+      image.src = `data:image/svg+xml;base64,${btoa(svg)}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(10, 10, 1, 1).data];
+    }, drawing.markup);
+    expect(image.description).toBe('Red light');
+    expect(pixel).toEqual([255, 0, 0, 255]);
+  },
+  EXIT_TIMEOUT_MS
+);
+
 test('a canvas that scales until its cap fits as two pieces and a hold, exact at every width', () => {
   // 12 px of padding each side, a 640 by 520 drawing, and a 480 px cap on the canvas.
   const samples = Array.from({length: 101}, (_, index) => {
@@ -248,6 +486,22 @@ test('no samples fit nothing, and one holds its height', () => {
 /*
  * Helpers.
  */
+
+function readPictureSandboxFile(url: URL): {readonly contentType: string; readonly body: Buffer} | undefined {
+  if (url.pathname.endsWith('/display.html') && !url.searchParams.has('parent')) {
+    return undefined;
+  }
+  const pathname = url.pathname.replace(/^\/(?:first|slow|last)/, '');
+  const file = readSandboxFile(pathname);
+  if (file === undefined) {
+    return undefined;
+  }
+  const body =
+    pathname === '/display.html'
+      ? fillSandboxConfig(file.content.toString(), {appOrigins: ['http://record.example']})
+      : file.content;
+  return {contentType: file.contentType, body: Buffer.from(body)};
+}
 
 /** A sizing's height at `width`, rounded up to a whole pixel as the page's styles round it. */
 function readHeight(sizing: FrameSizing | undefined, width: number): number | undefined {

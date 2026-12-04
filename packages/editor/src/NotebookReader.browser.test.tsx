@@ -255,7 +255,109 @@ test(
 );
 
 test(
-  'a control moved in a cell the reader has not reached runs that cell, and what reads it says it changed',
+  'recorded prose below the fold follows reached code without starting unrelated offscreen code',
+  async () => {
+    const source = await prepare(
+      [
+        sliderCell(2, 7),
+        "```ts {#chart}\nimport {total} from 'cell:measure';\nexport const found = total + 1;\n```",
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '<!-- cell summary -->\n\n**${cell.chart.found}** found since **${cell.measure.amount}**.',
+        "```ts {#unrelated}\nimport {total} from 'cell:measure';\nexport const answer = total * 10;\n```"
+      ].join('\n\n')
+    );
+    const record = await recordReader(source);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} record={record} />
+    );
+    const summary = screen.getByRole('listitem', {name: 'Cell summary', exact: true});
+    await waitForValue('chart', 'found', '15');
+    expect(summary.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    await nudgeAmount(1);
+    await waitForValue('chart', 'found', '22');
+    await expectProse('22 found since 3.');
+    await expect
+      .element(screen.getByRole('region', {name: 'Output of cell summary', exact: true}))
+      .not.toHaveAttribute('aria-describedby');
+    expect(summary.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    expect(readValue('unrelated', 'answer')).toBe('140');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a recorded SQL reader waits for control intent and keeps the first queued move',
+  async () => {
+    const source = await prepare(
+      [
+        sliderCell(2, 7),
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '```sql {#query columns="total:number"}\nselect $cell.measure.total as total\n```'
+      ].join('\n\n')
+    );
+    const record = await recordReader(source);
+    await commands.watchPythonPrestart(['duckdb-eh.wasm', 'duckdb-mvp.wasm']);
+    onTestFinished(() => commands.stopPythonPrestart());
+    const screen = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        record={record}
+        recordingIdentity={{
+          notebookHash: record.notebookHash,
+          frameCssHash: record.frameCssHash,
+          cellNames: new Set(source.page.cells.map(cell => cell.name))
+        }}
+      />
+    );
+    await expect.element(screen.getByRole('cell', {name: '14', exact: true})).toBeVisible();
+    const query = screen.getByRole('listitem', {name: 'Cell query', exact: true}).element();
+    query.scrollIntoView();
+    const reached = createDeferred<void>();
+    requestAnimationFrame(() => requestAnimationFrame(() => reached.resolve()));
+    await reached.promise;
+    await expect.element(screen.getByTitle('Notebook runtime')).not.toHaveAttribute('src');
+    expect(await commands.readPythonPrestart()).toEqual([]);
+    const amount = screen.getByRole('textbox', {name: 'Amount, typed', exact: true});
+    await userEvent.fill(amount, '3');
+    await userEvent.keyboard('{Enter}');
+    expect(query.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    await expect.element(screen.getByRole('cell', {name: '21', exact: true})).toBeVisible();
+    expect(await commands.readPythonPrestart()).toContainEqual(expect.stringContaining('duckdb-'));
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('3');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a recorded SQL-backed autoplay view starts on visibility without control intent',
+  async () => {
+    const source = await prepare(
+      [
+        '```sql {#query columns="total:number" read=""}\nselect 42 as total\n```',
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '```ts {#drawing}\n' +
+          "import {rows} from 'cell:query';\n" +
+          "import {view} from 'typerion:view';\n" +
+          'view.textContent = `Live total: ${rows[0]!.total}`;\n```',
+        '```html {for=drawing}\n<div data-view data-autoplay style="height: 80px"></div>\n```'
+      ].join('\n\n')
+    );
+    const record = await recordReader(source);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} record={record} />
+    );
+    const drawing = screen.getByTitle('View of cell drawing', {exact: true});
+    expect(drawing.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    await expect.element(screen.getByTitle('Notebook runtime')).not.toHaveAttribute('src');
+    drawing.element().scrollIntoView();
+    await expectViewFrameText(drawing, 'Live total: 42');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a control moved below the fold runs its prose readers as well as its own cell',
   async () => {
     const source = await prepare(
       ['<!-- cell distance -->\n\n' + LONG_PROSE, withTotal(sliderCell(2, 7))].join('\n\n')
@@ -271,9 +373,10 @@ test(
     await userEvent.keyboard('{ArrowRight}');
 
     await started;
+    await expectProse('Total 21.');
     await expect
       .element(page.getByRole('region', {name: 'Output of cell said', exact: true}))
-      .toHaveAccessibleDescription('Input cell measure changed since this output was made.');
+      .not.toHaveAttribute('aria-describedby');
     expect(amount.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight + NEAR_SCREEN_GAP_PX);
   },
   TEST_TIMEOUT_MS

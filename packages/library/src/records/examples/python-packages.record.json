@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "96ced277c825caab85f59743b317ca1b5d6ea4dae805ffc08b2ccbe9a9764607",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "days",
@@ -150,9 +150,28 @@
         "display": {
           "kind": "figure",
           "hash": "583aa369a322ea4b8b0f20990f57462ed62f2c289e10d011f8de88c46f32be7f",
-          "image": {
-            "hash": "53f661877e4fba9f3d086b7046f8abf7941b2b897869d3265ccd6eda9ee9b0d1",
-            "description": "Seattle's three wettest months, rainfall in millimeters"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 288
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -209,5 +228,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

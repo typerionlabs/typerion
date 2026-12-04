@@ -43,9 +43,12 @@ export function trackCodeFocus(element: HTMLElement | null): (() => void) | unde
 function createFocusScope(document: Document): FocusScope {
   const targets = new Set<HTMLElement>();
   const entry: {positions: readonly ScrollPosition[]} = {positions: []};
+  const pending = {frame: 0};
+  const cancelRestore = (): void => cancelAnimationFrame(pending.frame);
   const remember = (event: KeyboardEvent): void => {
+    cancelRestore();
     entry.positions = [];
-    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) {
+    if (event.key !== 'Tab' || event.ctrlKey || event.metaKey) {
       return;
     }
     const start = event.target instanceof Element ? event.target : document.documentElement;
@@ -63,30 +66,45 @@ function createFocusScope(document: Document): FocusScope {
     ) {
       return;
     }
-    const hasVisibleEdge = checkWasVisible(event.target, entry.positions);
-    for (const position of entry.positions) {
-      position.element.scrollTop = position.top;
-      position.element.scrollLeft = position.left;
-    }
-    if (!hasVisibleEdge) {
-      event.target.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
-    }
+    const target = event.target;
+    const positions = entry.positions;
+    const hasVisibleEdge = checkWasVisible(target, positions);
+    const restorePosition = (): void => {
+      if (document.activeElement !== target) {
+        return;
+      }
+      for (const position of positions) {
+        position.element.scrollTop = position.top;
+        position.element.scrollLeft = position.left;
+      }
+      if (!hasVisibleEdge) {
+        target.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+      }
+    };
+    restorePosition();
+    // WebKit can scroll the newly focused block after `focusin`.
+    pending.frame = requestAnimationFrame(restorePosition);
     entry.positions = [];
   };
   const forget = (): void => {
     entry.positions = [];
   };
+  const forgetPointer = (): void => {
+    cancelRestore();
+    forget();
+  };
   document.addEventListener('keydown', remember, true);
   document.addEventListener('focusin', restore);
   document.addEventListener('keyup', forget, true);
-  document.addEventListener('pointerdown', forget, true);
+  document.addEventListener('pointerdown', forgetPointer, true);
   return {
     targets,
     dispose: () => {
+      cancelRestore();
       document.removeEventListener('keydown', remember, true);
       document.removeEventListener('focusin', restore);
       document.removeEventListener('keyup', forget, true);
-      document.removeEventListener('pointerdown', forget, true);
+      document.removeEventListener('pointerdown', forgetPointer, true);
     }
   };
 }
@@ -95,7 +113,7 @@ function readAncestors(element: Element): readonly Element[] {
   return element.parentElement === null ? [element] : [element, ...readAncestors(element.parentElement)];
 }
 
-/** Native focus scrolls before `focusin`, so visibility is reconstructed at the saved position. */
+/** Reconstructs the target's visibility at the position before Tab. */
 function checkWasVisible(target: HTMLElement, positions: readonly ScrollPosition[]): boolean {
   const document = target.ownerDocument;
   const box = target.getBoundingClientRect();

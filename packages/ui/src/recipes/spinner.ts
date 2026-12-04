@@ -17,13 +17,18 @@ const APPEAR = 'ty-appear token(durations.0) linear token(durations.appearDelay)
  */
 export const spinnerRecipe = defineSlotRecipe({
   className: 'spinner',
-  slots: ['spinner', 'label', 'indicator', 'button', 'navigation'],
+  slots: ['spinner', 'label', 'indicator', 'button', 'buttonGlyph', 'navigation'],
   base: {
     spinner: {
       opacity: '0',
       animation: `${APPEAR}, ty-spin token(durations.spin) steps(8) infinite`,
       _motionReduce: {
         animation: `${APPEAR}, ty-breathe token(durations.pulse) ease-in-out token(durations.appearDelay) infinite`
+      },
+      'button &': {
+        opacity: 'visible',
+        animation: 'ty-spin token(durations.spin) steps(8) infinite',
+        _motionReduce: {animation: 'none'}
       }
     },
     label: {
@@ -77,11 +82,9 @@ export const spinnerRecipe = defineSlotRecipe({
         fontSize: 'control'
       }
     },
+    buttonGlyph: {opacity: 'hidden', color: 'transparent'},
     button: {
-      position: 'absolute',
-      inset: 'none',
-      display: 'grid',
-      placeItems: 'center',
+      transformOrigin: 'center',
       pointerEvents: 'none'
     }
   }

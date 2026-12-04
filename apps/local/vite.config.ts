@@ -47,7 +47,11 @@ export default defineConfig({
               // Everything the entry imports ships as one chunk. Split automatically, it came as dozens
               // of small files, and over the six connections a browser opens to an HTTP/1.1 host each
               // extra wave of them costs a phone a round trip before the page settles.
-              groups: [{name: 'initial', tags: ['$initial']}]
+              groups: [
+                {name: 'initial', tags: ['$initial']},
+                // Sharing the article renderer must not add requests to a notebook's first view.
+                {name: 'reader', test: /\/packages\/editor\/src\/LibraryPage\.tsx$/}
+              ]
             }
           }
         }

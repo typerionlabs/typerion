@@ -12,6 +12,7 @@ import {useContext, useId} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {draftTitle} from '#/draftTitle.styles.ts';
+import {HERO_PLACEHOLDERS} from '#/heroPlaceholders.ts';
 import {HistoryContext, HistoryMount} from '#/HistoryPanel.tsx';
 import {CHECK_STATUS_ROW_SIZE} from '#/lib/checkStatusRow.ts';
 import {computeDraftCellsReaderScript, readDraftCells} from '#/lib/draftCells.ts';
@@ -27,7 +28,7 @@ import {computeSaveTimePainterScript, SaveStatus} from '#/SaveStatus.tsx';
 import {isOwnedNotebookListCache, watchSnapshotAccess} from '#/SidebarContents.tsx';
 import type {PageAction} from '#/types/chrome.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
-import {css} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -62,11 +63,17 @@ const PENDING_ACTIONS: readonly PageAction[] = [
   }
 ];
 
-const HISTORY_PENDING_ACTIONS: readonly PageAction[] = PENDING_ACTIONS.toSpliced(
-  PENDING_ACTIONS.findIndex(action => action.id === 'dependencies'),
-  0,
-  {id: 'history', label: 'History', glyph: historyGlyph, isDisabled: true, onAction: refusePendingAction}
-);
+const HISTORY_PENDING_ACTIONS: readonly PageAction[] = [
+  ...PENDING_ACTIONS,
+  {
+    id: 'history',
+    label: 'History',
+    glyph: historyGlyph,
+    shape: 'icon',
+    isDisabled: true,
+    onAction: refusePendingAction
+  }
+];
 
 /*
  * Components.
@@ -98,7 +105,8 @@ export function DraftPending({
   const {title, description} = computePendingHeading(notebook, presentation.heading, summary);
   const pendingLabel = title === undefined ? 'Opening notebook' : undefined;
   const markup = {__html: computeTitleMarkup(title)};
-  const summaryMarkup = {__html: escapePendingMarkup(description ?? '')};
+  const shownSummary = description === '' ? HERO_PLACEHOLDERS.summary : description;
+  const summaryMarkup = {__html: escapePendingMarkup(shownSummary ?? '')};
   const cellsMarkup = {__html: presentation.cells};
   // A streamed heading can paint before the trailing script restores its cells.
   const hasPendingSnapshot =
@@ -111,7 +119,8 @@ export function DraftPending({
     notebookId,
     storageKey: store.keptListStorageKey,
     ownerKey: group?.ownerKey,
-    snapshotKey
+    snapshotKey,
+    placeholders: HERO_PLACEHOLDERS
   })
     .replaceAll('<', '\\u003c')
     .replaceAll('\u2028', '\\u2028')
@@ -156,7 +165,12 @@ export function DraftPending({
         beside={tools.beside}
         heading={
           <header className={pageHeading.column}>
-            <h1 className={pageHeading.title} aria-label={pendingLabel} suppressHydrationWarning>
+            <h1
+              className={cx(pageHeading.title, pendingTitle)}
+              data-placeholder={title?.trim() === '' || undefined}
+              aria-label={pendingLabel}
+              suppressHydrationWarning
+            >
               <span
                 className={pageHeading.line}
                 data-pending-title
@@ -200,6 +214,8 @@ export function DraftPending({
 /*
  * Styles.
  */
+
+const pendingTitle = css({'&[data-placeholder]': {color: 'text.muted'}});
 
 const contents = css({
   display: 'contents',
@@ -246,7 +262,7 @@ function computeTitleMarkup(title: string | undefined): string {
   if (title === undefined) {
     return '';
   }
-  const shown = title.trim() === '' ? 'Untitled' : title;
+  const shown = title.trim() === '' ? HERO_PLACEHOLDERS.title : title;
   return escapePendingMarkup(shown);
 }
 
@@ -265,13 +281,15 @@ function paintKeptTitle(
     notebookId,
     storageKey,
     ownerKey,
-    snapshotKey
+    snapshotKey,
+    placeholders
   }: {
     readonly pendingId: string;
     readonly notebookId: string;
     readonly storageKey?: string;
     readonly ownerKey?: string;
     readonly snapshotKey?: string;
+    readonly placeholders: typeof HERO_PLACEHOLDERS;
   },
   checkCache: typeof isOwnedNotebookListCache,
   findSummary: typeof findKeptSummary,
@@ -317,14 +335,15 @@ function paintKeptTitle(
 
   /** @sideEffect Paints the known text without interpreting notebook metadata as HTML. */
   function paintHeading(element: HTMLElement, heading: string, description: string | undefined): void {
-    const shownTitle = heading.trim() === '' ? 'Untitled' : heading;
+    const shownTitle = heading.trim() === '' ? placeholders.title : heading;
     for (const titleElement of element.querySelectorAll('[data-pending-title]')) {
       titleElement.textContent = shownTitle;
       titleElement.closest('button, h1')?.removeAttribute('aria-label');
+      titleElement.closest('h1')?.toggleAttribute('data-placeholder', heading.trim() === '');
     }
-    element
-      .querySelector('[data-pending-summary]')
-      ?.replaceChildren(document.createTextNode(description ?? ''));
+    const summaryElement = element.querySelector('[data-pending-summary]');
+    const shownSummary = description === '' ? placeholders.summary : description;
+    summaryElement?.replaceChildren(document.createTextNode(shownSummary ?? ''));
   }
 
   /** @sideEffect Reads the optional public summary cache. */

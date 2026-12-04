@@ -18,7 +18,7 @@ npx --yes @typerionlabs/check@latest notebook.typerion.md --json
 A clean check prints `[]`. Fix errors before handing the file over, then open it in the editor and
 run its cells. A clean check cannot establish that the notebook runs correctly.
 
-Omit `--json` for text output. `--help` prints usage.
+Omit `--json` for text output. `--help` prints usage. `--version` prints the package version.
 
 ## Read the output
 
@@ -82,38 +82,56 @@ chart draws correctly.
   remain untyped.
 - Mermaid and Graphviz diagrams are not checked. A notebook containing them prints
   `Not checked: diagrams.` Check them in the editor.
+- Fragment-only links in text cells warn when no heading or anchor matches in the notebook, with a
+  suggestion when exactly one target differs by case, punctuation or a repeat suffix.
+  These warnings do not appear in the editor.
+  Heading ids use authored expressions and TeX, not changing live values, and live link destinations
+  stay unchecked.
 - Python uses ty's diagnostics. A PyPI package outside Pyodide's catalog needs its exact pin and
   resolved wheel metadata in the notebook lock. This command does not resolve a new PyPI lock.
-- pandas and NumPy use bundled, pinned types without starting Python. These cover public APIs, not
-  actual DataFrame column names or array shapes. Some invalid keyword arguments remain undetected.
+- Python checks use pandas-stubs `3.0.5.260914` and NumPy `2.4.6` declarations.
+  The pack checks for pandas API mistakes and NumPy dtype arguments without executing cells.
+  These cover public APIs, not actual DataFrame column names or array shapes.
+  Some invalid keyword arguments remain undetected.
   The browser editor does not load this pack.
 - R is checked for syntax, not types. If its parser cannot download, R remains unchecked and stderr
   explains why, such as `R syntax not checked: offline.`
+- SQL checks cell references, exported values and table types, not query syntax or DuckDB binding.
 
 ## Network and cache
 
-The checker fetches imported npm packages' type declarations from esm.sh. If a declaration cannot be
-fetched, its imports remain untyped and the check reports a warning. A package missing from npm is
-an error.
+The cache root follows the operating system:
+
+| System  | Cache root                                  |
+| ------- | ------------------------------------------- |
+| macOS   | `~/Library/Caches/typerion-check`           |
+| Windows | `<home>\AppData\Local\typerion-check\Cache` |
+| Other   | `~/.cache/typerion-check`                   |
+
+Use `--cache-dir <path>` to override it. Relative paths resolve against the working directory.
+A folder that cannot be created or written exits with code `2` and names the path.
+The checker does not read environment variables to choose its cache.
+
+Imported npm packages' declarations and resolution headers stay under `npm-types/`, keyed by
+request method and URL, including the package version and file. Each response and redirect keeps
+its own `Cache-Control` lifetime, reduced by its age. A ranged or unpinned import does not inherit
+the resolved version's immutable lifetime. For example, esm.sh's range redirects expire after
+600 seconds, while pinned declarations can remain fresh for a year.
+
+Entries are written atomically and checked against a SHA-256 hash before use. Corrupt entries are
+refetched. Entries not read for 90 days are removed once at startup. A repeated check needs no
+esm.sh requests and works offline while all its entries are fresh. If a declaration cannot be
+fetched, its imports remain untyped and the check reports a warning. A package missing from npm
+is an error.
 
 For R cells, the checker downloads webR's Node build from jsDelivr once, about 21 MB, into
-`~/.cache/typerion-check/`. It verifies the pinned SHA-256 hashes on every load. A mismatch exits with
-code `2` and names the cache folder to delete before trying again. webR is downloaded separately,
+`webr-<version>/` under the cache root. It verifies the pinned SHA-256 hashes on every load, then
+removes other `webr-*` directories there. Cleanup failures are ignored. A hash mismatch exits
+with code `2` and names the folder to delete before trying again. webR is downloaded separately,
 not bundled in this package.
 
 The scientific type pack ships in this package and is read only when a Python import needs it.
 Its source versions, hashes, extraction rules and licenses are in `dist/vendor/python-types/`.
-
-## Unreleased
-
-Fragment-only links in text cells now warn when no heading or anchor matches in the notebook, with a
-suggestion when exactly one target differs by case, punctuation or a repeat suffix. These warnings
-use the existing problem records and leave exit codes and the editor unchanged. Heading ids use
-authored expressions and TeX, not changing live values, and live link destinations stay unchecked.
-
-Python checks now use pandas-stubs `3.0.5.260914` and NumPy `2.4.6` declarations. The pack adds
-checks for pandas API mistakes and NumPy dtype arguments without executing cells or changing
-browser editor loading. Zero diagnostics still does not establish column names or array shapes.
 
 ## Report a problem
 

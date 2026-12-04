@@ -33,7 +33,7 @@ const PIXEL_CHANNELS = 4;
 const ALPHA_CHANNEL = 3;
 
 /** A pixel may differ this far from the surface and still count as empty. */
-const INK_THRESHOLD = 12;
+export const INK_THRESHOLD = 12;
 
 /** This many empty captured rows or columns separates two runs of ink. */
 const RUN_GAP = 16;
@@ -71,13 +71,12 @@ export function computeCardBox(image: RawImage, surface: Rgb, margin: number): B
 export function computeCardFrame(
   box: Box,
   room: {readonly width: number; readonly height: number},
-  maxScale: number,
   anchor: FrameAnchor
 ): CardFrame {
   if (anchor === 'whole') {
-    return {scale: Math.min(maxScale, room.width / box.width, room.height / box.height), crop: box};
+    return {scale: Math.min(room.width / box.width, room.height / box.height), crop: box};
   }
-  const scale = Math.min(maxScale, room.width / box.width);
+  const scale = room.width / box.width;
   return {scale, crop: {...box, height: Math.min(box.height, Math.round(room.height / scale))}};
 }
 

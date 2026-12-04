@@ -10,6 +10,53 @@ import type {ChartPickPart} from '#/schemas/chartPicks.ts';
  */
 
 describe('Plotly picking', () => {
+  test('category chips keep native legend entries and traces at matching strength', async () => {
+    const data = [
+      {type: 'scatter', mode: 'markers', name: 'clear', x: [1], y: [1]},
+      {type: 'scatter', mode: 'markers', name: 'snow', x: [2], y: [2]}
+    ];
+    const library = await loadPlotly(data, '4.1.1');
+    const element = document.createElement('div');
+    document.body.append(element);
+    const plot = await library.react(
+      element,
+      data,
+      {width: 400, height: 240, showlegend: true},
+      {displayModeBar: false, responsive: false}
+    );
+    const picking = attachPlotlyPicking(
+      plot,
+      library,
+      {
+        controlId: 0,
+        bindingId: 'kinds',
+        channels: ['color'],
+        axes: [
+          {kind: 'category', channel: 'color', title: 'Kind', categories: ['clear', 'snow'], isOrdered: false}
+        ]
+      },
+      '#ff0000',
+      () => undefined,
+      undefined
+    );
+    const readLegend = (): readonly string[] =>
+      [...plot.querySelectorAll('.legend .traces')].map(entry => getComputedStyle(entry).opacity);
+    try {
+      picking.show([{kind: 'categories', categories: ['snow']}]);
+      await vi.waitFor(() => expect(readLegend()).toEqual(['0.35', '1']));
+      expect(getComputedStyle(plot.querySelector('.scatterlayer .trace')!).opacity).toBe('0.35');
+      await library.relayout(plot, {width: 420});
+      expect(readLegend()).toEqual(['0.35', '1']);
+      picking.show([{kind: 'all'}]);
+      await vi.waitFor(() => expect(readLegend()).toEqual(['1', '1']));
+      expect(getComputedStyle(plot.querySelector('.scatterlayer .trace')!).opacity).toBe('1');
+    } finally {
+      picking.dispose();
+      library.purge(plot);
+      plot.remove();
+    }
+  });
+
   test('a real box gesture reports a range and draws the page selection', async () => {
     const data = [{type: 'scatter', mode: 'markers', x: [1, 3, 6, 9], y: [1, 3, 6, 9]}];
     const library = await loadPlotly(data, '4.1.1');

@@ -76,7 +76,9 @@ test('Shift+Enter advances to code and adds a focused empty cell after the last 
   ).toContainText('3');
   await expect(page.getByRole('article', {name: /^Cell /})).toHaveCount(3);
   await choosePreview(page);
-  await expect(page.locator('[data-cell="cell-1"]')).toHaveText('');
+  await expect(
+    page.getByRole('list', {name: 'Notebook cells', exact: true}).locator('[data-cell="cell-1"]')
+  ).toHaveText('');
 });
 
 test('Shift+Enter adds an empty SQL cell in the same language without visible Preview content', async ({
@@ -103,8 +105,11 @@ summary: ""
   await expect(added.locator('header')).toContainText('SQL');
   await expect(added.locator('header')).toContainText('Ran in');
   await choosePreview(page);
-  await expect(page.locator('[data-cell="cell-1"]')).toHaveText('');
-  await expect(page.locator('[data-cell="cell-1"]')).toHaveJSProperty('clientHeight', 0);
+  const previewCell = page
+    .getByRole('list', {name: 'Notebook cells', exact: true})
+    .locator('[data-cell="cell-1"]');
+  await expect(previewCell).toHaveText('');
+  await expect(previewCell).toHaveJSProperty('clientHeight', 0);
 });
 
 test('keyboard-only visitors can find and leave panels, modes, dialogs and cell editors', async ({page}) => {
@@ -211,26 +216,41 @@ test('Tab enters long read-only source in both directions without moving the rea
   await expect(page.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
   const language = page.getByRole('radio', {name: 'TS', exact: true});
   await tabTo(page, language);
+  const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
   const block = page.getByRole('group', {name: 'TypeScript source', exact: true});
   const before = await page.evaluate(() => scrollY);
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tab);
   await expect(block).toBeFocused();
   await expectVisibleFocus(page);
-  expect(await page.evaluate(() => scrollY)).toBe(before);
+  expect(
+    await page.evaluate(() => {
+      const painted = Promise.withResolvers<number>();
+      requestAnimationFrame(() => painted.resolve(scrollY));
+      return painted.promise;
+    })
+  ).toBe(before);
   await expect(block).toHaveCSS('outline-offset', '-2px');
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.down('ArrowRight');
   await expect.poll(() => block.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  await page.keyboard.up('ArrowRight');
   expect(await page.evaluate(() => scrollY)).toBe(before);
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.down('ArrowDown');
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
-  await page.keyboard.press('Tab');
+  await page.keyboard.up('ArrowDown');
+  await page.keyboard.press(tab);
   await expect(page.getByRole('link', {name: 'After code', exact: true})).toBeFocused();
   const after = await page.evaluate(() => scrollY);
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press(`Shift+${tab}`);
   await expect(block).toBeFocused();
   await expectVisibleFocus(page);
-  expect(await page.evaluate(() => scrollY)).toBe(after);
-  await page.keyboard.press('Shift+Tab');
+  expect(
+    await page.evaluate(() => {
+      const painted = Promise.withResolvers<number>();
+      requestAnimationFrame(() => painted.resolve(scrollY));
+      return painted.promise;
+    })
+  ).toBe(after);
+  await page.keyboard.press(`Shift+${tab}`);
   await expect(language).toBeFocused();
 });
 
@@ -244,7 +264,9 @@ async function tabTo(
   target: Locator,
   direction: 'forward' | 'backward' = 'forward'
 ): Promise<void> {
-  const key = direction === 'forward' ? 'Tab' : 'Shift+Tab';
+  // Safari's Option-Tab includes native radios and ranges.
+  const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const key = direction === 'forward' ? tab : `Shift+${tab}`;
   for (let attempt = 0; attempt < TAB_LIMIT; attempt += 1) {
     if (await target.evaluate(element => element === document.activeElement)) {
       await expectVisibleFocus(page);

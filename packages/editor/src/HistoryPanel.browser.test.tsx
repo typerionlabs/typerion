@@ -2,6 +2,7 @@ import '#/index.css';
 import {onlineManager, QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import {checkGlyph, Icon, StatusDot} from '@typerionlabs/ui';
+import {menu} from '@typerionlabs/ui/recipes';
 import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -225,6 +226,26 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
       document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
     ).toBeLessThanOrEqual(window.innerWidth)
   );
+  const rhythm = document.createElement('div');
+  rhythm.className = menu().item;
+  document.body.append(rhythm);
+  const shared = getComputedStyle(rhythm);
+  const padding = Number.parseFloat(shared.paddingTop);
+  const radius = shared.borderRadius;
+  const heading = document.querySelector('[data-panel-header] h2')!.getBoundingClientRect();
+  for (const element of rows.elements()) {
+    const box = element.getBoundingClientRect();
+    const content = element.querySelector('time')!.getBoundingClientRect();
+    expect(getComputedStyle(element).paddingTop).toBe(shared.paddingTop);
+    expect(getComputedStyle(element).borderRadius).toBe(radius);
+    expect(content.top - box.top).toBeCloseTo(padding, 1);
+    expect(box.bottom - content.bottom).toBeCloseTo(padding, 1);
+    expect(content.left).toBeCloseTo(heading.left, 1);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  rhythm.remove();
+  const rowBoxes = rows.elements().map(element => element.getBoundingClientRect());
+  expect(rowBoxes[1]!.top - rowBoxes[0]!.bottom).toBeGreaterThan(0);
   const boxes = allRows.elements().map(element => {
     const {x, y, width, height} = element.getBoundingClientRect();
     return {x, y, width, height};
@@ -293,6 +314,11 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
         headingParts[index]!.getBoundingClientRect().left -
           headingParts[index - 1]!.getBoundingClientRect().right
       ).toBeCloseTo(expectedGap, 3);
+    }
+    const status = element.querySelector('[data-history-status]')!.getBoundingClientRect();
+    const time = element.querySelector('[data-history-time]')!.getBoundingClientRect();
+    if (status.height > 0) {
+      expect(status.y + status.height / 2).toBeCloseTo(time.y + time.height / 2, 1);
     }
   }
   const slot = label.previousElementSibling!;
@@ -393,7 +419,6 @@ test.each(['en-US', 'de-DE'])(
           expect(actor.scrollWidth).toBe(actor.clientWidth);
           expect(actor.clientWidth).toBeGreaterThan(0);
           expect(row.querySelector('[data-history-marker]')!.getBoundingClientRect().width).toBe(12);
-          expect(row.getBoundingClientRect().height).toBe(64);
           expect(actor.getBoundingClientRect().left).toBeCloseTo(longActor.getBoundingClientRect().left, 3);
         }
       });
@@ -412,7 +437,8 @@ test.each(['en-US', 'de-DE'])(
       );
       const time = versionRow.querySelector('time')!;
       await expect.element(time).toHaveAccessibleName(exact);
-      expect(time.title).toBe(exact);
+      expect(time.hasAttribute('title')).toBe(false);
+      await expect.element(versionRow).toHaveAccessibleDescription(exact);
       expect(time.dateTime).toBe(new Date(version.capturedAt).toISOString());
     }
     await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
@@ -454,8 +480,11 @@ test('row hints follow the same frozen visit through preview, back and reopening
   const first = rows.first();
   await expect.element(first).toHaveAccessibleName(new RegExp(MARKER_LABEL));
   await userEvent.hover(first);
-  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toMatchTextContent(TOOLTIP_NOTE);
-  const exact = page.getByRole('tooltip', {includeHidden: true}).element().textContent!.split('\n')[0]!;
+  const tooltip = page.getByRole('tooltip', {includeHidden: true});
+  await expect.element(tooltip).toHaveTextContent(TOOLTIP_NOTE);
+  expect(page.getByRole('tooltip', {includeHidden: true}).elements()).toHaveLength(1);
+  expect(first.element().querySelector('[title]')).toBeNull();
+  const exact = first.element().querySelector('time')!.getAttribute('aria-label')!;
   await expect.element(first).toHaveAccessibleDescription(`${exact}. ${TOOLTIP_NOTE}`);
   await userEvent.unhover(first);
   await expect.element(page.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
@@ -477,6 +506,29 @@ test('row hints follow the same frozen visit through preview, back and reopening
   await expect.element(first).not.toHaveAccessibleName(new RegExp(MARKER_LABEL));
   await userEvent.hover(current);
   await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(TOOLTIP_NOTE);
+});
+
+test('the icon-only History trigger names its tooltip, opens by keyboard and stays active until closed', async () => {
+  const {screen} = await openHistory(0);
+  const trigger = screen.getByRole('button', {name: 'History', exact: true});
+  await userEvent.keyboard('{Escape}');
+  await expect.element(trigger).toHaveFocus();
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'false');
+  expect(trigger.element().textContent).toBe('');
+  const dependencies = screen.getByRole('button', {name: 'Dependencies', exact: true});
+  expect(trigger.element().getBoundingClientRect().width).toBe(
+    dependencies.element().getBoundingClientRect().width
+  );
+  await userEvent.unhover(trigger);
+  await userEvent.hover(trigger);
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent('History');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('heading', {name: 'History', exact: true})).toHaveFocus();
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'true');
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(trigger).toHaveFocus();
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('keyboard previews inert source, returns to the row, restores and recovers the previous draft', async () => {
@@ -580,7 +632,25 @@ for (const count of [0, 3, HISTORY_CAPACITY]) {
       .first()
       .click();
     await expect.element(screen.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
+    const restoring = createDeferred<void>();
+    const revert = fixture.store.versions!.revert;
+    const restore = vi.spyOn(fixture.store.versions!, 'revert').mockImplementation(async (...args) => {
+      await restoring.promise;
+      return revert(...args);
+    });
+    onTestFinished(() => {
+      restoring.resolve();
+      restore.mockRestore();
+    });
+    const button = screen.getByRole('button', {name: 'Restore this version'}).element();
+    const buttonBox = button.getBoundingClientRect().toJSON();
     await screen.getByRole('button', {name: 'Restore this version'}).click();
+    await expect.element(button).toHaveAttribute('aria-busy', 'true');
+    await expect.element(button).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(screen.getByText('Restore this version', {exact: true})).toBeVisible();
+    expect(button.getBoundingClientRect().toJSON()).toEqual(buttonBox);
+    expect(readGeometry()).toEqual(geometry);
+    restoring.resolve();
     await expect.element(screen.getByRole('button', {name: /^Version,/}).first()).toBeVisible();
     expect(readGeometry()).toEqual(geometry);
     expect(

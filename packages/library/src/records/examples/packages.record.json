@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "6749fa3752f897f73fcac4da9b16337665a8d787fc1bb62044bd9557d920567f",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "notebookHash": "9777da13ed18b04c2caee5346c9cd4e086b4d6e481a2ae7120993fad626f59a6",
+  "frameCssHash": "d05dd624d6d96807a0f4cd90abf6a703e517afd15e8045da2b5e73ea62f77413",
   "cells": [
     [
       "digest",
@@ -40,7 +40,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "4c7cd407d36d8f63203eaf1413fd1b0bbac98c031c79992f13d33865fea2b09b",
+          "description": "View of cell cube"
+        }
       }
     ],
     [
@@ -83,7 +87,11 @@
             "scale": "linear",
             "isReversed": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "73e6839e8bbe5f4039973a7c279277022cff045d806fa67489f27a829793cadc",
+          "description": "View of cell axis"
+        }
       }
     ],
     [
@@ -95,19 +103,23 @@
           "view": [
             {
               "fromWidth": 200,
-              "height": 58.781,
+              "height": 57.781,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 58.781,
+              "height": 57.781,
               "slope": 0
             }
           ]
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "e3a4437d67e9e0d97d7ecfbaeea6297f0e5fcd9830928fd087f2cb9e90133187",
+          "description": "View of cell badge"
+        }
       }
     ],
     [
@@ -119,7 +131,7 @@
         "exports": [
           {
             "name": "coin",
-            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.037288084112661844, p_env_punch: 0.5088326636299935…",
+            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.010444398629903996, p_env_punch: 0.5218850314463017…",
             "isExpandable": true
           }
         ],
@@ -128,5 +140,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

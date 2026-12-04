@@ -35,6 +35,7 @@ type Measurement = {
   changes: {selector: string; before: Box; after: Box}[];
   shifts: Shift[];
   supportsShifts: boolean;
+  hasAnchors: boolean;
   hasOrphanChevron: boolean;
   stop: () => void;
 };
@@ -291,13 +292,14 @@ test('a new notebook paints its real heading and empty cell without a skeleton',
   }
 });
 
-test('the notebook listing keeps its frame and card grid still from first paint', async ({
+test('the notebook listing keeps its heading and first card row still from first paint', async ({
   page,
   baseURL,
   listingDelivery
 }) => {
+  // Optional fonts can rewrap offscreen summaries without moving the visible first row.
   await page.addInitScript(startMeasurement, {
-    selectors: ['main h1', 'main .ty-card-grid', 'main .ty-card-grid > li:first-child']
+    selectors: ['main h1', 'main .ty-card-grid > li:first-child']
   });
   const stream = listingDelivery === 'held' ? await holdListingStream(page, baseURL!) : undefined;
   try {
@@ -450,8 +452,9 @@ test('Preview starts controls and a small table at the card padding without chan
   await expect(editedTable).toBeVisible();
   const editBox = await editedTable.boundingBox();
   await choosePreview(page);
-  const prose = page.locator('#cell-intro [data-text-prose] p');
-  const controls = page.locator('#cell-contribution [data-cell-controls]');
+  const article = page.getByRole('list', {name: 'Notebook cells', exact: true});
+  const prose = article.locator('[data-cell="intro"] [data-text-prose] p');
+  const controls = article.locator('[data-cell="contribution"] [data-cell-controls]');
   const table = editedTable.locator('table').locator('..');
   await expect(prose).toBeVisible();
   // Each cell is a card in the code column, with its sections' content at its padding.
@@ -663,7 +666,9 @@ for (const persistence of ['saved', 'journal'] as const) {
         '[data-page-bar] [role="radiogroup"]',
         '[data-page-bar] > div:last-child'
       ],
-      shiftScope: '[data-page-bar], main h1, main h1 + p'
+      shiftScope: '[data-page-bar], main h1, main h1 + p',
+      // Compare the two shells in the same font, not during its optional block period.
+      baseline: 'fonts-ready' as const
     });
     try {
       await page.reload();
@@ -679,6 +684,7 @@ for (const persistence of ['saved', 'journal'] as const) {
       await expect(keptCells).toHaveAttribute('inert');
       await expect(keptCells.locator('..').locator(':scope > div:last-child')).toBeHidden();
       await expect(page.getByRole('heading', {name: RESTORED_TITLE, exact: true})).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await settlePaint(page);
       await captureNotebookPaint(page, 'pending');
       held.resolve();
@@ -796,23 +802,37 @@ test('Edit and Preview keep the heading and bar controls still in both direction
   await expectStable(page);
 });
 
-test('a restored R packages data grid keeps its final box at every reload paint', async ({
-  page,
-  isMobile
-}) => {
-  await gotoHydrated(page, '/examples/r-packages');
-  if (isMobile) {
-    await page.getByRole('button', {name: 'More actions', exact: true}).click();
-    await page.getByRole('menuitem', {name: 'Edit a copy', exact: true}).click();
-  } else {
-    await page.getByRole('button', {name: 'Edit a copy', exact: true}).click();
-  }
+test('a restored searchable data grid keeps its final box at every reload paint', async ({page}) => {
+  // Keep the snapshot under its presentation budget while retaining enough rows to search.
+  const searchableRowCount = 20;
+  const rows = Array.from(
+    {length: searchableRowCount},
+    (_, index) => `2025-01-${String(index + 1).padStart(2, '0')},${index},wet`
+  ).join('\n');
+  await openNotebookText(
+    page,
+    'weather-data.typerion.md',
+    `---
+typerion: 1
+title: "Weather data"
+---
+
+\`\`\`csv {#days key=day set=kind read=""}
+day,high,kind
+${rows}
+\`\`\`
+
+<!-- cell weekdays-intro -->
+## Weather rows
+
+Find a day in the table above.
+`
+  );
   const grid = page.getByRole('grid', {name: 'Data of cell days', exact: true});
   await expect(grid).toBeVisible();
   await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await waitForRuntimeIdle(page);
-  await expect(page.getByRole('button', {name: 'Try again', exact: true})).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await settlePaint(page);
   const cell = page.locator('[data-cell="days"]');
@@ -862,7 +882,6 @@ test('a restored R packages data grid keeps its final box at every reload paint'
     await expect(grid).toBeVisible();
     await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
     await waitForRuntimeIdle(page);
-    await expect(page.getByRole('button', {name: 'Try again', exact: true})).toBeVisible();
     await settlePaint(page);
     await expectStable(page);
     const paints = await page.evaluate(() => (window as GridPaintWindow).gridPaints!);
@@ -1171,12 +1190,13 @@ async function readCodeGeometry(page: Page): Promise<CodeGeometry> {
   const code = await page.locator('#cell-first .cm-line, #cell-first pre').evaluateAll(elements =>
     elements.map(element => {
       const box = element.getBoundingClientRect();
+      const visibleWidth = element.closest('.cm-scroller')?.clientWidth ?? box.width;
       const range = document.createRange();
       // Character ranges survive the highlighter splitting text into spans after the first paint.
       return {
         top: box.top + window.scrollY,
         height: box.height,
-        width: box.width,
+        width: Math.min(box.width, visibleWidth),
         lineTops: readTextLineTops(element)
       };
 
@@ -1217,7 +1237,15 @@ function expectCodeGeometry(before: CodeGeometry, after: CodeGeometry): void {
 }
 
 /** @sideEffect Samples each painted anchor and observes shifts, including ones after a press. */
-function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftScope?: string}): void {
+function startMeasurement({
+  selectors,
+  shiftScope,
+  baseline = 'first-frame'
+}: {
+  selectors: string[];
+  shiftScope?: string;
+  baseline?: 'first-frame' | 'fonts-ready';
+}): void {
   if (window.top !== window) {
     return;
   }
@@ -1227,6 +1255,7 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
     changes: [],
     shifts: [],
     hasOrphanChevron: false,
+    hasAnchors: false,
     supportsShifts: PerformanceObserver.supportedEntryTypes.includes('layout-shift'),
     stop: () => {
       cancelAnimationFrame(pending.frame);
@@ -1243,6 +1272,11 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
         const {x, y, width, height} = element!.getBoundingClientRect();
         return {x, y, width, height};
       });
+      state.hasAnchors = true;
+      if (!checkCanCaptureBoxes()) {
+        pending.frame = requestAnimationFrame(sample);
+        return;
+      }
       if (state.first === undefined) {
         state.first = boxes;
       }
@@ -1269,7 +1303,7 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
             node instanceof Element ? node : node?.parentElement
           );
           if (
-            state.first === undefined ||
+            !state.hasAnchors ||
             (shiftScope !== undefined && !sources.some(source => Boolean(source?.closest(shiftScope))))
           ) {
             continue;
@@ -1292,6 +1326,10 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
     : undefined;
   observer?.observe({type: 'layout-shift'});
   pending.frame = requestAnimationFrame(sample);
+
+  function checkCanCaptureBoxes(): boolean {
+    return state.first !== undefined || baseline === 'first-frame' || document.fonts.status === 'loaded';
+  }
 
   function checkHasOrphanChevron(): boolean {
     const title = document.querySelector('[data-pending-title-menu]');

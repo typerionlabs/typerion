@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "b50ed76494c7fc18d57d87664699f199edebc19f97c577f4e3a544237853f07d",
-  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "inks",
@@ -55,7 +55,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "1c41e5a6b64192dc9e85223dfc854c460e30911ef8559e85e1ce1943fe3f4d9d",
+          "description": "View of cell inks"
+        }
       }
     ],
     [
@@ -177,7 +181,11 @@
             "label": "Random amount",
             "value": 0
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "6e4a46da2ae06261b3c3c6da6945b93a88e1c397d354044affe4a7178f12bdd2",
+          "description": "View of cell gauge"
+        }
       }
     ],
     [
@@ -485,12 +493,12 @@
               }
             ],
             "appearances": {
-              "light": "df9406dc05741f7338d4083ec20889aa8d19184eeff21b24b5c906508ee7a825",
-              "dark": "de605edd49e2909d39d1a4953992ba2023cbb232b846a8400c1d98993157f04b",
-              "more-light": "df9406dc05741f7338d4083ec20889aa8d19184eeff21b24b5c906508ee7a825",
-              "more-dark": "de605edd49e2909d39d1a4953992ba2023cbb232b846a8400c1d98993157f04b",
-              "forced-light": "df9406dc05741f7338d4083ec20889aa8d19184eeff21b24b5c906508ee7a825",
-              "forced-dark": "de605edd49e2909d39d1a4953992ba2023cbb232b846a8400c1d98993157f04b"
+              "light": "8ea638ac0b678f8d35f5d4374ae0d4caf8bd391f642769bb15461b5e1e97d730",
+              "dark": "6a66ac112251a91394ef24bb54d6cf90242cd92e5c23b38564155ded7b6aa8e0",
+              "more-light": "8ea638ac0b678f8d35f5d4374ae0d4caf8bd391f642769bb15461b5e1e97d730",
+              "more-dark": "6a66ac112251a91394ef24bb54d6cf90242cd92e5c23b38564155ded7b6aa8e0",
+              "forced-light": "216285996aa4f6909d9af1f144c38373c3256e237e9c7b5cfc2ca13d404e591f",
+              "forced-dark": "fd91c552172478eb4569bd8b04a72a99eb7a8b8fe2d34829c0b899d178694d43"
             },
             "eligibility": {
               "isEligible": false,
@@ -576,12 +584,12 @@
               }
             ],
             "appearances": {
-              "light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
-              "dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5",
-              "more-light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
-              "more-dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5",
-              "forced-light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
-              "forced-dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5"
+              "light": "a5acd3c1e4f53f06c815ceccbfb3516d27e5e59b9e1224563f90ea7bb9797169",
+              "dark": "b6830c296b72d3d3a3c849c99f155e3d9ccc64141dfd956ed6c27ac776241e9b",
+              "more-light": "a5acd3c1e4f53f06c815ceccbfb3516d27e5e59b9e1224563f90ea7bb9797169",
+              "more-dark": "b6830c296b72d3d3a3c849c99f155e3d9ccc64141dfd956ed6c27ac776241e9b",
+              "forced-light": "139d7043a09eda6d86f89dbb98dd6b649ac820c1ff35b5eaf8e07d42b8be95bc",
+              "forced-dark": "c76cae371147e0a12149af10c06acf06fe91a1ce19cc03119ae96f19a507028b"
             },
             "eligibility": {
               "isEligible": false,
@@ -806,7 +814,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "1e63e98d599215fd4d28a6725496932b982ae4ea8112a4a3562c61f6a2f092eb",
+          "description": "View of cell environment"
+        }
       }
     ],
     [
@@ -878,7 +890,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "23559219859fc3eaf7b4f82146a9c1556c8da8c323d022509887ad008de16cd8",
+          "description": "View of cell star-colors"
+        }
       }
     ],
     [
@@ -948,5 +964,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

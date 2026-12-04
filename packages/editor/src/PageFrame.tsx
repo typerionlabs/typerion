@@ -1,5 +1,6 @@
 import {
   Button,
+  checkGlyph,
   chooseTheme,
   computeThemeToggleLabel,
   Icon,
@@ -120,12 +121,17 @@ function BarControls({
           <ActionButton key={action.id} action={action} emphasis="secondary" />
         ))}
       </div>
-      <div className={barEnd({fold})}>
+      <div
+        className={`${barEnd({fold})} ${controlGroups}`}
+        data-has-tools={actions.length > 0 ? '' : undefined}
+      >
         {modes !== undefined && (
           <ModeSwitch mode={modes.mode} onModeChange={modes.onModeChange} isDisabled={modes.isDisabled} />
         )}
-        {primary !== undefined && <ActionButton action={primary} emphasis="primary" />}
-        <ThemeToggle />
+        <div className={barEnd({fold: 'none'})}>
+          {primary !== undefined && <ActionButton action={primary} emphasis="primary" />}
+          <ThemeToggle />
+        </div>
       </div>
     </>
   );
@@ -196,6 +202,7 @@ function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primar
     ...intent,
     isDisabled: action.isDisabled,
     isPending: action.isPending,
+    glyphTone: action.glyphTone,
     onPress: ({target}: {readonly target: Element}) => action.onAction(readAnchor(target)),
     variant: emphasis,
     'aria-haspopup': action.menu === undefined ? undefined : 'menu',
@@ -234,6 +241,7 @@ function BarOverflow({
   const deferredRef = useRef<number | undefined>(undefined);
   const [isOpen, setIsOpen] = useState(false);
   const shownTheme = useShownTheme();
+  const isCopyConfirmed = actions.some(action => action.copyConfirmation?.isCopied);
   useLayoutEffect(() => {
     actionsRef.current = actions;
   });
@@ -263,8 +271,22 @@ function BarOverflow({
   };
   return (
     <div ref={overflowRef} className={overflow({fold})}>
-      <MenuTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
-        <IconButton glyph={moreVerticalGlyph} label="More actions" variant="quiet" />
+      <MenuTrigger
+        isOpen={isOpen}
+        onOpenChange={isOpen => {
+          if (isOpen) {
+            for (const action of actions) {
+              action.copyConfirmation?.clear();
+            }
+          }
+          setIsOpen(isOpen);
+        }}
+      >
+        <IconButton
+          glyph={isCopyConfirmed ? checkGlyph : moreVerticalGlyph}
+          label="More actions"
+          variant="quiet"
+        />
         <Menu placement="bottom end" aria-label="More actions" autoFocus="first">
           {modes !== undefined && (
             <>
@@ -331,7 +353,7 @@ function computeFold(actionCount: number, modes: PageModes | undefined): Fold {
   if (actionCount === 0 && modes === undefined) {
     return 'none';
   }
-  return actionCount >= WIDE_ACTION_COUNT ? 'wide' : 'normal';
+  return actionCount + (modes?.hiddenActionCount ?? 0) >= WIDE_ACTION_COUNT ? 'wide' : 'normal';
 }
 
 /** The mode a menu's choice picked, from React Aria's selection. */
@@ -395,11 +417,16 @@ const barName = css({
   flex: '1 1 0',
   minWidth: 'none',
   // Keep its room while the title menu reports, so the bar never moves and two statuses never run together.
-  '&:has([data-has-result]) > [data-save-state]': {visibility: 'hidden'}
+  '&:has([data-has-result]:not([data-copy-confirmed])) > [data-save-state]': {visibility: 'hidden'}
 });
 const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text'});
 /** A bar whose save failed, whose end folds sooner so the failure's short form keeps its room. */
 const FAILED_BAR = '[data-page-bar]:has([data-save-state="failed"]) &';
+
+const controlGroups = css({
+  gap: 'pageBar.groupGap',
+  '&[data-has-tools]': {marginInlineStart: 'pageBar.gap'}
+});
 
 const barEnd = cva({
   base: {

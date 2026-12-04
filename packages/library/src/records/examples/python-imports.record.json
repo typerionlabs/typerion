@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "3c5742511e335388b8421a769a108c7b59dfbd342c0006e4cf640aee64f05a51",
-  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "gauge",
@@ -94,9 +94,27 @@
         "display": {
           "kind": "figure",
           "hash": "428fd0e7eeafe98dce16b5b8ea21c33bf734cfba37dc072dddd94bbf0c11ad31",
-          "image": {
-            "hash": "fc9ea06f58cefe487663a49f65c4d1b4ae5b2d73c050159630dc21563ff7d0d9",
-            "description": "A gauge at 40%"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 240,
+              "intrinsicHeight": 240
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -133,9 +151,21 @@
         "display": {
           "kind": "figure",
           "hash": "9802abab36fb11a55d088d078a9511708b21011f96ed675425ea5cfe5cbf028e",
-          "image": {
-            "hash": "d3846b276c57c665d37097163932ab8d4e20c32b883a0982eec5e3f3da3d1645",
-            "description": "A clock at 0 seconds"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 120,
+              "intrinsicHeight": 120
+            },
+            "fonts": [],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -172,9 +202,21 @@
         "display": {
           "kind": "figure",
           "hash": "35c529d1e0cd187b516bee570743f0f6ca78d0ef355483b4a1949104a53f92ce",
-          "image": {
-            "hash": "ada7a86760d271642e98882f575b7dee4864d48f332194d3d73f55e64167eb35",
-            "description": "A die showing 4, roll 0"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 120,
+              "intrinsicHeight": 120
+            },
+            "fonts": [],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -480,12 +522,12 @@
               }
             ],
             "appearances": {
-              "light": "30852992f5f082a40bb1f27dfb5a851b081d30c6568bd8fdd5a5357fb6ffd7ae",
-              "dark": "cd371266ba496b4240a896b258a780910d5328183e86d5af16ccbeffc2d4b319",
-              "more-light": "30852992f5f082a40bb1f27dfb5a851b081d30c6568bd8fdd5a5357fb6ffd7ae",
-              "more-dark": "cd371266ba496b4240a896b258a780910d5328183e86d5af16ccbeffc2d4b319",
-              "forced-light": "30852992f5f082a40bb1f27dfb5a851b081d30c6568bd8fdd5a5357fb6ffd7ae",
-              "forced-dark": "cd371266ba496b4240a896b258a780910d5328183e86d5af16ccbeffc2d4b319"
+              "light": "33ac17763ed4a50a4a18669be557423e0fe47571d81ef5633158a911fd88e636",
+              "dark": "35cc8fa7b78f89e418fe2c3bb695eece73f800be84657c1e6febfe014e80491e",
+              "more-light": "33ac17763ed4a50a4a18669be557423e0fe47571d81ef5633158a911fd88e636",
+              "more-dark": "35cc8fa7b78f89e418fe2c3bb695eece73f800be84657c1e6febfe014e80491e",
+              "forced-light": "873dda79b8ce0d685542ecaa9b7ec1bb0b309a63f2759696143891f0fbf316c2",
+              "forced-dark": "51a90593933467174d6a27d062b821a43196c8f042d85bbe8ca10242a5fb9cae"
             },
             "eligibility": {
               "isEligible": false,
@@ -572,12 +614,12 @@
               }
             ],
             "appearances": {
-              "light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
-              "dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5",
-              "more-light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
-              "more-dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5",
-              "forced-light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
-              "forced-dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5"
+              "light": "a5acd3c1e4f53f06c815ceccbfb3516d27e5e59b9e1224563f90ea7bb9797169",
+              "dark": "b6830c296b72d3d3a3c849c99f155e3d9ccc64141dfd956ed6c27ac776241e9b",
+              "more-light": "a5acd3c1e4f53f06c815ceccbfb3516d27e5e59b9e1224563f90ea7bb9797169",
+              "more-dark": "b6830c296b72d3d3a3c849c99f155e3d9ccc64141dfd956ed6c27ac776241e9b",
+              "forced-light": "139d7043a09eda6d86f89dbb98dd6b649ac820c1ff35b5eaf8e07d42b8be95bc",
+              "forced-dark": "c76cae371147e0a12149af10c06acf06fe91a1ce19cc03119ae96f19a507028b"
             },
             "eligibility": {
               "isEligible": false,
@@ -882,5 +924,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

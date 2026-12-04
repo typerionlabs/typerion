@@ -50,6 +50,13 @@ test('every view and figure in every library article runs and draws', async ({pa
   for (const path of paths) {
     // Scrolling before the page takes over is undone by the router's own scroll restoration.
     await gotoHydrated(page, path);
+    const control = page
+      .getByRole('list', {name: /^Controls of cell /})
+      .locator(':is(input, button):visible:enabled')
+      .first();
+    if ((await control.count()) > 0) {
+      await control.focus();
+    }
     const views = await page.locator('iframe[title^="View of cell "]').all();
     for (const view of views) {
       await view.scrollIntoViewIfNeeded();

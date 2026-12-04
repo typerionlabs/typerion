@@ -101,6 +101,50 @@ afterEach(async () => {
   await emulateReaderMode('light');
 });
 
+test.each(READER_MODES)(
+  'accent glyphs keep neutral labels and yield to disabled and pending states in %s',
+  async mode => {
+    await emulateReaderMode(mode);
+    const draw = (state: 'ready' | 'disabled' | 'pending') => (
+      <>
+        <Button glyphTone="accent" isDisabled={state === 'disabled'} isPending={state === 'pending'}>
+          <Icon glyph={checkGlyph} />
+          Run
+        </Button>
+        <IconButton
+          glyphTone="accent"
+          glyph={checkGlyph}
+          label="Run all"
+          isDisabled={state === 'disabled'}
+          isPending={state === 'pending'}
+        />
+        <Button>Neutral</Button>
+      </>
+    );
+    const screen = await render(draw('ready'));
+    const buttons = [
+      screen.getByRole('button', {name: 'Run', exact: true}).element(),
+      screen.getByRole('button', {name: 'Run all', exact: true}).element()
+    ];
+    const neutral = screen.getByRole('button', {name: 'Neutral'}).element();
+    for (const button of buttons) {
+      expect(getComputedStyle(button).color).toBe(getComputedStyle(neutral).color);
+      expect(getComputedStyle(button).backgroundColor).toBe(getComputedStyle(neutral).backgroundColor);
+      if (mode === 'forced colors') {
+        expect(getComputedStyle(button.querySelector('svg')!).color).toBe(getComputedStyle(button).color);
+      } else {
+        expect(getComputedStyle(button.querySelector('svg')!).color).not.toBe(getComputedStyle(button).color);
+      }
+    }
+    for (const state of ['disabled', 'pending'] as const) {
+      await screen.rerender(draw(state));
+      for (const button of buttons) {
+        expect(getComputedStyle(button.querySelector('svg')!).color).toBe(getComputedStyle(button).color);
+      }
+    }
+  }
+);
+
 test.each(['Button', 'NativeButton'] as const)(
   '%s keeps text words unfilled during a physical press',
   async component => {
@@ -137,62 +181,88 @@ test('a button takes keyboard focus and presses with Enter and Space', async () 
   expect(onPress).toHaveBeenCalledTimes(2);
 });
 
-test.each(['label', 'icon'] as const)(
-  'a pending %s button keeps its size and focus while named progress replaces its content',
-  async kind => {
-    const draw = (state: 'ready' | 'pending') =>
-      kind === 'label' ? (
-        <Button isPending={state === 'pending'}>
-          <Icon glyph={checkGlyph} />
-          Publish
-        </Button>
-      ) : (
-        <IconButton glyph={checkGlyph} label="Publish" isPending={state === 'pending'} />
-      );
-    const screen = await render(draw('ready'));
-    await document.fonts.ready;
-    const control = screen.getByRole('button', {name: 'Publish'}).element();
-    control.focus();
-    const before = readSides(control);
-    await screen.rerender(draw('pending'));
-    expect(readSides(control)).toEqual(before);
-    await expect.element(control).toHaveFocus();
-    await expect.element(control).toHaveAttribute('aria-disabled', 'true');
-    const progress = screen.getByRole('progressbar', {name: 'Pending'}).element();
-    const glyph = progress.querySelector('svg')!;
-    const appearance = glyph
-      .getAnimations()
-      .find(animation => animation.effect?.getTiming().iterations === 1)!;
-    appearance.pause();
-    appearance.currentTime = 0;
-    expect(getComputedStyle(glyph).opacity).toBe('0');
-    appearance.finish();
-    await expect.poll(() => getComputedStyle(glyph).opacity).toBe('1');
-    await expect.poll(() => getComputedStyle(control.firstElementChild!).opacity).toBe('0');
-    await expect.element(screen.getByRole('button', {name: 'Publish', exact: true})).toHaveFocus();
-    const progressBox = glyph.getBoundingClientRect();
-    const buttonBox = control.getBoundingClientRect();
-    expect(progressBox.x + progressBox.width / 2).toBeCloseTo(buttonBox.x + buttonBox.width / 2);
-    expect(progressBox.y + progressBox.height / 2).toBeCloseTo(buttonBox.y + buttonBox.height / 2);
-    expect((await axe.run(screen.container)).violations).toEqual([]);
-    await screen.rerender(draw('ready'));
-    expect(readSides(control)).toEqual(before);
-    await expect.element(screen.getByRole('progressbar')).not.toBeInTheDocument();
-  }
-);
-
-test('alternate pending words reserve their width before work starts', async () => {
-  const screen = await render(<Button pendingLabel="Signing in…">Sign in</Button>);
+test.each(
+  (['sm', 'md'] as const).flatMap(size =>
+    (['icon and label', 'icon only', 'label only'] as const).map(kind => ({size, kind}))
+  )
+)('a pending $size $kind button keeps its label, icon slot, size and focus', async ({size, kind}) => {
+  const onPress = vi.fn();
+  const draw = (state: 'ready' | 'pending') =>
+    kind === 'icon only' ? (
+      <IconButton
+        size={size}
+        glyph={checkGlyph}
+        label="Publish"
+        isPending={state === 'pending'}
+        onPress={onPress}
+      />
+    ) : (
+      <Button size={size} isPending={state === 'pending'} onPress={onPress}>
+        {kind === 'icon and label' && <Icon glyph={checkGlyph} size="label" />}
+        <span>Publish</span>
+      </Button>
+    );
+  const screen = await render(draw('ready'));
   await document.fonts.ready;
-  const control = screen.getByRole('button', {name: 'Sign in', exact: true}).element();
+  const control = screen.getByRole('button', {name: 'Publish', exact: true}).element() as HTMLButtonElement;
+  control.focus();
   const before = readSides(control);
-  await screen.rerender(
-    <Button isPending pendingLabel="Signing in…">
-      Sign in
-    </Button>
-  );
-  await expect.element(screen.getByRole('button', {name: /Signing in/})).toBeInTheDocument();
+  const icon = control.querySelector('svg');
+  const iconBox = icon?.getBoundingClientRect().toJSON();
+  const label = kind === 'icon only' ? undefined : screen.getByText('Publish', {exact: true}).element();
+  const labelBox = label?.getBoundingClientRect().toJSON();
+  await userEvent.keyboard('{Enter}');
+  expect(onPress).toHaveBeenCalledTimes(1);
+  await screen.rerender(draw('pending'));
   expect(readSides(control)).toEqual(before);
+  await expect.element(control).toHaveFocus();
+  await expect.element(control).toHaveAccessibleName('Publish');
+  await expect.element(control).toHaveAttribute('aria-disabled', 'true');
+  await expect.element(control).toHaveAttribute('aria-busy', 'true');
+  await userEvent.keyboard('{Enter} ');
+  control.click();
+  expect(onPress).toHaveBeenCalledTimes(1);
+  if (icon !== null) {
+    expect(icon.getBoundingClientRect().toJSON()).toEqual(iconBox);
+    const progress = icon.querySelector('[data-button-progress]')!;
+    await expect.poll(() => getComputedStyle(progress).opacity).toBe('1');
+    expect(getComputedStyle(progress.previousElementSibling!).opacity).toBe('0');
+    // A rotated group's rectangular bounds include empty corners, so measure the visible strokes.
+    const slot = icon.getBoundingClientRect();
+    for (const stroke of progress.querySelectorAll('path')) {
+      const ink = stroke.getBoundingClientRect();
+      expect(ink.left).toBeGreaterThanOrEqual(slot.left);
+      expect(ink.top).toBeGreaterThanOrEqual(slot.top);
+      expect(ink.right).toBeLessThanOrEqual(slot.right);
+      expect(ink.bottom).toBeLessThanOrEqual(slot.bottom);
+    }
+  } else {
+    expect(control.querySelector('[data-button-progress]')).toBeNull();
+  }
+  if (label !== undefined) {
+    await expect.element(label).toBeVisible();
+    expect(label.getBoundingClientRect().toJSON()).toEqual(labelBox);
+    expect(getComputedStyle(label).opacity).toBe('1');
+  }
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+  await screen.rerender(draw('ready'));
+  expect(readSides(control)).toEqual(before);
+  expect(control.querySelector('[data-button-progress]')).toBeNull();
+  await userEvent.keyboard('{Enter}');
+  expect(onPress).toHaveBeenCalledTimes(2);
+});
+
+test('a pending icon stays still under reduced motion', async () => {
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{name: 'prefers-reduced-motion', value: 'reduce'}]
+  });
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setEmulatedMedia', {features: []});
+  });
+  const screen = await render(<IconButton glyph={checkGlyph} label="Publish" isPending />);
+  const progress = screen.container.querySelector('[data-button-progress]')!;
+  await expect.poll(() => getComputedStyle(progress).opacity).toBe('1');
+  expect(getComputedStyle(progress).transform).toBe('none');
 });
 
 test('in forced colors, a button distinguishes hover feedback from keyboard focus', async () => {

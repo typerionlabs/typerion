@@ -4,6 +4,7 @@ import {join} from 'node:path';
 
 import {afterEach, describe, expect, it} from 'vite-plus/test';
 
+import {computeCacheRoot} from '#/cache.ts';
 import {computeWebRCacheDir, loadRParser, readRSyntaxError} from '#/rParser.ts';
 
 /*
@@ -116,7 +117,7 @@ describe('loadRParser', () => {
     "parses R with R's own parser in Node, and places what won't parse",
     async () => {
       const parser = await loadRParser({
-        cacheDir: computeWebRCacheDir(homedir()),
+        cacheDir: computeWebRCacheDir(computeCacheRoot(process.platform, homedir())),
         fetch,
         report: () => {}
       });

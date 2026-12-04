@@ -24,7 +24,7 @@ const REPLACED_VERSION_INDEX = 1;
  */
 
 test('the phone sheet previews by touch without stuck hover and returns safely to the draft', async () => {
-  await page.viewport(390, 844);
+  await page.viewport(1440, 900);
   const fixture = await createHistoryDraft(3);
   const saved = (await fixture.store.readSaved(fixture.id))!;
   const draft = saved.savedText;
@@ -46,6 +46,16 @@ test('the phone sheet previews by touch without stuck hover and returns safely t
       </AppShell>
     </AppProvider>
   );
+  const trigger = screen.getByRole('button', {name: 'History', exact: true});
+  await expect.element(trigger, {timeout: WAIT_MS}).toBeEnabled();
+  const target = trigger.element().getBoundingClientRect();
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  await tapFinger(trigger.element());
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'true');
+  expect(trigger.element().hasAttribute('data-hovered')).toBe(false);
+  await screen.getByRole('button', {name: 'Close panel'}).click();
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'false');
+  await page.viewport(390, 844);
   await expect
     .element(screen.getByRole('button', {name: 'More actions', exact: true}), {timeout: WAIT_MS})
     .toBeEnabled();

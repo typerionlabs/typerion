@@ -97,7 +97,11 @@ export const sliderRecipe = defineSlotRecipe({
   jsx: ['Slider', 'RangeSlider'],
   slots: ['root', 'value', 'pair', 'valueBox', 'line', 'input', 'track', 'thumb'],
   base: {
-    root: CONTROL_STACK,
+    root: {
+      ...CONTROL_STACK,
+      // Streaming HTML can paint the value before Reset. The native track follows the complete header.
+      '&:not(:has(input[type="range"]))': {visibility: 'hidden'}
+    },
     value: {...CONTROL_TEXT, color: 'accent', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap'},
     pair: {
       ...CONTROL_TEXT,

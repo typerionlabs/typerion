@@ -68,6 +68,16 @@ An action's optional `onPrepare` loads its surface without opening it. `PageFram
 enter, focus, touch start and post-paint idle, and folded menu items prepare on intent too. Hosts can
 use `useIntentPreparation` from `ui` for the same scheduling on their own controls.
 
+`EditorHost.paths.about` adds **About** to `CornerMenuItems`, using the shared info glyph.
+Hosts without that path show no About item. The local app serves `/about` as a prose-only notebook
+in `PageFrame`, without notebook actions. Its Privacy and Terms headings expose stable fragments.
+Hosted service policies belong to the extending app, never to this local notebook.
+
+The About notebook and its checked reader build live together in `apps/local/src/about/`.
+After changing or formatting its text, regenerate the build with `readNotebookFile`, `buildNotebook`,
+`prepareNotebookReader` and `writeReaderBuild`, the same pipeline as library notebooks.
+The colocated test checks the rendered policy headings before hydration.
+
 Every idle preparation on a page shares one queue. It starts after the page's `load` event and two
 paint frames, then runs one preparation per idle callback (a 1 s timer where the browser has no
 `requestIdleCallback`). A preparation that returns its load holds the queue until that load settles,
@@ -228,15 +238,14 @@ The notebook's check line reserves one line before its first result. Its visible
 left edge through pending states, results and changing timing digits. A separate live outcome omits
 timings, so routine rechecks with the same outcome stay quiet for screen readers.
 
-An explicit Run announces that it is running, then one polite outcome without moving focus.
+An explicit Run announces one polite outcome without moving focus. Progress stays silent.
 A single cell speaks a short console result or export value, or counts console lines, exports or table
 rows. Long results stay in the named output region after the cell's source. Run all counts the cells
 that ran, says whether any failed and names the first failure. A one-cell batch includes its short outcome.
-A blocked run announces its type-error count, including on repeated presses. A control change announces
-progress, then its settled short results, including a readout updated without rerunning its cell.
-Rapid changes coalesce, and later background updates stay quiet until the next interaction.
-Progress uses the last interaction time instead of scheduling another timer for every drag event.
-New control-driven failures still name the failed cell once.
+A blocked run announces its type-error count, including on repeated presses. A control change speaks
+its settled readout, including one updated without rerunning its cell. Automatic runs stay silent,
+including failures. Rapid changes coalesce, and later background updates stay quiet until the next
+interaction.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.

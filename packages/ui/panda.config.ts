@@ -43,6 +43,7 @@ import {textFieldRecipe} from './src/recipes/textField.ts';
 import {themeToggleRecipe} from './src/recipes/themeToggle.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
 import {valueTreeRecipe} from './src/recipes/valueTree.ts';
+import {versionSelectRecipe} from './src/recipes/versionSelect.ts';
 import {wordmarkRecipe} from './src/recipes/wordmark.ts';
 import {FONT_FACES} from './src/theme/fontFaces.ts';
 import {
@@ -198,6 +199,7 @@ export default defineConfig({
       notice: noticeRecipe,
       numberField: numberFieldRecipe,
       popover: popoverRecipe,
+      versionSelect: versionSelectRecipe,
       radioGroup: radioGroupRecipe,
       searchField: searchFieldRecipe,
       sectionNavigation: sectionNavigationRecipe,

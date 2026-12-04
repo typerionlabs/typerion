@@ -2,6 +2,7 @@ import {useIsHydrated} from '@typerionlabs/ui';
 import {useId, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
+import {HERO_PLACEHOLDERS} from '#/heroPlaceholders.ts';
 import {pageHeading} from '#/PageHeading.tsx';
 import {css, cx} from '#styled-system/css/index.js';
 
@@ -48,7 +49,7 @@ export function NotebookHero({
         <HeroField
           value={title}
           label="Title"
-          placeholder="Untitled"
+          placeholder={HERO_PLACEHOLDERS.title}
           maxLength={MAX_TITLE_LENGTH}
           onChange={onTitleChange}
           fieldRef={titleRef}
@@ -58,7 +59,7 @@ export function NotebookHero({
         <HeroField
           value={summary}
           label="Description"
-          placeholder="Add a description"
+          placeholder={HERO_PLACEHOLDERS.summary}
           maxLength={MAX_SUMMARY_LENGTH}
           onChange={onSummaryChange}
         />

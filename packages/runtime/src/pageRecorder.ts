@@ -11,6 +11,11 @@ import type {RecordedCellSizing, SerializedRecordedView} from '#/schemas/recordi
  */
 
 export type PageRecorder = {
+  /** Authored code, available only to the recorder's conservative saved-picture admission. */
+  pictureSource?: {
+    readonly cells: readonly {readonly name?: string; readonly language: string; readonly source: string}[];
+    readonly hasImports: boolean;
+  };
   /** Settles when the recorded run's last cell has reported, set once that run is sent. */
   ran?: Promise<void>;
   /**

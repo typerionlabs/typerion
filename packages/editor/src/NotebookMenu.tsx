@@ -1,13 +1,17 @@
 import {
   AlertDialog,
+  checkGlyph,
+  LINK_COPIED,
   deleteGlyph,
   IconButton,
   Menu,
   MenuItem,
   MenuSection,
   MenuTrigger,
-  moreHorizontalGlyph
+  moreHorizontalGlyph,
+  useCopyConfirmation
 } from '@typerionlabs/ui';
+import type {Glyph} from '@typerionlabs/ui';
 import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -31,7 +35,7 @@ export type NotebookMenuProps = {
   readonly access?: DraftActionApi;
   readonly triggerId?: string;
   readonly earlyAction?: string;
-  readonly renderTrigger?: (title: string) => ReactNode;
+  readonly renderTrigger?: (title: string, confirmationGlyph: Glyph | undefined) => ReactNode;
   readonly download?: PageAction;
 };
 
@@ -54,7 +58,6 @@ type NotebookActionResult = ReturnType<NotebookMenuAction['onAction']>;
  */
 
 const NO_ACTIONS: readonly NotebookMenuAction[] = [];
-const ACTION_RESULT_DURATION_MS = 3_000;
 
 const DELETION_HEADING = 'Delete this notebook?';
 
@@ -70,10 +73,8 @@ export function NotebookMenu(props: NotebookMenuProps) {
   const app = useApp();
   const {host} = app;
   const access = useMountedDraftAccess(props, app);
-  const {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision, defer, result} = useNotebookMenuOwner(
-    host,
-    props
-  );
+  const {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision, defer, result, confirmation, clearResult} =
+    useNotebookMenuOwner(host, props);
   const {content, refresh} = useNotebookMenuContent(host, notebook, store, access);
   const {actions, note, heading, consequence} = content;
   const currentActions = useRef<NotebookMenuActions>({actions, download});
@@ -109,10 +110,11 @@ export function NotebookMenu(props: NotebookMenuProps) {
 
   const title = notebook.title.trim() === '' ? 'Untitled' : notebook.title;
   const placement = props.renderTrigger === undefined ? 'bottom end' : 'bottom start';
+  const confirmationGlyph = confirmation.isCopied ? checkGlyph : undefined;
   const trigger =
     renderTrigger === undefined
-      ? renderRowTrigger(title, props.triggerId, props.earlyAction)
-      : renderTrigger(title);
+      ? renderRowTrigger(title, props.triggerId, props.earlyAction, confirmationGlyph)
+      : renderTrigger(title, confirmationGlyph);
   const menuActions = [
     ...actions.filter(action => action.tone !== 'danger').map(action => renderAction(action, 'host')),
     renderAction(download, 'download'),
@@ -135,6 +137,7 @@ export function NotebookMenu(props: NotebookMenuProps) {
       onOpenChange={isNextOpen => {
         if (isNextOpen) {
           refresh();
+          clearResult();
         }
         setIsMenuOpen(isNextOpen);
       }}
@@ -151,8 +154,10 @@ export function NotebookMenu(props: NotebookMenuProps) {
     <>
       <NotebookMenuFeedback
         isEnabled={host.slots?.notebookMenuActions !== undefined}
-        result={result}
+        result={confirmation.isCopied ? undefined : result}
         side={props.renderTrigger === undefined ? 'before' : 'after'}
+        announcement={confirmation.announcement}
+        isCopied={confirmation.isCopied}
       >
         {menu}
       </NotebookMenuFeedback>
@@ -173,40 +178,40 @@ function NotebookMenuFeedback({
   children,
   isEnabled,
   result,
-  side
+  side,
+  announcement,
+  isCopied
 }: {
   readonly children: ReactNode;
   readonly isEnabled: boolean;
   readonly result: string | undefined;
   readonly side: 'before' | 'after';
+  readonly announcement: string;
+  readonly isCopied: boolean;
 }) {
-  const anchor = useRef<HTMLSpanElement>(null);
+  const {anchor, attach, parent: statusParent} = useMenuStatusParent(side);
   const noteRef = useRef<HTMLSpanElement>(null);
-  const [statusParent, setStatusParent] = useState<HTMLElement>();
-  // CSS anchors must precede their positioned note, while the title menu precedes the save status.
-  useLayoutEffect(() => {
-    const status = anchor.current?.closest('[data-page-bar]')?.querySelector('[data-save-state]');
-    if (side === 'after') {
-      setStatusParent(status?.parentElement ?? undefined);
-      return;
-    }
-    setStatusParent(undefined);
-  }, [result, side]);
   useMenuResultBoundary(anchor, noteRef, result, side, statusParent);
   if (!isEnabled) {
     return children;
   }
+  const noteSide = statusParent === undefined ? side : 'status';
   const note = (
     <span
       ref={noteRef}
       role="status"
-      className={actionResult({side: statusParent === undefined ? side : 'status'})}
+      className={isCopied ? css({srOnly: true}) : actionResult({side: noteSide})}
     >
-      {result !== undefined && <span className={resultText}>{result}</span>}
+      {isCopied ? announcement : result !== undefined && <span className={resultText}>{result}</span>}
     </span>
   );
   return (
-    <span ref={anchor} className={resultAnchor} data-has-result={result === undefined ? undefined : ''}>
+    <span
+      ref={attach}
+      className={resultAnchor}
+      data-has-result={announcement === '' ? undefined : ''}
+      data-copy-confirmed={isCopied ? '' : undefined}
+    >
       {children}
       {statusParent === undefined ? note : createPortal(note, statusParent)}
     </span>
@@ -359,6 +364,19 @@ const actionResult = cva({
  * Hooks.
  */
 
+/** @sideEffect Places title feedback after the save status so CSS anchors resolve in both engines. */
+function useMenuStatusParent(side: 'before' | 'after') {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [parent, setParent] = useState<HTMLElement>();
+  const attach = (element: HTMLSpanElement | null): void => {
+    anchor.current = element;
+    const status =
+      side === 'after' ? element?.closest('[data-page-bar]')?.querySelector('[data-save-state]') : undefined;
+    setParent(status?.parentElement ?? undefined);
+  };
+  return {anchor, attach, parent};
+}
+
 /**
  * Keeps a title-menu note clear of the bar's controls.
  * @sideEffect Measures the bar's remaining room and observes its boundary.
@@ -403,7 +421,8 @@ function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
   const {store, ownerKey, notebook} = props;
   const [isOpen, setIsOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [result, setResult] = useState<string | undefined>(undefined);
+  const confirmation = useCopyConfirmation();
+  const result = confirmation.message === '' ? undefined : confirmation.message;
   const [shownOwner, setShownOwner] = useState(() => ({
     host,
     store,
@@ -413,20 +432,18 @@ function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
   }));
   const owner = useRef<object | undefined>(undefined);
   const deferred = useRef<number | undefined>(undefined);
-  const resultTimer = useRef<number | undefined>(undefined);
   const request = useRef(0);
   if (!checkIsSameMenuOwner(shownOwner, host, props)) {
     setShownOwner({host, store, ownerKey, id: notebook.id, revision: shownOwner.revision + 1});
     setIsOpen(false);
     setIsMenuOpen(false);
-    setResult(undefined);
+    confirmation.clear();
   }
   useLayoutEffect(() => {
     owner.current = shownOwner;
     return () => {
       owner.current = undefined;
       window.cancelAnimationFrame(deferred.current ?? 0);
-      window.clearTimeout(resultTimer.current);
       request.current += 1;
     };
   }, [shownOwner]);
@@ -434,8 +451,7 @@ function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
   const defer = (act: () => NotebookActionResult): void => {
     const currentOwner = owner.current;
     const currentRequest = ++request.current;
-    window.clearTimeout(resultTimer.current);
-    setResult(undefined);
+    confirmation.clear();
     setIsMenuOpen(false);
     window.cancelAnimationFrame(deferred.current ?? 0);
     deferred.current = window.requestAnimationFrame(() => {
@@ -449,12 +465,7 @@ function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
             ) {
               return;
             }
-            setResult(text);
-            resultTimer.current = window.setTimeout(() => {
-              if (owner.current === currentOwner && request.current === currentRequest) {
-                setResult(undefined);
-              }
-            }, ACTION_RESULT_DURATION_MS);
+            confirmation.show(text, text === LINK_COPIED ? 'copied' : 'failed');
           };
           const answer = act();
           if (typeof answer === 'string') {
@@ -466,7 +477,21 @@ function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
       });
     });
   };
-  return {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision: shownOwner.revision, defer, result};
+  const clearResult = (): void => {
+    request.current += 1;
+    confirmation.clear();
+  };
+  return {
+    isOpen,
+    setIsOpen,
+    isMenuOpen,
+    setIsMenuOpen,
+    revision: shownOwner.revision,
+    defer,
+    result,
+    confirmation,
+    clearResult
+  };
 }
 
 /** @sideEffect Subscribes host menu content to the store that owns its external state. */
@@ -550,12 +575,17 @@ function createMenuSource(
   };
 }
 
-function renderRowTrigger(title: string, triggerId: string | undefined, earlyAction: string | undefined) {
+function renderRowTrigger(
+  title: string,
+  triggerId: string | undefined,
+  earlyAction: string | undefined,
+  confirmationGlyph: Glyph | undefined
+) {
   return (
     <IconButton
       id={triggerId}
       data-early-action={earlyAction}
-      glyph={moreHorizontalGlyph}
+      glyph={confirmationGlyph ?? moreHorizontalGlyph}
       label={`More for ${title}`}
       tooltip="none"
       variant="quiet"

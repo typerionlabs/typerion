@@ -1,4 +1,5 @@
 import {QueryClient} from '@tanstack/react-query';
+import {readNotebookFile} from '@typerionlabs/format';
 import {windowGlyph} from '@typerionlabs/ui';
 import {lazy} from 'react';
 import {renderToString} from 'react-dom/server';
@@ -9,9 +10,10 @@ import {cdp, page, userEvent} from 'vitest/browser';
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import {createBrowserStore} from '#/createBrowserStore.ts';
 import {DeferredShell} from '#/DeferredShell.tsx';
 import type {DeferredSidebarProps} from '#/DeferredShell.tsx';
-import {createMemoryHost} from '#/host.fixture.ts';
+import {createMemoryHost, SAMPLE_OPENING} from '#/host.fixture.ts';
 import {SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {EditorHost} from '#/types/host.ts';
@@ -88,12 +90,77 @@ test.each(['pointer', 'keyboard'] as const)(
     const status = sidebar.getByRole('status');
     await expect.element(status).toHaveTextContent('Opening sidebar…');
     expect(status.element().getBoundingClientRect().width).toBeLessThanOrEqual(1);
-    await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).not.toBeInTheDocument();
+    await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).toBeVisible();
     pending.resolve({default: Sidebar});
     await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).toBeVisible();
     await expect.element(status).not.toBeInTheDocument();
     if (input === 'keyboard') {
       await expect.element(sidebar.getByRole('button', {name: 'Hide sidebar', exact: true})).toHaveFocus();
+    }
+  }
+);
+
+test.each(['new', 'open'] as const)(
+  'an early %s action runs once when the deferred host arrives',
+  async action => {
+    const previous = document.documentElement.dataset.sidebar;
+    document.documentElement.dataset.sidebar = 'open';
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    const store = createBrowserStore();
+    const created = vi.spyOn(store, 'create');
+    const host = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
+    const navigate = vi.spyOn(host, 'navigate');
+    const query = new QueryClient();
+    onTestFinished(async () => {
+      query.clear();
+      if (previous === undefined) {
+        delete document.documentElement.dataset.sidebar;
+      } else {
+        document.documentElement.dataset.sidebar = previous;
+      }
+      for (const result of created.mock.results) {
+        if (result.type === 'return') {
+          await store.remove((await result.value).id);
+        }
+      }
+    });
+    function LoadedSidebar(props: DeferredSidebarProps) {
+      return (
+        <AppProvider host={host} queryClient={query}>
+          <AppShell currentId={undefined} sidebarMount={props}>
+            {undefined}
+          </AppShell>
+        </AppProvider>
+      );
+    }
+    const pending = createDeferred<{default: typeof LoadedSidebar}>();
+    const screen = await render(
+      <DeferredShell Sidebar={lazy(() => pending.promise)} Script={Script}>
+        {undefined}
+      </DeferredShell>
+    );
+    const sidebar = screen.getByRole('navigation', {name: 'Your notebooks', exact: true});
+    if (action === 'new') {
+      await sidebar.getByRole('button', {name: 'New notebook', exact: true}).click();
+    } else {
+      await userEvent.upload(
+        sidebar.getByRole('button', {name: 'Open notebook', exact: true}),
+        new File([SAMPLE_OPENING.text], 'sample.typerion.md', {type: 'text/markdown'})
+      );
+    }
+    expect(created).not.toHaveBeenCalled();
+    pending.resolve({default: LoadedSidebar});
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+    expect(created).toHaveBeenCalledOnce();
+    const result = created.mock.results[0];
+    if (result?.type !== 'return') {
+      throw new Error('The early action did not create its notebook.');
+    }
+    const {id} = await result.value;
+    expect(navigate).toHaveBeenCalledWith(host.paths.edit(id));
+    const opened = await store.open(id);
+    if (action === 'open') {
+      expect(readNotebookFile(opened!.text).notebook).toEqual(readNotebookFile(SAMPLE_OPENING.text).notebook);
     }
   }
 );

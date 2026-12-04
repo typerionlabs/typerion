@@ -11,7 +11,7 @@ export {readFreshNotebookOpening} from '#/lib/freshNotebooks.ts';
 export {downloadNotebookText} from '#/lib/notebookDownload.ts';
 export {LibraryIndex} from '#/LibraryIndex.tsx';
 export type {IndexSection} from '#/LibraryIndex.tsx';
-export {LibraryPage} from '#/LibraryPage.tsx';
+export {ArticleReading, LibraryPage} from '#/LibraryPage.tsx';
 export type {LibraryPageArticle} from '#/LibraryPage.tsx';
 export {NavigationPending} from '#/NavigationPending.tsx';
 export {OpenNotebookButton, OpenNotebookRow} from '#/OpenNotebookRow.tsx';

@@ -12,9 +12,10 @@ export default defineConfig({
   outdir: 'styled-system',
   globalCss: {
     'html[data-sidebar-drawer]': {overflow: 'hidden'},
-    'html[data-sidebar="open"]:has(#notebooks-sidebar)': {
-      sidebar: {'--main-area-start': 'var(--sidebar-width, token(sizes.sidebar))'}
-    },
+    'html[data-sidebar="open"]:has(#notebooks-sidebar):not(:has([hidden] #notebooks-sidebar, [style*="display: none"] #notebooks-sidebar))':
+      {
+        sidebar: {'--main-area-start': 'var(--sidebar-width, token(sizes.sidebar))'}
+      },
     // Static prose styles stay in CSS rather than every reader's JavaScript class list.
     '[data-text-prose]': {
       color: 'text',

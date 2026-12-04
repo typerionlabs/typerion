@@ -68,7 +68,11 @@ export type ProgramCell = {
 export type ProgramDependency = {readonly specifier: string; readonly source: string};
 
 /** The files a TypeScript session reads once, and the key that changes when any of them does. */
-export type BaseFiles = {readonly key: string; readonly files: Readonly<Record<string, string>>};
+export type BaseFiles = {
+  readonly key: string;
+  readonly files: Readonly<Record<string, string>>;
+  readonly unreachable: ReadonlySet<string>;
+};
 
 type SharedModule = NotebookProgram['sharedModules'][number];
 
@@ -239,6 +243,7 @@ export function computeBaseFiles(
   moduleTypes: string = BUILT_IN_MODULE_TYPES
 ): BaseFiles {
   const resolved = [...packageTypes.packages.values()];
+  const unreachable = packageTypes.unreachable ?? new Set<string>();
   const packagePaths = resolved.flatMap(({specifier, typesPath}) =>
     typesPath === undefined ? [] : [[specifier, [typesPath]] as const]
   );
@@ -265,19 +270,23 @@ export function computeBaseFiles(
     },
     include: ['cells', QUERY_FOLDER, 'deps', BUILT_IN_MODULES_FILE, UNTYPED_PACKAGES_FILE]
   });
-  const untyped = resolved
-    .filter(({typesPath}) => typesPath === undefined)
-    .map(({specifier}) => `declare module ${JSON.stringify(specifier)};`)
+  const untyped = [
+    ...resolved.filter(({typesPath}) => typesPath === undefined).map(({specifier}) => specifier),
+    ...unreachable
+  ]
+    .map(specifier => `declare module ${JSON.stringify(specifier)};`)
     .join('\n');
   // A module URL carries its version, and the revision changes with any declaration file, so together
   // they stand in for the contents.
   const key = [
     ...resolved.map(({moduleUrl, typesPath}) => `${moduleUrl} ${typesPath ?? ''}`).toSorted(),
     packageTypes.revision,
+    ...[...unreachable].toSorted(),
     moduleTypes === BUILT_IN_MODULE_TYPES ? 'built-in' : `custom:${moduleTypes}`
   ].join('\n');
   return {
     key,
+    unreachable,
     files: {
       ...Object.fromEntries(packageTypes.declarationFiles),
       [`${PROGRAM_ROOT}/tsconfig.json`]: tsconfig,

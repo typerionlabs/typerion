@@ -10,6 +10,12 @@ hydration cannot add rows or stretch an earlier card when its taller neighbour a
 The sizing frames contain no links, images or live regions. `cardPair` matches two `card.min` widths
 and `cardGrid.gap`. Keep that threshold aligned when changing those tokens.
 
+## Streamed slider headers
+
+`Slider` and `RangeSlider` reveal their header once their native range input has been parsed.
+The input follows the complete header, so a streamed value never paints alone and jumps left when
+Reset arrives. CSS owns this guard, including with scripts disabled.
+
 ## Storybook examples
 
 Give each interaction or lifecycle state its own story. Keep look and size comparisons together,
@@ -31,9 +37,13 @@ The tint fills the tab's slot through the baseline, with the same fully rounded 
 corners as quiet buttons. There is no hover line or fade on selection. Hover is gated to devices
 that hover. Forced colors replace the tint with a dotted neutral contour. Keyboard focus keeps its
 solid inset `focusRing`.
-After hydration, one decorative selection underline slides with `durations.short` (150 ms) and the
-`out` easing. Reduced motion jumps immediately. The selection underline uses an `accent` border,
-which maps to a system color under forced colors.
+After hydration, the selected tab's CSS-painted underline slides with `durations.short` (150 ms) and
+the `out` easing. The bar exposes these tokens as `--tab-slide-duration` and `--tab-slide-easing`.
+Web Animations owns the transform, with no CSS transition on the indicator. Reduced motion supplies
+a zero duration and skips the slide. Interrupted slides start at the visible ink, while the destination
+comes from the unanimated tab's layout box. The `accent` border maps to a system color in forced colors.
+The animated endpoint is an explicit identity transform with matching functions. A `none` endpoint
+caused a last-frame rollback in WebKit even while the animation clock advanced normally.
 
 Each panel takes its own content height, so switching tabs can move the next cell. The bar keeps its
 box throughout the underline's motion. Tabs wrap when space runs out and retain 44 px touch targets
@@ -47,13 +57,18 @@ outer edges, preserving label positions and the bar's box. The underline measure
 
 Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes. Its retained
 content is inert during exit, so late autofocus cannot take focus from someone typing on the page.
+The existing edge slide is preserved, including its reduced-motion path.
+
+The scroll guard follows a finger through native pointer cancellation and retains a completed
+offscreen gesture until React Aria requests the close, even when `scrollend` arrives first.
+Programmatic scrolls still restore the open sheet to its edge.
 
 ## Side panels
 
 `SidePanel` docks below the app's `pageBar` and reaches the viewport's bottom. Its fullscreen story
 includes that header so the panel's offset is occupied, as it is in the app. On phones it uses `Sheet`.
 
-## Dialog focus
+## Dialog motion and focus
 
 `Dialog` and `Sheet` focus the first enabled, visible control when they open. Explicit autofocus
 (such as an `AlertDialog`'s safe Cancel action) takes precedence. With no available control, the
@@ -62,6 +77,27 @@ Pointer and touch openings do not draw a keyboard focus ring.
 
 Initial focus does not open a control's tooltip. Hover or leaving and returning with Tab shows it
 normally. Escape closes the overlay and returns focus to its opener.
+
+Centered `Dialog` and `AlertDialog` surfaces fade and scale from 0.98 over `durations.dialog`
+(200 ms), with no translation. Backdrops fade for the same duration. Closing uses the same duration,
+and React Aria retains the nodes until exit completes. Closing surfaces are inert and ignore presses,
+so a click during the fade reaches the page. Reduced motion removes transitions and keeps scale at 1.
+
+Keep a controlled dialog mounted and change `isOpen` through `onOpenChange`. Conditional owners use
+`useDialogPresence(request)`: render its retained `request`, pass its `key`, `isOpen` and `onExited`,
+and clear the active request immediately on close. React Aria removes the surface before `onExited`
+releases its content. A repeat press during exit gets a fresh dialog instead of waiting for the fade.
+
+## Tooltip timing
+
+`Tooltip` waits 300 ms on a cold hover and opens immediately on keyboard focus. React Aria owns
+the global hover sequence: neighbors open without a delay or animation, leaving waits 200 ms
+before exit, and its fixed 500 ms cooldown restores the full hover delay. A press closes immediately.
+
+Cold entry and normal exit use `durations.tooltip` (120 ms), fading and scaling between 0.98
+and 1 around the trigger-facing anchor. Opacity uses `easings.reveal`, scale uses
+`easings.tooltipScale`, and dialogs use `easings.dialog` for scale, backdrop and exit.
+Reduced motion removes transitions. None of these transitions changes layout.
 
 ## Keyboard shortcuts
 
@@ -85,15 +121,20 @@ itself, and requires the replacement's stable `id` and `earlyAction` key.
 All three icon controls contain the same native face and tooltip, so changing ownership does not
 change their markup, geometry or accessible name.
 
+Hosts replacing an independently painted fragment use `forwardEarlyPress(source, replacement)` after
+owner admission and DOM handoff. It consumes the original press once and keeps its input modality.
+Give each painted fragment a unique ID prefix, so a later fragment cannot reuse a retired control's
+capture key.
+
 ## Pending buttons
 
 `Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
-and announces its named progress. After 150 ms, a centered spinner replaces the visible label or icon
-without changing the button's size. Fast actions keep their label and never flash a spinner.
-Use `pendingLabel` when the words change, such as `Signing in…`. Both labels size the button from the
-start.
-Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
-truncation, wrapping and caller-owned alignment keep the same layout.
+and retains its accessible name. `aria-busy` marks the work while React Aria announces the transition.
+A spinner replaces each icon in its existing SVG box as soon as the pending state commits, in the same
+frame as dimming. There is no appearance delay or minimum display time. Labels and neighboring controls
+never move. Dependency version menus put loading feedback inside the popover and keep their trigger quiet.
+Label-only buttons keep their label and dim without adding an indicator or reserving extra space.
+Under reduced motion, a button's spinner stays still.
 
 `PendingLabel` takes `status="pending"`, `"complete"` or `"settled"`: a spinner, a decorative check mark
 or its idle `glyph`, all in the same fixed slot. Buttons keep the indicator before the words. Pass a
@@ -106,7 +147,7 @@ The caller owns the words and announcement. Use `Button`'s `isPending` for ordin
 
 `spacing.floating.mainCenter` centers viewport-level notices on the main area. The shell sets
 `--main-area-start` on the document only while a sidebar is docked, using its current `--sidebar-width`.
-Closed, peeked and phone sidebars leave it unset. Pages without a shell center on the window.
+Closed, peeked, phone and hidden sidebars leave it unset. Pages without a painted shell center on the window.
 Navigation progress, code-load recovery and Vim status panels share this position without reserving
 page space.
 
@@ -116,6 +157,11 @@ page space.
 Pass `text` and an optional accessible `label`. A check mark confirms a successful copy, and a
 visually hidden polite live region announces it once. Success reserves no feedback space and moves
 no content. A refused copy adds a visible message below the block with manual-copy instructions.
+
+`CopyLinkBlock` composes that same surface and clipboard feedback around an address link.
+Pass `url` and an optional copy `label`. The address opens in a new tab and wraps at URL boundaries,
+with breaks inside long segments when needed. Its accessible name and clipboard value retain the
+full URL. The copy control stays at the top right. On coarse pointers, both targets are at least 44 px.
 
 ## Skeletons and cached content
 
@@ -136,9 +182,9 @@ Storybook shows the primitive under `UI/Skeleton` and the real row composition u
 Shapes are inert, ignore pointer events and are hidden from assistive technology. A pending row's
 container must also be inert so its loaded-row hover, focus and pressed styles cannot activate.
 Draw the brand, section label and working sidebar toggle immediately. New notebook and Open notebook
-stay as shapes until their code can accept a press. A known control must work when it looks ready,
-not ignore a press or flash disabled during code loading. Unknown notebook titles and host-specific
-corner content also use shapes. Mark the loading content container
+keep their native faces and queue an early action until the host can adopt it. A known control must
+work when it looks ready, not ignore a press or flash disabled during code loading. Only unknown
+notebook titles and host-specific corner content use shapes, in their final boxes. Mark the loading content container
 `aria-busy`, and keep announcements only where the design already announces them. An indeterminate
 progress bar would add a second named loading widget rather than describe the region being updated.
 Each component owns its pending form, built from the same layout rules as its real form.

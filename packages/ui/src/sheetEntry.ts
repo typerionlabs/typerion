@@ -1,4 +1,4 @@
-import {createContext, useContext} from 'react';
+import {createContext, useContext, useEffect, useRef, useState} from 'react';
 
 /*
  * Constants.
@@ -16,9 +16,36 @@ export const SheetEntryContext = createContext<(run: () => void) => () => void>(
  * Hooks.
  */
 
-/** Returns what runs a function once the enclosing sheet has slid in, and returns what cancels the wait. */
-export function useWhenSheetEntered(): (run: () => void) => () => void {
-  return useContext(SheetEntryContext);
+/** Defers an overlay's opening until its enclosing sheet can keep it above the page. */
+export function useSheetTriggerState({
+  isOpen,
+  defaultOpen = false,
+  onOpenChange
+}: {
+  isOpen?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+}) {
+  const whenSheetEntered = useContext(SheetEntryContext);
+  const [isOwnOpen, setIsOwnOpen] = useState(defaultOpen);
+  const pendingOpen = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => pendingOpen.current?.(), []);
+  return {
+    isOpen: isOpen ?? isOwnOpen,
+    onOpenChange: (isNextOpen: boolean) => {
+      pendingOpen.current?.();
+      pendingOpen.current = undefined;
+      if (!isNextOpen) {
+        setIsOwnOpen(false);
+        onOpenChange?.(false);
+        return;
+      }
+      pendingOpen.current = whenSheetEntered(() => {
+        setIsOwnOpen(true);
+        onOpenChange?.(true);
+      });
+    }
+  };
 }
 
 /*

@@ -19,6 +19,7 @@ import type {
   SharedSymbol,
   TypeScriptStubs
 } from '#/types/python.ts';
+import {computeUnreachableImports, filterUnreachableTypeDiagnostics} from '#/unreachableTypes.ts';
 
 /*
  * Types.
@@ -381,7 +382,23 @@ export function createCompileTools(
       const faces = computeImportFaces(files);
       syncOpenFiles(current, faceFiles, faces);
       const checked = await current.check(computeCheckPaths(files));
-      return {...checked, diagnostics: describeImportWrites(checked.diagnostics, files)};
+      if (base.unreachable.size > 0) {
+        // Dependency tracing follows authored exports, not the read-only check view.
+        for (const path of faceFiles.keys()) {
+          current.close(path);
+        }
+        faceFiles.clear();
+      }
+      const diagnostics =
+        base.unreachable.size === 0
+          ? checked.diagnostics
+          : filterUnreachableTypeDiagnostics(
+              checked.diagnostics,
+              new Map([...Object.entries(base.files), ...files]),
+              current,
+              base.unreachable
+            );
+      return {...checked, diagnostics: describeImportWrites(diagnostics, files)};
     } catch (error) {
       dropCrashed(current);
       throw error;
@@ -434,7 +451,8 @@ export function createCompileTools(
       computeBaseFiles({
         packages: acquisition.getPackages(),
         declarationFiles: acquisition.getFiles(),
-        revision: acquisition.getRevision()
+        revision: acquisition.getRevision(),
+        unreachable: computeUnreachableImports(openFiles, acquisition.getUnreachable())
       });
     const current = readSession(base);
     const files = computeFiles(openFiles);

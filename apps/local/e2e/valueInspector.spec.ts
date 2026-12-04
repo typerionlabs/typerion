@@ -190,19 +190,21 @@ test('following the page-element hint adds a working HTML view and survives reop
   }
   await cell.getByRole('textbox', {name: 'Source of cell chart', exact: true}).click();
   await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.insertText(`${importView}\n${source}\n${appendControl}\n${appendChart}`);
+  await page.keyboard.type(`${importView}\n${source}\n${appendControl}\n${appendChart}`);
   await cell.getByRole('button', {name: 'Add HTML view', exact: true}).click();
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
   const view = page.frameLocator('iframe[title="View of cell chart"]');
   await expect(view.locator('svg')).toBeVisible();
   await expect(view.getByRole('spinbutton', {name: 'Multiplier', exact: true})).toBeVisible();
-  await expect(cell).toContainText('Ran in');
-  await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
+  await view.getByRole('spinbutton', {name: 'Multiplier', exact: true}).fill('3');
+  await view.getByRole('spinbutton', {name: 'Multiplier', exact: true}).press('Tab');
+  await expect(view.getByRole('slider')).toHaveValue('3');
   await expect(cell.getByRole('region', {name: 'Output of cell chart'})).toHaveAccessibleDescription('');
   await expect(page.getByText('Saved', {exact: true})).toBeVisible();
   await page.reload();
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
   await expect(view.locator('svg')).toBeVisible();
+  await expect(view.getByRole('spinbutton', {name: 'Multiplier', exact: true})).toHaveValue('2');
   await choosePreview(page);
   await expect(view.locator('svg')).toBeVisible();
 });
@@ -272,7 +274,7 @@ test("a recorded article's value rows hold their place as the page hydrates and 
 
   gate.resolve();
   await waitForHydration(page);
-  await page.getByRole('listitem', {name: 'Cell lookups', exact: true}).scrollIntoViewIfNeeded();
+  await page.getByRole('region', {name: 'Output of cell lookups', exact: true}).scrollIntoViewIfNeeded();
   await expect(page.getByRole('treegrid', {name: 'Values of cell lookups', exact: true})).toBeVisible();
 
   expect(await readPageBox(ringed)).toEqual(before);
@@ -296,6 +298,11 @@ test('a recorded value opens before its runtime loads, and fills in where it sta
   await expect(values.getByText('Opens once the notebook runs.')).toBeVisible();
   const before = await readPageBox(ringed);
 
+  // The recorded mixed-language reader waits for control intent, not just runtime availability.
+  await page
+    .getByRole('group', {name: 'Kinds', exact: true})
+    .getByRole('checkbox', {name: 'gas giant', exact: true})
+    .evaluate(element => (element as HTMLElement).focus({preventScroll: true}));
   runtime.resolve();
   await expect(values.getByRole('row', {name: /^0/})).toContainText('"Jupiter"', {timeout: LANGUAGE_LOAD_MS});
 

@@ -335,12 +335,16 @@ export const tokens = defineTokens({
     140: {value: '140ms'},
     150: {value: '150ms'},
     180: {value: '180ms'},
+    200: {value: '200ms'},
     800: {value: '800ms'},
     2000: {value: '2s'}
   },
   easings: {
     out: {value: 'ease-out'},
-    inOut: {value: 'ease-in-out'}
+    inOut: {value: 'ease-in-out'},
+    reveal: {value: 'cubic-bezier(0.1, 1.18, 0, 1)'},
+    tooltipScale: {value: 'cubic-bezier(0.32, 0.72, 0, 1)'},
+    dialog: {value: 'cubic-bezier(0.165, 0.84, 0.44, 1)'}
   },
   aspectRatios: {
     square: {value: '1 / 1'},
@@ -360,7 +364,6 @@ export const tokens = defineTokens({
 export const keyframes = {
   'ty-spin': {to: {transform: 'rotate(360deg)'}},
   'ty-appear': {to: {opacity: '1'}},
-  'ty-disappear': {to: {opacity: '0', color: 'transparent'}},
   'ty-breathe': {'50%': {opacity: '0.4'}},
   // Across its line and out the far end, from just before the near one. Its width is a share of the line.
   'ty-sweep': {from: {transform: 'translateX(-100%)'}, to: {transform: 'translateX(250%)'}}
@@ -382,6 +385,9 @@ export const semanticTokens = defineSemanticTokens({
       // for it does.
       disabled: {value: computeSchemeModes(ref => ref('textMuted'), '{colors.system.grayText}')}
     },
+    // Accent marks links, the page's primary action, the Run glyph (it executes code), and a control's
+    // live value (a slider's filled track, a checked box, a selected item). Glyphs that only show what
+    // kind of control something is (chevrons, the calendar, Reset) are neutral.
     accent: ACCENT_ROLES.accent,
     onAccent: ACCENT_ROLES.onAccent,
     accentHover: ACCENT_ROLES.accentHover,
@@ -668,6 +674,7 @@ export const semanticTokens = defineSemanticTokens({
       inline: {value: '{spacing.4}'},
       block: {value: '{spacing.1.6}'},
       gap: {value: '{spacing.2}'},
+      groupGap: {value: '{spacing.4}'},
       titleGap: {value: '{spacing.1}'}
     },
     floating: {
@@ -902,9 +909,11 @@ export const semanticTokens = defineSemanticTokens({
     short: {value: computeMotion('{durations.150}')},
     peekFade: {value: computeMotion('{durations.140}')},
     slide: {value: computeMotion('{durations.180}')},
+    tooltip: {value: computeMotion('{durations.120}')},
+    dialog: {value: computeMotion('{durations.200}')},
     spin: {value: '{durations.800}'},
     pulse: {value: '{durations.2000}'},
-    // How long a spinner or a busy dim waits, so a quick wait shows nothing.
+    // How long standalone progress waits, so a quick background task shows nothing.
     appearDelay: {value: '{durations.150}'},
     // A busy sweep's pass across its line, slow enough to stay quiet. It isn't motion a reader asks to
     // keep, so reduced motion swaps the sweep for a tint rather than shortening it.

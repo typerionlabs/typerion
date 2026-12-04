@@ -97,7 +97,8 @@ export async function serializeRecordedView(
       frameCssHash: snapshot.frameCssHash,
       cells,
       omitted: snapshot.omitted,
-      unfinishedOutputs: snapshot.unfinishedOutputs
+      unfinishedOutputs: snapshot.unfinishedOutputs,
+      images: snapshot.images
     },
     assets
   };
@@ -131,6 +132,14 @@ export async function readRecordedView(
   const assets = new Map<string, Promise<RecordedFigureValue>>();
   const cells = await Promise.all(
     parsed.output.cells.map(async ([name, cell]): Promise<readonly [string, RecordedCellSnapshot]> => {
+      if (cell.viewImage !== undefined) {
+        const pending = assets.get(cell.viewImage.hash) ?? readFigureAsset(cell.viewImage.hash, readAsset);
+        assets.set(cell.viewImage.hash, pending);
+        const image = await pending;
+        if (image.kind !== 'svg') {
+          throw new Error('A saved view image must be an SVG.');
+        }
+      }
       if (cell.status !== 'finished') {
         return [name, cell];
       }
@@ -159,7 +168,7 @@ export async function readRecordedView(
       ];
     })
   );
-  const {version, notebookHash, frameCssHash, omitted, unfinishedOutputs} = parsed.output;
+  const {version, notebookHash, frameCssHash, omitted, unfinishedOutputs, images} = parsed.output;
   return {
     snapshot: {
       version,
@@ -167,7 +176,8 @@ export async function readRecordedView(
       frameCssHash,
       cells: new Map(cells),
       omitted: omitted.filter(name => identity.expectedCellNames?.has(name) ?? true),
-      unfinishedOutputs
+      unfinishedOutputs,
+      images
     },
     frames
   };
@@ -257,7 +267,7 @@ async function readNativeDrawingAssets(
   assets: Map<string, Promise<RecordedFigureValue>>,
   readAsset: ReadAsset
 ): Promise<void> {
-  for (const hash of new Set(Object.values(native.appearances))) {
+  for (const hash of new Set(Object.values(native.appearances ?? {}))) {
     const drawing = assets.get(hash) ?? readFigureAsset(hash, readAsset);
     assets.set(hash, drawing);
     if ((await drawing).kind !== 'svg') {

@@ -22,9 +22,9 @@ import {CellControls} from '#/CellControls.tsx';
 import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
-import {checkProblemsStopRun, listNamedProblems} from '#/cellProblems.ts';
+import {checkCellProblemStopsRun, checkProblemsStopRun, listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
-import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
+import {checkShouldShowRunHint, ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {computeChangeMarkName} from '#/changeMarks.ts';
@@ -535,9 +535,8 @@ function RunAction({
 }
 
 /**
- * Run, as wide as its widest label, so the header holds still from loading to ready. It waits for the
- * page to hydrate and the runtime to say it's ready. On a phone it is its icon alone, which its tooltip
- * names, as an icon button's is.
+ * Run waits for hydration and the runtime while keeping its label and icon slot in place. On a phone
+ * it is its icon alone, which its tooltip names, as an icon button's is.
  */
 function RunButton({
   cellName,
@@ -552,15 +551,14 @@ function RunButton({
   const isReady = useRuntimeLoad() === 'ready';
   const canRun = isHydrated && isReady;
   const name = `Run cell ${cellName}`;
-  const accessibleName = canRun ? name : `${name}, loading`;
   return (
-    <Tooltip label={accessibleName} isDisabled={!isNarrow}>
+    <Tooltip label={name} isDisabled={!isNarrow}>
       <Button
         size="sm"
+        glyphTone="accent"
         isPending={!canRun}
-        pendingLabel={<span className={phoneHidden}>Loading…</span>}
         onPress={onRun}
-        aria-label={accessibleName}
+        aria-label={name}
         className={runButton}
       >
         <Icon glyph={playGlyph} size="label" />
@@ -716,7 +714,7 @@ function ProblemList({
     <ul className={problemList} aria-label="Type errors">
       {named.map(problem => (
         <li className={problemItem} key={`${problem.from}:${problem.code}:${problem.message}`}>
-          <span className={problemLocation}>
+          <span className={problemLocation({tone: checkCellProblemStopsRun(problem) ? 'error' : 'muted'})}>
             {onReveal === undefined ? (
               `${problem.line}:${problem.column}`
             ) : (
@@ -763,11 +761,7 @@ function CellOutput({
   emptyOutput: EmptyOutput;
 }) {
   if (run.status === 'idle' && run.error === undefined) {
-    return (
-      <OutputBody emptyOutput={emptyOutput}>
-        <EmptyOutputHint visibility={emptyOutput} text={<RunHint />} />
-      </OutputBody>
-    );
+    return <IdleOutput run={run} emptyOutput={emptyOutput} />;
   }
   if (fileWait !== undefined) {
     return (
@@ -796,6 +790,14 @@ function CellOutput({
       />
       {run.leakedGlobals.length > 0 && <LeakedGlobalsNotice names={run.leakedGlobals} />}
       {run.logs.length > 0 && <ConsoleLog run={run} />}
+    </OutputBody>
+  );
+}
+
+function IdleOutput({run, emptyOutput}: {run: CellRun; emptyOutput: EmptyOutput}) {
+  return (
+    <OutputBody emptyOutput={emptyOutput}>
+      {checkShouldShowRunHint(run) && <EmptyOutputHint visibility={emptyOutput} text={<RunHint />} />}
     </OutputBody>
   );
 }
@@ -1069,7 +1071,10 @@ const problemItem = css({
   _pointerCoarse: {rowGap: 'problems.coarseRow'}
 });
 
-const problemLocation = css({fontFamily: 'code', color: 'danger'});
+const problemLocation = cva({
+  base: {fontFamily: 'code'},
+  variants: {tone: {error: {color: 'danger'}, muted: {color: 'text.muted'}}}
+});
 
 const problemCode = css({fontFamily: 'code', color: 'text.muted'});
 
@@ -1178,7 +1183,7 @@ function computeTextCellStatus({cell, problems, run, edits, turn, prepared}: Cel
   const status = computeCellStatus(problems, run, edits, 'md', turn);
   if (
     (run.status !== 'idle' && run.status !== 'finished') ||
-    status.tone === 'error' ||
+    status.isSilent !== true ||
     status.goesTo !== undefined ||
     status.tone === 'busy'
   ) {

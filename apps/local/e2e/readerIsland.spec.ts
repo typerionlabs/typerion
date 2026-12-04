@@ -1,3 +1,4 @@
+import {chromium} from '@playwright/test';
 import type {Browser, BrowserContext, Locator, Page, Route} from '@playwright/test';
 import {cacheTestAssets} from '@typerionlabs/config/testAssets';
 import {recordPage} from '@typerionlabs/run/record';
@@ -159,10 +160,19 @@ let recordFiles: ReadonlyMap<string, string> = new Map();
 
 test.beforeAll(async ({browser}) => {
   test.setTimeout(LANGUAGE_LOAD_MS + RECORD_TIMEOUT_MS);
-  const painted = await paintIslandPage(browser);
-  islandDocument = painted.document;
-  islandHtml = painted.html;
-  recordFiles = painted.files;
+  // Every reader project consumes a Chromium-produced record, as published readers do.
+  const shouldLaunchRecorder = browser.browserType().name() !== 'chromium';
+  const recorder = shouldLaunchRecorder ? await chromium.launch({channel: 'chromium'}) : browser;
+  try {
+    const painted = await paintIslandPage(recorder);
+    islandDocument = painted.document;
+    islandHtml = painted.html;
+    recordFiles = painted.files;
+  } finally {
+    if (shouldLaunchRecorder) {
+      await recorder.close();
+    }
+  }
 });
 
 test('with scripts off, the island is the whole notebook as its record paints it', async ({browser}) => {
@@ -371,12 +381,13 @@ test('a keyboard reader tabs into the island before it is live and moves a slide
   const code = await openHeldIsland(page);
   const strength = page.getByRole('slider', {name: 'Strength', exact: true});
   await page.getByRole('button', {name: 'Unrelated', exact: true}).focus();
+  const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
   for (
     let press = 0;
     press < MAX_TABS && !(await strength.evaluate(input => input === document.activeElement));
     press++
   ) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
   }
   await expect(strength).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -476,7 +487,6 @@ test('a slider moved once the island is live, in a cell the reader has not reach
 }) => {
   const code = await openHeldIsland(page);
   await goLive(page, code);
-  await waitForRuntimeIdle(page);
 
   await moveDoseUnseen(page);
 
@@ -575,6 +585,9 @@ type PaintWindow = Window & {
  * @sideEffect Grants `context` the reach.
  */
 async function allowLocalNetwork(context: BrowserContext): Promise<void> {
+  if (context.browser()?.browserType().name() !== 'chromium') {
+    return;
+  }
   await context.grantPermissions(['local-network-access'], {origin: BASE_URL});
 }
 
@@ -845,6 +858,7 @@ async function expectStableIslandLoad(page: Page): Promise<void> {
   await code.release();
   await waitForLiveIsland(page);
   await expectSameNodes(page, 'painted');
+  await page.getByRole('slider', {name: 'Strength', exact: true}).focus();
   await sandbox.requested;
   await sandbox.release();
   await waitForRuntimeIdle(page);
@@ -896,16 +910,13 @@ async function moveDoseUnseen(page: Page): Promise<void> {
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 }
 
-/**
- * The moved slider's own cell ran with it, with no scroll. The prose below that reads it, not yet
- * reached, keeps its recorded sentence and says its input changed.
- */
+/** The moved slider and its dependent prose run together without scrolling to either cell. */
 async function expectDoseRan(page: Page): Promise<void> {
   await expect(page.locator('html')).toHaveAttribute('data-dose-started');
   await expect(page.getByRole('slider', {name: 'Dose', exact: true})).toHaveValue('28');
-  await expect(
-    page.getByRole('region', {name: 'Output of cell dosed', exact: true})
-  ).toHaveAccessibleDescription('Input cell dose changed since this output was made.');
+  const output = page.getByRole('region', {name: 'Output of cell dosed', exact: true});
+  await expect(output).toHaveText('Dose now 28.');
+  await expect(output).toHaveAccessibleDescription('');
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 }
 

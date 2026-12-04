@@ -1,9 +1,10 @@
-import {createSlice} from '@reduxjs/toolkit';
+import {createSelector, createSlice} from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
 
 import type {DependencyCheck, PackageUsers} from '#/dependencyRows.ts';
 import type {CranPackageNeeds} from '#/lib/cranPins.ts';
-import {notebookClosed, notebookOpened} from '#/state/cells.ts';
+import {checkLanded, notebookClosed, notebookOpened} from '#/state/cells.ts';
+import {checkStarted, selectCheck} from '#/state/check.ts';
 import {notebookLaidOut} from '#/state/notebook.ts';
 import type {PackageSelection} from '#/types/language.ts';
 
@@ -25,6 +26,8 @@ type DependencyState = {
     | {readonly notebookId: string; readonly panel: NonNullable<DependencyState['panel']>}
     | undefined;
   readonly cranUsers: PackageUsers;
+  /** Installed pins must reach their next check before an answer can retire their pending state. */
+  readonly versionChecks: Readonly<Record<string, 'preview' | 'scheduled' | 'checking'>>;
 };
 
 /*
@@ -36,7 +39,8 @@ const initialState: DependencyState = {
   panel: undefined,
   choosing: undefined,
   heldPanel: undefined,
-  cranUsers: {}
+  cranUsers: {},
+  versionChecks: {}
 };
 
 /*
@@ -47,6 +51,15 @@ export const dependenciesSlice = createSlice({
   name: 'dependencies',
   initialState,
   reducers: {
+    packageVersionCheckStarted: (state, action: PayloadAction<string>) => {
+      state.versionChecks[action.payload] = 'preview';
+    },
+    packageVersionCheckApplied: (state, action: PayloadAction<string>) => {
+      state.versionChecks[action.payload] = 'scheduled';
+    },
+    packageVersionCheckEnded: (state, action: PayloadAction<string>) => {
+      delete state.versionChecks[action.payload];
+    },
     dependenciesChecked: (state, action: PayloadAction<DependencyCheck | undefined>) => {
       return {...state, checked: action.payload};
     },
@@ -88,6 +101,20 @@ export const dependenciesSlice = createSlice({
     }
   },
   extraReducers: builder => {
+    builder.addCase(checkStarted, state => {
+      for (const [id, phase] of Object.entries(state.versionChecks)) {
+        if (phase === 'scheduled') {
+          state.versionChecks[id] = 'checking';
+        }
+      }
+    });
+    builder.addCase(checkLanded, state => {
+      for (const [id, phase] of Object.entries(state.versionChecks)) {
+        if (phase === 'checking') {
+          delete state.versionChecks[id];
+        }
+      }
+    });
     // A hold is for the notebook that asked, never another opened in its place.
     builder.addCase(notebookLaidOut, (state, action) => {
       if (typeof state.panel === 'object' && state.panel.notebookId !== action.payload.id) {
@@ -99,11 +126,11 @@ export const dependenciesSlice = createSlice({
     });
     builder.addCase(notebookOpened, state => ({
       ...initialState,
-      panel: typeof state.panel === 'object' ? state.panel : state.heldPanel?.panel
+      panel: state.panel === 'host' || typeof state.panel === 'object' ? state.panel : state.heldPanel?.panel
     }));
     builder.addCase(notebookClosed, state => ({
       ...initialState,
-      panel: typeof state.panel === 'object' ? state.panel : undefined,
+      panel: state.panel === 'host' || typeof state.panel === 'object' ? state.panel : undefined,
       heldPanel: state.heldPanel
     }));
   },
@@ -111,7 +138,8 @@ export const dependenciesSlice = createSlice({
     selectDependencies: state => state.checked,
     selectDraftPanel: state => state.panel,
     selectPackageChoice: state => state.choosing,
-    selectCranUsers: state => state.cranUsers
+    selectCranUsers: state => state.cranUsers,
+    selectHasVersionCheck: state => Object.keys(state.versionChecks).length > 0
   }
 });
 
@@ -122,7 +150,10 @@ export const {
   draftPanelChanged,
   panelHeldForReopen,
   panelHoldDropped,
-  packageVersionChosen
+  packageVersionChosen,
+  packageVersionCheckStarted,
+  packageVersionCheckApplied,
+  packageVersionCheckEnded
 } = dependenciesSlice.actions;
 
 /*
@@ -131,3 +162,9 @@ export const {
 
 export const {selectCranUsers, selectDependencies, selectDraftPanel, selectPackageChoice} =
   dependenciesSlice.selectors;
+
+export const selectCheckWithPackageVersions = createSelector(
+  [selectCheck, dependenciesSlice.selectors.selectHasVersionCheck],
+  (check, hasVersionCheck) =>
+    hasVersionCheck && check.kind !== 'checking' ? {kind: 'checking' as const, previous: check} : check
+);

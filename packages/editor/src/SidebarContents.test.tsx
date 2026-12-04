@@ -1,6 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {cloudGlyph, cloudOffGlyph, LinkProvider} from '@typerionlabs/ui';
+import {computePointAlong, moveMouse, pressMouse, releaseMouse} from '@typerionlabs/ui/testing/pointer';
 import {useState} from 'react';
 import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -37,6 +38,23 @@ const DOUBLE_CLICK_GAP_MS = 150;
 
 beforeEach(resetBrowserStore);
 
+test('the sidebar logo resolves home at activation while keeping its native address', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const destination = {href: '/examples'};
+  const host = {...base, paths: {...base.paths, resolveHome: () => destination.href}};
+  const screen = await render(<Route host={host} />);
+  const logo = screen.getByRole('link', {name: 'Typerion', exact: true});
+  await expect.element(logo).toHaveAttribute('href', '/');
+  await logo.click();
+  await expect.element(screen.getByRole('heading', {name: '/examples', exact: true})).toBeVisible();
+  destination.href = '/constants';
+  logo.element().focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('heading', {name: '/constants', exact: true})).toBeVisible();
+  await expect.element(logo).toHaveAttribute('href', '/');
+});
+
 test('Escape returns keyboard focus to a grouped row menu whose idle control is hidden', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -67,6 +85,31 @@ test('Escape returns keyboard focus to a grouped row menu whose idle control is 
   await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
   await expect.element(trigger).toHaveFocus();
   expect(getComputedStyle(trigger.element()).outlineStyle).toBe('solid');
+  expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+});
+
+test('pointer dismissal hides an idle row menu even when its trigger regains focus', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = {
+    ...base,
+    notebookGroups: [
+      {key: 'browser', label: 'Browser', ownerKey: 'browser', edit: base.paths.edit, store: base.store}
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  const link = screen.getByRole('link', {name: SAMPLE_ID, exact: true});
+  const trigger = screen.getByRole('button', {name: `More for ${SAMPLE_ID}`});
+  const outside = computePointAlong(screen.container.querySelector('main')!, 1 / 2);
+  await userEvent.hover(link);
+  await trigger.click();
+  await expect.element(screen.getByRole('menu')).toBeVisible();
+  await moveMouse(outside);
+  expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+  await pressMouse(outside);
+  await releaseMouse(outside);
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  await expect.poll(() => getComputedStyle(trigger.element()).opacity).toBe('0');
 });
 
 test('a known empty local list stays empty while storage is still being read', async () => {
@@ -83,6 +126,44 @@ test('a known empty local list stays empty while storage is still being read', a
   );
   expect(screen.container.querySelector('[data-sidebar-pending]')).toBeNull();
   pending.resolve([]);
+});
+
+test('a settled empty remote list is muted and leaves Browser and the Cloud heading in place', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const pending = createDeferred<readonly []>();
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'browser',
+        label: 'Browser',
+        ownerKey: undefined,
+        store: base.store,
+        edit: base.paths.edit,
+        initialNotebooks: [{id: SAMPLE_ID, title: 'Kept here', editedAt: 1}],
+        pendingRows: 'none'
+      },
+      {
+        key: 'cloud',
+        label: 'Cloud',
+        ownerKey: 'account',
+        edit: base.paths.edit,
+        store: {...base.store, list: () => pending.promise},
+        pendingRows: 'always',
+        emptyMessage: 'No remote notebooks'
+      }
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  const browser = screen.getByRole('link', {name: 'Kept here', exact: true});
+  const heading = screen.getByRole('heading', {name: 'Cloud', exact: true});
+  const before = [browser, heading].map(part => part.element().getBoundingClientRect().toJSON());
+  pending.resolve([]);
+  const message = screen.getByText('No remote notebooks', {exact: true});
+  await expect.element(message).toBeVisible();
+  expect(getComputedStyle(message.element()).color).toBe(getComputedStyle(heading.element()).color);
+  expect([browser, heading].map(part => part.element().getBoundingClientRect().toJSON())).toEqual(before);
 });
 
 test('cached rows survive a failed refresh instead of becoming a skeleton or empty list', async () => {
@@ -867,7 +948,7 @@ test.each(['light', 'dark'])('the selected row answers hover without changing it
 });
 
 test.each(['selected', 'unselected'] as const)(
-  'a %s row reserves copy confirmation space instead of covering its title',
+  'a %s row keeps only its copy tick visible without moving its title',
   async selection => {
     await prepareSidebar();
     const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -886,15 +967,23 @@ test.each(['selected', 'unselected'] as const)(
     await userEvent.hover(link);
     const row = link.element().closest('li')!;
     const before = row.getBoundingClientRect().toJSON();
+    const trigger = screen.getByRole('button', {name: `More for ${SAMPLE_ID}`});
+    const glyph = trigger.element().querySelector('svg')!.innerHTML;
+    const titleBefore = link.element().getBoundingClientRect().toJSON();
     await screen.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
     await screen.getByRole('menuitem', {name: 'Copy link'}).click();
     const status = row.querySelector<HTMLElement>('[role="status"]')!;
     await expect.element(status).toHaveTextContent('Link copied');
-    const note = status.getBoundingClientRect();
-    const title = link.element().getBoundingClientRect();
-    expect(note.left).toBeGreaterThanOrEqual(title.right);
-    expect(note.right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
-    expect(getComputedStyle(status).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    await userEvent.hover(
+      screen.getByRole('heading', {name: selection === 'selected' ? host.paths.edit(SAMPLE_ID) : '/'})
+    );
+    expect(trigger.element().querySelector('svg')!.innerHTML).not.toBe(glyph);
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    expect(link.element().getBoundingClientRect().toJSON()).toEqual(titleBefore);
+    expect(getComputedStyle(status).position).toBe('absolute');
+    await trigger.click();
+    await expect.element(screen.getByRole('menuitem', {name: 'Copy link'})).toBeVisible();
+    expect(trigger.element().querySelector('svg')!.innerHTML).toBe(glyph);
     expect(row.getBoundingClientRect().toJSON()).toEqual(before);
   }
 );

@@ -8,10 +8,12 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 import type {RParserOutcome, RSyntaxError} from '@typerionlabs/compiler/check';
+
+import {removeOldWebR} from '#/cache.ts';
 
 /*
  * Types.
@@ -104,6 +106,7 @@ export async function loadRParser({
     }
   }
   await verifyFiles(cacheDir);
+  await removeOldWebR(dirname(cacheDir), basename(cacheDir));
   await restorePackageJson(cacheDir);
   const {WebR} = (await import(pathToFileURL(join(cacheDir, 'webr.mjs')).href)) as WebRModule;
   const webR = new WebR({baseUrl: `${cacheDir}/`, interactive: false, REnv: R_ENV});
@@ -115,9 +118,9 @@ export async function loadRParser({
   };
 }
 
-/** The folder under `homeDir` that holds this package's webR, named for its version. */
-export function computeWebRCacheDir(homeDir: string): string {
-  return join(homeDir, '.cache', 'typerion-check', `webr-${WEBR_VERSION}`);
+/** The folder under `cacheRoot` that holds this package's pinned webR. */
+export function computeWebRCacheDir(cacheRoot: string): string {
+  return join(cacheRoot, `webr-${WEBR_VERSION}`);
 }
 
 /**

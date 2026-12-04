@@ -9,7 +9,6 @@ import {DrawingPending} from '#/RecordedHeight.tsx';
  * Constants.
  */
 
-const APPEAR_DELAY_MS = 150;
 const RESERVED_HEIGHT = 300;
 
 /*
@@ -21,7 +20,7 @@ afterEach(async () => {
 });
 
 for (const motion of ['no-preference', 'reduce']) {
-  test(`pending is a named spinner alone, delayed and centered with ${motion} motion`, async () => {
+  test(`pending is a named spinner alone, visible and centered with ${motion} motion`, async () => {
     await cdp().send('Emulation.setEmulatedMedia', {
       features: [{name: 'prefers-reduced-motion', value: motion}]
     });
@@ -35,13 +34,9 @@ for (const motion of ['no-preference', 'reduce']) {
     const pending = status.element();
     expect(pending.textContent).toBe('');
     expect(screen.container.querySelectorAll('[role="status"]')).toHaveLength(1);
-    const appearance = pending.getAnimations()[0]!;
-    appearance.pause();
-    appearance.currentTime = APPEAR_DELAY_MS - 1;
-    expect(getComputedStyle(pending).opacity).toBe('0');
-    appearance.currentTime = APPEAR_DELAY_MS;
     expect(getComputedStyle(pending).opacity).toBe('1');
     const spinner = pending.querySelector('svg')!;
+    expect(getComputedStyle(spinner).opacity).toBe('1');
     const box = pending.getBoundingClientRect();
     const glyph = spinner.getBoundingClientRect();
     expect(box.height).toBe(RESERVED_HEIGHT);
@@ -49,8 +44,5 @@ for (const motion of ['no-preference', 'reduce']) {
     expect(glyph.y + glyph.height / 2).toBeCloseTo(box.y + box.height / 2, 0);
     expect(spinner.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(getComputedStyle(spinner).animationName === 'none').toBe(motion === 'reduce');
-    if (motion === 'reduce') {
-      expect(getComputedStyle(spinner).opacity).toBe('1');
-    }
   });
 }

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dc9132b4fde747fca054aed17d761322dd87c9a62776932215f980842257f676",
-  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "days",
@@ -190,12 +190,12 @@
               }
             ],
             "appearances": {
-              "light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
-              "more-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "more-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
-              "forced-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "forced-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed"
+              "light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
+              "dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
+              "more-light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
+              "more-dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
+              "forced-light": "767c9c2b3a0b3f1fa78fc3764faa9cf5c602b758e7b1c747c8693f36d9264ecf",
+              "forced-dark": "92a14c1dca2bc0a494a76ac156bb870b000d3245c4aa312c6b9748d9f166e69b"
             },
             "eligibility": {
               "isEligible": false,
@@ -282,12 +282,12 @@
               }
             ],
             "appearances": {
-              "light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
-              "more-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "more-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
-              "forced-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "forced-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed"
+              "light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
+              "dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
+              "more-light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
+              "more-dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
+              "forced-light": "767c9c2b3a0b3f1fa78fc3764faa9cf5c602b758e7b1c747c8693f36d9264ecf",
+              "forced-dark": "92a14c1dca2bc0a494a76ac156bb870b000d3245c4aa312c6b9748d9f166e69b"
             },
             "eligibility": {
               "isEligible": false,
@@ -350,9 +350,28 @@
         "display": {
           "kind": "figure",
           "hash": "d62b2a3f9008d4be3da4740f33972af2f5326ccdeaa1fe2725dc098645cbe3db",
-          "image": {
-            "hash": "62f0302496b5e0774f77868f9c6868efc209ec970893c3d4730187b9d06fd060",
-            "description": "Chart of High (°C) by Day"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -433,12 +452,12 @@
               }
             ],
             "appearances": {
-              "light": "e5ca1b515b9c3904419084ecb6c8dfd776c6e82efb6122099c1b5781c2b6f021",
-              "dark": "e610a323d0087cf59ee2e1a0e4c4858089f06ae132ceba1b23ecc91c33b834fb",
-              "more-light": "e5ca1b515b9c3904419084ecb6c8dfd776c6e82efb6122099c1b5781c2b6f021",
-              "more-dark": "e610a323d0087cf59ee2e1a0e4c4858089f06ae132ceba1b23ecc91c33b834fb",
-              "forced-light": "e5ca1b515b9c3904419084ecb6c8dfd776c6e82efb6122099c1b5781c2b6f021",
-              "forced-dark": "e610a323d0087cf59ee2e1a0e4c4858089f06ae132ceba1b23ecc91c33b834fb"
+              "light": "df1ff9aad34b30856e77f9703c0016ec869cd91c3e3bb61d5023407fba8f7afd",
+              "dark": "8c85fcb4efa57b6190a5ad3cc7f25aea469bfb668ed6ce7532d74c7dd8f29e64",
+              "more-light": "df1ff9aad34b30856e77f9703c0016ec869cd91c3e3bb61d5023407fba8f7afd",
+              "more-dark": "8c85fcb4efa57b6190a5ad3cc7f25aea469bfb668ed6ce7532d74c7dd8f29e64",
+              "forced-light": "dd096f30fc194e0a7447aa3b9e3141349c882165dd1c9b7cef170a5a4a6273c8",
+              "forced-dark": "e4dd7fa516368abae93ceceac860074524e016f88866b13f1248808785986388"
             },
             "eligibility": {
               "isEligible": false,
@@ -525,12 +544,12 @@
               }
             ],
             "appearances": {
-              "light": "e5ca1b515b9c3904419084ecb6c8dfd776c6e82efb6122099c1b5781c2b6f021",
-              "dark": "e610a323d0087cf59ee2e1a0e4c4858089f06ae132ceba1b23ecc91c33b834fb",
-              "more-light": "e5ca1b515b9c3904419084ecb6c8dfd776c6e82efb6122099c1b5781c2b6f021",
-              "more-dark": "e610a323d0087cf59ee2e1a0e4c4858089f06ae132ceba1b23ecc91c33b834fb",
-              "forced-light": "e5ca1b515b9c3904419084ecb6c8dfd776c6e82efb6122099c1b5781c2b6f021",
-              "forced-dark": "e610a323d0087cf59ee2e1a0e4c4858089f06ae132ceba1b23ecc91c33b834fb"
+              "light": "df1ff9aad34b30856e77f9703c0016ec869cd91c3e3bb61d5023407fba8f7afd",
+              "dark": "8c85fcb4efa57b6190a5ad3cc7f25aea469bfb668ed6ce7532d74c7dd8f29e64",
+              "more-light": "df1ff9aad34b30856e77f9703c0016ec869cd91c3e3bb61d5023407fba8f7afd",
+              "more-dark": "8c85fcb4efa57b6190a5ad3cc7f25aea469bfb668ed6ce7532d74c7dd8f29e64",
+              "forced-light": "dd096f30fc194e0a7447aa3b9e3141349c882165dd1c9b7cef170a5a4a6273c8",
+              "forced-dark": "e4dd7fa516368abae93ceceac860074524e016f88866b13f1248808785986388"
             },
             "eligibility": {
               "isEligible": false,
@@ -593,9 +612,28 @@
         "display": {
           "kind": "figure",
           "hash": "dee5a876929d553b379dd2d4ae8754d8d2a4333a284817c6ff2d8860d961f051",
-          "image": {
-            "hash": "10b67e36cc41cd8de1c27f43122b1b68e5071b6e6f14bdd201108c044d4aa200",
-            "description": "Chart of Rain so far (mm) by Day"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -687,16 +725,16 @@
               }
             ],
             "appearances": {
-              "light": "0b55024750e9a2be44ab284bcb3d49712c369989dfe8675a4579ea8830cecc6d",
-              "dark": "68db67073e8ecdcf23959626f5bcef7899c316adb9f942cb6d1442d7ded9c766",
-              "more-light": "0b55024750e9a2be44ab284bcb3d49712c369989dfe8675a4579ea8830cecc6d",
-              "more-dark": "68db67073e8ecdcf23959626f5bcef7899c316adb9f942cb6d1442d7ded9c766",
-              "forced-light": "0b55024750e9a2be44ab284bcb3d49712c369989dfe8675a4579ea8830cecc6d",
-              "forced-dark": "68db67073e8ecdcf23959626f5bcef7899c316adb9f942cb6d1442d7ded9c766"
+              "light": "09cdf9ae3c34486295744e027af283bdc41d3b3b172b5b7144ac0a1c58e44a2b",
+              "dark": "4efab447d544548ef1a95f75d1f43cf8aad9ea78cf34fb58b1da0008e10039b4",
+              "more-light": "09cdf9ae3c34486295744e027af283bdc41d3b3b172b5b7144ac0a1c58e44a2b",
+              "more-dark": "4efab447d544548ef1a95f75d1f43cf8aad9ea78cf34fb58b1da0008e10039b4",
+              "forced-light": "a3458e8b5c17b7ce56e83d6c51a0613ea5c8f15a4346370acb50c9704ca9774d",
+              "forced-dark": "5852bc94e8eee76f51500f7bbc7017c764b3725f08344aef2252d4c7bc043ddd"
             },
             "eligibility": {
               "isEligible": false,
-              "reason": "unsupported-font"
+              "reason": "live-data"
             }
           }
         }
@@ -716,21 +754,6 @@
             },
             {
               "fromWidth": 204,
-              "height": 376,
-              "slope": 0
-            },
-            {
-              "fromWidth": 228,
-              "height": 376,
-              "slope": -10
-            },
-            {
-              "fromWidth": 232,
-              "height": 314,
-              "slope": 10
-            },
-            {
-              "fromWidth": 236,
               "height": 376,
               "slope": 0
             },
@@ -805,16 +828,16 @@
               }
             ],
             "appearances": {
-              "light": "0b55024750e9a2be44ab284bcb3d49712c369989dfe8675a4579ea8830cecc6d",
-              "dark": "68db67073e8ecdcf23959626f5bcef7899c316adb9f942cb6d1442d7ded9c766",
-              "more-light": "0b55024750e9a2be44ab284bcb3d49712c369989dfe8675a4579ea8830cecc6d",
-              "more-dark": "68db67073e8ecdcf23959626f5bcef7899c316adb9f942cb6d1442d7ded9c766",
-              "forced-light": "0b55024750e9a2be44ab284bcb3d49712c369989dfe8675a4579ea8830cecc6d",
-              "forced-dark": "68db67073e8ecdcf23959626f5bcef7899c316adb9f942cb6d1442d7ded9c766"
+              "light": "09cdf9ae3c34486295744e027af283bdc41d3b3b172b5b7144ac0a1c58e44a2b",
+              "dark": "4efab447d544548ef1a95f75d1f43cf8aad9ea78cf34fb58b1da0008e10039b4",
+              "more-light": "09cdf9ae3c34486295744e027af283bdc41d3b3b172b5b7144ac0a1c58e44a2b",
+              "more-dark": "4efab447d544548ef1a95f75d1f43cf8aad9ea78cf34fb58b1da0008e10039b4",
+              "forced-light": "a3458e8b5c17b7ce56e83d6c51a0613ea5c8f15a4346370acb50c9704ca9774d",
+              "forced-dark": "5852bc94e8eee76f51500f7bbc7017c764b3725f08344aef2252d4c7bc043ddd"
             },
             "eligibility": {
               "isEligible": false,
-              "reason": "unsupported-font"
+              "reason": "live-data"
             }
           }
         }
@@ -869,9 +892,28 @@
         "display": {
           "kind": "figure",
           "hash": "53d5363bea4fa3457d952ff6355e97eadee9fcdcc94d7d7365fd65c9bd0bb56c",
-          "image": {
-            "hash": "3a5f14a900774dcb2b83d7cc42209dabf80fe2a5e91802a9d1d3981fce272add",
-            "description": "Seattle's daily highs in 2025, a row for each month, drawn with ggplot2"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 221.3333282470703
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -974,12 +1016,12 @@
               }
             ],
             "appearances": {
-              "light": "36d30449c05d952b07899c7c992ea03c9be8aa846d8aff1660efd5d71daec11e",
-              "dark": "4ddce568f30fc30be264199f8631556a9d7142edc755fd6e7753a0756793aee5",
-              "more-light": "36d30449c05d952b07899c7c992ea03c9be8aa846d8aff1660efd5d71daec11e",
-              "more-dark": "4ddce568f30fc30be264199f8631556a9d7142edc755fd6e7753a0756793aee5",
-              "forced-light": "36d30449c05d952b07899c7c992ea03c9be8aa846d8aff1660efd5d71daec11e",
-              "forced-dark": "4ddce568f30fc30be264199f8631556a9d7142edc755fd6e7753a0756793aee5"
+              "light": "a420789063cfa80b79ef32e210be562f2c4853b20c2c7f4a3618f7c8d547985e",
+              "dark": "288213867a1b443a8935414bb76a306c249f34159f0e531316ad71053b3b08bc",
+              "more-light": "a420789063cfa80b79ef32e210be562f2c4853b20c2c7f4a3618f7c8d547985e",
+              "more-dark": "288213867a1b443a8935414bb76a306c249f34159f0e531316ad71053b3b08bc",
+              "forced-light": "ea34723572095f76c90eaacc48c978c4a684fb049768805b1b056f7f383366ca",
+              "forced-dark": "cf9c78baa2f00353a5314e90c5d476f7b27363f010e92c15db5729fa5ced35fb"
             },
             "eligibility": {
               "isEligible": false,
@@ -1088,12 +1130,12 @@
               }
             ],
             "appearances": {
-              "light": "36d30449c05d952b07899c7c992ea03c9be8aa846d8aff1660efd5d71daec11e",
-              "dark": "4ddce568f30fc30be264199f8631556a9d7142edc755fd6e7753a0756793aee5",
-              "more-light": "36d30449c05d952b07899c7c992ea03c9be8aa846d8aff1660efd5d71daec11e",
-              "more-dark": "4ddce568f30fc30be264199f8631556a9d7142edc755fd6e7753a0756793aee5",
-              "forced-light": "36d30449c05d952b07899c7c992ea03c9be8aa846d8aff1660efd5d71daec11e",
-              "forced-dark": "4ddce568f30fc30be264199f8631556a9d7142edc755fd6e7753a0756793aee5"
+              "light": "a420789063cfa80b79ef32e210be562f2c4853b20c2c7f4a3618f7c8d547985e",
+              "dark": "288213867a1b443a8935414bb76a306c249f34159f0e531316ad71053b3b08bc",
+              "more-light": "a420789063cfa80b79ef32e210be562f2c4853b20c2c7f4a3618f7c8d547985e",
+              "more-dark": "288213867a1b443a8935414bb76a306c249f34159f0e531316ad71053b3b08bc",
+              "forced-light": "ea34723572095f76c90eaacc48c978c4a684fb049768805b1b056f7f383366ca",
+              "forced-dark": "cf9c78baa2f00353a5314e90c5d476f7b27363f010e92c15db5729fa5ced35fb"
             },
             "eligibility": {
               "isEligible": false,
@@ -1178,9 +1220,28 @@
         "display": {
           "kind": "figure",
           "hash": "1533ff3db9628e68eac1b5588448a23a2995bf8a9bcca0d397d1628607cd7cfc",
-          "image": {
-            "hash": "040c3ef44392c35125efb9e81d997fb49b095fabb1acce9a984814b278ad916f",
-            "description": "How many of Seattle's days in 2025 reached each high, drawn with ggplot2"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 230.6666717529297
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -1263,12 +1324,12 @@
               }
             ],
             "appearances": {
-              "light": "f161419bbd3d7943eb97ed6407cd8e47cd1ff2e946753f0798c1e3a5c2af5188",
-              "dark": "8053df61e498b896f93f87c987e99db8e82f6fefa87fd4f536c47f278ce49c27",
-              "more-light": "f161419bbd3d7943eb97ed6407cd8e47cd1ff2e946753f0798c1e3a5c2af5188",
-              "more-dark": "8053df61e498b896f93f87c987e99db8e82f6fefa87fd4f536c47f278ce49c27",
-              "forced-light": "f161419bbd3d7943eb97ed6407cd8e47cd1ff2e946753f0798c1e3a5c2af5188",
-              "forced-dark": "8053df61e498b896f93f87c987e99db8e82f6fefa87fd4f536c47f278ce49c27"
+              "light": "3e4ad695edd6edd1aa13b0207cecc39d0f0260a4f6f4a7b14349d298fca3e860",
+              "dark": "47393c95d3457a9ba4bce810407531a64dffef0c415b459265cbbddf5649f6fb",
+              "more-light": "3e4ad695edd6edd1aa13b0207cecc39d0f0260a4f6f4a7b14349d298fca3e860",
+              "more-dark": "47393c95d3457a9ba4bce810407531a64dffef0c415b459265cbbddf5649f6fb",
+              "forced-light": "06b7998b5afd04d779d51cf7dcca66ae85f97a66c3a19255a3724c6fa3dbb309",
+              "forced-dark": "85f02a18c34726111d7ec9595bee22bfe67b2f0b95dbc6f78a645a9883887712"
             },
             "eligibility": {
               "isEligible": false,
@@ -1357,12 +1418,12 @@
               }
             ],
             "appearances": {
-              "light": "f161419bbd3d7943eb97ed6407cd8e47cd1ff2e946753f0798c1e3a5c2af5188",
-              "dark": "8053df61e498b896f93f87c987e99db8e82f6fefa87fd4f536c47f278ce49c27",
-              "more-light": "f161419bbd3d7943eb97ed6407cd8e47cd1ff2e946753f0798c1e3a5c2af5188",
-              "more-dark": "8053df61e498b896f93f87c987e99db8e82f6fefa87fd4f536c47f278ce49c27",
-              "forced-light": "f161419bbd3d7943eb97ed6407cd8e47cd1ff2e946753f0798c1e3a5c2af5188",
-              "forced-dark": "8053df61e498b896f93f87c987e99db8e82f6fefa87fd4f536c47f278ce49c27"
+              "light": "3e4ad695edd6edd1aa13b0207cecc39d0f0260a4f6f4a7b14349d298fca3e860",
+              "dark": "47393c95d3457a9ba4bce810407531a64dffef0c415b459265cbbddf5649f6fb",
+              "more-light": "3e4ad695edd6edd1aa13b0207cecc39d0f0260a4f6f4a7b14349d298fca3e860",
+              "more-dark": "47393c95d3457a9ba4bce810407531a64dffef0c415b459265cbbddf5649f6fb",
+              "forced-light": "06b7998b5afd04d779d51cf7dcca66ae85f97a66c3a19255a3724c6fa3dbb309",
+              "forced-dark": "85f02a18c34726111d7ec9595bee22bfe67b2f0b95dbc6f78a645a9883887712"
             },
             "eligibility": {
               "isEligible": false,
@@ -1427,9 +1488,28 @@
         "display": {
           "kind": "figure",
           "hash": "a0536a753a06c5e344b189d97811c121ee2db97656f80532b4b17309c4f65f48",
-          "image": {
-            "hash": "c7b69a0e5b97d5cc6b3415dfb39cd2abebfe52f2c5e88afb6a33e1d1720fe710",
-            "description": "The highs of each kind of Seattle day in 2025, drawn with ggplot2"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 173.3333282470703
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -1543,12 +1623,12 @@
               }
             ],
             "appearances": {
-              "light": "debadee88c24f821951ead154ed8ec92f0a588cdfb4441badefec3f84f63069d",
-              "dark": "95d38f38d9d6ec5c14d391d7ede5f63337d7a05d3d5d0877c15c5201ce0f8573",
-              "more-light": "debadee88c24f821951ead154ed8ec92f0a588cdfb4441badefec3f84f63069d",
-              "more-dark": "95d38f38d9d6ec5c14d391d7ede5f63337d7a05d3d5d0877c15c5201ce0f8573",
-              "forced-light": "debadee88c24f821951ead154ed8ec92f0a588cdfb4441badefec3f84f63069d",
-              "forced-dark": "95d38f38d9d6ec5c14d391d7ede5f63337d7a05d3d5d0877c15c5201ce0f8573"
+              "light": "95c3fae879b324ea349bd4b39156b80ef8d03150b029cc52404b7a6d11b2ee11",
+              "dark": "46de35eb772bb86d3b372c1c471c7ed62f1bc2a911e108e728f30ea64a7f402b",
+              "more-light": "95c3fae879b324ea349bd4b39156b80ef8d03150b029cc52404b7a6d11b2ee11",
+              "more-dark": "46de35eb772bb86d3b372c1c471c7ed62f1bc2a911e108e728f30ea64a7f402b",
+              "forced-light": "e14d8e6b955d2e26a6dbd0f800a7f4487541d3f9c848d8dc88f0c270655bb4f6",
+              "forced-dark": "3cb76a04a85b944477ab20cd4e0bfb445b445958cf91dc25bef67fd1e2d5f320"
             },
             "eligibility": {
               "isEligible": false,
@@ -1668,12 +1748,12 @@
               }
             ],
             "appearances": {
-              "light": "debadee88c24f821951ead154ed8ec92f0a588cdfb4441badefec3f84f63069d",
-              "dark": "95d38f38d9d6ec5c14d391d7ede5f63337d7a05d3d5d0877c15c5201ce0f8573",
-              "more-light": "debadee88c24f821951ead154ed8ec92f0a588cdfb4441badefec3f84f63069d",
-              "more-dark": "95d38f38d9d6ec5c14d391d7ede5f63337d7a05d3d5d0877c15c5201ce0f8573",
-              "forced-light": "debadee88c24f821951ead154ed8ec92f0a588cdfb4441badefec3f84f63069d",
-              "forced-dark": "95d38f38d9d6ec5c14d391d7ede5f63337d7a05d3d5d0877c15c5201ce0f8573"
+              "light": "95c3fae879b324ea349bd4b39156b80ef8d03150b029cc52404b7a6d11b2ee11",
+              "dark": "46de35eb772bb86d3b372c1c471c7ed62f1bc2a911e108e728f30ea64a7f402b",
+              "more-light": "95c3fae879b324ea349bd4b39156b80ef8d03150b029cc52404b7a6d11b2ee11",
+              "more-dark": "46de35eb772bb86d3b372c1c471c7ed62f1bc2a911e108e728f30ea64a7f402b",
+              "forced-light": "e14d8e6b955d2e26a6dbd0f800a7f4487541d3f9c848d8dc88f0c270655bb4f6",
+              "forced-dark": "3cb76a04a85b944477ab20cd4e0bfb445b445958cf91dc25bef67fd1e2d5f320"
             },
             "eligibility": {
               "isEligible": false,
@@ -1744,9 +1824,28 @@
         "display": {
           "kind": "figure",
           "hash": "a9fb897f7d9710cc58afc6e6c3f4e8de1054511e6cacf5baddf710b032e08eb9",
-          "image": {
-            "hash": "9ca82e7bdd376ba57155fafda8b3ea3c6d286311b87ad056324caca7e9b1363e",
-            "description": "Chart of High (°C) by Kind"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -1826,12 +1925,12 @@
               }
             ],
             "appearances": {
-              "light": "73672f52c9645fac98494f30b6227e640fbdf44fffbf46c7d349d766b70d0fe3",
-              "dark": "2595064dc6ea8662010695ba7f85af56bdcd0c03ce8d196f6d8f0487139292cd",
-              "more-light": "73672f52c9645fac98494f30b6227e640fbdf44fffbf46c7d349d766b70d0fe3",
-              "more-dark": "2595064dc6ea8662010695ba7f85af56bdcd0c03ce8d196f6d8f0487139292cd",
-              "forced-light": "73672f52c9645fac98494f30b6227e640fbdf44fffbf46c7d349d766b70d0fe3",
-              "forced-dark": "2595064dc6ea8662010695ba7f85af56bdcd0c03ce8d196f6d8f0487139292cd"
+              "light": "cc4ab41a0a8a4dbc87d357f5b0d63fdc7e19bb153353b36b049b5b26491f07d4",
+              "dark": "8d61d38241132a0c1f19f1a54a3d152fa77da93b1e451ae982b422ee7241da23",
+              "more-light": "cc4ab41a0a8a4dbc87d357f5b0d63fdc7e19bb153353b36b049b5b26491f07d4",
+              "more-dark": "8d61d38241132a0c1f19f1a54a3d152fa77da93b1e451ae982b422ee7241da23",
+              "forced-light": "ccf6b92ddec0d123af61f931b3d6ab6f438d685fa4703333941013e4049b4d3b",
+              "forced-dark": "bfb5a7cf6f471575ed74622b8c9285d1b8be18d376a2163bc2230daeedfc11a9"
             },
             "eligibility": {
               "isEligible": false,
@@ -1917,12 +2016,12 @@
               }
             ],
             "appearances": {
-              "light": "73672f52c9645fac98494f30b6227e640fbdf44fffbf46c7d349d766b70d0fe3",
-              "dark": "2595064dc6ea8662010695ba7f85af56bdcd0c03ce8d196f6d8f0487139292cd",
-              "more-light": "73672f52c9645fac98494f30b6227e640fbdf44fffbf46c7d349d766b70d0fe3",
-              "more-dark": "2595064dc6ea8662010695ba7f85af56bdcd0c03ce8d196f6d8f0487139292cd",
-              "forced-light": "73672f52c9645fac98494f30b6227e640fbdf44fffbf46c7d349d766b70d0fe3",
-              "forced-dark": "2595064dc6ea8662010695ba7f85af56bdcd0c03ce8d196f6d8f0487139292cd"
+              "light": "cc4ab41a0a8a4dbc87d357f5b0d63fdc7e19bb153353b36b049b5b26491f07d4",
+              "dark": "8d61d38241132a0c1f19f1a54a3d152fa77da93b1e451ae982b422ee7241da23",
+              "more-light": "cc4ab41a0a8a4dbc87d357f5b0d63fdc7e19bb153353b36b049b5b26491f07d4",
+              "more-dark": "8d61d38241132a0c1f19f1a54a3d152fa77da93b1e451ae982b422ee7241da23",
+              "forced-light": "ccf6b92ddec0d123af61f931b3d6ab6f438d685fa4703333941013e4049b4d3b",
+              "forced-dark": "bfb5a7cf6f471575ed74622b8c9285d1b8be18d376a2163bc2230daeedfc11a9"
             },
             "eligibility": {
               "isEligible": false,
@@ -1984,9 +2083,28 @@
         "display": {
           "kind": "figure",
           "hash": "9943b72fca6d557098ead25283d4aeb10957264ca51c0f2e7e72d67015c227bd",
-          "image": {
-            "hash": "56236754d59bc63132954b9d0c49f47f82374d7acf7c38aa53fbd7d401fd23c3",
-            "description": "Chart of Density by High (°C)"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -2078,12 +2196,12 @@
               }
             ],
             "appearances": {
-              "light": "048133830230fd7f5481e322a6f31804311e01930741b355cd36a006c544ae51",
-              "dark": "abb04147ed3de01a103c6480c2dd3c81927158075fb87b1f9b93ad6c72925ff6",
-              "more-light": "048133830230fd7f5481e322a6f31804311e01930741b355cd36a006c544ae51",
-              "more-dark": "abb04147ed3de01a103c6480c2dd3c81927158075fb87b1f9b93ad6c72925ff6",
-              "forced-light": "048133830230fd7f5481e322a6f31804311e01930741b355cd36a006c544ae51",
-              "forced-dark": "abb04147ed3de01a103c6480c2dd3c81927158075fb87b1f9b93ad6c72925ff6"
+              "light": "13462115059642f4fbbbdc9384f7e2cc0d3e48c12c8e40dabdec1d10820072c6",
+              "dark": "fc20822b2549cc126334024f400e8a6b02a17f170164b12a17a8f7e5b3c7c8fc",
+              "more-light": "13462115059642f4fbbbdc9384f7e2cc0d3e48c12c8e40dabdec1d10820072c6",
+              "more-dark": "fc20822b2549cc126334024f400e8a6b02a17f170164b12a17a8f7e5b3c7c8fc",
+              "forced-light": "ff48718d276898359a811740981560c9db1af6d594884930fc4fe5edc0009f7d",
+              "forced-dark": "157a753ce4f60aacfa146851e48458f1c720983eef48bde9fd990e8c6f152b99"
             },
             "eligibility": {
               "isEligible": false,
@@ -2181,12 +2299,12 @@
               }
             ],
             "appearances": {
-              "light": "048133830230fd7f5481e322a6f31804311e01930741b355cd36a006c544ae51",
-              "dark": "abb04147ed3de01a103c6480c2dd3c81927158075fb87b1f9b93ad6c72925ff6",
-              "more-light": "048133830230fd7f5481e322a6f31804311e01930741b355cd36a006c544ae51",
-              "more-dark": "abb04147ed3de01a103c6480c2dd3c81927158075fb87b1f9b93ad6c72925ff6",
-              "forced-light": "048133830230fd7f5481e322a6f31804311e01930741b355cd36a006c544ae51",
-              "forced-dark": "abb04147ed3de01a103c6480c2dd3c81927158075fb87b1f9b93ad6c72925ff6"
+              "light": "13462115059642f4fbbbdc9384f7e2cc0d3e48c12c8e40dabdec1d10820072c6",
+              "dark": "fc20822b2549cc126334024f400e8a6b02a17f170164b12a17a8f7e5b3c7c8fc",
+              "more-light": "13462115059642f4fbbbdc9384f7e2cc0d3e48c12c8e40dabdec1d10820072c6",
+              "more-dark": "fc20822b2549cc126334024f400e8a6b02a17f170164b12a17a8f7e5b3c7c8fc",
+              "forced-light": "ff48718d276898359a811740981560c9db1af6d594884930fc4fe5edc0009f7d",
+              "forced-dark": "157a753ce4f60aacfa146851e48458f1c720983eef48bde9fd990e8c6f152b99"
             },
             "eligibility": {
               "isEligible": false,
@@ -2260,9 +2378,28 @@
         "display": {
           "kind": "figure",
           "hash": "0a788ddaffabdd8a78737034dc42a69a055ead9b16cc8630c5dcf0bc4b070442",
-          "image": {
-            "hash": "7a831fd6506cf4d1daf5ce6bd167345697dd91c40383324ca0ba56a772796dca",
-            "description": "Chart of Rain (mm) by High (°C)"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -2489,9 +2626,28 @@
         "display": {
           "kind": "figure",
           "hash": "bfa375c3ccc7e23ce8558b08abe2ee38afcbff8a522de91f50d0fa54d112e1ed",
-          "image": {
-            "hash": "edfb74e4d89f6de592592c3b6885f71970df51b261b8a40b1fa9c4e8170ce552",
-            "description": "Chart of High (°C) by Day of the year"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 249.59999084472656
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -2560,9 +2716,28 @@
         "display": {
           "kind": "figure",
           "hash": "6fa2eeb07abbddb1b6306cd395ece7fcfbb02e08432bf4dc6bb8ef91b56dd9c1",
-          "image": {
-            "hash": "ae138d9f8064db53317f78137aae63261b2a6b5862b5843f96a8376d004f79c7",
-            "description": "Chart of High (°C) by Day of the year"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -2713,9 +2888,28 @@
         "display": {
           "kind": "figure",
           "hash": "6102bf04f75e8447768b546a31ade0b39417a437503b0dba80956ab779b9659f",
-          "image": {
-            "hash": "e59c579d9fdbb72626d5d2649c1708f3074033e1195bac52dbf6261cda018b3e",
-            "description": "Chart of High (°C) by Day of the year"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 249.59999084472656
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -2784,14 +2978,34 @@
         "display": {
           "kind": "figure",
           "hash": "3f6b31544645bf2ae405a99f1225d1376c3f5e1d85b9f93f9dcd703dcfa4d624",
-          "image": {
-            "hash": "14060eb4f14f3809c2f3c9511d6601f9536431275cb036163caab825009708f9",
-            "description": "Chart of High (°C) by Day of the year"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

@@ -1,10 +1,13 @@
 import {useEffect, useState} from 'react';
+import type {ReactNode} from 'react';
 
 import {copyGlyph} from '#/deferredGlyphs.tsx';
 import {COPY_CONFIRMATION_MS} from '#/feedback.ts';
 import {checkGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
+import {Link} from '#/Link.tsx';
 import {Tooltip} from '#/Tooltip.tsx';
+import {css} from '#styled-system/css/index.js';
 import {copyBlock} from '#styled-system/recipes/index.js';
 
 /*
@@ -28,6 +31,31 @@ const COPY_FAILURE = 'Could not copy. Select the text and copy it.';
 
 /** Selectable code or a prompt, with a check mark and one announcement per copy. */
 export function CopyBlock({text, label = 'Copy'}: CopyBlockProps) {
+  return (
+    <CopySurface text={text} label={label}>
+      <pre className={copyBlock().text}>
+        <code>{text}</code>
+      </pre>
+    </CopySurface>
+  );
+}
+
+/** A linked address with the same clipboard feedback and inset control as a prompt. */
+export function CopyLinkBlock({url, label = 'Copy'}: {url: string; label?: string}) {
+  return (
+    <CopySurface text={url} label={label}>
+      <div className={copyBlock().text}>
+        <span className={address} title={url}>
+          <Link href={url} target="_blank" aria-label={url}>
+            {url.replace(/^https?:\/\//, '')}
+          </Link>
+        </span>
+      </div>
+    </CopySurface>
+  );
+}
+
+function CopySurface({text, label, children}: {text: string; label: string; children: ReactNode}) {
   const classes = copyBlock();
   const [feedback, setFeedback] = useState({text: '', count: 0});
   const [isCopying, setIsCopying] = useState(false);
@@ -42,9 +70,7 @@ export function CopyBlock({text, label = 'Copy'}: CopyBlockProps) {
   return (
     <div className={classes.root}>
       <div className={classes.block}>
-        <pre className={classes.text}>
-          <code>{text}</code>
-        </pre>
+        {children}
         <div className={classes.actions}>
           <Tooltip label={isCopied ? 'Copied' : label}>
             <IconButton
@@ -83,3 +109,23 @@ export function CopyBlock({text, label = 'Copy'}: CopyBlockProps) {
     }
   }
 }
+
+/*
+ * Styles.
+ */
+
+const address = css({
+  display: 'block',
+  minWidth: 'none',
+  width: 'fill',
+  '& > a': {
+    display: 'block',
+    overflowWrap: 'anywhere',
+    whiteSpace: 'normal',
+    _pointerCoarse: {
+      boxSizing: 'border-box',
+      minHeight: 'touchTarget',
+      paddingBlock: 'calc((token(sizes.touchTarget) - 1lh) / 2)'
+    }
+  }
+});

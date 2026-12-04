@@ -8,6 +8,8 @@ export type PageModes = {
   readonly mode: NotebookMode;
   readonly onModeChange: (mode: NotebookMode) => void;
   readonly isDisabled: boolean;
+  /** Removed controls still count toward the bar's collapse threshold. */
+  readonly hiddenActionCount?: number;
 };
 
 /** One operation, shared by its bar button and its narrow-bar menu item. */
@@ -15,6 +17,7 @@ export type PageAction = {
   readonly id: string;
   readonly label: string;
   readonly glyph?: Glyph;
+  readonly glyphTone?: IconButtonProps['glyphTone'];
   readonly shape?: 'button' | 'icon';
   readonly shortcut?: IconButtonProps['shortcut'];
   readonly isDisabled?: boolean;
@@ -25,6 +28,8 @@ export type PageAction = {
   readonly isExpanded?: boolean;
   /** A menu the action opens over the page, whose control stays active while it is open. */
   readonly menu?: {readonly isOpen: boolean};
+  /** A completed copy is confirmed on the folded menu's button too. */
+  readonly copyConfirmation?: {readonly isCopied: boolean; readonly clear: () => void};
   /** Prepares the action's surface without opening it. */
   readonly onPrepare?: () => void;
   /** `anchor` is the control pressed: the action's own button, or the narrow bar's ⋮ that held it. */

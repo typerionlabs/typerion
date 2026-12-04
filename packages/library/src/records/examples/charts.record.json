@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "560e22eaffedcd6de77930388a4c0ac7dc9ef64a3b1b3ddb729ae95a2a7d815d",
-  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "days",
@@ -190,12 +190,12 @@
               }
             ],
             "appearances": {
-              "light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
-              "more-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "more-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
-              "forced-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "forced-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed"
+              "light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
+              "dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
+              "more-light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
+              "more-dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
+              "forced-light": "767c9c2b3a0b3f1fa78fc3764faa9cf5c602b758e7b1c747c8693f36d9264ecf",
+              "forced-dark": "92a14c1dca2bc0a494a76ac156bb870b000d3245c4aa312c6b9748d9f166e69b"
             },
             "eligibility": {
               "isEligible": false,
@@ -282,12 +282,12 @@
               }
             ],
             "appearances": {
-              "light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
-              "more-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "more-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
-              "forced-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
-              "forced-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed"
+              "light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
+              "dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
+              "more-light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
+              "more-dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
+              "forced-light": "767c9c2b3a0b3f1fa78fc3764faa9cf5c602b758e7b1c747c8693f36d9264ecf",
+              "forced-dark": "92a14c1dca2bc0a494a76ac156bb870b000d3245c4aa312c6b9748d9f166e69b"
             },
             "eligibility": {
               "isEligible": false,
@@ -356,9 +356,28 @@
         "display": {
           "kind": "figure",
           "hash": "5b8251e7985e9830cb09fd165af599e6aa8ef5ed56cdc911cf2c8d7644eac82c",
-          "image": {
-            "hash": "435f80a491a188a54d53e3511e10e77fde8572af612aeb0c357be7d37fe0f2e0",
-            "description": "Seattle's daily high through 2025, drawn with Matplotlib"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 211.1999969482422
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -416,9 +435,28 @@
         "display": {
           "kind": "figure",
           "hash": "2a930e46cf3798688052ef81f88a45ddb15aa915acc44a0a40b52c183b55396f",
-          "image": {
-            "hash": "22f7da50a45e48427ef011d364ab866235bdea95d13c6129e158f592904c65f7",
-            "description": "Seattle's daily high through 2025, drawn with base R"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 210.6666717529297
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -476,9 +514,28 @@
         "display": {
           "kind": "figure",
           "hash": "977e471a0909031950e50507095e849a1b1109295d84611a62c976ab9fbb78c4",
-          "image": {
-            "hash": "546a2592cacca6d54868532fc78b11b67b81294a1fc5ffb6d8544c46e37b24e7",
-            "description": "Seattle's daily high through 2025, drawn with lattice"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 210.6666717529297
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -542,9 +599,28 @@
         "display": {
           "kind": "figure",
           "hash": "b548147e6d5858fc009f1c6c0ea3005bc706ac42321e1da016e5e640e95cbf86",
-          "image": {
-            "hash": "e5aa8e5196d586f81c52d61a15fd9713a1398b6e05b8d6b5f1a922fabbbd9a94",
-            "description": "Seattle's daily high through 2025, drawn with ggplot2"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 210.6666717529297
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -704,12 +780,12 @@
               }
             ],
             "appearances": {
-              "light": "f68b58601bd3982fbe03f60965839d636dde7cf5faf053edb9b236eb9e9e323a",
-              "dark": "7ba46464fa4a58066266d8cebd68d4430f0c44e8024cf324c022089fdc77382d",
-              "more-light": "f68b58601bd3982fbe03f60965839d636dde7cf5faf053edb9b236eb9e9e323a",
-              "more-dark": "7ba46464fa4a58066266d8cebd68d4430f0c44e8024cf324c022089fdc77382d",
-              "forced-light": "f68b58601bd3982fbe03f60965839d636dde7cf5faf053edb9b236eb9e9e323a",
-              "forced-dark": "7ba46464fa4a58066266d8cebd68d4430f0c44e8024cf324c022089fdc77382d"
+              "light": "f379d204535a5512e34d1768127d70eba613749e0d352870b327caceb08744bb",
+              "dark": "c3b3146a227b70d33337a757a35c5c1f3cc4e6a47b74d2bc824c25e2b4fde5d5",
+              "more-light": "f379d204535a5512e34d1768127d70eba613749e0d352870b327caceb08744bb",
+              "more-dark": "c3b3146a227b70d33337a757a35c5c1f3cc4e6a47b74d2bc824c25e2b4fde5d5",
+              "forced-light": "9ae8cb8c2075024f05beb52b1020f4050c08b9429805d5a6c4389b79ca9fedd4",
+              "forced-dark": "1046e6a6fe1ffd64ee4ac77d7f8bc45de5c85ab03af8854242f2dc380f7d4c31"
             },
             "eligibility": {
               "isEligible": false,
@@ -823,6 +899,11 @@
           "display": [
             {
               "fromWidth": 200,
+              "height": 254,
+              "slope": 10
+            },
+            {
+              "fromWidth": 204,
               "height": 320,
               "slope": 0
             },
@@ -908,12 +989,12 @@
               }
             ],
             "appearances": {
-              "light": "abe05a486abb7c637b237475ee053c11fddb14fe151a535786c539c1b60efc9a",
-              "dark": "1f038ec34d4a6363e5fcb59346c7f834ce207ba881be7453c4a8d3d997800615",
-              "more-light": "abe05a486abb7c637b237475ee053c11fddb14fe151a535786c539c1b60efc9a",
-              "more-dark": "1f038ec34d4a6363e5fcb59346c7f834ce207ba881be7453c4a8d3d997800615",
-              "forced-light": "abe05a486abb7c637b237475ee053c11fddb14fe151a535786c539c1b60efc9a",
-              "forced-dark": "1f038ec34d4a6363e5fcb59346c7f834ce207ba881be7453c4a8d3d997800615"
+              "light": "a9ebe39cfd2abdfa343fee4a18314e14380446b901870d7e43d8a6c9af8997f0",
+              "dark": "dddf12ffaa3e6c873f2987affeb87ec7a96c9b688355df7e602836725dcb9367",
+              "more-light": "a9ebe39cfd2abdfa343fee4a18314e14380446b901870d7e43d8a6c9af8997f0",
+              "more-dark": "dddf12ffaa3e6c873f2987affeb87ec7a96c9b688355df7e602836725dcb9367",
+              "forced-light": "102d19aca6858cdf0eb4111b99137ab026bbeaeac2cb89078a875a039911d4f9",
+              "forced-dark": "58cd635e1a547c27c1317872bee95b86d507cd6869c1d4c71c6119bd4b6b4c55"
             },
             "eligibility": {
               "isEligible": false,
@@ -990,9 +1071,28 @@
         "display": {
           "kind": "figure",
           "hash": "fc2237fa83fe714a9bf26a59b2edc332b427d840ecc48feb262c93febd876bc3",
-          "image": {
-            "hash": "5dd06d02bb8a704eceeb53e239566608f5c91c8a8be3475367075da19cf8a8b8",
-            "description": "Seattle's rain against its high, each day of 2025 by kind, drawn with Matplotlib"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 249.59999084472656
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -1197,9 +1297,28 @@
         "display": {
           "kind": "figure",
           "hash": "ed21abf12c5929995d7fb536c9cb2f4237f3babea8b47ca13211959852c98d3a",
-          "image": {
-            "hash": "1fb59197ab285b1e86271294b579930f00ef99ac497403062820d903f4f7b91c",
-            "description": "Seattle's rain against its high, each day of 2025 by kind, drawn with ggplot2"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 249.3333282470703
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -1333,12 +1452,12 @@
               }
             ],
             "appearances": {
-              "light": "2f9e0162a61ad842b518fc9875ac50a05ed710ec6596af530151ed3b2969a7e0",
-              "dark": "ba1a865bd9f23f6efc01d6654f46aa54a8bffe2d4c03c48f80d50f3689147600",
-              "more-light": "2f9e0162a61ad842b518fc9875ac50a05ed710ec6596af530151ed3b2969a7e0",
-              "more-dark": "ba1a865bd9f23f6efc01d6654f46aa54a8bffe2d4c03c48f80d50f3689147600",
-              "forced-light": "2f9e0162a61ad842b518fc9875ac50a05ed710ec6596af530151ed3b2969a7e0",
-              "forced-dark": "ba1a865bd9f23f6efc01d6654f46aa54a8bffe2d4c03c48f80d50f3689147600"
+              "light": "d7ac0c6365ffab71a6d8b11625f6a5916b70d98051c5b4bec634eb2f7d63fbca",
+              "dark": "d95fc6fd8e31c00c7d9ab57361252c3a95733d309e138d043734d0b419f029b0",
+              "more-light": "d7ac0c6365ffab71a6d8b11625f6a5916b70d98051c5b4bec634eb2f7d63fbca",
+              "more-dark": "d95fc6fd8e31c00c7d9ab57361252c3a95733d309e138d043734d0b419f029b0",
+              "forced-light": "52f398eda49158dff8c3869da7893c36198afb0bd32ba75bb72e3353f2a4c36d",
+              "forced-dark": "3dcc8bf38baab4c44fac85d51698f46da0be7c90328077ee19f14873e837b206"
             },
             "eligibility": {
               "isEligible": false,
@@ -1422,9 +1541,28 @@
         "display": {
           "kind": "figure",
           "hash": "fdf0d534b1593441559a4f368bbeac2ba24cbdb110d67cc8c608828f1d26ba3b",
-          "image": {
-            "hash": "8f9863b2769b9745023b245629d8c67b7f94c1908a6da40a8f836552dabf0fe7",
-            "description": "Seattle's rain each month of 2025, drawn with Matplotlib"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 211.1999969482422
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -1484,9 +1622,28 @@
         "display": {
           "kind": "figure",
           "hash": "806925134a06c91020e567b22bdf91bc566a4418c487b95189651febf744ddca",
-          "image": {
-            "hash": "f25804229f152ad453ff4b944ffa37db42c33d52ab40cbf4ef7dc7ed83ed6498",
-            "description": "Seattle's mean high each month of 2025, drawn with ggplot2"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 210.6666717529297
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -1570,12 +1727,12 @@
               }
             ],
             "appearances": {
-              "light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
-              "dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003",
-              "more-light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
-              "more-dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003",
-              "forced-light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
-              "forced-dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003"
+              "light": "29877c708cde7636fc700c0b6ef4ffc8b5c4ba05face66b946de8e94b466d64f",
+              "dark": "25965663a17c4c26a30613681bcb96ee9f52386b37e149fbe837a2c705a798c8",
+              "more-light": "29877c708cde7636fc700c0b6ef4ffc8b5c4ba05face66b946de8e94b466d64f",
+              "more-dark": "25965663a17c4c26a30613681bcb96ee9f52386b37e149fbe837a2c705a798c8",
+              "forced-light": "a1cb9ef160df3a54993695e07701df08d9430d988578cf04dc93329f6bd1af00",
+              "forced-dark": "44875844a02b1f126dd128dcd3daed9eb82255888baa39fad719684661004146"
             },
             "eligibility": {
               "isEligible": false,
@@ -1633,12 +1790,12 @@
               }
             ],
             "appearances": {
-              "light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
-              "dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003",
-              "more-light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
-              "more-dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003",
-              "forced-light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
-              "forced-dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003"
+              "light": "29877c708cde7636fc700c0b6ef4ffc8b5c4ba05face66b946de8e94b466d64f",
+              "dark": "25965663a17c4c26a30613681bcb96ee9f52386b37e149fbe837a2c705a798c8",
+              "more-light": "29877c708cde7636fc700c0b6ef4ffc8b5c4ba05face66b946de8e94b466d64f",
+              "more-dark": "25965663a17c4c26a30613681bcb96ee9f52386b37e149fbe837a2c705a798c8",
+              "forced-light": "a1cb9ef160df3a54993695e07701df08d9430d988578cf04dc93329f6bd1af00",
+              "forced-dark": "44875844a02b1f126dd128dcd3daed9eb82255888baa39fad719684661004146"
             },
             "eligibility": {
               "isEligible": false,
@@ -1678,9 +1835,28 @@
         "display": {
           "kind": "figure",
           "hash": "57e85b4c08656edc5fda5745a36a3a566e15e5d8e1e51bc4a20e17cd0715b0f7",
-          "image": {
-            "hash": "b86162f85a88a6d76a72bc96cb6d7b65d974a147d07d71a676874ceeb13c436f",
-            "description": "Seattle's rain against its high, each day of 2025, drawn with Matplotlib"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 268.8000183105469
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -1742,7 +1918,11 @@
             "scale": "linear",
             "isReversed": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "c1c3ea3aeeb36d210cb691e9f8eeb400b02c4718b8d2f270ea2ac89483a46383",
+          "description": "View of cell scene"
+        }
       }
     ],
     [
@@ -2038,5 +2218,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

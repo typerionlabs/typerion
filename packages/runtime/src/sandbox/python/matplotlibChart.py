@@ -227,6 +227,8 @@ def _stack_matplotlib(figures):
         width = max(width, child_width)
         height += child_height
     root.attrib['viewBox'] = f'0 0 {width} {height}'
+    root.attrib['width'] = f'{width}pt'
+    root.attrib['height'] = f'{height}pt'
     root.attrib['aria-label'] = '. '.join(names) if names else 'Matplotlib figures'
     markup = xml.tostring(root, encoding='unicode')
     if len(markup) > _chart_config['svgCap']:

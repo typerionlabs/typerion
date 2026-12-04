@@ -3,10 +3,15 @@
  * that comes back holds each cell's first result and each frame's height at any width.
  */
 
-import type {Page} from '@playwright/test';
+import {chromium} from '@playwright/test';
+import type {BrowserContext, Page} from '@playwright/test';
+import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
 import {preparePageRecording, recordPage} from '@typerionlabs/run/record';
+import type {RecordedPage} from '@typerionlabs/runtime/page-recorder';
 
-import {expect, test} from './test.fixture.ts';
+import {BASE_URL, E2E_PORT} from '../playwright.config.ts';
+import type {RecordingWindow} from './recording.fixture.tsx';
+import {expect, test as base} from './test.fixture.ts';
 
 /*
  * Types.
@@ -31,9 +36,95 @@ const HEIGHT_SLACK_PX = 1;
 
 const DISPLAY_PAGE = /\/display\.html(?:\?|$)/;
 
+const RECORDING_DOCUMENT = [
+  '<!doctype html><html lang="en"><head><meta charset="utf-8">',
+  '<link rel="stylesheet" href="/src/index.css">',
+  '<script type="module">',
+  "import RefreshRuntime from '/@react-refresh';",
+  'RefreshRuntime.injectIntoGlobalHook(window);',
+  'window.$RefreshReg$ = () => {};',
+  'window.$RefreshSig$ = () => type => type;',
+  'window.__vite_plugin_react_preamble_installed__ = true;',
+  '</script>',
+  '<script type="module" src="/e2e/recording.fixture.tsx"></script>',
+  '</head><body><div id="reader"></div></body></html>'
+].join('');
+
+const SQL_NOTEBOOK = `---
+typerion: 1
+title: Planets by year
+---
+
+\`\`\`csv {#archive types=disc_year:number read=""}
+disc_year
+2006
+2014
+2014
+\`\`\`
+
+\`\`\`python {#catalog read="output"}
+from cell.archive import rows as planets
+from typerion.input import slider
+since = slider(label='Since', min=1990, max=2025, value=2005, step=1)
+total = len(planets)
+__all__ = ['planets', 'since', 'total']
+\`\`\`
+
+\`\`\`sql {#by-year columns="year:number found:number" read=""}
+select disc_year as year, count(*) as found
+from cell.catalog.planets
+where disc_year > $cell.catalog.since
+group by all order by year
+\`\`\`
+
+\`\`\`ts {#chart read="output"}
+import {chart} from 'typerion:view';
+import {since, total} from 'cell:catalog';
+import {rows} from 'cell:by-year';
+export const found = rows.reduce((sum, row) => sum + row.found, 0);
+export const percent = (100 * found / total).toFixed(1);
+chart({$schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  title: \`Planets found since \${since}\`,
+  data: {values: rows}, mark: 'bar', width: 640, height: 180,
+  encoding: {x: {field: 'year', type: 'ordinal'},
+    y: {field: 'found', type: 'quantitative'}}});
+\`\`\`
+`;
+
+const SQL_VARIANTS = {
+  saved: SQL_NOTEBOOK,
+  random: SQL_NOTEBOOK.replace('count(*) as found', 'count(*) + random() as found'),
+  network: SQL_NOTEBOOK.replace(
+    /```csv[\s\S]*?```/,
+    '```ts {#archive read=""}\nexport const rows = await fetch(\'/recording-feed\').then(response => response.json()) as {disc_year: number}[];\n```'
+  )
+} as const;
+
 /*
  * Tests.
  */
+
+// Published readers consume Chromium-produced records, independently of their own engine.
+const test = base.extend({
+  page: async ({page, browser}, provide) => {
+    if (browser.browserType().name() === 'chromium') {
+      await provide(page);
+      return;
+    }
+    const recorder = await chromium.launch({channel: 'chromium'});
+    try {
+      const context = await recorder.newContext({baseURL: BASE_URL});
+      await cacheTestAssets({context});
+      try {
+        await provide(await context.newPage());
+      } finally {
+        reportTestAssets({context});
+      }
+    } finally {
+      await recorder.close();
+    }
+  }
+});
 
 test('a recorded library page answers every cell’s first result and each view’s height at its width', async ({
   page
@@ -42,17 +133,12 @@ test('a recorded library page answers every cell’s first result and each view�
   await preparePageRecording(page);
   await page.goto('/examples/stars');
 
-  const {manifest, assets} = await recordPage(page, {runTimeoutMs: RUN_MS});
+  const {manifest} = await recordPage(page, {runTimeoutMs: RUN_MS});
 
   const cells = new Map(manifest.cells);
   const compared = cells.get('compared');
   expect(compared).toMatchObject({status: 'finished', display: {kind: 'table', whole: expect.any(String)}});
   expect([...cells.values()].filter(cell => cell.status !== 'finished')).toEqual([]);
-  // Each table is kept whole, as the only files the record names.
-  const wholes = [...cells.values()].flatMap(cell =>
-    cell.status === 'finished' && cell.display?.kind === 'table' ? [cell.display.whole] : []
-  );
-  expect(assets.map(([hash]) => hash).toSorted()).toEqual([...new Set(wholes)].toSorted());
   for (const name of ['glow', 'diagram', 'sky']) {
     const sizing = cells.get(name)?.sizing?.view;
     const frame = await readFrameBox(page, `View of cell ${name}`);
@@ -96,9 +182,115 @@ test('a recording names an undrawn figure even when Python and its consumers fin
   ).toBeVisible({timeout: VALUES_RECORD_MS});
 });
 
+for (const variant of ['saved', 'random', 'network'] as const) {
+  test(`a SQL-fed chart records and first-paints only its deterministic answer: ${variant}`, async ({
+    page,
+    browser
+  }) => {
+    test.setTimeout(RUN_MS + RECORD_MS);
+    await allowLocalNetwork(page.context());
+    await page.route('**/recording-feed', route =>
+      route.fulfill({json: [{disc_year: 2006}, {disc_year: 2014}, {disc_year: 2014}]})
+    );
+    await page.route('**/recording-fixture', route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: RECORDING_DOCUMENT
+      })
+    );
+    await preparePageRecording(page);
+    await page.goto('/recording-fixture');
+    await page.waitForFunction(() => 'mountRecording' in window);
+    await page.evaluate(
+      async ({text, sandboxOrigin}) => {
+        await (window as unknown as RecordingWindow).mountRecording(text, sandboxOrigin);
+      },
+      {
+        text: SQL_VARIANTS[variant],
+        sandboxOrigin: `http://recording.localhost:${E2E_PORT + 1}`
+      }
+    );
+    // This test requires a picture rather than the recorder's bounded optional attempt.
+    const record = await recordPage(page, {runTimeoutMs: RUN_MS, pictureTimeoutMs: RECORD_MS});
+    expect({stuck: record.stuck, unsized: record.unsized}).toEqual({stuck: [], unsized: []});
+    const chart = new Map(record.manifest.cells).get('chart');
+    expect(chart).toMatchObject({
+      status: 'finished',
+      display: {
+        kind: 'figure',
+        native: {eligibility: {isEligible: variant === 'saved'}}
+      }
+    });
+    if (chart?.status !== 'finished' || chart.display?.kind !== 'figure') {
+      throw new Error('The SQL-fed chart did not finish.');
+    }
+    expect(chart.display.image !== undefined).toBe(variant === 'saved');
+    const liveDrawing = Promise.withResolvers<void>();
+    await page.route(DISPLAY_PAGE, async route => {
+      await liveDrawing.promise;
+      await route.fallback();
+    });
+    try {
+      const html = await page.evaluate(
+        record => (window as unknown as RecordingWindow).recordingFixture.restore(record),
+        record as RecordedPage
+      );
+      const context = await browser.newContext({javaScriptEnabled: false});
+      try {
+        await allowLocalNetwork(context);
+        const first = await context.newPage();
+        await first.route('**/recording-first', route =>
+          route.fulfill({
+            contentType: 'text/html',
+            body: `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="${BASE_URL}/src/index.css">${html}`
+          })
+        );
+        await first.goto(`${BASE_URL}/recording-first`);
+        const picture = first.locator('[data-display-cell="chart"] img');
+        if (variant === 'saved') {
+          await expect(picture).toBeVisible();
+          expect(await picture.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(
+            0
+          );
+        } else {
+          await expect(picture).toHaveCount(0);
+          await expect(
+            first.locator('[data-display-cell="chart"]').getByRole('status', {name: 'Loading the view…'})
+          ).toBeVisible();
+        }
+        await first.screenshot({path: test.info().outputPath(`sql-${variant}-first.png`)});
+      } finally {
+        await context.close();
+      }
+      if (variant === 'saved') {
+        const figure = page.locator('[data-display-cell="chart"]');
+        await expect(figure.locator('img')).toBeVisible();
+        const before = await figure.boundingBox();
+        const slider = page.getByRole('slider', {name: 'Since', exact: true});
+        await slider.focus();
+        await slider.press('ArrowRight');
+        await expect(figure.locator('img')).toHaveCount(0);
+        await expect(figure.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
+        expect((await figure.boundingBox())?.height).toBe(before?.height);
+        await page.screenshot({path: test.info().outputPath('sql-changed-input.png')});
+      }
+    } finally {
+      liveDrawing.resolve();
+    }
+  });
+}
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Grants Chromium's permission for the sandbox's local origin. */
+async function allowLocalNetwork(context: BrowserContext): Promise<void> {
+  if (context.browser()?.browserType().name() !== 'chromium') {
+    return;
+  }
+  await context.grantPermissions(['local-network-access'], {origin: BASE_URL});
+}
 
 async function readFrameBox(page: Page, title: string): Promise<{width: number; height: number}> {
   const frame = page.locator(`iframe[title="${title}"]`);

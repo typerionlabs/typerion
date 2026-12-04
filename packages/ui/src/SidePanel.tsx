@@ -19,6 +19,8 @@ export type SidePanelProps = {
   heading?: ReactNode;
   isOpen: boolean;
   onClose: () => void;
+  /** Runs after the panel or its phone sheet leaves, following focus return. */
+  onExited?: () => void;
   /** Buttons that act on the whole panel, beside its heading. */
   actions?: ReactNode;
   children: ReactNode;
@@ -42,11 +44,20 @@ const SHEET_QUERY = `(width < ${breakpoints.panelSheet})`;
  * while the content loads. Escape closes it, Tab carries on into the page, and focus returns to its
  * opener unless the reader moved on. Below the sheet breakpoint it uses the sheet's modal focus.
  */
-export function SidePanel({title, heading, isOpen, onClose, actions, children}: SidePanelProps) {
+export function SidePanel({title, heading, isOpen, onClose, onExited, actions, children}: SidePanelProps) {
   const isSheet = useIsSidePanelSheet();
   const headingId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
-  const onExited = useHandBackFocus(isOpen, contentRef, isSheet ? 'sheet' : 'panel');
+  const restoreFocus = useHandBackFocus(isOpen, contentRef, isSheet ? 'sheet' : 'panel');
+  const notifyExit = useEffectEvent(() => onExited?.());
+  const wasOpen = useRef(isOpen);
+  useLayoutEffect(() => {
+    const justClosed = wasOpen.current && !isOpen;
+    wasOpen.current = isOpen;
+    if (justClosed && !isSheet) {
+      notifyExit();
+    }
+  }, [isOpen, isSheet]);
   useLayoutEffect(() => {
     if (isOpen && !isSheet) {
       document.getElementById(headingId)?.focus({preventScroll: true});
@@ -75,7 +86,10 @@ export function SidePanel({title, heading, isOpen, onClose, actions, children}: 
           }
         }}
         label={{headingId}}
-        onExited={onExited}
+        onExited={() => {
+          restoreFocus();
+          onExited?.();
+        }}
       >
         {content}
       </Sheet>

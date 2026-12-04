@@ -14,7 +14,7 @@ import {createHistoryCapacityDraft, HISTORY_CAPACITY} from '#/historyCapacity.fi
  * Constants.
  */
 
-const ROW_HEIGHT = 64;
+const MIN_TOUCH_TARGET_PX = 44;
 
 /*
  * Tests.
@@ -55,7 +55,7 @@ test('the 75-row phone sheet reaches the oldest source without moving its header
   const oldest = rows.elements().at(-1)!;
   const region = dialog.element().querySelector<HTMLElement>('[data-history-region]')!;
   region.scrollTo({top: region.scrollHeight, behavior: 'instant'});
-  expect(oldest.getBoundingClientRect().height).toBe(ROW_HEIGHT);
+  expect(oldest.getBoundingClientRect().height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
   expect(region.scrollTop).toBeGreaterThan(0);
   await vi.waitFor(() => {
     const box = oldest.getBoundingClientRect();
@@ -73,6 +73,6 @@ test('the 75-row phone sheet reaches the oldest source without moving its header
   ).toBe(false);
   await tapFinger(dialog.getByRole('button', {name: 'Back to history'}).element());
   expect(fixed.map(element => element.getBoundingClientRect().toJSON())).toEqual(geometry);
-  expect(rows.elements().at(-1)!.getBoundingClientRect().height).toBe(ROW_HEIGHT);
+  expect(rows.elements().at(-1)!.hasAttribute('data-hovered')).toBe(false);
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
 });

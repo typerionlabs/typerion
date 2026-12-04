@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "c1d8463374c4330e2054880f294bc61be14bc2415e7acdc13e943067e74eae08",
-  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "planets",
@@ -354,12 +354,12 @@
               }
             ],
             "appearances": {
-              "light": "ee973f3d0e1a3dff331f74047210f60456e38e5aadccc2204b570539ab023d9a",
-              "dark": "9115f2e53afa4c27291197d902e7df370bc9863475e6e1305d2bd78aa02d62a6",
-              "more-light": "ee973f3d0e1a3dff331f74047210f60456e38e5aadccc2204b570539ab023d9a",
-              "more-dark": "9115f2e53afa4c27291197d902e7df370bc9863475e6e1305d2bd78aa02d62a6",
-              "forced-light": "ee973f3d0e1a3dff331f74047210f60456e38e5aadccc2204b570539ab023d9a",
-              "forced-dark": "9115f2e53afa4c27291197d902e7df370bc9863475e6e1305d2bd78aa02d62a6"
+              "light": "f7b3b576db8d042f7ae1e0da077591a4bafc56acc9bc0bb955b34884efec65c3",
+              "dark": "b0cafa2aa67a43b012ac4353eea51d777071c2aa8b2332b1b6f1f88696f81fcf",
+              "more-light": "f7b3b576db8d042f7ae1e0da077591a4bafc56acc9bc0bb955b34884efec65c3",
+              "more-dark": "b0cafa2aa67a43b012ac4353eea51d777071c2aa8b2332b1b6f1f88696f81fcf",
+              "forced-light": "a9c1a3ef6ee3e43d92841bfa790b995da3b56fff2e1f936287297a86663bfd0a",
+              "forced-dark": "e3599bf18c3bddb6ea16b513fb0582298158e4bf6d6bad4454c4c269f9e0eb52"
             },
             "eligibility": {
               "isEligible": false,
@@ -518,5 +518,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

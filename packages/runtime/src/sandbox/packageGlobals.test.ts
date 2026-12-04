@@ -200,6 +200,69 @@ describe('createPackageGlobals', () => {
     live.dispose();
   });
 
+  test('a settled hidden cell pauses its pending frame while another cell paints, then resumes it once', () => {
+    const runtime = addWindow('shown');
+    const view = addWindow('shown');
+    const queues = [runtime, view].map(fakeAnimationFrames);
+    const hidden = createRunOwner();
+    const visible = createRunOwner();
+    const body = {owner: hidden.addDisposer};
+    const globals = createPackageGlobals(runtime, () => body.owner);
+    globals.attach(view);
+    const suspended = vi.fn();
+    const painted = vi.fn();
+    runtime.requestAnimationFrame(suspended);
+    const late = queues.flatMap(queue => [...queue.pending.values()]);
+
+    globals.setVisibility(hidden.addDisposer, 'hidden');
+    body.owner = visible.addDisposer;
+    runtime.requestAnimationFrame(painted);
+    for (const callback of late) {
+      callback(0);
+    }
+    for (const queue of queues) {
+      queue.paint();
+    }
+    expect(suspended).not.toHaveBeenCalled();
+    expect(painted).toHaveBeenCalledOnce();
+
+    globals.setVisibility(hidden.addDisposer, 'visible');
+    for (const queue of queues) {
+      queue.paint();
+    }
+    expect(suspended).toHaveBeenCalledOnce();
+    hidden.dispose();
+    visible.dispose();
+  });
+
+  test('shared hidden frames stay available until every pending run settles or is disposed', () => {
+    const runtime = addWindow('shown');
+    const queue = fakeAnimationFrames(runtime);
+    const hidden = createRunOwner();
+    const first = createRunOwner();
+    const second = createRunOwner();
+    const globals = createPackageGlobals(runtime, () => hidden.addDisposer);
+    const chain = vi.fn(() => runtime.requestAnimationFrame(chain));
+    globals.setVisibility(hidden.addDisposer, 'hidden');
+    runtime.requestAnimationFrame(chain);
+    queue.paint();
+    expect(chain).not.toHaveBeenCalled();
+
+    const finishFirst = globals.beginRun(first.addDisposer);
+    globals.beginRun(second.addDisposer);
+    queue.paint();
+    expect(chain).toHaveBeenCalledOnce();
+    finishFirst();
+    finishFirst();
+    queue.paint();
+    expect(chain).toHaveBeenCalledTimes(2);
+    second.dispose();
+    queue.paint();
+    expect(chain).toHaveBeenCalledTimes(2);
+    hidden.dispose();
+    first.dispose();
+  });
+
   test('a self-scheduling frame retains its creating run even while another body runs', () => {
     const runtime = addWindow('hidden');
     const view = addWindow('shown');

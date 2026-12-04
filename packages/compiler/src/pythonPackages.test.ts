@@ -785,6 +785,10 @@ describe('reviewed edges of finding and running packages', () => {
     expect(result.packageFailures).toEqual([]);
     expect(result.runEnvironment?.wheels.map(entry => entry.name)).toEqual(['milo-needs', 'other-project']);
     expect(result.runEnvironment?.pyodide.map(pin => pin.name)).toEqual(['sdk-package']);
+    expect(result.packageUsers).toEqual({
+      'other-project': ['milo-needs'],
+      'sdk-package': ['milo-needs']
+    });
     expect(result.unimportedRoots).toEqual(['other-project']);
   });
 

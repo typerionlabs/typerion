@@ -1,10 +1,11 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {LinkProvider} from '@typerionlabs/ui';
+import {moveMouse} from '@typerionlabs/ui/testing/pointer';
 import axe from 'axe-core';
 import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test} from 'vitest';
-import {page} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -125,49 +126,71 @@ test('a matching owner paints escaped row titles, descriptions and edit paths', 
   expect(section.querySelector('[data-tone="warning"]')).not.toBeNull();
 });
 
-test('an unowned group accepts the existing bare-array cache', () => {
-  const previous = localStorage.getItem(CACHE_KEY);
-  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const host = {
-    ...base,
-    notebookGroups: [
-      {
-        key: 'local',
-        label: 'Local',
-        store: {...base.store, keptListStorageKey: CACHE_KEY},
-        edit: base.paths.edit,
-        ownerKey: undefined,
-        hideWhenEmpty: true
-      }
-    ]
-  };
-  const query = new QueryClient();
-  const container = document.createElement('div');
-  onTestFinished(() => {
-    container.remove();
-    query.clear();
-    restoreStorage(CACHE_KEY, previous);
-  });
-  localStorage.setItem(CACHE_KEY, JSON.stringify([{id: 'local', title: 'Local notebook', editedAt: 0}]));
-  container.innerHTML = renderToString(
-    <LinkProvider navigate={host.navigate}>
-      <AppProvider host={host} queryClient={query}>
-        <AppShell currentId={undefined}>
-          <main>Content</main>
-        </AppShell>
-      </AppProvider>
-    </LinkProvider>
-  );
-  document.body.appendChild(container);
-  const section = container.querySelector('section');
-  const script = section?.querySelector('script');
-  if (script === null || script === undefined) {
-    throw new Error('The group first paint script is missing.');
+test.each(['visible cache', 'native fallback'] as const)(
+  'an unowned group paints only admitted rows from its %s',
+  source => {
+    const previous = localStorage.getItem(CACHE_KEY);
+    const fallbackKey = `${CACHE_KEY}:native`;
+    const previousFallback = localStorage.getItem(fallbackKey);
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const host = {
+      ...base,
+      notebookGroups: [
+        {
+          key: 'local',
+          label: 'Local',
+          store: {
+            ...base.store,
+            keptListStorageKey: CACHE_KEY,
+            draftSnapshotKey: fallbackKey,
+            snapshotAdmissionScript: '(id) => id === "local"'
+          },
+          edit: base.paths.edit,
+          ownerKey: undefined,
+          hideWhenEmpty: true,
+          pendingRows: 'none' as const
+        }
+      ]
+    };
+    const query = new QueryClient();
+    const container = document.createElement('div');
+    onTestFinished(() => {
+      container.remove();
+      query.clear();
+      restoreStorage(CACHE_KEY, previous);
+      restoreStorage(fallbackKey, previousFallback);
+    });
+    localStorage.removeItem(CACHE_KEY);
+    const storageKey = source === 'visible cache' ? CACHE_KEY : fallbackKey;
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify([
+        {id: 'local', title: 'Local notebook', editedAt: 0},
+        {id: 'private', title: 'Private copy', editedAt: 1}
+      ])
+    );
+    container.innerHTML = renderToString(
+      <LinkProvider navigate={host.navigate}>
+        <AppProvider host={host} queryClient={query}>
+          <AppShell currentId={undefined}>
+            <main>Content</main>
+          </AppShell>
+        </AppProvider>
+      </LinkProvider>
+    );
+    document.body.appendChild(container);
+    const section = container.querySelector('section');
+    const script = section?.querySelector('script');
+    if (script === null || script === undefined) {
+      throw new Error('The group first paint script is missing.');
+    }
+    runServerScript(script.textContent ?? '');
+    expect(section?.hidden).toBe(false);
+    expect(section?.querySelector('a')?.textContent).toBe('Local notebook');
+    expect(section?.querySelectorAll('a')).toHaveLength(1);
+    expect(section?.querySelector('[data-sidebar-pending]')).toBeNull();
   }
-  runServerScript(script.textContent ?? '');
-  expect(section?.hidden).toBe(false);
-  expect(section?.querySelector('a')?.textContent).toBe('Local notebook');
-});
+);
 
 test('an empty live group retires its visible cached first paint after hydration', async () => {
   const previous = localStorage.getItem(CACHE_KEY);
@@ -213,6 +236,73 @@ test('an empty live group retires its visible cached first paint after hydration
   await expect.poll(() => section?.hidden).toBe(true);
   await expect.element(page.getByRole('link', {name: 'Cached notebook'})).not.toBeInTheDocument();
 });
+
+test.each(['server', 'cache'] as const)(
+  '%s row menus share their idle, hover and focus appearance before and after hydration',
+  async source => {
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const entries = [
+      {
+        id: 'published',
+        title: 'Published notebook',
+        editedAt: 0,
+        status: {label: 'Published.', tone: 'accent' as const}
+      }
+    ];
+    const previousCache = localStorage.getItem(CACHE_KEY);
+    onTestFinished(() => restoreStorage(CACHE_KEY, previousCache));
+    localStorage.setItem(CACHE_KEY, JSON.stringify(entries));
+    const host = {
+      ...base,
+      notebookGroups: [
+        {
+          key: 'kept',
+          label: 'Kept',
+          ownerKey: undefined,
+          edit: base.paths.edit,
+          initialNotebooks: source === 'server' ? entries : undefined,
+          store: {...base.store, keptListStorageKey: CACHE_KEY, list: async () => entries}
+        }
+      ]
+    };
+    const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'open', host});
+    for (const script of shell.container.querySelectorAll('section script')) {
+      runServerScript(script.textContent ?? '');
+    }
+    const link = page.getByRole('link', {name: 'Published notebook', exact: true});
+    const trigger = page.getByRole('button', {name: 'More for Published notebook'});
+    const dot = shell.container.querySelector<HTMLElement>('[data-tone="accent"]')!;
+    await userEvent.hover(page.getByRole('main'));
+    expect(getComputedStyle(trigger.element()).opacity).toBe('0');
+    await expect.element(dot).toBeVisible();
+    const bounds = link.element().getBoundingClientRect().toJSON();
+    await userEvent.hover(link);
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    await expect.element(dot).not.toBeVisible();
+    await userEvent.hover(page.getByRole('main'));
+    link.element().focus();
+    await userEvent.keyboard('{Tab}');
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    await expect.element(dot).not.toBeVisible();
+    trigger.element().blur();
+
+    await shell.hydrate();
+    await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
+    const liveDot = shell.container.querySelector<HTMLElement>('[data-tone="accent"]')!;
+    expect(getComputedStyle(trigger.element()).opacity).toBe('0');
+    await expect.element(liveDot).toBeVisible();
+    await userEvent.hover(link);
+    await trigger.click();
+    await moveMouse({x: DESKTOP.width / 2, y: DESKTOP.height - 1});
+    await expect.element(page.getByRole('menu')).toBeVisible();
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    await expect.element(liveDot).not.toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(trigger).toHaveFocus();
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    expect(link.element().getBoundingClientRect().toJSON()).toEqual(bounds);
+  }
+);
 
 /*
  * Helpers.

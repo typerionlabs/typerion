@@ -1,7 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
-import {LinkProvider} from '@typerionlabs/ui';
+import {LinkProvider, NavigationProgress} from '@typerionlabs/ui';
 import {moveMouse} from '@typerionlabs/ui/testing/pointer';
 import {act, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -203,7 +203,28 @@ test.each([{width: 1440, height: 960}, PHONE])(
   }
 );
 
-test('a first-visit sidebar stays closed until its button or lasting shortcut toggles the stored column', async () => {
+test.each(['hidden', 'suspended'] as const)(
+  'a notice centers on the viewport when a shell is %s',
+  async state => {
+    await prepareShell(DESKTOP, 'open');
+    const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const screen = await render(
+      <>
+        <div hidden={state === 'hidden'} style={state === 'suspended' ? {display: 'none'} : undefined}>
+          <AppProvider host={host} queryClient={new QueryClient()}>
+            <AppShell currentId={undefined}>{undefined}</AppShell>
+          </AppProvider>
+        </div>
+        <NavigationProgress />
+      </>
+    );
+    const progress = screen.getByRole('status', {name: 'Loading…', exact: true}).element();
+    const box = progress.getBoundingClientRect();
+    expect(Math.abs(box.x + box.width / 2 - innerWidth / 2)).toBeLessThanOrEqual(1);
+  }
+);
+
+test('button and shortcut sidebar choices survive a fresh shell', async () => {
   await prepareShell(DESKTOP, 'closed');
   await moveMouse(AWAY_FROM_TOGGLE);
   const screen = await render(<ShellPage currentId={undefined} />);
@@ -211,10 +232,14 @@ test('a first-visit sidebar stays closed until its button or lasting shortcut to
   await expect.element(sidebar).not.toBeVisible();
   await screen.getByRole('button', {name: 'Show sidebar'}).click();
   await expect.element(sidebar).toBeVisible();
-  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+  delete document.documentElement.dataset.sidebar;
+  await screen.rerender(<ShellPage key="reopened" currentId={undefined} />);
+  await expect.poll(() => sidebar.element().checkVisibility({visibilityProperty: true})).toBe(true);
   await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
   await expect.element(sidebar).not.toBeVisible();
-  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('closed');
+  delete document.documentElement.dataset.sidebar;
+  await screen.rerender(<ShellPage key="reclosed" currentId={undefined} />);
+  await expect.poll(() => sidebar.element().checkVisibility({visibilityProperty: true})).toBe(false);
 });
 
 test('opening a saved notebook retires the phone drawer across distinct route shells', async () => {

@@ -23,28 +23,6 @@ export const keyboardGlyph: Glyph = (
   </>
 );
 
-/** Nucleo Sharp's `plus`. */
-export const addGlyph: Glyph = (
-  <>
-    <path
-      d="M3 12H21"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeMiterlimit="10"
-      strokeLinecap="square"
-      fill="none"
-    />
-    <path
-      d="M12 3V21"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeMiterlimit="10"
-      strokeLinecap="square"
-      fill="none"
-    />
-  </>
-);
-
 /** Nucleo Sharp's `arrow-down`. */
 export const arrowDownGlyph: Glyph = (
   <>
@@ -143,6 +121,7 @@ export const warningGlyph: Glyph = (
 export const cloudGlyph: Glyph = (
   <path
     d="m19,19c2.2,0,4-1.8,4-4s-1.8-4-4-4h0c-.3-3.9-3.5-7-7.5-7s-7.3,3.2-7.5,7.1c-1.7.4-3,2-3,3.9,0,2.2,1.8,4,4,4h14Z"
+    transform="translate(0 .5)"
     stroke="currentColor"
     strokeWidth="2"
     strokeLinecap="square"

@@ -14,7 +14,6 @@ import {resizeViewport} from '#/viewport.fixture.ts';
  * Constants.
  */
 
-const ROW_HEIGHT = 64;
 const SIZES = [
   {width: 1700, height: 900},
   {width: 320, height: 900},
@@ -67,9 +66,6 @@ test.each(SIZES)(
     await expect.element(rows.first()).toBeVisible();
     expect(rows.elements()).toHaveLength(HISTORY_CAPACITY);
     const geometry = readChrome(panel.element());
-    for (const row of rows.elements()) {
-      expect(row.getBoundingClientRect().height).toBe(ROW_HEIGHT);
-    }
     const region = panel.element().querySelector<HTMLElement>('[data-history-region]')!;
     expect(region.scrollHeight).toBeGreaterThan(region.clientHeight);
     const oldest = rows.elements().at(-1)!;

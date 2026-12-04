@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "eafc8314db6577ef48c6970f4130cd124e269af7b06a26ccef16a1deeac371f3",
-  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "countries",
@@ -197,16 +197,16 @@
               }
             ],
             "appearances": {
-              "light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
-              "dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed",
-              "more-light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
-              "more-dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed",
-              "forced-light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
-              "forced-dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed"
+              "light": "35dfb9b37b92e620e1202b67019613f8287465b82e9c791899aef39d0c1f8e80",
+              "dark": "dcff20dc9c219053ee6045335f70393648df216839ae0c8d6973e8663a3b5b26",
+              "more-light": "35dfb9b37b92e620e1202b67019613f8287465b82e9c791899aef39d0c1f8e80",
+              "more-dark": "dcff20dc9c219053ee6045335f70393648df216839ae0c8d6973e8663a3b5b26",
+              "forced-light": "c929bfdd9e14c9ab3f4dfe81b6fa013180cf1257dc3bcf33bc9047e5d2f5ebe3",
+              "forced-dark": "d7806ea5bb48cc65f7a6218f2a44688709039a4ca86ccb306b262e16748c87a5"
             },
             "eligibility": {
               "isEligible": false,
-              "reason": "responsive-layout"
+              "reason": "live-data"
             }
           }
         }
@@ -310,16 +310,16 @@
               }
             ],
             "appearances": {
-              "light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
-              "dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed",
-              "more-light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
-              "more-dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed",
-              "forced-light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
-              "forced-dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed"
+              "light": "35dfb9b37b92e620e1202b67019613f8287465b82e9c791899aef39d0c1f8e80",
+              "dark": "dcff20dc9c219053ee6045335f70393648df216839ae0c8d6973e8663a3b5b26",
+              "more-light": "35dfb9b37b92e620e1202b67019613f8287465b82e9c791899aef39d0c1f8e80",
+              "more-dark": "dcff20dc9c219053ee6045335f70393648df216839ae0c8d6973e8663a3b5b26",
+              "forced-light": "c929bfdd9e14c9ab3f4dfe81b6fa013180cf1257dc3bcf33bc9047e5d2f5ebe3",
+              "forced-dark": "d7806ea5bb48cc65f7a6218f2a44688709039a4ca86ccb306b262e16748c87a5"
             },
             "eligibility": {
               "isEligible": false,
-              "reason": "responsive-layout"
+              "reason": "live-data"
             }
           }
         }
@@ -380,9 +380,28 @@
         "display": {
           "kind": "figure",
           "hash": "7d41c4552f65067007e870203fece6b9f5e696088a6e491861e9f54cc8f3d6a8",
-          "image": {
-            "hash": "83526fc4e852b5680e16b611a0d9acf586449d1d6bb4cb09bef225f6676bcc12",
-            "description": "Population estimates for mapped countries and territories, from Natural Earth, drawn with ggplot2"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 326.6666564941406
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "live-data"
+            }
           }
         }
       }
@@ -424,5 +443,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

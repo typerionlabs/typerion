@@ -6,8 +6,10 @@ Contributor reference for the behavior of the current implementation. For notebo
 
 The local home route owns its `LibraryIndex`, so article pages do not load the card grid.
 The article loader resolves only its record's saved-image URLs and includes them in its page data.
-Saved figures still paint before hydration. The library-wide URL index loads only while preparing
-a route, not while hydrating the article. Client navigation uses the router's existing intent preload.
+Saved images paint before hydration. A custom view keeps its image until its live output commits and
+reports its height. The library recorder captures views with reduced motion.
+The library-wide URL index loads only while preparing a route, not while hydrating the article.
+Client navigation uses the router's existing intent preload.
 
 ## Private browser presentation
 
@@ -25,20 +27,18 @@ The combined notebook budget is 256 Ki UTF-16 characters; the tab's presentation
 characters. A write evicts older presentation when the tab budget fills, but never unrelated browser
 state. An oversized notebook keeps its previous admitted snapshot.
 
-## Shared disclosure and information controls
+## Single-choice groups and information controls
 
-`DisclosureRow` contains a `Button`, an optional leading glyph, a filling label and a state chevron.
-Pass `label`, `isExpanded`, `controls` and `onPress`. The caller owns the disclosed content and state.
-The row owns its column alignment and expanded semantics.
-It does not render a hint or a panel. Its story puts the context above the row and only the setup
-instruction below it when expanded.
+`ToggleGroup` uses the segmented control's React Aria toggle group, with wrapping options and the
+shared button face. It can start empty, but selecting an option keeps exactly one selected.
+Arrows move focus, and Space or Enter selects. Coarse pointers get a 44 px target.
 
 `InfoTip` contains the shared icon-button face and a `TipAnchor`. Pass `label`, `tip` and optional
 `size`. Its fixed information glyphs switch on hover, focus and opening. The tip supplies the
 accessible description before opening and stays open after a press.
 
-Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
-through `variant`, not these compositions.
+`InfoTip` has a component-named Storybook entry. `Button` and `IconButton` expose only visual emphasis
+through `variant`, not this composition.
 
 ## Page navigation
 
@@ -47,9 +47,10 @@ It renders a navigation landmark with real anchors and `aria-current="page"`, no
 Each tab owns a square-ended underline from server paint. Its position and size stay in CSS through
 hydration, font loading, resizing and zoom. Unselected hover faces keep their rounded corners.
 Hover, keyboard focus and touch targets match the panel tabs.
-The shared hook animates only selection changes with a transform, continuing from the visible
-position if a slide is interrupted. Keep page navigation mounted across route changes so the
-underline slides, including on Back and Forward. Reduced motion removes the slide.
+The shared hook animates only committed selection changes with one transform, continuing from the
+visible position if a slide is interrupted. Unrelated rerenders do not restart it. Keep page navigation
+mounted across route changes so the underline slides, including on Back and Forward. Reduced motion
+removes the slide. Frame-sampling guards check monotonic position and width through selection changes.
 A `LinkProvider` supplies client navigation and intent preloading.
 
 `OpenNotebookRow` keeps New notebook and Open… together with the sidebar's leading glyphs.
@@ -89,6 +90,8 @@ retain the shared native-focus fallback.
 
 Sidebar overflow controls use opacity while idle so they remain available to focus restoration.
 Escape can then return focus to the control, which reveals it through the row's `:focus-within`.
+The native stand-in and hydrated menu share that rule from first paint. Fine pointers reveal the
+control on row hover, focus or an open menu. Coarse pointers keep the control visible instead of the dot.
 
 `DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
 while that code loads. The panel still takes initial field focus and returns it on close.
@@ -163,6 +166,9 @@ Cell deletion uses two presses in the same danger item, without resizing the men
 the pointer away, or focusing another item cancels confirmation. Undo remains local to source and
 data edits, not notebook structure.
 
+`RuntimeFrame` keeps a nonempty, transparent viewport so Chromium delivers live media-query changes.
+It stays outside layout, pointer input, the tab order and the accessibility tree.
+
 In Preview and reader pages a cell that isn't prose is one rounded card in the 58 rem code column.
 Its code, result and controls are sections of that card, in that order, divided by hairlines, with no
 box of their own. Every kind of result, a chart, table, image, text or custom view, comes first and its
@@ -179,6 +185,13 @@ Authors group outputs within one cell and start sections with headings.
 Frame cards draw no edge, so the frame and its recorded sizer keep the same dimensions.
 This applies to Preview, library articles and recorded or live published readers. History previews
 show source only, with no running outputs.
+
+Reader preparation filters advisory diagnostics before storing a build, using the compiler's shared
+`checkStopsRun` decision. Preview applies the same filter before rendering cell and source problems,
+so warnings and non-blocking Python or prose findings never appear and then disappear after paint.
+The build format stays at version 4. Older builds without severity retain their diagnostics until
+rebuilt because their original severity cannot always be recovered. Library builds are regenerated
+with the filter.
 
 Author controls stand on one grid of `controlColumn` (12.5 rem) columns, as many as fit, 16 px apart
 both ways. A field takes one column. A slider, range, date range, date and time or file takes two. A
@@ -251,13 +264,13 @@ descriptions reserve their existing minimum line box even before streamed child 
 Hosts reuse `@typerionlabs/ui/recipes/page-body` rather than bundling another recipe factory.
 Ordinary non-notebook page headings omit an empty description.
 
-An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
-seconds and announces it once. A row reserves space for the note beside its menu, truncating the title
-rather than covering it. A title-menu result briefly replaces the entire save status at the replaced
-word's text origin and baseline, without moving the bar. Save words stay tight against the edited time.
-Without a save status, a narrow screen puts the result below its trigger. Long results truncate within
-the bar or row. A newer action clears the previous result. Late results from an earlier action or a
-retired menu stay silent. Returning nothing shows nothing.
+An action may return or resolve to a short string. `LINK_COPIED` from `@typerionlabs/ui` swaps the
+trigger's glyph for a tick through `useCopyConfirmation`, with the shared `COPY_CONFIRMATION_MS`
+lifetime. The confirmation is announced without visible text or a changed button box. Sidebar
+triggers stay visible during confirmation. Reopening the menu clears it immediately. Custom
+`renderTrigger` callbacks receive the confirmation glyph as their second argument.
+Other results remain visible beside the trigger. A newer action clears the previous result, and late
+results from an earlier action or retired menu stay silent. Returning nothing shows nothing.
 
 `slots.notebookMenuNote(notebook, store)` supplies a short heading above the actions in both menus.
 It receives the notebook's `id`, current `title` and actual store. Omit it or return `undefined` for no
@@ -332,6 +345,15 @@ The head script also records whether an adopted button press came from a pointer
 key. `EarlyButton` restores that mode through React Aria's `setInteractionModality` during replay,
 after document capture identifies the synthetic click. Unmarked assistive clicks retain virtual input.
 
+`ValueBox`, shared by numeric fields and slider value boxes, keeps unfinished text in the native
+input. A synchronous render during runtime startup cannot restore the previous number before the
+commit handler reads the edit. Enter and blur commit within the field's bounds. Escape and disabling
+restore the provided value. Enter before hydration commits on adoption, even with the box focused.
+Further typing stays a draft without losing the earlier commit.
+The reader retains non-file control moves until the first live checkpoint, not just frame readiness.
+Only the latest move reaches that control, so interpreter startup queues one rerun rather than extra
+default-value runs.
+
 `ChoicePills` uses native radios and a string value for one pick. `MultiChoicePills` uses independent
 native checkboxes and a `readonly string[]` value, returning picks in option order. Both take `label`,
 `options`, and `onChange`, share the same pill layout, and adopt early input. Neither takes a selection
@@ -354,6 +376,14 @@ or sandbox origin starts a separate runtime owner.
 The recorded first view loads no run-admission or control-restoration code. The reader loads that
 code during asynchronous run preparation. A replacement runtime admits its own run before visible
 cells start, so retry preserves controls without leaving native views blank.
+
+A complete recorded reader containing Python or SQL, including imported notebooks, keeps its sandbox unopened
+until a reader points at, focuses or touches a control, moves an input, or requests a run. Idle
+hydration and visibility alone do not start those engines. The reader remembers cells already reached,
+so focusing a distant input does not leave their results behind when the first run starts. Early moves
+queue through the existing control handoff, with pending feedback on results rather than controls. A
+recorder's window marker still admits every cell automatically. Missing, unreadable or incomplete records
+run on reach to obtain their results, including outputs whose network dependencies cannot be saved.
 
 To store a prepared reader, write it with `writeReaderBuild` from `@typerionlabs/editor/schemas`,
 which holds the notebook as its file text, and read it back with `readReaderBuild`, given the reviewed

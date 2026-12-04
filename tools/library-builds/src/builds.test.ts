@@ -9,7 +9,7 @@ import {readLibraryBuild} from '@typerionlabs/library/builds';
 import {readLibraryRecordedTable} from '@typerionlabs/library/recorded-tables';
 import {readLibraryRecord} from '@typerionlabs/library/records';
 import {readFramePagesText} from '@typerionlabs/runtime/pages';
-import {readRecordedView} from '@typerionlabs/runtime/recording';
+import {readRecordedView, RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
 import type {RecordedViewReading, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {describe, expect, test} from 'vite-plus/test';
 
@@ -62,6 +62,43 @@ describe('checking a library record against its page', () => {
 
     await expect(checkLibraryRecord(SAMPLE.workspace, SAMPLE.name, {...record, stored})).resolves.toBe(
       'other'
+    );
+  });
+
+  test('a saved native picture measured with other frames fails rather than silently disappearing', async () => {
+    const record = await readSampleRecord('examples', 'exoplanets');
+    const cells = record.stored.cells as readonly (readonly [
+      string,
+      {
+        readonly display?: {readonly native?: Readonly<Record<string, unknown>>};
+      }
+    ])[];
+    const stored = {
+      ...record.stored,
+      frameCssHash: 'c'.repeat(64),
+      cells: cells.map(([name, cell]) => [
+        name,
+        cell.display?.native === undefined
+          ? cell
+          : {
+              ...cell,
+              display: {
+                ...cell.display,
+                native: {
+                  ...cell.display.native,
+                  eligibility: {
+                    isEligible: true,
+                    verifier: 'drawn-content-v1',
+                    widths: [...RECORDED_DRAWING_WIDTHS]
+                  }
+                }
+              }
+            }
+      ])
+    };
+
+    await expect(checkLibraryRecord('examples', 'exoplanets', {...record, stored})).rejects.toThrow(
+      /saved pictures.*discoveries.*other frames/
     );
   });
 
@@ -121,10 +158,23 @@ async function checkLibraryRecord(
   const {snapshot, frames} = await readRecordedView(
     record.stored,
     {...recording, ...computeRecordingCells(source)},
-    record.readFigure
+    record.readFigure,
+    'by-hash'
   ).catch((error: unknown) => {
     throw new Error(`${workspace}/${name}'s record is out of date. ${RERECORD}`, {cause: error});
   });
+  const stalePictures = [...snapshot.cells].flatMap(([cellName, cell]) => {
+    if (cell.status !== 'finished' || cell.display?.kind !== 'figure') {
+      return [];
+    }
+    const eligibility = cell.display.native?.eligibility;
+    return eligibility?.isEligible === false && eligibility.reason === 'drawing-mismatch' ? [cellName] : [];
+  });
+  if (stalePictures.length > 0) {
+    throw new Error(
+      `${workspace}/${name}'s saved pictures ${stalePictures.join(', ')} were captured with other frames. ${RERECORD}`
+    );
+  }
   for (const hash of listWholeTables(snapshot)) {
     const table = await readLibraryRecordedTable(workspace, name, hash);
     expect(table, `${workspace}/${name}'s table ${hash} is missing. ${RERECORD}`).toBeDefined();
@@ -134,13 +184,16 @@ async function checkLibraryRecord(
 }
 
 /** The sample's record as the library keeps it, its manifest as a plain object to copy. */
-async function readSampleRecord(): Promise<{
+async function readSampleRecord(
+  workspace = SAMPLE.workspace,
+  name = SAMPLE.name
+): Promise<{
   readonly stored: Readonly<Record<string, unknown>>;
   readonly readFigure: (hash: string) => Promise<string | undefined>;
 }> {
-  const record = await readLibraryRecord(SAMPLE.workspace, SAMPLE.name);
+  const record = await readLibraryRecord(workspace, name);
   if (record === undefined) {
-    throw new Error(`${SAMPLE.workspace}/${SAMPLE.name} has no record. ${RERECORD}`);
+    throw new Error(`${workspace}/${name} has no record. ${RERECORD}`);
   }
   return {...record, stored: record.stored as Readonly<Record<string, unknown>>};
 }

@@ -11,6 +11,7 @@ import {createDeferred} from '#/async.fixture.ts';
 import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {COLUMNS, computeRows, createFakeRuntime, TableHarness} from '#/tableHarness.fixture.tsx';
+import {readInspectedValue} from '#/valueInspector.fixture.ts';
 
 /*
  * Constants.
@@ -35,6 +36,31 @@ import {picked} from 'cell:planets';
 export const count = picked.get().length;
 \`\`\`
 `;
+
+const PICK_TABLES = [
+  {
+    language: 'ts',
+    source: `import {table} from 'typerion:view';
+const rows = Array.from({length: 23}, (_, index) => ({name: \`p\${String(index).padStart(2, '0')}\`, mass: index}));
+const picked = table(rows, {select: 'many', key: 'name'});
+export const pickedCount = picked.get().length;`
+  },
+  {
+    language: 'py',
+    source: `from typerion.view import table
+rows = [{'name': f'p{index:02d}', 'mass': index} for index in range(23)]
+picked = table(rows, select='many', key='name')
+pickedCount = len(picked)
+__all__ = ['pickedCount']`
+  },
+  {
+    language: 'r',
+    source: `rows <- data.frame(name = sprintf("p%02d", 0:22), mass = 0:22)
+picked <- typerion::table(rows, select = "many", key = "name")
+#' @export
+pickedCount <- nrow(picked)`
+  }
+] as const;
 
 const LARGE_NOTEBOOK = NOTEBOOK.replace('length: 23', 'length: 20_002').replace(
   'mass: index}',
@@ -109,6 +135,54 @@ test(
     await userEvent.fill(screen.getByRole('searchbox', {name: 'Search Table of cell planets'}), 'p2');
 
     await waitForText(footer, /3 rows \(23 in all\)\./);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each(PICK_TABLES)(
+  'ordinary $language picks never paint an unanswered query or change table width',
+  async ({language, source}) => {
+    const screen = await renderRunnablePage(`---
+typerion: 1
+title: Picks
+summary: ""
+---
+
+\`\`\`${language} {#planets}
+${source}
+\`\`\`
+`);
+    const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    await waitForText(table, /Rows 1–10 of 23\./);
+    const cell = screen.getByRole('article', {name: 'Cell planets'}).element();
+    const widths = new Set<number>();
+    const problems = new Set<string>();
+    const sampling = {isActive: true};
+    const sample = (): void => {
+      widths.add(table.element().querySelector('table')!.getBoundingClientRect().width);
+      if (table.element().textContent?.includes('The table didn’t answer.')) {
+        problems.add(table.element().textContent ?? '');
+      }
+    };
+    const tick = (): void => {
+      if (sampling.isActive) {
+        sample();
+        requestAnimationFrame(tick);
+      }
+    };
+    const observer = new MutationObserver(sample);
+    observer.observe(table.element(), {subtree: true, childList: true, characterData: true});
+    tick();
+    try {
+      await pressChoice(table.getByRole('checkbox', {name: 'Select p00', exact: true}));
+      await expect.poll(() => readInspectedValue(cell, 'pickedCount'), {timeout: LOAD_TIMEOUT_MS}).toBe('1');
+      sample();
+      expect([...problems]).toEqual([]);
+      expect(widths.size).toBe(1);
+    } finally {
+      sampling.isActive = false;
+      observer.disconnect();
+    }
   },
   TEST_TIMEOUT_MS
 );
@@ -468,14 +542,16 @@ test(
   'a query the runtime leaves unanswered undims the table and says so, as a search past its cap does',
   async () => {
     const screen = await render(
-      <TableHarness table={createFakeRuntime().display(1, 23)} onQuery={() => Promise.resolve(undefined)} />
+      <TableHarness table={createFakeRuntime().display(1, 7)} onQuery={() => Promise.resolve(undefined)} />
     );
     const table = screen.getByRole('group', {name: 'Table of cell planets'});
+    const width = table.element().querySelector('table')!.getBoundingClientRect().width;
 
     await userEvent.click(screen.getByRole('button', {name: 'mass'}));
 
     await waitForText(table, /The table didn’t answer\. Run its cell again\./);
     expect(table.element().querySelector('[aria-busy="true"]')).toBeNull();
+    expect(table.element().querySelector('table')!.getBoundingClientRect().width).toBe(width);
     await userEvent.fill(screen.getByRole('searchbox'), 'x'.repeat(1001));
     await waitForText(table, /A search holds at most 1,000 characters\./);
     expect(table.element().querySelector('[aria-busy="true"]')).toBeNull();

@@ -16,6 +16,7 @@ const LOCK: Pick<Lock, 'packages' | 'resolved'> = {
 const CRAN_USERS = {rlang: ['ggplot2', 'scales']};
 const CHECK: DependencyCheck = {
   dependencies: {
+    pythonUsers: {numpy: ['scikit-learn']},
     packages: [
       {source: 'npm', name: 'axios', cellNames: ['forecast-client']},
       {source: 'npm', name: 'axios', cellNames: ['forecast-client', 'summary']},
@@ -88,6 +89,7 @@ describe('computePackageRows', () => {
       isUnused: false
     });
     expect(rows.find(row => row.name === 'numpy')).toMatchObject({origin: 'resolved', isUnused: false});
+    expect(rows.find(row => row.name === 'numpy')?.neededBy).toEqual(['scikit-learn']);
     expect(rows.find(row => row.from !== undefined)).toMatchObject({
       origin: 'imported',
       name: 'axios',

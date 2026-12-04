@@ -11,6 +11,8 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {recordNativeDrawing} from '@typerionlabs/run/native-drawing';
+import type {FigurePaintMode, RecordedPicture} from '@typerionlabs/run/native-drawing';
+import {computePictureEligibility} from '@typerionlabs/run/picture-eligibility';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder, RecordedPage} from '@typerionlabs/runtime/page-recorder';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
@@ -18,6 +20,8 @@ import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {RUNTIME_CHANNEL, viewSizeMessageSchema} from '@typerionlabs/runtime/schemas';
 import type {Frame, Locator, Page} from 'playwright-core';
 import * as v from 'valibot';
+
+export {computePictureEligibility} from '@typerionlabs/run/picture-eligibility';
 
 /*
  * Types.
@@ -29,6 +33,10 @@ export type RecordOptions = {
    * waiting on it, is left out of the record, and the page's record names it as stuck.
    */
   readonly runTimeoutMs: number;
+  /** Stops optional figure pictures without discarding the completed run or its measured heights. */
+  readonly pictureSignal?: AbortSignal;
+  /** A single optional figure's budget, independent of the remaining figures. */
+  readonly pictureTimeoutMs?: number;
 };
 
 type FrameKind = keyof RecordedCellSizing;
@@ -52,6 +60,7 @@ type PainterRequest = {
   readonly timeout: number;
   readonly channel: string;
   readonly width: number;
+  readonly frameMode: FigurePaintMode;
 };
 
 type PainterPromise = PromiseConstructor & {
@@ -60,6 +69,12 @@ type PainterPromise = PromiseConstructor & {
     readonly resolve: (value: T) => void;
     readonly reject: (reason: unknown) => void;
   };
+};
+
+type PictureBudget = {
+  bytes: number;
+  readonly hashes: Set<string>;
+  readonly originals: ReadonlySet<string>;
 };
 
 /*
@@ -133,6 +148,12 @@ const MAX_SLOPE = 10;
 const HEIGHT_DIGITS = 3;
 const SLOPE_DIGITS = 5;
 
+/** Extra saved pictures never consume an unbounded part of a recorded page. */
+const MAX_PAGE_PICTURE_BYTES = 2 * 1024 * 1024;
+
+/** A slow optional picture leaves the remaining figures time to capture. */
+const PICTURE_CAPTURE_MS = 60_000;
+
 /*
  * Helpers.
  */
@@ -191,6 +212,19 @@ export async function recordPage(
     deadline.abort();
   }
   const {sizingByCell, unsized, unfinishedOutputs} = await measureFrames(page);
+  const images = await page.evaluate(async () => {
+    const images = await Promise.all(
+      Array.from(document.querySelectorAll<HTMLImageElement>('[data-text-prose] img'), async image => {
+        await image.decode();
+        const src = image.getAttribute('src');
+        if (src === null || image.naturalWidth === 0 || image.naturalHeight === 0) {
+          throw new Error('A prose image has no decoded dimensions.');
+        }
+        return {src, width: image.naturalWidth, height: image.naturalHeight};
+      })
+    );
+    return [...new Map(images.map(image => [image.src, image])).values()];
+  });
   const record = await page.evaluate(
     ([name, entries]) => {
       const finish = (window as unknown as RecorderWindow)[name]?.finish;
@@ -201,10 +235,12 @@ export async function recordPage(
     },
     [PAGE_RECORDER, [...sizingByCell]] as const
   );
-  return {
-    ...(await addRecordedImages(page, {...record, manifest: {...record.manifest, unfinishedOutputs}})),
-    unsized
-  };
+  const recorded = await addRecordedImages(
+    page,
+    {...record, manifest: {...record.manifest, unfinishedOutputs, images}},
+    options
+  );
+  return {...(await addRecordedViewImages(page, recorded)), unsized};
 }
 
 /**
@@ -480,95 +516,273 @@ function roundTo(value: number, digits: number): number {
 }
 
 /** @sideEffect Paints each captured figure in an isolated page, without starting another notebook runtime. */
-async function addRecordedImages(page: Page, record: RecordedPage): Promise<RecordedPage> {
+async function addRecordedImages(
+  page: Page,
+  record: RecordedPage,
+  options: RecordOptions
+): Promise<RecordedPage> {
+  const {pictureSignal: signal} = options;
+  const checkIsStopped = (): boolean => signal?.aborted === true;
   const unfinishedCellNames = new Set(record.manifest.unfinishedOutputs);
-  const figures = record.manifest.cells.filter(
-    ([name, cell]) =>
-      !unfinishedCellNames.has(name) && cell.status === 'finished' && cell.display?.kind === 'figure'
-  );
-  if (figures.length === 0) {
+  const figures = record.manifest.cells.flatMap(([name, cell]) => {
+    if (unfinishedCellNames.has(name) || cell.status !== 'finished' || cell.display?.kind !== 'figure') {
+      return [];
+    }
+    return [{name, cell, display: cell.display}];
+  });
+  if (figures.length === 0 || checkIsStopped()) {
     return record;
   }
-  const painter = await page.context().newPage();
-  try {
-    const address = await page.locator('link[rel="stylesheet"][href]').evaluateAll((links, origin) => {
-      const sheet = links.find(
-        (link): link is HTMLLinkElement =>
-          link instanceof HTMLLinkElement && new URL(link.href).origin === origin
-      );
-      return sheet?.href;
-    }, new URL(page.url()).origin);
-    if (address === undefined) {
-      throw new Error('The page has no same-origin stylesheet for its figure painter.');
+  const assets = new Map(record.assets);
+  const cells = new Map(record.manifest.cells);
+  const source = await page.evaluate(
+    name => (window as unknown as RecorderWindow)[name]?.pictureSource,
+    PAGE_RECORDER
+  );
+  const address = await readPainterAddress(page);
+  if (address === undefined) {
+    return record;
+  }
+  const pictureBudget: PictureBudget = {
+    bytes: 0,
+    hashes: new Set(),
+    originals: new Set(record.assets.map(([hash]) => hash))
+  };
+  for (const {name, cell, display} of figures) {
+    if (checkIsStopped()) {
+      break;
     }
-    // A real inert resource preserves the address space without starting another notebook runtime.
+    const drawingHash = display.hash;
+    const capturedAssets = new Map(assets);
+    const picture = await captureOptionalPicture(page, address, options, painter =>
+      captureFigurePicture(page, painter, name, drawingHash, capturedAssets, source, pictureBudget)
+    );
+    if (picture === undefined) {
+      continue;
+    }
+    cells.set(name, {...cell, display: {...display, ...picture}});
+    for (const [hash, json] of capturedAssets) {
+      assets.set(hash, json);
+    }
+  }
+  return {
+    ...record,
+    manifest: {
+      ...record.manifest,
+      cells: [...cells]
+    },
+    assets: [...assets]
+  };
+}
+
+/** @sideEffect Reads an inert same-origin resource for the isolated painter's address space. */
+async function readPainterAddress(page: Page): Promise<string | undefined> {
+  return page.locator('link[rel="stylesheet"][href]').evaluateAll((links, origin) => {
+    const sheet = links.find(
+      (link): link is HTMLLinkElement =>
+        link instanceof HTMLLinkElement && new URL(link.href).origin === origin
+    );
+    return sheet?.href;
+  }, new URL(page.url()).origin);
+}
+
+/** @sideEffect Closes only this picture's painter when its budget or the host's deadline expires. */
+async function captureOptionalPicture(
+  page: Page,
+  address: string,
+  options: RecordOptions,
+  capture: (painter: Page) => Promise<Partial<RecordedPicture>>
+): Promise<Partial<RecordedPicture> | undefined> {
+  const painter = await page.context().newPage();
+  const signal = options.pictureSignal;
+  const stopPicture = (): void => {
+    void painter.close().catch(() => undefined);
+  };
+  signal?.addEventListener('abort', stopPicture, {once: true});
+  const timer = setTimeout(stopPicture, options.pictureTimeoutMs ?? PICTURE_CAPTURE_MS);
+  try {
+    if (signal?.aborted === true) {
+      return undefined;
+    }
+    // An inert resource preserves routed egress without starting another notebook runtime.
     await painter.goto(address, {waitUntil: 'domcontentloaded'});
     await painter.setContent(
       '<!doctype html><html><head><style>html,body{margin:0}iframe{display:block;width:100%;height:1000px;border:0}</style></head><body></body></html>'
     );
-    const assets = new Map(record.assets);
-    const cells = await figures.reduce<Promise<Map<string, RecordedPage['manifest']['cells'][number][1]>>>(
-      async (previous, [name, cell]) => {
-        const updated = await previous;
-        if (cell.status !== 'finished' || cell.display?.kind !== 'figure') {
-          return updated;
-        }
-        const json = assets.get(cell.display.hash);
-        if (json === undefined) {
-          throw new Error(`The recorded figure of cell ${name} has no drawing file.`);
-        }
-        const drawing = await readRecordedFigure(cell.display.hash, json);
-        const frameUrl = await page
-          .locator(`iframe[title=${JSON.stringify(`Figure of cell ${name}`)}]`)
-          .getAttribute('src');
-        if (frameUrl === null) {
-          throw new Error(`The recorded figure of cell ${name} has no display frame.`);
-        }
-        if (drawing.kind === 'vega-lite') {
-          const {native, image} = await recordNativeDrawing(
-            painter,
-            drawing.specJson,
-            assets,
-            async (width, appearance) => {
-              const mode = IMAGE_MODES.find(mode => mode.name === appearance)!;
-              return paintFigureFrame(painter, frameUrl, drawing, width, mode);
-            }
-          );
-          updated.set(name, {...cell, display: {...cell.display, native, image}});
-          return updated;
-        }
-        const image = await paintRecordedImage(painter, frameUrl, drawing);
-        const imageJson = JSON.stringify({kind: 'svg', markup: image.markup});
-        // The same figure-file reader checks the image's canonical JSON and its size before storage.
-        const hash = createHash('sha256').update(imageJson).digest('hex');
-        await readRecordedFigure(hash, imageJson);
-        assets.set(hash, imageJson);
-        updated.set(name, {
-          ...cell,
-          display: {...cell.display, image: {hash, description: image.description}}
-        });
-        return updated;
-      },
-      Promise.resolve(new Map())
-    );
-    return {
-      ...record,
-      manifest: {
-        ...record.manifest,
-        cells: record.manifest.cells.map(([name, cell]) => [name, cells.get(name) ?? cell])
-      },
-      assets: [...assets]
-    };
+    return await capture(painter);
+  } catch {
+    // Commit only complete pictures, and let the next figure try independently.
+    return undefined;
   } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stopPicture);
     await painter.close();
   }
 }
 
+/** @sideEffect Captures one complete picture and stages its assets for admission. */
+async function captureFigurePicture(
+  page: Page,
+  painter: Page,
+  name: string,
+  drawingHash: string,
+  assets: Map<string, string>,
+  source: PageRecorder['pictureSource'],
+  budget: PictureBudget
+): Promise<Partial<RecordedPicture>> {
+  const json = assets.get(drawingHash);
+  if (json === undefined) {
+    throw new Error(`The recorded figure of cell ${name} has no drawing file.`);
+  }
+  const drawing = await readRecordedFigure(drawingHash, json);
+  const frameUrl = await page
+    .locator(`iframe[title=${JSON.stringify(`Figure of cell ${name}`)}]`)
+    .getAttribute('src');
+  if (frameUrl === null) {
+    throw new Error(`The recorded figure of cell ${name} has no display frame.`);
+  }
+  const language = source?.cells.find(cell => cell.name === name)?.language;
+  if (isNativeFigure(drawing, language)) {
+    const captured = await recordNativeDrawing(
+      painter,
+      drawing.kind === 'vega-lite' ? drawing.specJson : undefined,
+      assets,
+      async (width, appearance, frameMode) => {
+        const mode = IMAGE_MODES.find(mode => mode.name === appearance)!;
+        return paintFigureFrame(painter, frameUrl, drawing, width, mode, frameMode);
+      },
+      computePictureEligibility(source, {cellName: name, drawingKind: drawing.kind}),
+      'all'
+    );
+    return admitPicture(captured, assets, budget);
+  }
+  const image = await paintRecordedImage((width, mode) =>
+    paintFigureFrame(painter, frameUrl, drawing, width, mode, 'replace')
+  );
+  const hash = await keepImageAsset(image.markup, assets);
+  return {image: {hash, description: image.description}};
+}
+
+/** @sideEffect Captures motionless view frames and adds their images to the record. */
+async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<RecordedPage> {
+  if (
+    !record.manifest.cells.some(([, cell]) => cell.status === 'finished' && cell.sizing?.view !== undefined)
+  ) {
+    return record;
+  }
+  const assets = new Map(record.assets);
+  const cells = new Map(record.manifest.cells);
+  const appearance = await page.evaluate(() => ({
+    colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? ('dark' as const) : ('light' as const),
+    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? ('reduce' as const)
+      : ('no-preference' as const),
+    contrast: matchMedia('(prefers-contrast: more)').matches ? ('more' as const) : ('no-preference' as const),
+    forcedColors: matchMedia('(forced-colors: active)').matches ? ('active' as const) : ('none' as const)
+  }));
+  try {
+    for (const [name, cell] of record.manifest.cells) {
+      if (cell.status !== 'finished' || cell.sizing?.view === undefined) {
+        continue;
+      }
+      const element = page.locator(`iframe[title=${JSON.stringify(`View of cell ${name}`)}]`);
+      await element.scrollIntoViewIfNeeded();
+      const frame = await (await element.elementHandle())?.contentFrame();
+      if (frame === undefined || frame === null) {
+        throw new Error(`The recorded view of cell ${name} has no frame.`);
+      }
+      try {
+        const image = await paintRecordedImage(async (width, mode) => {
+          await page.emulateMedia({...mode, reducedMotion: 'reduce'});
+          const frameWidth = await element.evaluate((iframe, pixels) => {
+            iframe.style.width = `${pixels}px`;
+            return iframe.clientWidth;
+          }, width);
+          const height = await readSettledHeight(frame, frameWidth);
+          const description = await frame.evaluate(() => {
+            const view = document.querySelector('[data-view]') ?? document.body;
+            return view.getAttribute('aria-label') ?? document.title;
+          });
+          return {frame, height, description};
+        });
+        const hash = await keepImageAsset(image.markup, assets);
+        cells.set(name, {...cell, viewImage: {hash, description: image.description}});
+      } finally {
+        await element.evaluate(iframe => {
+          iframe.style.removeProperty('width');
+        });
+      }
+    }
+  } finally {
+    await page.emulateMedia(appearance);
+  }
+  return {
+    ...record,
+    manifest: {...record.manifest, cells: [...cells]},
+    assets: [...assets]
+  };
+}
+
+/** @sideEffect Validates and stores the image in `assets`, returning its content hash. */
+async function keepImageAsset(markup: string, assets: Map<string, string>): Promise<string> {
+  const json = JSON.stringify({kind: 'svg', markup});
+  const hash = createHash('sha256').update(json).digest('hex');
+  await readRecordedFigure(hash, json);
+  assets.set(hash, json);
+  return hash;
+}
+
+function isNativeFigure(
+  drawing: PainterRequest['display'],
+  language: string | undefined
+): drawing is Extract<PainterRequest['display'], {kind: 'svg' | 'vega-lite'}> {
+  if (drawing.kind === 'vega-lite') {
+    return true;
+  }
+  return (
+    drawing.kind === 'svg' && (language === 'py' || language === 'r' || drawing.markup.includes('<image'))
+  );
+}
+
+/** @sideEffect Charges unique pictures and removes an optional picture that exceeds the page budget. */
+function admitPicture(
+  picture: RecordedPicture,
+  assets: Map<string, string>,
+  budget: PictureBudget
+): RecordedPicture {
+  const {image, native} = picture;
+  if (image === undefined || budget.hashes.has(image.hash)) {
+    return {native, image};
+  }
+  const json = assets.get(image.hash);
+  if (json === undefined) {
+    throw new Error('A captured picture has no stored asset.');
+  }
+  const bytes = Buffer.byteLength(json);
+  if (budget.bytes + bytes > MAX_PAGE_PICTURE_BYTES) {
+    if (!budget.originals.has(image.hash)) {
+      assets.delete(image.hash);
+    }
+    return {
+      image: undefined,
+      native: {
+        ...native,
+        appearances: undefined,
+        eligibility: {isEligible: false, reason: 'byte-budget'}
+      }
+    };
+  }
+  budget.bytes += bytes;
+  budget.hashes.add(image.hash);
+  return {native, image};
+}
+
 /** @sideEffect Captures both widths and every appearance without rerunning the notebook. */
 async function paintRecordedImage(
-  page: Page,
-  frameAddress: string,
-  drawing: Awaited<ReturnType<typeof readRecordedFigure>>
+  paint: (
+    width: number,
+    mode: (typeof IMAGE_MODES)[number]
+  ) => Promise<{readonly frame: Frame; readonly height: number; readonly description: string}>
 ): Promise<{readonly markup: string; readonly description: string}> {
   const captures = await IMAGE_WIDTHS.flatMap(width => IMAGE_MODES.map(mode => ({width, mode}))).reduce<
     Promise<
@@ -582,7 +796,7 @@ async function paintRecordedImage(
     >
   >(async (previous, {width, mode}) => {
     const completed = await previous;
-    const {frame, height, description} = await paintFigureFrame(page, frameAddress, drawing, width, mode);
+    const {frame, height, description} = await paint(width, mode);
     const png = await frame
       .locator('body')
       .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
@@ -606,10 +820,13 @@ async function paintFigureFrame(
   frameAddress: string,
   drawing: Awaited<ReturnType<typeof readRecordedFigure>>,
   width: number,
-  mode: (typeof IMAGE_MODES)[number]
+  mode: (typeof IMAGE_MODES)[number],
+  frameMode: FigurePaintMode
 ): Promise<{readonly frame: Frame; readonly height: number; readonly description: string}> {
   await page.setViewportSize({width: Math.ceil(width), height: MAX_WIDTH});
-  await page.emulateMedia(mode);
+  if (frameMode === 'replace') {
+    await page.emulateMedia({...mode, reducedMotion: 'reduce'});
+  }
   const url = new URL(frameAddress);
   url.searchParams.set('parent', new URL(page.url()).origin);
   url.searchParams.set('theme', mode.colorScheme);
@@ -620,7 +837,8 @@ async function paintFigureFrame(
     theme: mode.colorScheme,
     timeout: FRAME_LOAD_MS,
     channel: RUNTIME_CHANNEL,
-    width
+    width,
+    frameMode
   });
   const parsed = v.safeParse(viewSizeMessageSchema, received);
   if (!parsed.success || parsed.output.isPending === true) {
@@ -651,13 +869,22 @@ function computeImageMarkup(captures: readonly {readonly mode: string; readonly 
 }
 
 /** @sideEffect Owns the isolated renderer's draw handshake. */
-function drawPictureFrame({src, display, theme, timeout, channel, width}: PainterRequest): Promise<unknown> {
+function drawPictureFrame({
+  src,
+  display,
+  theme,
+  timeout,
+  channel,
+  width,
+  frameMode
+}: PainterRequest): Promise<unknown> {
   const {promise, resolve, reject} = (Promise as PainterPromise).withResolvers<unknown>();
   document.documentElement.style.colorScheme = theme;
-  document.querySelector('iframe')?.remove();
-  const frame = document.createElement('iframe');
-  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-  frame.style.width = `${width}px`;
+  const previous = document.querySelector('iframe');
+  const frame = frameMode === 'replace' ? document.createElement('iframe') : previous;
+  if (frame === null) {
+    throw new Error('The saved figure has no renderer to reuse.');
+  }
   const origin = new URL(src).origin;
   const stop = (): void => {
     window.clearTimeout(timer);
@@ -701,9 +928,17 @@ function drawPictureFrame({src, display, theme, timeout, channel, width}: Painte
     reject(new Error('The saved figure did not finish drawing.'));
   }, timeout);
   window.addEventListener('message', receive);
-  frame.onload = () =>
+  const show = (): void =>
     frame.contentWindow?.postMessage({channel, type: 'show-display', display, theme}, origin);
-  frame.src = src;
-  document.body.append(frame);
+  frame.style.width = `${width}px`;
+  if (frameMode === 'replace') {
+    previous?.remove();
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.onload = show;
+    frame.src = src;
+    document.body.append(frame);
+  } else {
+    show();
+  }
   return promise;
 }

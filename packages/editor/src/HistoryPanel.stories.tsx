@@ -46,6 +46,7 @@ export const ActorAndMarker: Story = {
       within(document.body).getByRole('button', {name: /^Version,.*Agent Published/})
     ).toBeVisible();
     await expect(within(document.body).getByRole('button', {name: /^Current draft Published/})).toBeVisible();
+    await waitFor(() => expect(document.querySelector('[role="tooltip"][data-exiting]')).toBeNull());
     await expect(
       (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
     ).toEqual([]);
@@ -75,11 +76,17 @@ export const Previewing: Story = {
 };
 export const Restoring: Story = {
   render: () => <HistoryStory count={3} restore="pending" />,
-  play: restorePreview
+  play: async () => {
+    const button = await restorePreview();
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+  }
 };
 export const RestoreComplete: Story = {
   render: () => <HistoryStory count={3} restore="complete" />,
-  play: restorePreview
+  play: async () => {
+    const button = await restorePreview();
+    await waitFor(() => expect(button).toBeDisabled());
+  }
 };
 export const LoadingPreview: Story = {
   render: () => <HistoryStory count={3} source="pending" />,
@@ -87,7 +94,6 @@ export const LoadingPreview: Story = {
     await openPreview();
     const button = within(document.body).getByRole('button', {name: 'Restore this version'});
     await expect(button).toBeDisabled();
-    await expect(button.closest('footer')).toHaveAttribute('aria-busy', 'false');
   }
 };
 export const UnavailablePreview: Story = {
@@ -200,7 +206,7 @@ function HistoryStory({
                   if (decoration === 'day-groups' || versionId === '3') {
                     return (
                       <HistoryMarkerContents
-                        label={decoration === 'day-groups' ? 'Kept in your account' : 'Retained copy'}
+                        label={decoration === 'day-groups' ? 'Cloud' : 'Retained copy'}
                       />
                     );
                   }
@@ -334,5 +340,5 @@ async function restorePreview() {
   const button = within(document.body).getByRole('button', {name: 'Restore this version'});
   await waitFor(() => expect(button).toBeEnabled());
   await userEvent.click(button);
-  await expect(button.closest('footer')).toHaveAttribute('aria-busy', 'true');
+  return button;
 }

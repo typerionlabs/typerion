@@ -1,0 +1,240 @@
+import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
+import {expect, test} from 'vite-plus/test';
+
+import {computePictureEligibility} from '#/record/pictureEligibility.ts';
+
+/*
+ * Constants.
+ */
+
+const SQL_NOTEBOOK: NonNullable<PageRecorder['pictureSource']> = {
+  hasImports: false,
+  cells: [
+    {name: 'archive', language: 'data', source: 'disc_year\n2006\n2014\n2014'},
+    {
+      name: 'catalog',
+      language: 'py',
+      source: [
+        'from cell.archive import rows as planets',
+        'from typerion.input import slider',
+        "since = slider(label='Since', min=1990, max=2025, value=2005, step=1)",
+        'total = len(planets)',
+        "__all__ = ['planets', 'since', 'total']"
+      ].join('\n')
+    },
+    {
+      name: 'by-year',
+      language: 'sql',
+      source:
+        'select disc_year as year, count(*) as found from cell.catalog.planets where disc_year > $cell.catalog.since group by all order by year'
+    },
+    {
+      name: 'chart',
+      language: 'ts',
+      source: [
+        "import {chart} from 'typerion:view';",
+        "import {since, total} from 'cell:catalog';",
+        "import {rows} from 'cell:by-year';",
+        'export const found = rows.reduce((sum, row) => sum + row.found, 0);',
+        'export const percent = (100 * found / total).toFixed(1);',
+        'chart({width: 640, height: 180, data: {values: rows}, mark: "bar", encoding: {x: {field: "year", type: "ordinal"}, y: {field: "found", type: "quantitative"}}});'
+      ].join('\n')
+    }
+  ]
+};
+
+/*
+ * Tests.
+ */
+
+for (const [language, source] of [
+  [
+    'py',
+    'import matplotlib.pyplot as plt\nfigure, axes = plt.subplots(figsize=(5, 3))\naxes.set(title="Sales")\naxes.plot([1, 2], [3, 4])\nplt.show()'
+  ],
+  ['r', 'plot(c(1, 2), c(3, 4), main="A figure")'],
+  ['r', 'library(ggplot2)\nd = data.frame(x=c(1,2), y=c(3,4))\nggplot(d, aes(x,y)) + geom_point()'],
+  [
+    'py',
+    'import pandas as pd\nfrom io import StringIO\nsales = pd.read_csv(StringIO("x,y\\n1,2"))\ndef render():\n    return sales\nrender()'
+  ],
+  ['ts', 'import {slider} from "typerion:input"; export const value = slider({min:1,max:5,value:2});'],
+  [
+    'ts',
+    'import {svg} from "typerion:view"; const id = "daily"; svg(`<svg id="${id}" width="10" height="10"/>`);'
+  ]
+]) {
+  test(`recorded literal inputs admit ${language} figures`, () => {
+    expect(
+      computePictureEligibility({cells: [{language: language!, source: source!}], hasImports: false})
+    ).toEqual({isEligible: true});
+  });
+}
+
+for (const [language, source, reason] of [
+  ['py', 'from pyodide.http import pyfetch\nawait pyfetch("https://example.test/data")', 'live-data'],
+  ['py', 'import pandas as pd\nvalues = pd.read_csv("data.csv")', 'live-data'],
+  ['ts', 'const values = await fetch("https://example.test/data").then(r => r.json())', 'live-data'],
+  ['r', 'values = read.csv(url("https://example.test/data"))', 'live-data'],
+  ['py', 'import numpy as np\nvalues = np.random.normal(size=10)', 'unverified-execution'],
+  ['py', 'values = list(set(["east", "west"]))', 'unverified-execution'],
+  ['py', 'values = list({"east", "west"})', 'unverified-execution'],
+  ['py', 'values = {value for value in ["east", "west"]}', 'unverified-execution'],
+  ['py', 'import numpy as np\nvalues = np.ｒａｎｄｏｍ.ｒａｎｄ(3)', 'unverified-execution'],
+  ['py', 'values = sorted(["east", "west"], key=hash)', 'unverified-execution'],
+  ['py', 'values = list(map(id, ["east", "west"]))', 'unverified-execution'],
+  ['py', 'from datetime import date as today\nvalues = today.today()', 'unverified-execution'],
+  ['r', 'values = rchisq(10, 3)', 'unverified-execution'],
+  ['r', 'values = Sys.time()', 'unverified-execution'],
+  ['ts', 'export const value = navigator.hardwareConcurrency', 'unverified-execution'],
+  ['py', 'from unknown import plot\nplot()', 'unverified-execution'],
+  ['py', 'def plot():\n    return computeCurrentReadings()\nplot()', 'unverified-execution'],
+  ['ts', 'const values = computeCurrentReadings()', 'unverified-execution']
+]) {
+  test(`${language} effect keeps pending: ${source}`, () => {
+    expect(
+      computePictureEligibility({cells: [{language: language!, source: source!}], hasImports: false})
+    ).toEqual({isEligible: false, reason});
+  });
+}
+
+test('an effect in an upstream cell refuses every picture, including a literal chart downstream', () => {
+  expect(
+    computePictureEligibility({
+      cells: [
+        {language: 'py', source: 'import random\nvalue=random.random()'},
+        {language: 'r', source: 'plot(1,2)'}
+      ],
+      hasImports: false
+    })
+  ).toEqual({isEligible: false, reason: 'unverified-execution'});
+  expect(
+    computePictureEligibility({cells: [{language: 'r', source: 'plot(1,2)'}], hasImports: true}).isEligible
+  ).toBe(false);
+  expect(computePictureEligibility(undefined).isEligible).toBe(false);
+});
+
+test('a saved data → Python slider → SQL → TypeScript chart admits a picture', () => {
+  expect(computePictureEligibility(SQL_NOTEBOOK)).toEqual({isEligible: true});
+});
+
+for (const query of [
+  'SELECT count(*) FROM cell.archive WHERE disc_year > $cell.catalog.since;',
+  "select count(*) from cell.archive where 'now() random()' <> 'clock'",
+  'select count(*) from cell.archive /* random() */ -- now()\n',
+  'select count(*) from cell.archive a join cell.catalog.planets p on a.disc_year = p.disc_year',
+  'select sum(found) from cell.by_year'
+]) {
+  test(`saved deterministic SQL is admitted: ${query}`, () => {
+    expect(
+      computePictureEligibility(
+        {
+          ...SQL_NOTEBOOK,
+          cells: [...SQL_NOTEBOOK.cells, {name: 'again', language: 'sql', source: query}]
+        },
+        {cellName: 'again', drawingKind: 'vega-lite'}
+      )
+    ).toEqual({isEligible: true});
+  });
+}
+
+for (const query of [
+  'select random() from cell.archive',
+  'SELECT RaNdOm() FROM cell.archive',
+  'select now() from cell.archive',
+  'select current_timestamp from cell.archive',
+  'select current_date from cell.archive',
+  'select uuid() from cell.archive',
+  "select nextval('sequence') from cell.archive",
+  'select "random"() from cell.archive',
+  'select * from cell.archive using sample 1',
+  'select * from cell.archive tablesample reservoir(1 rows)',
+  'select * from cell.archive; select random()',
+  'select * from missing_table',
+  'select * from cell.missing',
+  'select * from cell.archive where disc_year > $cell.missing.value',
+  "select * from 'https://example.test/planets.csv'",
+  "select * from cell.archive, 'https://example.test/planets.csv'",
+  "select * from cell.archive a join cell.catalog.planets p on a.disc_year = p.disc_year, 'https://example.test/planets.csv'",
+  "select cast('now' as timestamp) from cell.archive",
+  "select 'today'::date from cell.archive",
+  'select * from cell.chart.rows',
+  "select * from query('select random()')"
+]) {
+  test(`uncertain SQL keeps the chart pending: ${query}`, () => {
+    expect(
+      computePictureEligibility(
+        {
+          ...SQL_NOTEBOOK,
+          cells: SQL_NOTEBOOK.cells.map(cell => (cell.language === 'sql' ? {...cell, source: query} : cell))
+        },
+        {cellName: 'chart', drawingKind: 'vega-lite'}
+      )
+    ).toEqual({isEligible: false, reason: 'unverified-execution'});
+  });
+}
+
+test('SQL over a network-fed upstream table keeps the chart pending', () => {
+  expect(
+    computePictureEligibility({
+      ...SQL_NOTEBOOK,
+      cells: SQL_NOTEBOOK.cells.map(cell =>
+        cell.name === 'catalog'
+          ? {
+              ...cell,
+              source:
+                'from pyodide.http import pyfetch\nplanets = await pyfetch("https://example.test/planets")'
+            }
+          : cell
+      )
+    })
+  ).toEqual({isEligible: false, reason: 'live-data'});
+});
+
+test('SQL table readers keep the chart pending', () => {
+  expect(
+    computePictureEligibility({
+      ...SQL_NOTEBOOK,
+      cells: SQL_NOTEBOOK.cells.map(cell =>
+        cell.language === 'sql'
+          ? {...cell, source: "select * from read_csv_auto('https://example.test/planets.csv')"}
+          : cell
+      )
+    })
+  ).toEqual({isEligible: false, reason: 'live-data'});
+});
+
+test('SQL-fed chart admission follows its inputs, not unrelated code', () => {
+  expect(
+    computePictureEligibility(
+      {
+        ...SQL_NOTEBOOK,
+        cells: [
+          ...SQL_NOTEBOOK.cells,
+          {name: 'unrelated', language: 'ts', source: 'export const clock = Date.now();'}
+        ]
+      },
+      {cellName: 'chart', drawingKind: 'vega-lite'}
+    )
+  ).toEqual({isEligible: true});
+});
+
+test('a non-SQL declarative chart retains its independent proof beside uncertain SQL', () => {
+  expect(
+    computePictureEligibility(
+      {
+        ...SQL_NOTEBOOK,
+        cells: [
+          ...SQL_NOTEBOOK.cells,
+          {name: 'uncertain', language: 'sql', source: 'select random()'},
+          {
+            name: 'independent',
+            language: 'ts',
+            source: "import type {Row} from 'cell:uncertain';\nchart(makeSpec());"
+          }
+        ]
+      },
+      {cellName: 'independent', drawingKind: 'vega-lite'}
+    )
+  ).toEqual({isEligible: true});
+});

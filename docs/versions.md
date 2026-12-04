@@ -155,14 +155,17 @@ can open filled while a separate list request is pending. A host should share th
 request, then use list for later refreshes.
 The History glyph's `@typerionlabs/ui/history-glyph` entry keeps it out of the reader's static imports.
 
-History uses the existing right panel and its phone sheet. Its fixed-height rows scroll independently
-of the heading and footer. Each visit freezes the visible rows and their relative times, so a save
+History uses the existing right panel and its phone sheet. Rows use `ui`'s menu-item recipe with
+`row.block` padding and the sidebar's row gap. Their backgrounds bleed like `DisclosureRow`, keeping
+text aligned with the panel heading. Rows grow around the tight two-line content and stay at least
+44 px high. They scroll independently of the heading and footer. Each visit freezes the visible rows and their relative times, so a save
 cannot move a row under a pointer. Save notifications refresh the cached list for the next visit.
 Dates and exact-time tooltips use `Intl` in the browser's locale and time zone.
 The notebook-scoped panel stays mounted while a replacement prepares and opens its next editor.
 
-`NotebookVersion.displayLabel` is escaped text, truncated in the existing second line. Core assigns
-no actor categories or default credit.
+`NotebookVersion.displayLabel` is escaped text, truncated in the existing second line. A version
+explicitly marked `isOwnWork` falls back to “You”. Otherwise `historyVersionFallbackLabel` can supply
+the host's place name. When that name repeats the marker, the composed row name includes it only once.
 `DraftSlots.historyVersionMarker` receives `{draft: DraftIdentity, versionId: string | undefined}`.
 The undefined id means Current draft. Its component supplies inline text and its accessible
 description, or returns nothing. Core renders it in the same second line without changing row height.

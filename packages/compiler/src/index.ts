@@ -1,4 +1,4 @@
-export {buildNotebook, checkStopsRun, listStoppedCells} from '#/buildNotebook.ts';
+export {buildNotebook, listStoppedCells} from '#/buildNotebook.ts';
 export {BUILT_IN_MODULE_TYPES, listBuiltInExports} from '#/builtInModules.ts';
 export {checkRenameName} from '#/rename.ts';
 export {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';

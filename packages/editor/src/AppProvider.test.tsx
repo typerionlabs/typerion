@@ -1,16 +1,20 @@
 import '#/index.css';
+import {createSlice} from '@reduxjs/toolkit';
 import {QueryClient} from '@tanstack/react-query';
 import {Button, Dialog, Link, LinkProvider, Menu, MenuItem, MenuTrigger} from '@typerionlabs/ui';
-import {useState} from 'react';
+import {useLayoutEffect, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider, useApp} from '#/AppProvider.tsx';
+import type {AppContextValue} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
+import {useAppStore} from '#/state/app.ts';
+import type {AppStore} from '#/state/app.ts';
 import type {PreferenceChange} from '#/types/preferences.ts';
 
 /*
@@ -274,9 +278,64 @@ test('silent restoration and storage never notify, while edits use the current o
   expect(currentChanges).toEqual([{key: 'keyBindings', value: 'standard'}]);
 });
 
+test('an owner scope change replaces private reducers and draft access without replacing the sidebar', async () => {
+  await page.viewport(DESKTOP.width, DESKTOP.height);
+  const previousChoice = document.documentElement.dataset.sidebar;
+  document.documentElement.dataset.sidebar = 'open';
+  onTestFinished(() => {
+    if (previousChoice === undefined) {
+      delete document.documentElement.dataset.sidebar;
+    } else {
+      document.documentElement.dataset.sidebar = previousChoice;
+    }
+  });
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const queryClient = new QueryClient();
+  const privateSlice = createSlice({
+    name: 'privateDraft',
+    initialState: {source: 'Private source'},
+    reducers: {}
+  });
+  const captured: {store?: AppStore; drafts?: AppContextValue['drafts']} = {};
+  const draw = (scope: number) => (
+    <AppProvider host={host} queryClient={queryClient} scope={scope}>
+      <AppShell currentId={undefined}>
+        <ProviderCapture capture={(store, drafts) => Object.assign(captured, {store, drafts})} />
+      </AppShell>
+    </AppProvider>
+  );
+  const screen = await render(draw(0));
+  const sidebar = screen.getByRole('navigation', {name: 'Your notebooks', exact: true}).element();
+  const before = sidebar.getBoundingClientRect().toJSON();
+  const previousStore = captured.store!;
+  const previousDrafts = captured.drafts;
+  previousStore.reducer.inject(privateSlice);
+  previousStore.dispatch({type: 'read-private-draft'});
+  expect(previousStore.getState()).toHaveProperty('privateDraft.source', 'Private source');
+  await screen.rerender(draw(1));
+  expect(captured.store).not.toBe(previousStore);
+  expect(captured.drafts).not.toBe(previousDrafts);
+  expect(captured.store!.getState()).not.toHaveProperty('privateDraft');
+  expect(screen.getByRole('navigation', {name: 'Your notebooks', exact: true}).element()).toBe(sidebar);
+  expect(sidebar.getBoundingClientRect().toJSON()).toEqual(before);
+});
+
 /*
  * Helpers.
  */
+
+function ProviderCapture({capture}: {capture: (store: AppStore, drafts: AppContextValue['drafts']) => void}) {
+  const store = useAppStore();
+  const {drafts} = useApp();
+  useLayoutEffect(() => {
+    capture(store, drafts);
+  }, [capture, store, drafts]);
+  return (
+    <PageFrame title="Notebooks">
+      <h1>Notebooks</h1>
+    </PageFrame>
+  );
+}
 
 function HostSettings({onClose}: {onClose: () => void}) {
   const [isOpen, setIsOpen] = useState(false);

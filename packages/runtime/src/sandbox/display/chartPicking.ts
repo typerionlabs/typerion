@@ -101,6 +101,7 @@ export type PickSurface = {
     readonly categories: () => readonly ChartCategory[];
     /** The elements each legend entry is drawn with, including repeated categories. */
     readonly entries: () => readonly (readonly Element[])[];
+    readonly paint: (part: ChartPickPart) => void;
     /** Listens for clicks on the legend, until `signal` aborts, as the picking that asked is disposed. */
     readonly listen: (
       onClick: (category: ChartCategory | undefined, mode: 'add' | 'replace') => void,
@@ -163,8 +164,8 @@ const BIN_SLOP = 2;
 /** How near, in CSS pixels, a click must fall to a legend entry to pick it. */
 const LEGEND_SLOP = 6;
 
-/** How faint a legend entry the pick leaves out is drawn. */
-const UNPICKED_OPACITY = '0.35';
+/** How faint an unpicked series and its legend entry are drawn. */
+export const UNPICKED_OPACITY = 0.35;
 
 const PICK_CSS = `
 [data-pick-layer] { position: absolute; inset: 0; pointer-events: none; }
@@ -188,6 +189,42 @@ ${CHART_FOCUS_CSS}
  */
 
 /**
+ * Selected categories keep their authored strength, and clearing restores their original paint.
+ * @sideEffect Captures SVG opacity and updates it until the painter is restored.
+ */
+export function createCategoryPainter(categories: ReadonlyMap<SVGElement, ChartCategory>) {
+  const authored = new Map<
+    SVGElement,
+    {category: ChartCategory; opacity: string; priority: string; strength: number}
+  >();
+  for (const [element, category] of categories) {
+    authored.set(element, {
+      category,
+      opacity: element.style.opacity,
+      priority: element.style.getPropertyPriority('opacity'),
+      strength: Number(getComputedStyle(element).opacity)
+    });
+  }
+  return {
+    paint: (part: ChartPickPart): void => {
+      const selected = part.kind === 'categories' ? new Set(part.categories.map(String)) : undefined;
+      for (const [element, original] of authored) {
+        if (selected === undefined || selected.has(String(original.category))) {
+          element.style.setProperty('opacity', original.opacity, original.priority);
+        } else {
+          element.style.opacity = String(original.strength * UNPICKED_OPACITY);
+        }
+      }
+    },
+    restore: (): void => {
+      for (const [element, original] of authored) {
+        element.style.setProperty('opacity', original.opacity, original.priority);
+      }
+    }
+  };
+}
+
+/**
  * Picking on a Vega chart through its own scales. `colorField` is the field its legend shows.
  * @sideEffect Adds a layer, a stylesheet and listeners until the returned controller is disposed.
  */
@@ -199,6 +236,7 @@ export function attachVegaPicking(
   onPick: (pick: readonly ChartPickPart[]) => void,
   readStepped: () => StepAt | undefined
 ): ChartPicking {
+  const painting = computeVegaPaint(root, colorField);
   const surface: PickSurface = {
     panels: () => {
       // The page shrinks a chart wider than its frame, and Vega's scales count the chart's own pixels.
@@ -236,6 +274,7 @@ export function attachVegaPicking(
         return axis?.kind === 'category' ? axis.categories : [];
       },
       entries: () => readVegaLegendEntries(root),
+      paint: painting.paint,
       listen: (onClick, signal) => {
         // A drag ends in a click too, on whatever holds both its ends, which picks nothing of its own.
         const press = {x: 0, y: 0};
@@ -290,7 +329,14 @@ export function attachVegaPicking(
       }
     }
   };
-  return attachPicking(root, surface, pick, onPick, readStepped);
+  const picking = attachPicking(root, surface, pick, onPick, readStepped);
+  return {
+    show: picking.show,
+    dispose: () => {
+      picking.dispose();
+      painting.restore();
+    }
+  };
 }
 
 /**
@@ -344,7 +390,10 @@ export function attachPicking(
   const draw = (next: readonly ChartPickPart[]): void => {
     state.pick = next;
     drawPick(layer, root, surface.panels(), pick.channels, next);
-    dimLegend(surface, pick.channels, next);
+    const color = next[pick.channels.indexOf('color')];
+    if (color !== undefined) {
+      surface.legend.paint(color);
+    }
   };
 
   const cancelGesture = (): void => {
@@ -1387,30 +1436,25 @@ function computeSpans(
   return [];
 }
 
-/** @sideEffect Dims the legend's entries that a color pick leaves out. */
-function dimLegend(
-  surface: PickSurface,
-  channels: readonly ChartPickChannel[],
-  pick: readonly ChartPickPart[]
-): void {
-  const part = pick[channels.indexOf('color')];
-  if (part === undefined) {
-    return;
-  }
-  const selected = readSelected();
-  function readSelected(): ReadonlySet<string> | undefined {
-    if (part.kind === 'categories') {
-      return new Set(part.categories.map(String));
-    }
-    return undefined;
-  }
-  for (const items of surface.legend.entries()) {
-    const category = readLegendCategory(items);
-    const isPicked = selected === undefined || (category !== undefined && selected.has(String(category)));
-    for (const item of items) {
-      (item as SVGElement).style.opacity = isPicked ? '' : UNPICKED_OPACITY;
+/** @sideEffect Reads native scene identities for marks and independent legend entries. */
+function computeVegaPaint(root: HTMLElement, colorField: string | undefined) {
+  const categories = new Map<SVGElement, ChartCategory>();
+  for (const element of root.querySelectorAll<SVGElement>('.role-mark > *')) {
+    const item = (element as SVGElement & {readonly __data__?: SceneItem | SceneItem[]}).__data__;
+    const category = readClickedCategory((Array.isArray(item) ? item[0] : item) ?? null, colorField);
+    if (category !== undefined) {
+      categories.set(element, category);
     }
   }
+  for (const elements of readVegaLegendEntries(root)) {
+    const category = readLegendCategory(elements);
+    if (category !== undefined) {
+      for (const element of elements) {
+        categories.set(element as SVGElement, category);
+      }
+    }
+  }
+  return createCategoryPainter(categories);
 }
 
 /** @sideEffect Creates a DOM element. */

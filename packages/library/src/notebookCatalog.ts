@@ -4,22 +4,12 @@ import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 
 import {CONSTANTS_SETS} from '#/catalog.ts';
 import {CATALOG_ADDRESSES} from '#/catalogAddresses.ts';
-import type {LibraryNode, LibrarySection} from '#/types/nodes.ts';
+import {CATALOG_SECTIONS} from '#/catalogNavigation.ts';
+import type {LibraryNode} from '#/types/nodes.ts';
 
 /*
  * Constants.
  */
-
-/** Every front-page section in its order, with its heading, before the ones without an entry are left out. */
-const SECTIONS: readonly {readonly section: LibrarySection; readonly heading: string}[] = [
-  {section: 'articles', heading: 'Articles'},
-  {section: 'start', heading: 'Start here'},
-  {section: 'cells', heading: 'Cells'},
-  {section: 'packages', heading: 'Packages'},
-  {section: 'chart-types', heading: 'Chart types'},
-  {section: 'web', heading: 'Web'},
-  {section: 'constants', heading: 'Constants'}
-];
 
 /**
  * The library's notebooks, each with what the front page says of it and how its source loads. A source
@@ -212,11 +202,11 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
-    ...CATALOG_ADDRESSES.checkout,
+    ...CATALOG_ADDRESSES.epicycles,
     section: 'articles',
-    title: 'How long will I wait at the checkout?',
-    summary: 'Drag the sliders, or change the code, and the answer follows.',
-    load: () => import('#/notebooks/checkout.typerion.md?raw')
+    title: 'Draw a logo with spinning circles',
+    summary: "How a Fourier sum turns a logo's outline into a chain of spinning circles.",
+    load: () => import('#/notebooks/epicycles.typerion.md?raw')
   },
   {
     kind: 'notebook',
@@ -257,8 +247,9 @@ export const LIBRARY_NODES: readonly LibraryNode[] = orderBySection([
 ]);
 
 /** The front page's sections that have something in them, in order. */
-export const LIBRARY_SECTIONS: readonly {readonly section: LibrarySection; readonly heading: string}[] =
-  SECTIONS.filter(({section}) => LIBRARY_NODES.some(node => node.section === section));
+export const LIBRARY_SECTIONS = CATALOG_SECTIONS.filter(({section}) =>
+  LIBRARY_NODES.some(node => node.section === section)
+);
 
 const LOAD_BY_ADDRESS: ReadonlyMap<string, () => Promise<{readonly default: string}>> = new Map(
   NOTEBOOKS.map(notebook => [`${notebook.workspace}/${notebook.name}`, notebook.load])
@@ -305,5 +296,5 @@ export async function readLibraryNotebookText(workspace: string, name: string): 
 
 /** Section by section, keeping each section's own order. */
 function orderBySection(nodes: readonly LibraryNode[]): readonly LibraryNode[] {
-  return SECTIONS.flatMap(({section}) => nodes.filter(node => node.section === section));
+  return CATALOG_SECTIONS.flatMap(({section}) => nodes.filter(node => node.section === section));
 }

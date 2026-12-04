@@ -3,11 +3,15 @@ import {QueryClient} from '@tanstack/react-query';
 import {Button} from '@typerionlabs/ui';
 import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {page} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import {DraftPending} from '#/DraftPending.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 import {computeDraftHeadingKey} from '#/lib/draftHeading.ts';
+import {NotebookHero} from '#/NotebookHero.tsx';
 import type {EditorHost} from '#/types/host.ts';
 
 /*
@@ -140,3 +144,94 @@ test.each(['denied', 'revoked'] as const)(
     expect(container.querySelector('[data-pending-cells]')!.textContent).not.toContain(SOURCE);
   }
 );
+
+test.each([
+  {width: 1440, theme: 'light'},
+  {width: 1440, theme: 'dark'},
+  {width: 390, theme: 'light'},
+  {width: 390, theme: 'dark'}
+])('known empty headings retain their first frame at $width px in $theme', async ({width, theme}) => {
+  await page.viewport(width, 900);
+  document.documentElement.classList.add(theme);
+  onTestFinished(() => document.documentElement.classList.remove(theme));
+  for (const source of ['notebook', 'snapshot'] as const) {
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const store = {...base.store, draftSnapshotKey: 'empty-heading-paint'};
+    const key = computeDraftHeadingKey(store, SAMPLE_ID)!;
+    const query = new QueryClient();
+    const container = document.createElement('div');
+    const notebook = {title: '', summary: ''};
+    sessionStorage.setItem(key, JSON.stringify(notebook));
+    container.innerHTML = renderToString(
+      <AppProvider host={{...base, store}} queryClient={query}>
+        <DraftPending
+          notebookId={SAMPLE_ID}
+          store={store}
+          notebook={source === 'notebook' ? notebook : undefined}
+        />
+      </AppProvider>
+    );
+    const restoration = container.querySelector('script');
+    const script = document.createElement('script');
+    script.textContent = restoration?.textContent ?? '';
+    restoration?.remove();
+    document.body.append(container);
+    container.append(script);
+    const opening = container.querySelector('h1')!.closest('header')!.parentElement!;
+    const sampling = {isActive: true, frames: [] as readonly string[]};
+    const sample = (): void => {
+      if (!sampling.isActive) {
+        return;
+      }
+      sampling.frames = [...sampling.frames, readHeadingFrame(opening)];
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    try {
+      await nextFrame();
+      const screen = await render(
+        <NotebookHero {...notebook} onTitleChange={() => undefined} onSummaryChange={() => undefined} />,
+        {container: opening}
+      );
+      await nextFrame();
+      await nextFrame();
+      sampling.isActive = false;
+      expect(sampling.frames, source).toEqual(sampling.frames.map(() => readHeadingFrame(opening)));
+      await screen.unmount();
+    } finally {
+      sampling.isActive = false;
+      container.remove();
+      query.clear();
+      sessionStorage.removeItem(key);
+    }
+  }
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Reads the visible heading's ink and layout. */
+function readHeadingFrame(root: HTMLElement): string {
+  return JSON.stringify(
+    ['h1', 'p'].map(selector => {
+      const line = root.querySelector(
+        `${selector} textarea, ${selector} [data-pending-${selector === 'h1' ? 'title' : 'summary'}]`
+      )!;
+      const box = line.getBoundingClientRect();
+      const isField = line instanceof HTMLTextAreaElement;
+      return {
+        text: isField ? line.placeholder : line.textContent,
+        color: getComputedStyle(line, isField ? '::placeholder' : undefined).color,
+        box: [box.x, box.y, box.width, box.height]
+      };
+    })
+  );
+}
+
+/** @sideEffect Advances the frame sampler. */
+function nextFrame(): Promise<void> {
+  const {promise, resolve} = createDeferred<void>();
+  requestAnimationFrame(() => resolve());
+  return promise;
+}

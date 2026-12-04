@@ -26,6 +26,7 @@ const SCALES = [
  */
 
 afterEach(async () => {
+  vi.useRealTimers();
   await emulateReaderMode('light');
 });
 

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dd0126277ef93006ce8eb0c2456851ddc7774f7df063950be83da7d5369f4163",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "level",
@@ -57,7 +57,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "1e1f7c84ed230e5589da7a0e833fe60a04ef9d2d1cc6f494223d0e373ab0a649",
+          "description": "View of cell react"
+        }
       }
     ],
     [
@@ -81,7 +85,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "60705cfc3300a060997dd79efcf717980ca5fa7d392988b21c5ac89199e5ed00",
+          "description": "View of cell dom"
+        }
       }
     ],
     [
@@ -105,7 +113,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "6dc3610940db479d847e78d6fe1839c963145f827f4f591622e5e213b163e278",
+          "description": "View of cell vue"
+        }
       }
     ],
     [
@@ -129,7 +141,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "a6a32f28ac7880c6d511a64fc3e7452285caa0fb833dc26670376feae45f1d89",
+          "description": "View of cell solid"
+        }
       }
     ],
     [
@@ -154,10 +170,15 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "ef29d128bf4268d302dfbef0b94dfdb140f54745f14c62cc72fb38722eaa8d5a",
+          "description": "View of cell lit"
+        }
       }
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

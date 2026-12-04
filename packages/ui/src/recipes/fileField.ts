@@ -14,7 +14,6 @@ const ACTIONS_LINE = 'token(spacing.file.rowGap)';
 
 const EMPTY = '&[data-state="empty"]';
 const EMPTY_ZONE = '[data-state="empty"] &';
-const DROP_TARGET = '[data-drop-target] &';
 
 /*
  * Recipes.
@@ -61,7 +60,6 @@ export const fileFieldRecipe = defineSlotRecipe({
     },
     icon: {
       color: 'text.muted',
-      [DROP_TARGET]: {color: 'accent'},
       _pointerCoarse: {[EMPTY_ZONE]: {display: 'none'}}
     },
     lines: {

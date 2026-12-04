@@ -22,6 +22,7 @@ import {createBrowserStore} from '#/createBrowserStore.ts';
 import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
+import {createHistoryDraft} from '#/history.fixture.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
@@ -407,18 +408,27 @@ test('a host-owned opening note stays dismissed through edits, saving and presen
 
 test('edit-only controls precede the mode switch and leave the remaining controls fixed in Preview', async () => {
   await resizeViewport(DESKTOP_WIDTH);
+  const fixture = await createHistoryDraft(0);
+  onTestFinished(async () => {
+    await fixture.store.remove(fixture.id);
+  });
   const host: EditorHost = {
-    ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}),
+    ...fixture.host,
     slots: {draftAction: () => ({id: 'publish', label: 'Publish', onAction: () => undefined})}
   };
-  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={fixture.id} />);
   const run = screen.getByRole('button', {name: /^Run all/});
   const dependencies = screen.getByRole('button', {name: 'Dependencies', exact: true});
+  const history = screen.getByRole('button', {name: 'History', exact: true});
   const mode = screen.getByRole('radiogroup', {name: 'Mode'});
   const publish = screen.getByRole('button', {name: 'Publish', exact: true});
   const theme = screen.getByRole('button', {name: /mode$/});
   await expect.element(publish).toBeVisible();
   await expect.element(dependencies).toBeVisible();
+  await expect.element(history).toBeEnabled();
+  expect(dependencies.element().getBoundingClientRect().right).toBeLessThan(
+    history.element().getBoundingClientRect().left
+  );
   expect(dependencies.element().textContent).toBe('');
   expect(dependencies.element().getBoundingClientRect().right).toBeLessThan(
     mode.element().getBoundingClientRect().left
@@ -432,22 +442,25 @@ test('edit-only controls precede the mode switch and leave the remaining control
   expect(publish.element().getBoundingClientRect().right).toBeLessThan(
     theme.element().getBoundingClientRect().left
   );
-  const fixed = [mode, publish, theme].map(control => control.element().getBoundingClientRect().left);
+  const stable = [history, mode, publish, theme];
+  const fixed = stable.map(control => control.element().getBoundingClientRect().toJSON());
   await userEvent.click(screen.getByRole('radio', {name: 'Preview', exact: true}).element());
   await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
   await expect.element(run).not.toBeInTheDocument();
   await expect.element(dependencies).not.toBeInTheDocument();
-  expect([mode, publish, theme].map(control => control.element().getBoundingClientRect().left)).toEqual(
-    fixed
-  );
+  expect(stable.map(control => control.element().getBoundingClientRect().toJSON())).toEqual(fixed);
 
   await page.viewport(SMALLEST_WIDTH, VIEWPORT_HEIGHT);
+  const overflow = screen.getByRole('button', {name: 'More actions'});
+  const phoneBox = overflow.element().getBoundingClientRect().toJSON();
   await screen.getByRole('button', {name: 'More actions'}).click();
   await expect.element(screen.getByRole('menuitem', {name: /^Run all/})).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole('menuitem', {name: 'Dependencies', exact: true}))
     .not.toBeInTheDocument();
   await screen.getByRole('menuitemradio', {name: 'Edit', exact: true}).click();
+  await expect.element(overflow).toBeVisible();
+  expect(overflow.element().getBoundingClientRect().toJSON()).toEqual(phoneBox);
   await screen.getByRole('button', {name: 'More actions'}).click();
   await expect.element(screen.getByRole('menuitem', {name: /^Run all/})).toBeVisible();
   await expect.element(screen.getByRole('menuitem', {name: 'Dependencies', exact: true})).toBeVisible();
@@ -1744,6 +1757,8 @@ test.each(['default', 'selected'] as const)(
     expect(replaced.version).not.toBe(before.version);
     expect(replaced.savedText).toContain(REPLACEMENT_TITLE);
 
+    await screen.getByRole('button', {name: 'Close draft tools'}).click();
+    await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).not.toBeInTheDocument();
     await typeAtEnd('Source of cell other', ' // after replacement');
     await screen.getByRole('button', {name: 'More actions'}).click();
     await screen.getByRole('menuitem', {name: 'Draft tools'}).click();

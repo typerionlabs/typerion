@@ -10,6 +10,7 @@ import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
 import type {RecordedViewIdentity} from '@typerionlabs/runtime/recording';
 
 import type {RunStore} from '#/runStore.ts';
+import type {NotebookReaderSource} from '#/types/reader.ts';
 
 /*
  * Types.
@@ -37,7 +38,8 @@ export type ReaderRecording = {
  * @sideEffect Reads the window, and loads the capture for a recorded page.
  */
 export async function openReaderRecording(
-  identity: RecordedViewIdentity | undefined
+  identity: RecordedViewIdentity | undefined,
+  source: NotebookReaderSource
 ): Promise<ReaderRecording | undefined> {
   const recorder = (window as unknown as Partial<Record<typeof PAGE_RECORDER, PageRecorder>>)[PAGE_RECORDER];
   if (recorder === undefined || identity === undefined) {
@@ -45,5 +47,5 @@ export async function openReaderRecording(
   }
   // Only recorder-driven pages need the capture plug-in, not ordinary readers' first load.
   const {createReaderRecording} = await import('#/readerCapture.ts');
-  return createReaderRecording(identity, recorder);
+  return createReaderRecording(identity, recorder, source);
 }

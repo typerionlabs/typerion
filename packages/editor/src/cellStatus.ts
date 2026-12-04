@@ -1,5 +1,6 @@
 import type {CellLanguage} from '@typerionlabs/format';
 
+import {checkCellProblemStopsRun, listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 
@@ -26,6 +27,12 @@ export type CellStatus = {
 };
 
 /*
+ * Constants.
+ */
+
+const NOTICE_WORDS = {one: 'notice', many: 'notices'} as const;
+
+/*
  * Helpers.
  */
 
@@ -43,7 +50,7 @@ export function computeCellStatus(
   if (turn === 'requested') {
     return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
   }
-  const errors = problems.filter(problem => problem.severity === 'error');
+  const errors = problems.filter(checkCellProblemStopsRun);
   if (errors.length > 0) {
     return computeErrorStatus(errors, language);
   }
@@ -68,36 +75,18 @@ export function computeCellStatus(
   if (turn === 'queued') {
     return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
   }
-  switch (run.status) {
-    case 'idle':
-      return {text: 'Not run', shortText: 'Not run', shortKind: 'word', tone: 'muted', isSilent: true};
-    case 'running':
-      return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
-    case 'failed':
-      if (run.stop === 'stopped') {
-        const seconds = Math.round((run.durationMs ?? 0) / 1000);
-        return {text: `Stopped after ${seconds} s.`, shortText: 'Stopped', shortKind: 'word', tone: 'error'};
-      }
-      return {text: 'Failed', shortText: 'Failed', shortKind: 'word', tone: 'error', isSilent: true};
-    case 'skipped':
-      return {text: 'Skipped', shortText: 'Skipped', shortKind: 'word', tone: 'muted', isSilent: true};
-    case 'finished': {
-      const milliseconds = `${Math.round(run.durationMs ?? 0)} ms`;
-      return {
-        text: `Ran in ${milliseconds}`,
-        shortText: milliseconds,
-        shortKind: 'timing',
-        tone: edits === 'edited' || run.outdated !== undefined ? 'muted' : 'ok',
-        isSilent: true
-      };
-    }
-  }
+  return computeLastRunStatus(problems, run, edits);
 }
 
 /** "Type errors" only when a type checker found every one, since a missing package or a query isn't one. */
 export function describeErrors(errors: readonly CellProblem[]): string {
   const noun = errors.every(problem => problem.isTypeError) ? 'type error' : 'error';
   return errors.length === 1 ? `1 ${noun}` : `${errors.length} ${noun}s`;
+}
+
+/** Advisory findings stay distinct from errors that stop execution. */
+export function describeNotices(count: number): string {
+  return `${count} ${count === 1 ? NOTICE_WORDS.one : NOTICE_WORDS.many}`;
 }
 
 /** A data cell's errors are its values that don't fit, so its header names them so and goes to the first. */
@@ -116,5 +105,58 @@ function computeErrorStatus(errors: readonly CellProblem[], language: CellLangua
     shortText: errors.length === 1 ? '1 error' : `${errors.length} errors`,
     shortKind: 'word',
     tone: 'error'
+  };
+}
+
+function computeLastRunStatus(
+  problems: readonly CellProblem[],
+  run: CellRun,
+  edits: 'edited' | 'unedited'
+): CellStatus {
+  const notice = computeNoticeStatus(problems, run.status);
+  if (notice !== undefined) {
+    return notice;
+  }
+  switch (run.status) {
+    case 'idle':
+      return {text: 'Not run', shortText: 'Not run', shortKind: 'word', tone: 'muted', isSilent: true};
+    case 'running':
+      return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
+    case 'failed':
+      if (run.stop === 'stopped') {
+        const seconds = Math.round((run.durationMs ?? 0) / 1000);
+        return {text: `Stopped after ${seconds} s.`, shortText: 'Stopped', shortKind: 'word', tone: 'error'};
+      }
+      return {text: 'Failed', shortText: 'Failed', shortKind: 'word', tone: 'error', isSilent: true};
+    case 'skipped':
+      return {text: 'Skipped', shortText: 'Skipped', shortKind: 'word', tone: 'muted', isSilent: true};
+    case 'finished':
+      return computeFinishedRunStatus(run, edits);
+  }
+}
+
+function computeNoticeStatus(
+  problems: readonly CellProblem[],
+  status: CellRun['status']
+): CellStatus | undefined {
+  if (status !== 'idle' && status !== 'finished') {
+    return undefined;
+  }
+  const count = listNamedProblems(problems).length;
+  if (count === 0) {
+    return undefined;
+  }
+  const text = describeNotices(count);
+  return {text, shortText: text, shortKind: 'word', tone: 'muted'};
+}
+
+function computeFinishedRunStatus(run: CellRun, edits: 'edited' | 'unedited'): CellStatus {
+  const milliseconds = `${Math.round(run.durationMs ?? 0)} ms`;
+  return {
+    text: `Ran in ${milliseconds}`,
+    shortText: milliseconds,
+    shortKind: 'timing',
+    tone: edits === 'edited' || run.outdated !== undefined ? 'muted' : 'ok',
+    isSilent: true
   };
 }

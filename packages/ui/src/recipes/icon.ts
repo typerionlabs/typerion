@@ -8,6 +8,14 @@ export const iconRecipe = defineRecipe({
     color: 'inherit'
   },
   variants: {
+    alignment: {
+      center: {},
+      cap: {
+        alignSelf: 'baseline',
+        verticalAlign: 'baseline',
+        transform: 'translateY(calc((100% - 1cap) / 2))'
+      }
+    },
     size: {
       xs: {width: 'icon.xs', height: 'icon.xs'},
       md: {width: 'icon', height: 'icon'},

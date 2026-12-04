@@ -55,7 +55,9 @@ export function ChartData({
   sandboxOrigin,
   figure,
   sizing,
+  recordedInputs = 'matching',
   control,
+  queryPhase,
   onQuery,
   onControlChange,
   onRedrawChart,
@@ -66,34 +68,24 @@ export function ChartData({
   /** The figure, or a recorded one deferred, whose data shows here while its drawing loads. */
   figure: FigureValue | DeferredFigure;
   sizing?: FrameSizing | undefined;
+  recordedInputs?: 'matching' | 'changed';
   control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
+  queryPhase?: ComponentProps<typeof DataTable>['queryPhase'];
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   onControlChange: (controlId: number, value: ControlValue) => void;
   onRedrawChart?: RuntimeHost['redrawChart'];
   onLoadFigure?: LoadRecordedFigure | undefined;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
   const tableId = useId();
   const data = figure.data;
   const hasDetails = data !== undefined || figure.dataError !== undefined;
   const pick = useChartTablePick(control, data?.rowCount ?? 0, onControlChange);
   const {points, mode, chartChange} = pick;
-  const pointKey = JSON.stringify(points);
-  const heard = useRef(pointKey);
   const count = points.length;
+  const announcement = usePickAnnouncement(points, data?.rowCount ?? 0);
   const label = disclosureLabel(isOpen, count);
   const glyph = isOpen ? chevronDownGlyph : chevronRightGlyph;
-
-  useEffect(() => {
-    if (heard.current === pointKey) {
-      return undefined;
-    }
-    heard.current = pointKey;
-    const message = describePick(count, data?.rowCount ?? 0);
-    const timer = window.setTimeout(() => setAnnouncement(message), ANNOUNCE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [pointKey, count, data?.rowCount]);
 
   const picking = readPicking(control, chartChange);
   return (
@@ -103,6 +95,7 @@ export function ChartData({
         sandboxOrigin={sandboxOrigin}
         display={figure}
         sizing={sizing}
+        recordedInputs={recordedInputs}
         picking={picking}
         onRedrawChart={onRedrawChart}
         onLoadFigure={onLoadFigure}
@@ -136,7 +129,13 @@ export function ChartData({
               {hasDetails && (
                 <div id={tableId} hidden={!isOpen} className={tableBox}>
                   {isOpen && (
-                    <ChartDataTable cellName={cellName} figure={figure} pick={pick} onQuery={onQuery} />
+                    <ChartDataTable
+                      cellName={cellName}
+                      figure={figure}
+                      pick={pick}
+                      queryPhase={queryPhase}
+                      onQuery={onQuery}
+                    />
                   )}
                 </div>
               )}
@@ -170,11 +169,13 @@ function ChartDataTable({
   cellName,
   figure,
   pick,
+  queryPhase,
   onQuery
 }: {
   cellName: string;
   figure: FigureValue | DeferredFigure;
   pick: ChartTablePick;
+  queryPhase: ComponentProps<typeof DataTable>['queryPhase'];
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
 }) {
   const data = figure.data;
@@ -198,6 +199,7 @@ function ChartDataTable({
       table={table}
       picks={picks}
       pickSource={source}
+      queryPhase={queryPhase}
       onQuery={onQuery}
       onPick={pick.sendRows}
       onMatch={() => 'refused'}
@@ -241,6 +243,24 @@ const srOnly = css({srOnly: true});
 /*
  * Hooks.
  */
+
+/** @sideEffect Announces settled pick changes after their controls have spoken. */
+function usePickAnnouncement(points: readonly Point[], rowCount: number): string {
+  const [announcement, setAnnouncement] = useState('');
+  const pointKey = JSON.stringify(points);
+  const heard = useRef(pointKey);
+  const count = points.length;
+  useEffect(() => {
+    if (heard.current === pointKey) {
+      return undefined;
+    }
+    heard.current = pointKey;
+    const message = describePick(count, rowCount);
+    const timer = window.setTimeout(() => setAnnouncement(message), ANNOUNCE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [pointKey, count, rowCount]);
+  return announcement;
+}
 
 /** @sideEffect Keeps the view restriction and submits checked chart-control moves. */
 function useChartTablePick(
