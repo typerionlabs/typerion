@@ -122,6 +122,8 @@ export type HistoryVersionSlotProps = {
 export type DraftSlots = {
   /** Reserves the host's primary control before the notebook exposes an action API. */
   readonly pendingDraftAction?: (draft: DraftIdentity) => PageAction | undefined;
+  /** Keeps an open host panel beside the pending notebook, without an action API or previous content. */
+  readonly pendingDraftPanel?: ComponentType<{readonly draft: DraftIdentity; readonly onClose: () => void}>;
   /** The page trigger toggles `draftPanel`, whose mounted component keeps its state. */
   readonly draftAction?: (api: DraftActionApi, togglePanel: () => void) => PageAction | undefined;
   readonly draftPanel?: ComponentType<DraftPanelProps>;

@@ -29,6 +29,10 @@ independently, so an unowned row need not wait for account admission.
 `DeferredShell` paints native New and Open controls immediately and adopts an early action once
 its host arrives. Only genuinely unknown list and account content uses placeholders.
 
+Hosts can provide `pendingDraftPanel` to keep the selected host panel beside `DraftPending`.
+It receives the destination's `draft` identity and `onClose`, never the previous notebook's action API.
+The pending and loaded frames each render one host panel.
+
 ## Cold editor input
 
 Standard keys and pasted text entered before CodeMirror loads are replayed when it mounts.
