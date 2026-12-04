@@ -102,6 +102,7 @@ import type {
   NotebookSourceImport
 } from '#/types/notebookImports.ts';
 import type {PythonPackageCheck, TypeScriptStubs} from '#/types/python.ts';
+import {computeUnreachableImports} from '#/unreachableTypes.ts';
 import {computeMissingViewProblems} from '#/viewProblems.ts';
 
 /*
@@ -549,7 +550,8 @@ async function checkWithPackages(
       {
         packages: acquisition.getPackages(),
         declarationFiles: acquisition.getFiles(),
-        revision: acquisition.getRevision()
+        revision: acquisition.getRevision(),
+        unreachable: computeUnreachableImports(files, acquisition.getUnreachable())
       },
       moduleTypes
     );
@@ -572,7 +574,8 @@ async function checkWithPackages(
       asked.add(specifier);
     }
     await acquisition.acquire(missing);
-    if (!missing.some(specifier => acquisition.getPackages().has(specifier))) {
+    const unreachable = acquisition.getUnreachable();
+    if (!missing.some(specifier => acquisition.getPackages().has(specifier) || unreachable.has(specifier))) {
       return check;
     }
     check = await checkTypeScript(readBase(), files);

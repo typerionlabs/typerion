@@ -86,29 +86,48 @@ export function relabelPackageFailures(
   });
 }
 
-/**
- * A warning at each import of a package whose types are missing or cut short. The import still runs.
- */
+/** Positions unavailable-package failures and incomplete-type warnings at their imports. */
 export function computePackageWarnings(
   cells: readonly Cell[],
   specifiers: readonly string[],
   acquisition: TypeAcquisition
 ): readonly SourceProblem[] {
   const packages = acquisition.getPackages();
-  const messages = specifiers.flatMap(specifier => {
-    const resolved = packages.get(specifier);
-    const warning = resolved === undefined ? undefined : describeTypesWarning(resolved);
-    return warning === undefined ? [] : [{specifier, ...warning}];
-  });
+  const unreachable = acquisition.getUnreachable();
+  const messages = specifiers.flatMap(
+    (
+      specifier
+    ): readonly ({
+      readonly specifier: string;
+    } & Pick<SourceProblem, 'code' | 'message' | 'severity'>)[] => {
+      if (unreachable.has(specifier)) {
+        return [
+          {
+            specifier,
+            code: 'package-unreachable',
+            message: describeAcquisitionFailure(
+              specifier,
+              acquisition.getFailures().get(specifier)!,
+              acquisition
+            ),
+            severity: 'error' as const
+          }
+        ];
+      }
+      const resolved = packages.get(specifier);
+      const warning = resolved === undefined ? undefined : describeTypesWarning(resolved);
+      return warning === undefined ? [] : [{specifier, ...warning, severity: 'warning' as const}];
+    }
+  );
   return cells.flatMap(cell => {
     if (cell.language !== 'ts') {
       return [];
     }
-    return messages.flatMap(({specifier, code, message}) =>
+    return messages.flatMap(({specifier, code, message, severity}) =>
       findSpecifierOffsets(cell.source, specifier).map((from): SourceProblem => ({
         cell: cell.name,
         span: {from, to: from + specifier.length + 2},
-        severity: 'warning',
+        severity,
         code,
         message
       }))

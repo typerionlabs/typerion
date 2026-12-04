@@ -1,3 +1,5 @@
+import {readFile} from 'node:fs/promises';
+
 import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
@@ -354,6 +356,32 @@ export const exact: 42 = answer;
 
     expect(problems.map(({cell}) => cell)).toEqual(['count', 'total']);
     expect(notices).toEqual(['R syntax not checked: offline.']);
+  });
+
+  it('leaves failed package imports untyped across cells without hiding independent errors', async () => {
+    const source = await readFile(
+      new URL('../../library/src/notebooks/forecast.typerion.md', import.meta.url),
+      'utf8'
+    );
+    const tools = await loadCompileTools({fetch: fetchOffline});
+    const clean = await checkNotebook(tools, source, resolveImports, loadNoRParser);
+    expect(clean.problems.map(({severity, message}) => ({severity, message}))).toEqual(
+      ['axios', 'valibot'].map(name => ({
+        severity: 'warning',
+        message: `Couldn't fetch the types of '${name}', so its imports aren't type-checked. Run again online to check them.`
+      }))
+    );
+
+    const broken =
+      source.replace(
+        "import axios from 'axios';",
+        "import axios from 'axios';\nexport const wrong: number = 'four';"
+      ) + '\n```ts {#independent}\nexport const wrong: string = 1;\n```\n';
+    const invalid = await checkNotebook(tools, broken, resolveImports, loadNoRParser);
+    expect(invalid.problems.filter(problem => problem.severity === 'error')).toMatchObject([
+      {cell: 'earthquake-client', message: "Type 'string' is not assignable to type 'number'."},
+      {cell: 'independent', message: "Type 'number' is not assignable to type 'string'."}
+    ]);
   });
 
   it("warns, rather than fails, for a package whose types it couldn't fetch, and fails for one npm lacks", async () => {
