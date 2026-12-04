@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "b50ed76494c7fc18d57d87664699f199edebc19f97c577f4e3a544237853f07d",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "notebookHash": "102a35a62604f745a762ffdc72d597260d09f4504e55dea31ae3e4965f649a1b",
+  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
   "cells": [
     [
       "inks",
@@ -323,7 +323,7 @@
         "exports": [
           {
             "name": "away",
-            "preview": "signal [2026-10-27T00:00:00.000Z, 2026-10-28T00:00:00.000Z]"
+            "preview": "signal [2026-10-27, 2026-10-28]"
           },
           {
             "name": "band",
@@ -351,7 +351,7 @@
           },
           {
             "name": "start",
-            "preview": "signal 2026-10-26T00:00:00.000Z"
+            "preview": "signal 2026-10-26"
           },
           {
             "name": "title",
@@ -493,12 +493,12 @@
               }
             ],
             "appearances": {
-              "light": "8ea638ac0b678f8d35f5d4374ae0d4caf8bd391f642769bb15461b5e1e97d730",
-              "dark": "6a66ac112251a91394ef24bb54d6cf90242cd92e5c23b38564155ded7b6aa8e0",
-              "more-light": "8ea638ac0b678f8d35f5d4374ae0d4caf8bd391f642769bb15461b5e1e97d730",
-              "more-dark": "6a66ac112251a91394ef24bb54d6cf90242cd92e5c23b38564155ded7b6aa8e0",
-              "forced-light": "216285996aa4f6909d9af1f144c38373c3256e237e9c7b5cfc2ca13d404e591f",
-              "forced-dark": "fd91c552172478eb4569bd8b04a72a99eb7a8b8fe2d34829c0b899d178694d43"
+              "light": "68931115b2effa18f6dadfbc402cf26b02474ad351334afae381b2b09a3745c1",
+              "dark": "aa4b2c4dab0452106b3d8cb95849352a92e18359b553dac52cfeedec0ffc7f52",
+              "more-light": "68931115b2effa18f6dadfbc402cf26b02474ad351334afae381b2b09a3745c1",
+              "more-dark": "aa4b2c4dab0452106b3d8cb95849352a92e18359b553dac52cfeedec0ffc7f52",
+              "forced-light": "7eb3d9277cb0c92e86472512b0f3c56434f482b7bf44054ea615ba3dd538ce6b",
+              "forced-dark": "560ae9f846a3e2cb598a59b4a7265012ffadc7781626a932739da8a03c72f7df"
             },
             "eligibility": {
               "isEligible": false,
@@ -531,7 +531,7 @@
         "exports": [
           {
             "name": "span",
-            "preview": "signal {isPicked: false, range: [2026-10-26T00:00:00.000Z, 2026-11-01T00:00:00.000Z], categories: undefined, contains: [Functi…"
+            "preview": "signal {isPicked: false, range: [2026-10-26, 2026-11-01], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -584,12 +584,12 @@
               }
             ],
             "appearances": {
-              "light": "a5acd3c1e4f53f06c815ceccbfb3516d27e5e59b9e1224563f90ea7bb9797169",
-              "dark": "b6830c296b72d3d3a3c849c99f155e3d9ccc64141dfd956ed6c27ac776241e9b",
-              "more-light": "a5acd3c1e4f53f06c815ceccbfb3516d27e5e59b9e1224563f90ea7bb9797169",
-              "more-dark": "b6830c296b72d3d3a3c849c99f155e3d9ccc64141dfd956ed6c27ac776241e9b",
-              "forced-light": "139d7043a09eda6d86f89dbb98dd6b649ac820c1ff35b5eaf8e07d42b8be95bc",
-              "forced-dark": "c76cae371147e0a12149af10c06acf06fe91a1ce19cc03119ae96f19a507028b"
+              "light": "3fb96a3cd25dcc2aaf7169ab6ba2a8607ada40141db2aa3a1f984a26e115d86d",
+              "dark": "f27961d6473c0935f20e0772d4ddd300fb360b891b5d7b1a476474a7ca8b8f9c",
+              "more-light": "3fb96a3cd25dcc2aaf7169ab6ba2a8607ada40141db2aa3a1f984a26e115d86d",
+              "more-dark": "f27961d6473c0935f20e0772d4ddd300fb360b891b5d7b1a476474a7ca8b8f9c",
+              "forced-light": "42f6682dd1e3069f094710b4aa9cf851dec730ec02cecdd0934e7ffcd37fdee9",
+              "forced-dark": "ee3c7bfc2d94018c032c7806824deb163352b57ddff6dfe99b1f1bb1f73035ed"
             },
             "eligibility": {
               "isEligible": false,
@@ -777,7 +777,7 @@
           "kind": "figure",
           "hash": "09125a0e7f859184f7838f6accdc7fc8f67d948ed0d6fbdb0661cb873e609036",
           "image": {
-            "hash": "6b635c6318e5f06941a9c89b54defdc795e8fc13779daabf241362ea3bdbd8ed",
+            "hash": "e86d6acff0d2e2a6b9a88785572bb633810d20c92c648733d332d39ee2f52fdc",
             "description": "The week, today at 40%"
           }
         }
@@ -892,7 +892,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "23559219859fc3eaf7b4f82146a9c1556c8da8c323d022509887ad008de16cd8",
+          "hash": "2f90674d0d01ee7a7e26080e99886a21a8b2574797f897434d21bb49740c727f",
           "description": "View of cell star-colors"
         }
       }

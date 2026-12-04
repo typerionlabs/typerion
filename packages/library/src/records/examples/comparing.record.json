@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "d39bce7641207a6306d33190212f962828455397680dc5f19ee430d182976144",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
   "cells": [
     [
       "days",
@@ -192,12 +192,12 @@
               }
             ],
             "appearances": {
-              "light": "4aa4b72af3b4946f28a3985428c75ea98c5a7e12487627a3c964d7aeee5a0e17",
-              "dark": "60fb48e27189480a7eef7a9894d478ccaf65ca85ff3d606605d7a55d591215b0",
-              "more-light": "4aa4b72af3b4946f28a3985428c75ea98c5a7e12487627a3c964d7aeee5a0e17",
-              "more-dark": "60fb48e27189480a7eef7a9894d478ccaf65ca85ff3d606605d7a55d591215b0",
-              "forced-light": "6da71ff2c27636dfb0a5d0078598f79759f4b8efd167bd70600c2a28d034e14f",
-              "forced-dark": "2889895c6eb261048e794aa934da4f4f6a38c4af3d4a50af75245c517c19046f"
+              "light": "0ebe5775d893d883741ae9dc1dc7953d4e5ea9aa4f14c4ef5693d74dda6a3bc1",
+              "dark": "2b386a47bea3f3c032faabe252c2612161321fcb4002226e7708011568160825",
+              "more-light": "0ebe5775d893d883741ae9dc1dc7953d4e5ea9aa4f14c4ef5693d74dda6a3bc1",
+              "more-dark": "2b386a47bea3f3c032faabe252c2612161321fcb4002226e7708011568160825",
+              "forced-light": "be1da401a2b783e43dc4b6c10263353460b49f7d6faf3987c7617588303253aa",
+              "forced-dark": "a6ec3d06548ee4f87a741143bcae6892852ca76068094cdc09a223a56d85ef12"
             },
             "eligibility": {
               "isEligible": false,
@@ -307,12 +307,12 @@
               }
             ],
             "appearances": {
-              "light": "d40271867bc0cac7ce3faf371c0cb9e72f595789cdc1ff7ce732c7aeeb36174b",
-              "dark": "853903c1e1586f5b2e7548c24cd31b183c01e73282fac8aa9457eb7422a718d4",
-              "more-light": "d40271867bc0cac7ce3faf371c0cb9e72f595789cdc1ff7ce732c7aeeb36174b",
-              "more-dark": "853903c1e1586f5b2e7548c24cd31b183c01e73282fac8aa9457eb7422a718d4",
-              "forced-light": "7bcda20f64972b5175ea15aa71c987126f5bc9443f73c435241d2719c7b78d98",
-              "forced-dark": "710cc3300778f079975ce1a0906c5cce71ff2fb539bcb15e6d3fdb7221758c7e"
+              "light": "7b2aae70bb3dacd9798c174f67a8b8c175ffc4a900ef69fdf1f181376da69d99",
+              "dark": "5ebd29d08cd5ffe7d7d162bc658b591c62aed693cbdcfc926e40d5ad877c086e",
+              "more-light": "7b2aae70bb3dacd9798c174f67a8b8c175ffc4a900ef69fdf1f181376da69d99",
+              "more-dark": "5ebd29d08cd5ffe7d7d162bc658b591c62aed693cbdcfc926e40d5ad877c086e",
+              "forced-light": "186f49af7ba1c0f7171d0c8aa91e879e6fef5728c340fbe7c6794719b0be773a",
+              "forced-dark": "30956b68c32c61cdc5641f974204b350ffecb8e46e0101807b0683e3016e3b7f"
             },
             "eligibility": {
               "isEligible": false,
@@ -577,7 +577,7 @@
           "kind": "figure",
           "hash": "a07f45ddec7564172291a1e05aa9a972204e244a968386ad4f83752b6402e5ea",
           "image": {
-            "hash": "ac37dc7a32933d6da87e669d37bc7511c380c2d1ce2753cb7911a5cd03e571e3",
+            "hash": "f5f1d78d77a7f6b8f4abe4ec0b3e739bea4dc33955b892a916672c97c0c30a9d",
             "description": "Seattle's days of 2025 by kind. bar chart of Days by Kind"
           }
         }
@@ -697,7 +697,7 @@
         "exports": [
           {
             "name": "vegaPanels",
-            "preview": "signal {isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+            "preview": "signal {isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -750,12 +750,12 @@
               }
             ],
             "appearances": {
-              "light": "85fcdedab5856b494b0365574f19081625d1d124681ba76c7a03e31c074d03db",
-              "dark": "ef8c7deb6d8e2956dd3833d2daad81a28a188430beaf7012fdf0dfa79576a72a",
-              "more-light": "85fcdedab5856b494b0365574f19081625d1d124681ba76c7a03e31c074d03db",
-              "more-dark": "ef8c7deb6d8e2956dd3833d2daad81a28a188430beaf7012fdf0dfa79576a72a",
-              "forced-light": "a2c43fccaa2f24def3e3df553f5a71dc6678d9ae94c38fdb0b41e77a99c83bd9",
-              "forced-dark": "a7d730bdb7aeac5431d919206d0edd5dfe162ab66252a6347da13fe294b98c9d"
+              "light": "e0522214d5666c31a33dab5c4e850897ef9758902fb65b3b44410a343c09ef22",
+              "dark": "036ae0645cfd2fceae73d219866b735985d7242e3d71c8ff659df6aaed9057ce",
+              "more-light": "e0522214d5666c31a33dab5c4e850897ef9758902fb65b3b44410a343c09ef22",
+              "more-dark": "036ae0645cfd2fceae73d219866b735985d7242e3d71c8ff659df6aaed9057ce",
+              "forced-light": "5c3b282a3e454bfe1ecaa95eee4b25483da32867b3ff67ec99a90e13406cb946",
+              "forced-dark": "0d01286503a09fe65ee96babdb6ddcee0cf6a2d26caf56b5811ee7eb9ebf1b11"
             },
             "eligibility": {
               "isEligible": false,
@@ -798,7 +798,7 @@
         "exports": [
           {
             "name": "altair_panels",
-            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "preview": "{isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}",
             "isExpandable": true
           }
         ],
@@ -852,12 +852,12 @@
               }
             ],
             "appearances": {
-              "light": "85fcdedab5856b494b0365574f19081625d1d124681ba76c7a03e31c074d03db",
-              "dark": "ef8c7deb6d8e2956dd3833d2daad81a28a188430beaf7012fdf0dfa79576a72a",
-              "more-light": "85fcdedab5856b494b0365574f19081625d1d124681ba76c7a03e31c074d03db",
-              "more-dark": "ef8c7deb6d8e2956dd3833d2daad81a28a188430beaf7012fdf0dfa79576a72a",
-              "forced-light": "a2c43fccaa2f24def3e3df553f5a71dc6678d9ae94c38fdb0b41e77a99c83bd9",
-              "forced-dark": "a7d730bdb7aeac5431d919206d0edd5dfe162ab66252a6347da13fe294b98c9d"
+              "light": "e0522214d5666c31a33dab5c4e850897ef9758902fb65b3b44410a343c09ef22",
+              "dark": "036ae0645cfd2fceae73d219866b735985d7242e3d71c8ff659df6aaed9057ce",
+              "more-light": "e0522214d5666c31a33dab5c4e850897ef9758902fb65b3b44410a343c09ef22",
+              "more-dark": "036ae0645cfd2fceae73d219866b735985d7242e3d71c8ff659df6aaed9057ce",
+              "forced-light": "5c3b282a3e454bfe1ecaa95eee4b25483da32867b3ff67ec99a90e13406cb946",
+              "forced-dark": "0d01286503a09fe65ee96babdb6ddcee0cf6a2d26caf56b5811ee7eb9ebf1b11"
             },
             "eligibility": {
               "isEligible": false,
@@ -1032,12 +1032,12 @@
               }
             ],
             "appearances": {
-              "light": "1779facf3bbcf385fea516434d2860a8e9917220b018f7c232d0c5490ed59bcb",
-              "dark": "42457d4dcb847a8e21081ea84c82e9d806402550e8c965ddbe0e1f95b7d440ed",
-              "more-light": "1779facf3bbcf385fea516434d2860a8e9917220b018f7c232d0c5490ed59bcb",
-              "more-dark": "42457d4dcb847a8e21081ea84c82e9d806402550e8c965ddbe0e1f95b7d440ed",
-              "forced-light": "0f539a829190f6f6b555bdfa5016234f3d73919b125048e40ae09d6ba03164aa",
-              "forced-dark": "0e205b19beeac745bad702feb0a78e3e2d960203191af810433b2ac07e7da069"
+              "light": "935f0fa2b9095e9ca3edb20181ee759b7f8b5f1409b39e4da7cd1b6bb9ca163b",
+              "dark": "7d2e23d436a5e1eb0818e07c0dd6c3fea9985c707078f58787ebc34421975526",
+              "more-light": "935f0fa2b9095e9ca3edb20181ee759b7f8b5f1409b39e4da7cd1b6bb9ca163b",
+              "more-dark": "7d2e23d436a5e1eb0818e07c0dd6c3fea9985c707078f58787ebc34421975526",
+              "forced-light": "b6053b56901834c21261bf443f103b6ac25aead9ea1d6f137401e437887849bb",
+              "forced-dark": "79f7e36b71bc338e363eec2deb62ff8159c731e2589b8cfea57b00b2612c16b2"
             },
             "eligibility": {
               "isEligible": false,
@@ -1134,12 +1134,12 @@
               }
             ],
             "appearances": {
-              "light": "1779facf3bbcf385fea516434d2860a8e9917220b018f7c232d0c5490ed59bcb",
-              "dark": "42457d4dcb847a8e21081ea84c82e9d806402550e8c965ddbe0e1f95b7d440ed",
-              "more-light": "1779facf3bbcf385fea516434d2860a8e9917220b018f7c232d0c5490ed59bcb",
-              "more-dark": "42457d4dcb847a8e21081ea84c82e9d806402550e8c965ddbe0e1f95b7d440ed",
-              "forced-light": "0f539a829190f6f6b555bdfa5016234f3d73919b125048e40ae09d6ba03164aa",
-              "forced-dark": "0e205b19beeac745bad702feb0a78e3e2d960203191af810433b2ac07e7da069"
+              "light": "935f0fa2b9095e9ca3edb20181ee759b7f8b5f1409b39e4da7cd1b6bb9ca163b",
+              "dark": "7d2e23d436a5e1eb0818e07c0dd6c3fea9985c707078f58787ebc34421975526",
+              "more-light": "935f0fa2b9095e9ca3edb20181ee759b7f8b5f1409b39e4da7cd1b6bb9ca163b",
+              "more-dark": "7d2e23d436a5e1eb0818e07c0dd6c3fea9985c707078f58787ebc34421975526",
+              "forced-light": "b6053b56901834c21261bf443f103b6ac25aead9ea1d6f137401e437887849bb",
+              "forced-dark": "79f7e36b71bc338e363eec2deb62ff8159c731e2589b8cfea57b00b2612c16b2"
             },
             "eligibility": {
               "isEligible": false,
@@ -1324,12 +1324,12 @@
               }
             ],
             "appearances": {
-              "light": "9e64c6ed65727c093a88a1d85f4d4d5e811d857dd7b2ba0ac930d10822156224",
-              "dark": "8cf7b47c9e689d97fd675de97cb11795e3242928e3c1efcc7d575405d689770f",
-              "more-light": "9e64c6ed65727c093a88a1d85f4d4d5e811d857dd7b2ba0ac930d10822156224",
-              "more-dark": "8cf7b47c9e689d97fd675de97cb11795e3242928e3c1efcc7d575405d689770f",
-              "forced-light": "b822b2fdb39854ce8ac2c4f1a617a3e4372be686a2a9428507f1af976ef23d1a",
-              "forced-dark": "05818c42990f9d22a68a25e1a3f61beda840e6dcd9ad8247d84990aaa1010135"
+              "light": "5612bb3273184c2073a9c2d00730b676893c647f41ff278f95727842f208d593",
+              "dark": "a5776e0eec397a89f4fdc8248d75cb137974958c169c6c6214e8192924fbe9f1",
+              "more-light": "5612bb3273184c2073a9c2d00730b676893c647f41ff278f95727842f208d593",
+              "more-dark": "a5776e0eec397a89f4fdc8248d75cb137974958c169c6c6214e8192924fbe9f1",
+              "forced-light": "09ee464b4af85e69cad4905ff008d152314c5543dfbf676b62ae3719ec1090bb",
+              "forced-dark": "75e741ba32316c67e7d8216921c04ba1ab8266890f158fef55c36d0333d86ee9"
             },
             "eligibility": {
               "isEligible": false,
@@ -1426,12 +1426,12 @@
               }
             ],
             "appearances": {
-              "light": "9e64c6ed65727c093a88a1d85f4d4d5e811d857dd7b2ba0ac930d10822156224",
-              "dark": "8cf7b47c9e689d97fd675de97cb11795e3242928e3c1efcc7d575405d689770f",
-              "more-light": "9e64c6ed65727c093a88a1d85f4d4d5e811d857dd7b2ba0ac930d10822156224",
-              "more-dark": "8cf7b47c9e689d97fd675de97cb11795e3242928e3c1efcc7d575405d689770f",
-              "forced-light": "b822b2fdb39854ce8ac2c4f1a617a3e4372be686a2a9428507f1af976ef23d1a",
-              "forced-dark": "05818c42990f9d22a68a25e1a3f61beda840e6dcd9ad8247d84990aaa1010135"
+              "light": "5612bb3273184c2073a9c2d00730b676893c647f41ff278f95727842f208d593",
+              "dark": "a5776e0eec397a89f4fdc8248d75cb137974958c169c6c6214e8192924fbe9f1",
+              "more-light": "5612bb3273184c2073a9c2d00730b676893c647f41ff278f95727842f208d593",
+              "more-dark": "a5776e0eec397a89f4fdc8248d75cb137974958c169c6c6214e8192924fbe9f1",
+              "forced-light": "09ee464b4af85e69cad4905ff008d152314c5543dfbf676b62ae3719ec1090bb",
+              "forced-dark": "75e741ba32316c67e7d8216921c04ba1ab8266890f158fef55c36d0333d86ee9"
             },
             "eligibility": {
               "isEligible": false,

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "eafc8314db6577ef48c6970f4130cd124e269af7b06a26ccef16a1deeac371f3",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
   "cells": [
     [
       "countries",
@@ -197,12 +197,12 @@
               }
             ],
             "appearances": {
-              "light": "35dfb9b37b92e620e1202b67019613f8287465b82e9c791899aef39d0c1f8e80",
-              "dark": "dcff20dc9c219053ee6045335f70393648df216839ae0c8d6973e8663a3b5b26",
-              "more-light": "35dfb9b37b92e620e1202b67019613f8287465b82e9c791899aef39d0c1f8e80",
-              "more-dark": "dcff20dc9c219053ee6045335f70393648df216839ae0c8d6973e8663a3b5b26",
-              "forced-light": "c929bfdd9e14c9ab3f4dfe81b6fa013180cf1257dc3bcf33bc9047e5d2f5ebe3",
-              "forced-dark": "d7806ea5bb48cc65f7a6218f2a44688709039a4ca86ccb306b262e16748c87a5"
+              "light": "1b456527c247204722f8589e2d2bd5323b96df85bdce802070b25709f28f5433",
+              "dark": "45d77a03ae6c4ad6bd0c4489b9b55ef93c52761aa06fa35cbe7074a231eee19c",
+              "more-light": "1b456527c247204722f8589e2d2bd5323b96df85bdce802070b25709f28f5433",
+              "more-dark": "45d77a03ae6c4ad6bd0c4489b9b55ef93c52761aa06fa35cbe7074a231eee19c",
+              "forced-light": "7a440e9940bd09c416867561c1e2e3b8df6e6d859b20eff44c1a6a946a15e2e5",
+              "forced-dark": "d9d9e387ff2d68b28dd78ef912f0f9b825057020b259ae2f4709f3f9050f0821"
             },
             "eligibility": {
               "isEligible": false,
@@ -310,12 +310,12 @@
               }
             ],
             "appearances": {
-              "light": "35dfb9b37b92e620e1202b67019613f8287465b82e9c791899aef39d0c1f8e80",
-              "dark": "dcff20dc9c219053ee6045335f70393648df216839ae0c8d6973e8663a3b5b26",
-              "more-light": "35dfb9b37b92e620e1202b67019613f8287465b82e9c791899aef39d0c1f8e80",
-              "more-dark": "dcff20dc9c219053ee6045335f70393648df216839ae0c8d6973e8663a3b5b26",
-              "forced-light": "c929bfdd9e14c9ab3f4dfe81b6fa013180cf1257dc3bcf33bc9047e5d2f5ebe3",
-              "forced-dark": "d7806ea5bb48cc65f7a6218f2a44688709039a4ca86ccb306b262e16748c87a5"
+              "light": "1b456527c247204722f8589e2d2bd5323b96df85bdce802070b25709f28f5433",
+              "dark": "45d77a03ae6c4ad6bd0c4489b9b55ef93c52761aa06fa35cbe7074a231eee19c",
+              "more-light": "1b456527c247204722f8589e2d2bd5323b96df85bdce802070b25709f28f5433",
+              "more-dark": "45d77a03ae6c4ad6bd0c4489b9b55ef93c52761aa06fa35cbe7074a231eee19c",
+              "forced-light": "7a440e9940bd09c416867561c1e2e3b8df6e6d859b20eff44c1a6a946a15e2e5",
+              "forced-dark": "d9d9e387ff2d68b28dd78ef912f0f9b825057020b259ae2f4709f3f9050f0821"
             },
             "eligibility": {
               "isEligible": false,

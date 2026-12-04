@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "310e15086aa908ed864e0d34c69bb906375c15437fd318ccb8a8a0d5bb7725b9",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
   "cells": [
     [
       "vectors",
@@ -491,7 +491,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "8524d4c922a8b49bec814116dccf09a5e16ea1c8a298246d902f3d91d7c36b96",
+          "hash": "850450c0942e1682e8edbab3dff5dc7c5701f9ad29ce602240de0a634fdd1c31",
           "description": "View of cell polar"
         }
       }
@@ -613,7 +613,7 @@
           }
         ],
         "viewImage": {
-          "hash": "e2f681cdc2038aac14a11602e63e437be14cad8bba38e4594593f9b1137af5ce",
+          "hash": "b24ed7460043498b32d9521c56ecad69d1f37d09f7c4ed0b797e57541f71c92a",
           "description": "View of cell helm"
         }
       }

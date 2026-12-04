@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "90fbf444feec28e6e9da43b140d04df0b2e3b72a069bb7f5d130bbc8c37839a8",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
   "cells": [
     [
       "kepler",
@@ -296,7 +296,7 @@
           }
         ],
         "viewImage": {
-          "hash": "45f2957357c39a80d8681cc3f9ebb6006def558eae67496af5d9c33cb429eb7b",
+          "hash": "bbd14e042df57c4c1da6bb80a5dfea7b08c3399dcf3dc99ad4d568e94dc5e7a9",
           "description": "View of cell system"
         }
       }
