@@ -67,6 +67,11 @@ in the developer console, not in the reader-facing message. CLI events retain th
 The page and runtime exchange no build or protocol identifier, so a schema rejection cannot establish
 that they are different versions.
 
+The editor's **Try again** replaces the sandbox frame, restores current controls and table picks,
+and runs the current notebook without reloading the page. This can recover from a one-off malformed
+message or a frame-local failure. It cannot repair a deterministic invalid host request or replace
+page JavaScript from an older build.
+
 ## View browser globals
 
 Cell code and its packages run in a hidden runtime frame. The shared browser-global bridge keeps

@@ -72,7 +72,9 @@ test('amount announces its changed readout after each committed edit', async ({p
   }
 });
 
-test('a rejected run shows an honest notebook notice and settles its previous output', async ({page}) => {
+test('a rejected run keeps its previous output and Try again recovers with a new sandbox without reloading', async ({
+  page
+}) => {
   const reasons = new Set<string>();
   page.on('console', message => {
     if (message.type() === 'error') {
@@ -115,6 +117,14 @@ test('a rejected run shows an honest notebook notice and settles its previous ou
   await expect(page.getByText('Output · Previous result', {exact: true}).first()).toBeVisible();
   await expect(page.getByText(/^(Running…|Updating…)$/)).toHaveCount(0);
   await expect.poll(() => [...reasons].some(reason => reason.includes('unexpected'))).toBe(true);
+  await page.evaluate(() => {
+    document.documentElement.dataset.recoveryProof = 'kept';
+  });
+  const rejectedFrame = await page.locator('iframe[title="Notebook runtime"]').elementHandle();
+  await page.getByRole('button', {name: 'Try again', exact: true}).click();
+  await expect(output).toHaveText('49');
+  expect(await rejectedFrame?.evaluate(element => element.isConnected)).toBe(false);
+  await expect(page.locator('html')).toHaveAttribute('data-recovery-proof', 'kept');
 });
 
 /*
