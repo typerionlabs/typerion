@@ -7,6 +7,10 @@ Contributor reference for the behavior of the current implementation. For notebo
 The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.
 Closing tags are case-sensitive.
 
+SQL failures keep DuckDB's message with one error-name prefix. The runner removes JavaScript stack
+frames because they locate the generated wrapper, not the authored query. SQL line mapping remains
+separate from this message cleanup.
+
 ## Python shared types
 
 The compiler uses ty to infer the data types of names in a Python cell's `__all__`, before execution.

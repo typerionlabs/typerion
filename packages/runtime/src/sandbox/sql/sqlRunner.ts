@@ -228,7 +228,14 @@ export function createSqlRunner(): SqlRunner {
           })
         ]);
       }).catch((error: unknown) => {
-        throw new Error(describeSqlError(error));
+        const failure = new Error(describeSqlError(error));
+        // SQL owns the location. The asynchronous caller's JavaScript frame points into generated code.
+        Object.defineProperty(failure, 'stack', {
+          value: `${failure.name}: ${failure.message}`,
+          writable: true,
+          configurable: true
+        });
+        throw failure;
       });
     },
     check: (source, tables, signal) =>
@@ -893,7 +900,7 @@ function cleanSqlError(error: unknown): string {
   return lines
     .filter((line, index) => !/^LINE \d+:/.test(line) && !/^LINE \d+:/.test(lines[index - 1] ?? ''))
     .join('\n')
-    .replace(/^[A-Z][A-Za-z ]* Error: /, '')
+    .replace(/^(?:(?:[A-Z][A-Za-z ]* )?Error: )+/, '')
     .trim()
     .slice(0, MAX_ERROR_LENGTH);
 }
