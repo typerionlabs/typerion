@@ -24,6 +24,13 @@ locks or emitted notebook code. Pins, licenses and extraction rules live in
 `packages/compiler/src/vendor/python-types/`. Refresh it with the Pyodide pin and compare diagnostics
 on every Python library notebook before landing an update.
 
+## Python package identities
+
+The pinned SDK catalog uses PEP 503 distribution names in locks and runtime environments:
+`Pillow` becomes `pillow`. Import names remain case-sensitive, so its module is still `PIL`.
+This keeps SDK dependencies selected through PyPI, such as seaborn's Pillow dependency, valid at
+the runtime message boundary.
+
 ## Compiler notebook imports
 
 A compiler `DependencyResolver` receives the authored `typerion:workspace/notebook` specifier and
