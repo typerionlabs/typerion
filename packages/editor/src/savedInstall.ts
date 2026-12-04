@@ -192,6 +192,42 @@ function useRestore(page: InstallPage, restore: NotebookRestore | undefined): vo
  */
 
 /**
+ * Keeps the window at `top` until the reader moves or the hold ends. A page still laying out is too short
+ * to scroll far down it, and an editor loading under focus scrolls its caret into view, so the hold puts
+ * the page back whenever the list grows or anything else scrolls it. It calls `onEnd` when the reader
+ * moves or the hold ends, and returns how to stop without ending it.
+ * @sideEffect Scrolls the window and listens for its scrolls, the list's growth and the reader's gestures.
+ */
+export function holdScroll(top: number, list: HTMLElement | null, onEnd: () => void): () => void {
+  const putBack = (): void => {
+    if (Math.abs(window.scrollY - top) >= 1) {
+      window.scrollTo({top, behavior: 'instant'});
+    }
+  };
+  const observer = new ResizeObserver(putBack);
+  const timer = setTimeout(() => end(), SCROLL_HOLD_MS);
+  const stop = (): void => {
+    observer.disconnect();
+    clearTimeout(timer);
+    window.removeEventListener('scroll', putBack);
+    for (const gesture of SCROLL_GESTURES) {
+      window.removeEventListener(gesture, end, LISTEN_EARLY);
+    }
+  };
+  const end = (): void => {
+    stop();
+    onEnd();
+  };
+  putBack();
+  observer.observe(list ?? document.body);
+  window.addEventListener('scroll', putBack, {passive: true});
+  for (const gesture of SCROLL_GESTURES) {
+    window.addEventListener(gesture, end, LISTEN_EARLY);
+  }
+  return stop;
+}
+
+/**
  * How `saved`'s cells differ from `live`'s. A rename, a changed language or a data cell's changed columns
  * is a removal and an addition. Any other field changes in place.
  */
@@ -498,42 +534,6 @@ function readRestore(page: InstallPage): NotebookRestore {
   const focus =
     cellName === undefined || selection === undefined ? undefined : {cell: cellName, selection, cellNames};
   return {scrollY: window.scrollY, focus, mode: page.mode};
-}
-
-/**
- * Keeps the window at `top` until the reader moves or the hold ends. A page still laying out is too short
- * to scroll far down it, and an editor loading under focus scrolls its caret into view, so the hold puts
- * the page back whenever the list grows or anything else scrolls it. It calls `onEnd` when the reader
- * moves or the hold ends, and returns how to stop without ending it.
- * @sideEffect Scrolls the window and listens for its scrolls, the list's growth and the reader's gestures.
- */
-function holdScroll(top: number, list: HTMLElement | null, onEnd: () => void): () => void {
-  const putBack = (): void => {
-    if (Math.abs(window.scrollY - top) >= 1) {
-      window.scrollTo({top, behavior: 'instant'});
-    }
-  };
-  const observer = new ResizeObserver(putBack);
-  const timer = setTimeout(() => end(), SCROLL_HOLD_MS);
-  const stop = (): void => {
-    observer.disconnect();
-    clearTimeout(timer);
-    window.removeEventListener('scroll', putBack);
-    for (const gesture of SCROLL_GESTURES) {
-      window.removeEventListener(gesture, end, LISTEN_EARLY);
-    }
-  };
-  const end = (): void => {
-    stop();
-    onEnd();
-  };
-  putBack();
-  observer.observe(list ?? document.body);
-  window.addEventListener('scroll', putBack, {passive: true});
-  for (const gesture of SCROLL_GESTURES) {
-    window.addEventListener(gesture, end, LISTEN_EARLY);
-  }
-  return stop;
 }
 
 /** The cell `selector` finds focus in, within `list`, or `undefined` when focus is elsewhere. */

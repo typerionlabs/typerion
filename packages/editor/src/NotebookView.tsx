@@ -91,7 +91,7 @@ import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {RuntimeFrame} from '#/RuntimeFrame.tsx';
 import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
-import {useSavedInstall} from '#/savedInstall.ts';
+import {holdScroll, useSavedInstall} from '#/savedInstall.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
 import {useSqlQueryProblems} from '#/sqlQueryChecks.ts';
 import type {SqlQueryProblems} from '#/sqlQueryChecks.ts';
@@ -143,7 +143,7 @@ import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
 import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {DraftCheckReadiness, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
-import type {DraftIdentity, NotebookStore} from '#/types/host.ts';
+import type {DraftIdentity, NotebookChange, NotebookStore} from '#/types/host.ts';
 import type {CellLanguageService} from '#/types/language.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks, CitationSources} from '#/types/source.ts';
@@ -199,6 +199,8 @@ type NotebookChecking = {
   restoringCells: Set<string>;
   restoreRuntime: RuntimeHost | undefined;
   presentation: NotebookMode;
+  hasReaderActivity: boolean;
+  retiredPreviewCells: Set<string>;
   admittedRuntime: RuntimeHost | undefined;
   admittedNames: ReadonlySet<string>;
   admittedCells: readonly RunCell[];
@@ -330,12 +332,16 @@ type ArticleSnapshot = {
 
 type PresentationPage = {
   readonly notebookId: string;
+  readonly notebookStore: NotebookStore;
   readonly store: EditorStore;
   readonly checking: RefObject<NotebookChecking>;
   readonly runtime: RefObject<RuntimeHost | undefined>;
+  readonly runs: RunStore;
+  readonly listRef: RefObject<HTMLElement | null>;
+  readonly retireSavedCells: () => void;
   readonly templates: RefObject<Map<string, PreparedTextTemplate>>;
   readonly readNotebook: () => Notebook;
-  readonly runNotebook: () => Promise<void>;
+  readonly runNotebook: (trigger: 'load' | 'edit', targets: readonly string[]) => Promise<void>;
   readonly mode: NotebookMode;
   readonly setMode: (mode: NotebookMode) => void;
   readonly onAdmissionChange: (mode: NotebookMode) => void;
@@ -710,35 +716,49 @@ export function NotebookView({
   };
   useEffect(() => language.attach(languagePage));
 
+  const retireCellRuntime = (cellName: string): void => {
+    runs.update(current => removeRunCell(current, cellName));
+    readRunAnnouncer(runs).forget([cellName]);
+    runtimeRef.current?.dropCells([cellName]);
+  };
+  const retireSavedCells = (): void => {
+    for (const name of checkingRef.current.retiredPreviewCells) {
+      retireCellRuntime(name);
+    }
+    checkingRef.current.retiredPreviewCells.clear();
+  };
+
   const authoringPage: AuthoringPage = {
     notebookId,
     readState: () => store.getState(),
     dispatch,
     readSource: cellName => sourcesRef.current.get(cellName),
     writeSource: (cellName, source) => {
-      if (source === undefined) {
-        sourcesRef.current.delete(cellName);
-        templatesRef.current.delete(cellName);
-        checkingRef.current.restoringCells.delete(cellName);
-        checkingRef.current.heldDataTargets.delete(cellName);
-        const pending = checkingRef.current.running;
-        pending?.targets.delete(cellName);
-        if (pending?.pressedIn === cellName) {
-          pending.pressedIn = undefined;
-          pending.trigger = 'edit';
-        }
-        const rows = readCurrentRows();
-        for (const cellId of checkingRef.current.editedDataCellIds) {
-          if (!rows?.some(row => row.id === cellId)) {
-            checkingRef.current.editedDataCellIds.delete(cellId);
-          }
-        }
-        runs.update(current => removeRunCell(current, cellName));
-        readRunAnnouncer(runs).forget([cellName]);
-        runtimeRef.current?.dropCells([cellName]);
-      } else {
+      if (source !== undefined) {
         sourcesRef.current.set(cellName, source);
+        return;
       }
+      sourcesRef.current.delete(cellName);
+      templatesRef.current.delete(cellName);
+      checkingRef.current.restoringCells.delete(cellName);
+      checkingRef.current.heldDataTargets.delete(cellName);
+      const pending = checkingRef.current.running;
+      pending?.targets.delete(cellName);
+      if (pending?.pressedIn === cellName) {
+        pending.pressedIn = undefined;
+        pending.trigger = 'edit';
+      }
+      const rows = readCurrentRows();
+      for (const cellId of checkingRef.current.editedDataCellIds) {
+        if (!rows?.some(row => row.id === cellId)) {
+          checkingRef.current.editedDataCellIds.delete(cellId);
+        }
+      }
+      if (mode === 'read') {
+        checkingRef.current.retiredPreviewCells.add(cellName);
+        return;
+      }
+      retireCellRuntime(cellName);
     },
     moveCellName: (from, to) => {
       moveKey(sourcesRef.current, from, to);
@@ -923,12 +943,16 @@ export function NotebookView({
   };
   const presentation = useNotebookPresentation({
     notebookId,
+    notebookStore,
     store,
     checking: checkingRef,
     runtime: runtimeRef,
+    runs,
+    listRef,
+    retireSavedCells,
     templates: templatesRef,
     readNotebook,
-    runNotebook: () => runNotebook(undefined, 'load'),
+    runNotebook: (trigger, targets) => runNotebook(undefined, trigger, targets),
     mode,
     setMode,
     onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
@@ -983,6 +1007,8 @@ export function NotebookView({
       onRenewed: names => {
         if (mode === 'edit') {
           void runNotebook(undefined, 'edit', names);
+        } else {
+          presentation.noteRenewed(names);
         }
       },
       listRef,
@@ -1127,13 +1153,21 @@ export function NotebookView({
           runs.update(current => askToStop(current, cell.name));
           runtimeRef.current?.stopCell(cell.name);
         },
-        onControlChange: (controlId, value) =>
-          changeReaderControl(runtimeRef.current, runs, cell.name, controlId, value),
+        onControlChange: (controlId, value) => {
+          checkingRef.current.hasReaderActivity = true;
+          changeReaderControl(runtimeRef.current, runs, cell.name, controlId, value);
+        },
         onQueryTable: queryTable,
         onRedrawChart: redrawChart,
         onInspectValue: inspectValue,
-        onPickRows: rowIds => pickRows(runtimeRef.current, runs, cell.name, rowIds),
-        onMatchRows: match => matchRows(runtimeRef.current, runs, cell.name, match)
+        onPickRows: rowIds => {
+          checkingRef.current.hasReaderActivity = true;
+          return pickRows(runtimeRef.current, runs, cell.name, rowIds);
+        },
+        onMatchRows: match => {
+          checkingRef.current.hasReaderActivity = true;
+          return matchRows(runtimeRef.current, runs, cell.name, match);
+        }
       }}
     />
   );
@@ -1153,12 +1187,21 @@ export function NotebookView({
     },
     onRunCell: cellName => void runNotebook(cellName, 'press'),
     onStopCell,
-    onControlChange,
+    onControlChange: (cellName, controlId, value) => {
+      checkingRef.current.hasReaderActivity = true;
+      onControlChange(cellName, controlId, value);
+    },
     onQueryTable: queryTable,
     onRedrawChart: redrawChart,
     onInspectValue: inspectValue,
-    onPickRows,
-    onMatchRows,
+    onPickRows: (cellName, rowIds) => {
+      checkingRef.current.hasReaderActivity = true;
+      return onPickRows(cellName, rowIds);
+    },
+    onMatchRows: (cellName, match) => {
+      checkingRef.current.hasReaderActivity = true;
+      return onMatchRows(cellName, match);
+    },
     onRetry: () => void retryRuntime()
   };
   const preloadDraftPython = (): void => {
@@ -1232,8 +1275,14 @@ export function NotebookView({
       </div>
     )
   };
+  const notePreviewActivity = (event: {target: EventTarget}): void =>
+    notePreviewGesture(event, mode, listRef.current, checkingRef);
   return (
-    <div onClickCapture={readCitationClick(mode, sourceNavigation.onCitationClick)}>
+    <div
+      onClickCapture={readCitationClick(mode, sourceNavigation.onCitationClick)}
+      onPointerDownCapture={notePreviewActivity}
+      onKeyDownCapture={notePreviewActivity}
+    >
       <NotebookFrame
         frame={frame}
         renderFrame={renderFrame}
@@ -1244,7 +1293,7 @@ export function NotebookView({
         readNotebook={readNotebook}
         runAll={() => runNotebook(undefined, 'press')}
         focusTitle={focusTitle}
-        applySaved={applySaved}
+        applySaved={(saved, by) => presentation.followSaved(() => applySaved(saved, by))}
         readRestore={readRestore}
         diagrams={diagramGate}
       />
@@ -1962,6 +2011,8 @@ function useNotebookPresentation(page: PresentationPage): {
   readonly onModeChange: (mode: NotebookMode) => void;
   readonly onUpdate: () => void;
   readonly noteEdit: () => void;
+  readonly noteRenewed: (names: readonly string[]) => void;
+  readonly followSaved: (apply: () => 'applied' | 'rebuild') => 'applied' | 'rebuild';
 } {
   const {checking, runtime, mode, setMode, onAdmissionChange} = page;
   const idPrefix = useId();
@@ -1972,6 +2023,32 @@ function useNotebookPresentation(page: PresentationPage): {
   const [isStale, setIsStale] = useState(false);
   // Several edits of one install, or of one stale turn, announce the line once.
   const isStaleAnnounced = useRef(false);
+
+  const follow = useRef({isBusy: false, shouldFollow: false, isInstalling: false, shouldWaitForPress: false});
+
+  const renewed = useRef(new Set<string>());
+  const stopScrollHold = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => stopScrollHold.current?.(), []);
+  const noteEdit = (): void => {
+    if (mode !== 'read' || follow.current.isInstalling || isStaleAnnounced.current) {
+      return;
+    }
+    isStaleAnnounced.current = true;
+    setIsStale(true);
+    announce(STALE_PREVIEW);
+  };
+  const hearSavedChange = useEffectEvent((change: NotebookChange | undefined): void => {
+    if (change === undefined || change.notebookId !== page.notebookId) {
+      return;
+    }
+    if (!('isMissed' in change) && change.by === undefined) {
+      return;
+    }
+    if (mode === 'read' && !checkIsIdlePreview(page)) {
+      follow.current.shouldWaitForPress = true;
+    }
+  });
+  useEffect(() => page.notebookStore.subscribe(hearSavedChange), [page.notebookStore]);
 
   useEffect(() => {
     const host = runtime.current;
@@ -1990,28 +2067,72 @@ function useNotebookPresentation(page: PresentationPage): {
     }
   }, [mode, runtime, checking]);
 
+  const markCurrent = (): void => {
+    renewed.current.clear();
+    isStaleAnnounced.current = false;
+    setIsStale(false);
+  };
+  const followPreview = async (): Promise<void> => {
+    const owner = checking.current;
+    if (follow.current.isBusy || !owner.isOpen) {
+      return;
+    }
+    follow.current.isBusy = true;
+    follow.current.shouldFollow = false;
+    const {openings} = owner;
+    try {
+      const didRefresh = await enterPreview(
+        page,
+        idPrefix,
+        setSnapshot,
+        'follow',
+        Array.from(renewed.current),
+        () => checkIsPreviewUndisturbed(page)
+      );
+      if (didRefresh) {
+        markCurrent();
+      } else {
+        noteEdit();
+      }
+    } catch {
+      if (checkIsOpeningCurrent(owner, openings)) {
+        noteEdit();
+      }
+    } finally {
+      follow.current.isBusy = false;
+      if (follow.current.shouldFollow && checkIsIdlePreview(page)) {
+        void followPreview();
+      }
+    }
+  };
   /** Prepares Preview of the notebook as the editor holds it, as entering Preview does. */
   const preview = async (): Promise<void> => {
     const owner = checking.current;
-    if (isPreparing || !owner.isOpen) {
+    if (follow.current.isBusy || !owner.isOpen) {
       return;
     }
+    follow.current.isBusy = true;
     blurAuthorInput();
-    const {openings} = owner;
     setIsPreparing(true);
+    const {openings} = owner;
+    follow.current.shouldFollow = false;
     setProblem(undefined);
     try {
-      await enterPreview(page, idPrefix, setSnapshot);
-      isStaleAnnounced.current = false;
-      setIsStale(false);
+      await enterPreview(page, idPrefix, setSnapshot, 'press', [], () => true);
+      markCurrent();
+      follow.current.shouldWaitForPress = false;
     } catch (error) {
       if (checkIsOpeningCurrent(owner, openings)) {
         onAdmissionChange('edit');
         setProblem(error instanceof Error ? error.message : String(error));
       }
     } finally {
+      follow.current.isBusy = false;
       if (checkIsOpeningCurrent(owner, openings)) {
         setIsPreparing(false);
+      }
+      if (follow.current.shouldFollow && checkIsIdlePreview(page)) {
+        void followPreview();
       }
     }
   };
@@ -2024,6 +2145,7 @@ function useNotebookPresentation(page: PresentationPage): {
       return;
     }
     blurAuthorInput();
+    page.retireSavedCells();
     onAdmissionChange('edit');
     setMode('edit');
     setProblem(undefined);
@@ -2037,14 +2159,39 @@ function useNotebookPresentation(page: PresentationPage): {
     isStale: mode === 'read' && isStale,
     onModeChange: next => void changeMode(next),
     onUpdate: () => void preview(),
-    noteEdit: () => {
-      if (mode !== 'read' || isStaleAnnounced.current) {
-        return;
+    noteEdit,
+    noteRenewed: names => {
+      for (const name of names) {
+        renewed.current.add(name);
       }
-      isStaleAnnounced.current = true;
-      setIsStale(true);
-      // A line that mounts holding its words often goes unread, so it's announced as it appears.
-      announce(STALE_PREVIEW);
+    },
+    followSaved: apply => {
+      const canFollow =
+        mode === 'read' &&
+        !isStaleAnnounced.current &&
+        !follow.current.shouldWaitForPress &&
+        (follow.current.isBusy ? checkIsPreviewUndisturbed(page) : checkIsIdlePreview(page));
+      const scrollY = window.scrollY;
+      follow.current.isInstalling = true;
+      try {
+        const result = apply();
+        if (result === 'applied' && mode === 'read') {
+          if (canFollow) {
+            stopScrollHold.current?.();
+            stopScrollHold.current = holdScroll(scrollY, page.listRef.current, () => {
+              stopScrollHold.current = undefined;
+            });
+            follow.current.shouldFollow = true;
+            void followPreview();
+          } else {
+            follow.current.isInstalling = false;
+            noteEdit();
+          }
+        }
+        return result;
+      } finally {
+        follow.current.isInstalling = false;
+      }
     }
   };
 }
@@ -2082,6 +2229,8 @@ function useNotebookOpening(
   const templatesRef = useRef(openingTemplates);
   const sourcesRef = useRef(readSources(notebook));
   const checkingRef = useRef<NotebookChecking>({
+    hasReaderActivity: false,
+    retiredPreviewCells: new Set(),
     latest: undefined,
     sharedNames: new Map(),
     timer: undefined,
@@ -2786,12 +2935,53 @@ function checkIsAuthorInput(element: Element | null): element is HTMLElement {
   return element instanceof HTMLElement && (element.matches('input, textarea') || element.isContentEditable);
 }
 
+/** @sideEffect Keeps a reader gesture from yielding this Preview to a saved update. */
+function notePreviewGesture(
+  event: {target: EventTarget},
+  mode: NotebookMode,
+  list: HTMLElement | null,
+  checking: RefObject<NotebookChecking>
+): void {
+  if (mode === 'read' && event.target instanceof Node && list?.contains(event.target)) {
+    checking.current.hasReaderActivity = true;
+  }
+}
+
+function checkIsPreviewUndisturbed(page: PresentationPage): boolean {
+  const active = document.activeElement;
+  return (
+    !page.checking.current.hasReaderActivity &&
+    window.getSelection()?.isCollapsed !== false &&
+    !(active instanceof Element && page.listRef.current?.contains(active)) &&
+    page.checking.current.presentation === 'read'
+  );
+}
+
+function checkIsIdlePreview(page: PresentationPage): boolean {
+  const run = page.runs.read();
+  return (
+    checkIsPreviewUndisturbed(page) &&
+    page.checking.current.running === undefined &&
+    run.preparing.size === 0 &&
+    run.pendingRunId === undefined &&
+    [...run.cells.values()].every(
+      cell =>
+        cell.status !== 'running' &&
+        cell.picks.revision === 0 &&
+        cell.controls.every(control => control.kind !== 'play' || !control.isPlaying)
+    )
+  );
+}
+
 /** @sideEffect Prepares and admits one exact draft, then commits only its still-current opening. */
 async function enterPreview(
   page: PresentationPage,
   idPrefix: string,
-  publish: (snapshot: ArticleSnapshot) => void
-): Promise<void> {
+  publish: (snapshot: ArticleSnapshot) => void,
+  intent: 'press' | 'follow',
+  targets: readonly string[],
+  checkCanRefresh: () => boolean
+): Promise<boolean> {
   const owner = page.checking.current;
   const {openings, editCount} = owner;
   const state = page.store.getState();
@@ -2799,19 +2989,27 @@ async function enterPreview(
   if (shape === undefined) {
     throw new Error('This notebook is no longer open.');
   }
+  const requireCurrent = (): void => {
+    if (!checkIsCurrentPreview(owner, openings, editCount, shape, page.store, page.notebookId)) {
+      throw new Error('The notebook changed. Open Preview again.');
+    }
+  };
   const document = page.readNotebook();
   const cells = readPreviewCells(document, selectRows(state));
   const previous = readCachedTemplates(cells, page.templates.current);
   const text = await prepareArticleText({cells, references: document.references, idPrefix, previous});
-  if (!checkIsCurrentPreview(owner, openings, editCount, shape, page.store, page.notebookId)) {
-    throw new Error('The notebook changed. Open Preview again.');
+  requireCurrent();
+  if (!checkCanRefresh()) {
+    return false;
   }
+  page.retireSavedCells();
   page.onAdmissionChange('read');
   if (owner.lastRunEditCount !== editCount) {
-    await page.runNotebook();
+    await page.runNotebook(intent === 'follow' ? 'edit' : 'load', targets);
   }
-  if (!checkIsCurrentPreview(owner, openings, editCount, shape, page.store, page.notebookId)) {
-    throw new Error('The notebook changed. Open Preview again.');
+  requireCurrent();
+  if (!checkCanRefresh()) {
+    return false;
   }
   rememberPreparedTemplates(cells, text.templates, page.templates.current);
   const admission = readRunAdmission(owner.latest?.plan);
@@ -2822,6 +3020,7 @@ async function enterPreview(
     imports: admission?.imports
   });
   page.setMode('read');
+  return true;
 }
 
 function readPreviewCells(notebook: Notebook, rows: readonly CellRow[]): readonly ArticleCell[] {

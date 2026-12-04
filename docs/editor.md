@@ -594,7 +594,18 @@ resumes requests held by that data, using the latest edits to their other inputs
 control values.
 
 In Edit, executable changes from a newer saved notebook run changed and added cells with their
-readers, without restarting unrelated bodies. In Preview, saved updates wait for Update preview.
+readers, without restarting unrelated bodies. An idle Preview follows saved updates in place through
+the same preparation path, running only renewed cells and their readers and holding its scroll until
+the reader moves. It adds no loading line or new success message.
+
+Idle means no pointer or keyboard gesture in Preview's cells, and no control or pick changed in this
+notebook opening, no selected page text, no focus inside the cell list, and no preparing, queued or
+running request, active playback or retained table pick. A reader gesture conservatively keeps this
+opening under manual control, even if the reader returns a control to its default. A non-idle Preview
+keeps the existing stale notice and Update preview button, including outputs of removed cells until
+the reader updates. The gate observes the store's existing notices when they arrive, before a busy
+run can postpone installation. It adds no polling or network subscription.
+
 Presentation-only changes keep existing output. Changes only to saved package and resolved pins
 recheck without running cells. A requested package-dependent run uses the updated pins.
 
