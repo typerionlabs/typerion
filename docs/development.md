@@ -241,8 +241,9 @@ Matplotlib zoom in Chromium and WebKit. `chartGestures.touch.spec.ts` proves pho
 held brushing, pinch zoom, hints and reset through the real language lanes.
 The reader's recording regression checks that a figure draw failure remains a failed-cell fact with an
 error string, without pinning the message's wording or punctuation.
-Reader-island fixtures record in Chromium, matching the publishing recorder, then exercise the saved
-page in each target engine. Firefox and WebKit reader checks do not run the recorder in those engines.
+Reader-island and recording fixtures produce records in Chromium, matching the publishing recorder,
+then exercise the saved page in each target engine. Firefox and WebKit checks consume those records
+rather than running the recorder in those engines.
 Formula paint checks respect a face's `font-display: block` period. Its fallback boxes have geometry,
 but its glyphs are not painted.
 `CellEditor.browser.test.tsx`, `lib/nearScreen.test.ts` and `NotebookArticle.browser.test.tsx` also run

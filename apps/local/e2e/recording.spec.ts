@@ -3,13 +3,15 @@
  * that comes back holds each cell's first result and each frame's height at any width.
  */
 
+import {chromium} from '@playwright/test';
 import type {BrowserContext, Page} from '@playwright/test';
+import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
 import {preparePageRecording, recordPage} from '@typerionlabs/run/record';
 import type {RecordedPage} from '@typerionlabs/runtime/page-recorder';
 
 import {BASE_URL, E2E_PORT} from '../playwright.config.ts';
 import type {RecordingWindow} from './recording.fixture.tsx';
-import {expect, test} from './test.fixture.ts';
+import {expect, test as base} from './test.fixture.ts';
 
 /*
  * Types.
@@ -101,6 +103,28 @@ const SQL_VARIANTS = {
 /*
  * Tests.
  */
+
+// Published readers consume Chromium-produced records, independently of their own engine.
+const test = base.extend({
+  page: async ({page, browser}, provide) => {
+    if (browser.browserType().name() === 'chromium') {
+      await provide(page);
+      return;
+    }
+    const recorder = await chromium.launch({channel: 'chromium'});
+    try {
+      const context = await recorder.newContext({baseURL: BASE_URL});
+      await cacheTestAssets({context});
+      try {
+        await provide(await context.newPage());
+      } finally {
+        reportTestAssets({context});
+      }
+    } finally {
+      await recorder.close();
+    }
+  }
+});
 
 test('a recorded library page answers every cell’s first result and each view’s height at its width', async ({
   page
