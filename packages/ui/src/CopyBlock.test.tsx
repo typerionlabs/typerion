@@ -116,7 +116,7 @@ test('each copy is announced once and restarts its brief confirmation', async ()
   await expect.poll(() => status.textContent).toBe('');
 });
 
-test('a long linked address truncates without losing its destination, name or clipboard value', async () => {
+test('a long linked address wraps fully beside its top-aligned copy control', async () => {
   await page.viewport(320, 640);
   const url = `https://example.com/@milo/${'notebook-'.repeat(20)}`;
   const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
@@ -128,7 +128,15 @@ test('a long linked address truncates without losing its destination, name or cl
   const link = screen.getByRole('link', {name: url});
   await expect.element(link).toHaveAttribute('href', url);
   await expect.element(link).toHaveAttribute('target', '_blank');
-  expect(getComputedStyle(link.element()).textOverflow).toBe('ellipsis');
+  const range = document.createRange();
+  range.selectNodeContents(link.element());
+  expect(range.getClientRects().length).toBeGreaterThan(1);
+  expect(link.element().scrollWidth).toBeLessThanOrEqual(link.element().clientWidth);
+  expect(link.element().scrollHeight).toBeLessThanOrEqual(link.element().clientHeight);
+  const control = screen.getByRole('button', {name: 'Copy', exact: true}).element().getBoundingClientRect();
+  const address = link.element().getBoundingClientRect();
+  expect(control.left).toBeGreaterThanOrEqual(address.right);
+  expect(control.bottom).toBeLessThan(address.bottom);
   expect(screen.container.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   link.element().focus();
   await userEvent.keyboard('{Tab}');
