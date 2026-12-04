@@ -223,6 +223,41 @@ describe('attachSvgPicking', () => {
     }
   });
 
+  test.each([
+    {
+      renderer: 'ggplot2',
+      mark: '<circle data-series="dry" cx="160" cy="70" r="8" fill="#336699"/>'
+    },
+    {
+      renderer: 'Matplotlib',
+      mark: '<defs><path id="dry-dot" d="M-5,0 L0,-5 L5,0 L0,5 Z"/></defs><use data-series="dry" href="#dry-dot" x="160" y="70" fill="#336699"/>'
+    }
+  ])('$renderer color picks keep the selected legend and marks at authored strength', ({mark}) => {
+    const root = createSvgRoot(
+      SERIES_MARKUP.replace(
+        '<rect data-series="dry" x="130" y="30" width="60" height="80" fill="#336699"/>',
+        mark
+      )
+    );
+    const selected = root.querySelector<SVGElement>('[data-series="dry"]')!;
+    selected.style.opacity = '0.6';
+    const picking = attachSvgPicking(root, SERIES_MAP, SERIES_PICK, vi.fn(), () => undefined);
+    try {
+      picking.show([{kind: 'categories', categories: ['Dry']}]);
+      expect(getComputedStyle(root.querySelector('[data-legend="dry"]')!).opacity).toBe('1');
+      expect(getComputedStyle(root.querySelector('[data-key="dry"]')!).opacity).toBe('1');
+      expect(getComputedStyle(selected).opacity).toBe('0.6');
+      expect(getComputedStyle(root.querySelector('[data-series="wet"]')!).opacity).toBe('0.35');
+      expect(getComputedStyle(root.querySelector('[data-legend="wet"]')!).opacity).toBe('0.35');
+      picking.show([{kind: 'all'}]);
+      expect(getComputedStyle(selected).opacity).toBe('0.6');
+      expect(getComputedStyle(root.querySelector('[data-series="wet"]')!).opacity).toBe('1');
+    } finally {
+      picking.dispose();
+      root.remove();
+    }
+  });
+
   test('text-only legends select their labels without guessing a filled mark category', () => {
     const root = createSvgRoot(SERIES_MARKUP);
     const map = {...SERIES_MAP, legend: {...SERIES_MAP.legend, colors: []}};

@@ -9,6 +9,7 @@ import {
   attachPicking,
   checkBoxesOverlap,
   checkIsClick,
+  createCategoryPainter,
   findLegendEntry
 } from '#/sandbox/display/chartPicking.ts';
 import type {AxisMap, ChartPicking, PickPanel, PickSurface, StepAt} from '#/sandbox/display/chartPicking.ts';
@@ -32,7 +33,7 @@ const SWATCH_ROW_LINES = 3;
 const SWATCH_LINES = 1.6;
 
 const SWATCH_STEPS = [0.6, 1.2, 1.8, 2.4] as const;
-const FILLED_SHAPES = 'svg path, svg rect, svg polygon, svg circle, svg ellipse';
+const FILLED_SHAPES = 'svg path, svg rect, svg polygon, svg circle, svg ellipse, svg use';
 const LEGEND_SHAPES = `${FILLED_SHAPES}, svg line, svg polyline`;
 const HEX_COLOR = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
 const RGB_COLOR = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/;
@@ -58,11 +59,19 @@ export function attachSvgPicking(
       panels.push(panel);
     }
   }
+  const legend = computeSvgLegend(root, map.legend);
   const surface: PickSurface = {
     panels: () => panels.map(panel => readPanel(root, map, panel)),
-    legend: computeSvgLegend(root, map.legend)
+    legend
   };
-  return attachPicking(root, surface, pick, onPick, readStepped);
+  const picking = attachPicking(root, surface, pick, onPick, readStepped);
+  return {
+    show: picking.show,
+    dispose: () => {
+      picking.dispose();
+      legend.restore();
+    }
+  };
 }
 
 /**
@@ -95,12 +104,17 @@ export function computeSvgAxisMap(axis: SvgAxisMap, toLocal: (at: number) => num
 }
 
 /** A text-only legend can pick labels without guessing a series from its paint. */
-function computeSvgLegend(root: HTMLElement, legend: SvgLegend | undefined): PickSurface['legend'] {
+function computeSvgLegend(
+  root: HTMLElement,
+  legend: SvgLegend | undefined
+): PickSurface['legend'] & {restore: () => void} {
   if (legend === undefined) {
     const empty: readonly never[] = [];
     return {
       categories: () => empty,
       entries: () => empty,
+      paint: () => undefined,
+      restore: () => undefined,
       listen: () => undefined,
       drag: undefined
     };
@@ -113,6 +127,7 @@ function computeSvgLegend(root: HTMLElement, legend: SvgLegend | undefined): Pic
     categories: () => legend.categories,
     entries,
     drag,
+    ...computeSvgPaint(root, legend.categories, entries(), series),
     listen: (onClick, signal) => {
       const press = {x: 0, y: 0};
       root.addEventListener(
@@ -168,6 +183,43 @@ function computeSvgSeries(
     }
   }
   return series;
+}
+
+/** @sideEffect Maps rendered marks and legend labels to their recorded categories. */
+function computeSvgPaint(
+  root: HTMLElement,
+  categories: readonly ChartCategory[],
+  entries: readonly (readonly Element[])[],
+  series: ReadonlyMap<string, ChartCategory>
+) {
+  const painted = new Map<SVGElement, ChartCategory>();
+  for (const shape of root.querySelectorAll<SVGElement>(LEGEND_SHAPES)) {
+    const category = readSvgCategory(shape, series);
+    if (category !== undefined) {
+      painted.set(shape, category);
+    }
+  }
+  for (const [index, elements] of entries.entries()) {
+    const category = categories[index];
+    if (category !== undefined) {
+      for (const element of elements) {
+        painted.set(element as SVGElement, category);
+      }
+    }
+  }
+  return createCategoryPainter(painted);
+}
+
+/** @sideEffect Reads a rendered mark's category, excluding reusable definitions. */
+function readSvgCategory(
+  shape: SVGElement,
+  series: ReadonlyMap<string, ChartCategory>
+): ChartCategory | undefined {
+  if (shape.closest('defs, clipPath, mask, pattern, symbol') !== null) {
+    return undefined;
+  }
+  const style = getComputedStyle(shape);
+  return series.get(computeRgb(style.fill) ?? '') ?? series.get(computeRgb(style.stroke) ?? '');
 }
 
 function computeSvgSeriesDrag(

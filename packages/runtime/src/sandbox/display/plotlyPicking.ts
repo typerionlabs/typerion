@@ -6,6 +6,7 @@
  */
 
 import {checkIsSamePick, clampPick, computeBinRange} from '#/lib/chartPick.ts';
+import {UNPICKED_OPACITY} from '#/sandbox/display/chartPicking.ts';
 import type {ChartPicking} from '#/sandbox/display/chartPicking.ts';
 import type {PlotlyElement, PlotlyRelayout} from '#/sandbox/display/plotlyGestures.ts';
 import type {PlotlyPointIdentity} from '#/sandbox/display/plotlyPointIdentity.ts';
@@ -62,9 +63,6 @@ export type PlottedElement = PlotlyElement & {
 /*
  * Constants.
  */
-
-/** How faint a series a pick leaves out draws, as a Vega legend's does. */
-const UNPICKED_OPACITY = 0.25;
 
 /** A category's band reaches half a step either side of its place on the axis. */
 const HALF_BAND = 0.5;
@@ -187,6 +185,16 @@ export function attachPlotlyPicking(
       )
     );
   };
+  const paintLegend = (): void => {
+    if (state.isDisposed) {
+      return;
+    }
+    const part = state.shown[pick.channels.indexOf('color')];
+    if (part !== undefined) {
+      dimPlotlyLegend(plot, part);
+    }
+  };
+  plot.on('plotly_afterplot', paintLegend);
   plot.on('plotly_selected', selected);
   // A click deselects in plotly.js, but on a pick of points a click adds or lets go of one mark, so only
   // a pick along an axis clears with it. Escape and "Show data" clear a pick of points.
@@ -211,8 +219,19 @@ export function attachPlotlyPicking(
       state.pending = undefined;
       plot.removeListener('plotly_selected', selected);
       plot.removeListener('plotly_deselect', deselected);
+      plot.removeListener('plotly_afterplot', paintLegend);
     }
   };
+}
+
+/** @sideEffect Dims native legend groups without changing Plotly's visibility controls. */
+function dimPlotlyLegend(plot: HTMLElement, part: ChartPickPart): void {
+  const selected = part.kind === 'categories' ? new Set(part.categories.map(String)) : undefined;
+  for (const entry of plot.querySelectorAll<SVGElement>('.legend .traces')) {
+    const category = entry.querySelector('.legendtext')?.textContent ?? undefined;
+    const isPicked = selected === undefined || (category !== undefined && selected.has(category));
+    entry.style.opacity = isPicked ? '' : String(UNPICKED_OPACITY);
+  }
 }
 
 /**
