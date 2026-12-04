@@ -127,9 +127,11 @@ function NotebookDropRow({
       ) : (
         <div className={hostAction}>{action}</div>
       )}
-      {action !== undefined && isDragging && (
+      {action !== undefined && (
         <div className={dropGuide} role="status">
-          <span className={dropMessage}>or drop a .typerion.md file anywhere on this page.</span>
+          {isDragging && (
+            <span className={dropMessage}>or drop a .typerion.md file anywhere on this page.</span>
+          )}
         </div>
       )}
       {children}
@@ -215,6 +217,7 @@ const openHint = css({
   _dropTarget: {display: 'block'}
 });
 
+/** A mounted live region announces file drags without reserving space on the page. */
 const dropGuide = css({
   position: 'fixed',
   inset: 'page.gap',
@@ -225,9 +228,10 @@ const dropGuide = css({
   justifyContent: 'center',
   padding: 'page.gap',
   borderWidth: 'control',
-  borderStyle: 'dashed',
+  borderStyle: 'none',
   borderColor: 'accent',
-  borderRadius: 'card'
+  borderRadius: 'card',
+  '&:not(:empty)': {borderStyle: 'dashed'}
 });
 const dropMessage = css({
   padding: 'cell.inline',

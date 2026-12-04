@@ -188,15 +188,19 @@ test('the drop guide survives nested file drags without moving the actions', asy
   );
   const action = screen.getByRole('link', {name: 'Agent', exact: true});
   const before = action.element().getBoundingClientRect().toJSON();
+  const guide = screen.getByRole('status');
+  await expect.element(guide).toBeEmptyDOMElement();
+  const region = guide.element();
   const dataTransfer = new DataTransfer();
   dataTransfer.items.add(new File([''], 'notebook.typerion.md'));
   for (const type of ['dragenter', 'dragenter', 'dragleave']) {
     document.body.dispatchEvent(new DragEvent(type, {bubbles: true, dataTransfer}));
   }
-  await expect.element(screen.getByRole('status')).toBeVisible();
+  await expect.element(guide).toHaveTextContent('or drop a .typerion.md file anywhere on this page.');
   expect(action.element().getBoundingClientRect().toJSON()).toEqual(before);
   document.body.dispatchEvent(new DragEvent('dragleave', {bubbles: true, dataTransfer}));
-  await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+  await expect.element(guide).toBeEmptyDOMElement();
+  expect(guide.element()).toBe(region);
 });
 
 test('the drop hint shows only where a pointer can drag files', async () => {
