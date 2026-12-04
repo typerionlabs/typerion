@@ -459,7 +459,7 @@ describe('chart limits in a display frame', () => {
 });
 
 describe('a cell’s figure', () => {
-  test('travels with its result, one face per cell, and a chart with no $schema fails in words', async () => {
+  test('travels with its result and refuses a second face or an incomplete spec', async () => {
     const results = await runFixture(startRuntime(), 'figures');
 
     expect(Object.fromEntries(results.map(result => [result.name, result]))).toMatchObject({
@@ -477,10 +477,7 @@ describe('a cell’s figure', () => {
           /^Error: This cell already shows an SVG\. Put the chart in its own cell\./
         )
       },
-      unschemed: {
-        type: 'cell-failed',
-        error: expect.stringMatching(/^TypeError: chart takes a Vega-Lite spec, with its \$schema\./)
-      }
+      unschemed: {type: 'cell-failed'}
     });
   });
 

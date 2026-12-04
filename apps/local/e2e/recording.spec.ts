@@ -3,6 +3,8 @@
  * that comes back holds each cell's first result and each frame's height at any width.
  */
 
+import {readFile} from 'node:fs/promises';
+
 import {chromium} from '@playwright/test';
 import type {BrowserContext, Page} from '@playwright/test';
 import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
@@ -93,6 +95,7 @@ chart({$schema: 'https://vega.github.io/schema/vega-lite/v6.json',
 
 const SQL_VARIANTS = {
   saved: SQL_NOTEBOOK,
+  schemaFree: SQL_NOTEBOOK.replace("$schema: 'https://vega.github.io/schema/vega-lite/v6.json',", ''),
   random: SQL_NOTEBOOK.replace('count(*) as found', 'count(*) + random() as found'),
   network: SQL_NOTEBOOK.replace(
     /```csv[\s\S]*?```/,
@@ -182,12 +185,13 @@ test('a recording names an undrawn figure even when Python and its consumers fin
   ).toBeVisible({timeout: VALUES_RECORD_MS});
 });
 
-for (const variant of ['saved', 'random', 'network'] as const) {
+for (const variant of ['saved', 'schemaFree', 'random', 'network'] as const) {
   test(`a SQL-fed chart records and first-paints only its deterministic answer: ${variant}`, async ({
     page,
     browser
   }) => {
     test.setTimeout(RUN_MS + RECORD_MS);
+    const isDeterministic = ['saved', 'schemaFree'].includes(variant);
     await allowLocalNetwork(page.context());
     await page.route('**/recording-feed', route =>
       route.fulfill({json: [{disc_year: 2006}, {disc_year: 2014}, {disc_year: 2014}]})
@@ -218,13 +222,13 @@ for (const variant of ['saved', 'random', 'network'] as const) {
       status: 'finished',
       display: {
         kind: 'figure',
-        native: {eligibility: {isEligible: variant === 'saved'}}
+        native: {eligibility: {isEligible: isDeterministic}}
       }
     });
     if (chart?.status !== 'finished' || chart.display?.kind !== 'figure') {
       throw new Error('The SQL-fed chart did not finish.');
     }
-    expect(chart.display.image !== undefined).toBe(variant === 'saved');
+    expect(chart.display.image !== undefined).toBe(isDeterministic);
     const liveDrawing = Promise.withResolvers<void>();
     await page.route(DISPLAY_PAGE, async route => {
       await liveDrawing.promise;
@@ -247,7 +251,7 @@ for (const variant of ['saved', 'random', 'network'] as const) {
         );
         await first.goto(`${BASE_URL}/recording-first`);
         const picture = first.locator('[data-display-cell="chart"] img');
-        if (variant === 'saved') {
+        if (isDeterministic) {
           await expect(picture).toBeVisible();
           expect(await picture.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(
             0
@@ -262,7 +266,7 @@ for (const variant of ['saved', 'random', 'network'] as const) {
       } finally {
         await context.close();
       }
-      if (variant === 'saved') {
+      if (isDeterministic) {
         const figure = page.locator('[data-display-cell="chart"]');
         await expect(figure.locator('img')).toBeVisible();
         const before = await figure.boundingBox();
@@ -280,9 +284,71 @@ for (const variant of ['saved', 'random', 'network'] as const) {
   });
 }
 
+test('a library chart without its schema renders and records identically', async ({page}) => {
+  test.setTimeout(RUN_MS + RECORD_MS);
+  await allowLocalNetwork(page.context());
+  const library = await readFile(
+    new URL('../../../packages/library/src/notebooks/r-imports.typerion.md', import.meta.url),
+    'utf8'
+  );
+  const chart = library.match(/```ts \{#trend[^\n]*\}\n([\s\S]*?)```/)?.[1];
+  if (chart === undefined) {
+    throw new Error('The R imports notebook has no trend chart.');
+  }
+  const text = `---
+typerion: 1
+title: Library chart fixture
+---
+
+\`\`\`ts {#table read=""}
+export const frame = [{day: 'Mon', share: 0.25}, {day: 'Tue', share: 0.75}];
+\`\`\`
+\`\`\`ts {#trend read="output"}
+${chart}
+\`\`\``;
+  await page.route('**/recording-fixture', route =>
+    route.fulfill({contentType: 'text/html', body: RECORDING_DOCUMENT})
+  );
+  await preparePageRecording(page);
+  const first = await recordLibraryChart(page, text, 'explicit');
+  const second = await recordLibraryChart(
+    page,
+    text.replace(/\s*\$schema: 'https:\/\/vega.github.io\/schema\/vega-lite\/v6.json',/, ''),
+    'defaulted'
+  );
+  expect(second.picture.equals(first.picture)).toBe(true);
+  expect(second.sizing).toEqual(first.sizing);
+  expect(second.display.native?.eligibility).toEqual(first.display.native?.eligibility);
+});
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Records a fresh reader and captures its library chart. */
+async function recordLibraryChart(page: Page, text: string, variant: 'explicit' | 'defaulted') {
+  await page.goto('/recording-fixture');
+  await page.waitForFunction(() => 'mountRecording' in window);
+  await page.evaluate(
+    ({text, sandboxOrigin}) => (window as unknown as RecordingWindow).mountRecording(text, sandboxOrigin),
+    {text, sandboxOrigin: `http://recording.localhost:${E2E_PORT + 1}`}
+  );
+  const record = await recordPage(page, {runTimeoutMs: RUN_MS, pictureTimeoutMs: RECORD_MS});
+  expect({
+    stuck: record.stuck,
+    unsized: record.unsized,
+    unfinished: record.manifest.unfinishedOutputs
+  }).toEqual({stuck: [], unsized: [], unfinished: []});
+  const trend = new Map(record.manifest.cells).get('trend');
+  if (trend?.status !== 'finished' || trend.display?.kind !== 'figure') {
+    throw new Error('The library chart did not record its figure.');
+  }
+  expect(trend.display.native).toMatchObject({eligibility: {isEligible: false}});
+  const picture = await page.locator('[data-display-cell="trend"]').screenshot({
+    path: test.info().outputPath(`r261-a-${variant}.png`)
+  });
+  return {display: trend.display, sizing: trend.sizing, picture};
+}
 
 /** @sideEffect Grants Chromium's permission for the sandbox's local origin. */
 async function allowLocalNetwork(context: BrowserContext): Promise<void> {
