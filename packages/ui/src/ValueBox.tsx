@@ -3,10 +3,16 @@ import {useLayoutEffect, useRef} from 'react';
 import type {CSSProperties} from 'react';
 import {Input, useLocale} from 'react-aria-components';
 
-import {useEarlyInput} from '#/earlyInput.ts';
+import {EARLY_VALUE_COMMIT_ATTRIBUTE, takeEarlyValueCommit, useEarlyInput} from '#/earlyInput.ts';
 import {formatControlInput, parseLocaleNumber, readReaderLocale, SERVER_LOCALE} from '#/numberText.ts';
 import {VALUE_BOX_VARS} from '#/theme/controlVars.ts';
 import type {ControlInteraction} from '#/types/controls.ts';
+
+/*
+ * Constants.
+ */
+
+const EARLY_COMMIT_PROPS = {[EARLY_VALUE_COMMIT_ATTRIBUTE]: ''};
 
 /*
  * Components.
@@ -87,7 +93,11 @@ export function ValueBox({
     id,
     early => {
       const input = inputRef.current;
-      if (input !== null && document.activeElement === input) {
+      const committed = takeEarlyValueCommit(id);
+      if (input !== null && document.activeElement === input && early !== committed) {
+        if (committed !== undefined) {
+          commit(committed, readReaderLocale());
+        }
         phase.current = 'editing';
         input.value = early;
         return;
@@ -105,6 +115,7 @@ export function ValueBox({
   const sizeVars = {[VALUE_BOX_VARS.shown]: String(shown.length), [VALUE_BOX_VARS.widest]: String(widest)};
   return (
     <Input
+      {...EARLY_COMMIT_PROPS}
       className={className}
       id={id}
       ref={inputRef}

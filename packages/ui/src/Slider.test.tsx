@@ -171,6 +171,33 @@ test("a number typed before the page hydrates is read in the reader's locale", a
   await expect.element(page.getByRole('slider', {name: 'Speed'})).toHaveValue('1.5');
 });
 
+test('Enter before hydration commits a number even while its box keeps focus', async () => {
+  const server = renderOnServer(<KeptSlider {...SPEED} />);
+  const box = queryServerElement<HTMLInputElement>(server.container, 'input[type="text"]');
+
+  await userEvent.fill(box, '7');
+  await userEvent.keyboard('{Enter}');
+  await server.hydrate();
+
+  await expect.element(page.getByRole('slider', {name: 'Speed'})).toHaveValue('7');
+  await expect.element(page.elementLocator(box)).toHaveFocus();
+});
+
+test('typing after an early Enter starts a new draft rather than committing it on hydration', async () => {
+  const server = renderOnServer(<KeptSlider {...SPEED} />);
+  const box = queryServerElement<HTMLInputElement>(server.container, 'input[type="text"]');
+
+  await userEvent.fill(box, '7');
+  await userEvent.keyboard('{Enter}');
+  await userEvent.fill(box, '8');
+  await server.hydrate();
+
+  await expect.element(page.getByRole('slider', {name: 'Speed'})).toHaveValue('7');
+  await expect.element(page.elementLocator(box)).toHaveValue('8');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(page.getByRole('slider', {name: 'Speed'})).toHaveValue('8');
+});
+
 test('typing still going on as the page hydrates is left for the reader to finish', async () => {
   const server = renderOnServer(<KeptSlider {...SPEED} step={undefined} />);
   const box = queryServerElement<HTMLInputElement>(server.container, 'input[type="text"]');
