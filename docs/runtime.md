@@ -92,12 +92,8 @@ A control change made while a record is showing stays visible and reaches the ce
 live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks
 its axes can hold.
 
-A complete recorded Python or SQL reader keeps its engines stopped until control intent. A
-self-updating custom view declares `data-autoplay` on its HTML element bearing `data-view`. When that
-view enters the viewport, the reader starts its live runtimes without waiting for a control. Reduced
-motion keeps the saved picture until intent. The marker starts no animation itself: the cell still
-owns its loop, reduced-motion response and visibility handling. Offscreen marked views do not trigger
-startup. TypeScript-only readers retain their existing demand-driven startup.
+A complete recorded Python or SQL reader keeps its engines stopped until control intent.
+TypeScript-only readers retain their existing demand-driven startup.
 
 Recorded exports are bounded inspector previews, not runtime inputs. Arrays and objects can be
 truncated, and table records retain formatted display values rather than the original export types.
