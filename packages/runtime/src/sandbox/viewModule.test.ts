@@ -349,6 +349,18 @@ describe('createViewModule', () => {
     );
   });
 
+  test('never defaults a DOM node whose own properties resemble a spec', () => {
+    const face = createCellFace();
+    const module = createUnselectedViewModule(face);
+    const chart = module.chart as (spec: unknown) => void;
+    const node = Object.assign(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), {
+      mark: 'bar',
+      data: {values: [{value: 1}]}
+    });
+    expect(() => chart(node)).toThrow('chart takes a Vega-Lite spec, with its $schema.');
+    expect(face.read()).toBeUndefined();
+  });
+
   test('preserves native boxed scalar serialization rather than inventing object rows', () => {
     const face = createCellFace();
     const module = createUnselectedViewModule(face);

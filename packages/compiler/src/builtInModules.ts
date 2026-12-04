@@ -281,18 +281,30 @@ declare module 'typerion:view' {
   export type LegendEntry = {readonly ink: InkName; readonly label: string};
   /** A legend under the view's element, one swatch and label per entry. Each call replaces the last. */
   export function legend(entries: readonly LegendEntry[]): void;
-  /** A Vega-Lite spec, known by its \`$schema\`. */
-  export type ChartSpec = {readonly $schema: string; readonly [key: string]: unknown};
-  /**
-   * Shows a Vega-Lite chart as this cell's face, in the page's theme. A cell shows one face: a second
-   * \`chart\`, \`svg\`, \`table\` or \`canvas\` is an error.
-   */
-  export function chart(spec: ChartSpec): void;
+  /** A Vega-Lite spec, with an optional \`$schema\` for the pinned version. */
+  export type ChartSpec = {readonly [key: string]: unknown} & (
+    | {readonly $schema: string}
+    | ({readonly $schema?: string} & (
+        | {readonly layer: unknown}
+        | {readonly concat: unknown}
+        | {readonly hconcat: unknown}
+        | {readonly vconcat: unknown}
+        | {readonly facet: unknown}
+        | {readonly repeat: unknown}
+        | {readonly spec: unknown}
+        | {readonly mark: unknown}
+      ) & ({readonly data: unknown} | {readonly encoding: unknown}))
+  );
   /**
    * Shows an Observable Plot figure, as \`Plot.plot\` returns it, as this cell's face, with hover
    * details and "Show data" read from its marks.
    */
   export function chart(figure: SVGSVGElement | HTMLElement): void;
+  /**
+   * Shows a Vega-Lite chart as this cell's face, in the page's theme. A cell shows one face: a second
+   * \`chart\`, \`svg\`, \`table\` or \`canvas\` is an error.
+   */
+  export function chart(spec: ChartSpec): void;
   /**
    * Shows an Observable Plot figure, and lets a reader pick along its axes, through the figure's own
    * scales: a number or time axis gives a range, and a band axis its categories. \`'points'\` gives the

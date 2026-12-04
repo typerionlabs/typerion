@@ -35,6 +35,7 @@ _CSS_TOKENS = re.compile(r"""\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|/\*.*?\*/|[
 _chart_owner = contextvars.ContextVar('typerion_chart_owner', default=None)
 _chart_figures = {}
 _chart_config = None
+_chart_spec_json = None
 _chart_fonts_ready = False
 _plotly_theme_ready = False
 _original_ipython_display = None
@@ -48,10 +49,11 @@ class _ChartDataRefused(ValueError):
 _UNREADABLE_DATA = "This chart's data can't be shown: its plotted values couldn't be read."
 
 
-def configure_chart_runtime(config):
-    """@sideEffect Fix the chart font and palette inputs for this interpreter."""
-    global _chart_config
+def configure_chart_runtime(config, chart_spec_json):
+    """@sideEffect Fix the chart font, palette and spec admission for this interpreter."""
+    global _chart_config, _chart_spec_json
     _chart_config = config
+    _chart_spec_json = chart_spec_json
 
 
 def _prepare_plotly():
@@ -307,29 +309,35 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
     is_matplotlib = figure_module is not None and isinstance(figure, figure_module.Figure)
     is_plotly = plotly_module is not None and isinstance(figure, plotly_module.BaseFigure)
     is_altair = type(figure).__module__.startswith('altair') and hasattr(figure, 'to_dict')
-    if not (is_matplotlib or is_plotly or is_altair):
+    is_spec = (isinstance(figure, dict)
+               and figure.get('$schema', _chart_config['vegaLiteSchema']) == _chart_config['vegaLiteSchema']
+               and any(key in figure for key in ('mark', 'layer', 'concat', 'hconcat', 'vconcat', 'facet', 'repeat', 'spec'))
+               and any(key in figure for key in ('data', 'encoding')))
+    if not (is_matplotlib or is_plotly or is_altair or is_spec):
         raise TypeError('chart supports a Matplotlib or Plotly Figure, or an Altair chart.')
     if alt is not None and not isinstance(alt, str):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
     allowed_picks = ('x', 'y', 'xy', 'color', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color', 'point')
-    if is_altair:
+    if is_altair or is_spec:
         allowed_picks = ('x', 'y', 'xy', 'color', 'point', 'points')
     if pick is not None and pick not in allowed_picks:
         if is_plotly:
             raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'color', 'point' or 'points'.")
-        if is_altair:
+        if is_altair or is_spec:
             raise ValueError("An Altair pick must be 'x', 'y', 'xy', 'color', 'point' or 'points'.")
         raise ValueError("A Matplotlib pick must be 'x', 'y', 'xy', 'color' or 'point'.")
     if label is not None and not isinstance(label, str):
         raise TypeError("A pick's label must be a string.")
     if pick is None and label is not None:
         raise ValueError("chart's label requires a pick.")
-    if is_altair:
+    if is_altair or is_spec:
         if zoom:
             raise ValueError('zoom=True is for Matplotlib figures. An Altair chart zooms with .interactive().')
-        spec = figure.to_dict()
+        spec = dict(figure) if is_spec else figure.to_dict()
+        if '$schema' not in spec:
+            spec = _chart_json.loads(_chart_spec_json(_chart_json.dumps(spec, allow_nan=False)))
         if pick in ('x', 'y', 'xy'):
             _refuse_axisless_altair_pick(spec, pick)
         if alt is not None:

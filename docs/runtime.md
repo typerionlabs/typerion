@@ -49,7 +49,8 @@ live view commits and reports its size. Recorded chart figures use a separate pi
    expected cells but no terminal output fails. `finish` closes the capture and releases working state.
    `dispose` abandons it.
 4. Persist the `manifest` and `assets` returned by `serializeRecordedView(snapshot)`. The version-2
-   JSON manifest uses entry arrays for maps. SVG, Vega-Lite and Plotly figures become separate
+   JSON manifest uses entry arrays for maps. SVG, Vega-Lite (including schema-free specs defaulted to
+   the pinned v6 schema in TypeScript, Python and R) and Plotly figures become separate
    SHA-256-addressed JSON assets. `readRecordedView(manifest, identity, readAsset)` validates the
    source hash and expected cell partition before loading any figure, and answers
    `{snapshot, frames}`. `frames` is `'current'` when the record's frame heights were measured with

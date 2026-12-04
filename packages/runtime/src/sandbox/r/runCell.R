@@ -1773,6 +1773,17 @@
     recorded <- tryCatch({
       capture <- start_native_axis_capture(device)
       value <- withVisible(plot)$value
+      if (is.list(value) && is.null(attr(value, "class")) &&
+          any(c("mark", "layer", "concat", "hconcat", "vconcat", "facet", "repeat", "spec") %in% names(value)) &&
+          any(c("data", "encoding") %in% names(value))) {
+        if (!is.null(alt)) value$description <- alt
+        table_bridge$chart_spec <- to_js(value)
+        spec <- run_table_bridge("spec")
+        if (!is.null(spec) && is.null(pick)) {
+          shown$chart <- spec
+          return(invisible(NULL))
+        }
+      }
       # Read once the plot is made, since a call such as lattice::barchart loads its package.
       restore_lattice <- use_lattice_theme()
       if (inherits(value, "plotly")) {
@@ -2364,7 +2375,9 @@
       result$table <- to_js(run_table_bridge("collect"))
     }
     if (is.null(result$error) && !is.null(shown$chart) && !isTRUE(shown$chart$bound)) {
-      if (!is.null(shown$chart$figureJson)) {
+      if (!is.null(shown$chart$specJson)) {
+        result$vega <- to_js(shown$chart)
+      } else if (!is.null(shown$chart$figureJson)) {
         result$plotly <- to_js(shown$chart)
       } else {
         result$chart <- to_js(shown$chart)
@@ -2434,6 +2447,7 @@
         table_bridge$chart_figure <- NULL
         table_bridge$chart_rows <- NULL
         table_bridge$chart_source <- NULL
+        table_bridge$chart_spec <- NULL
       })
     }, add = TRUE)
     # Kept starts cross as JSON text, which the bridge parses and checks once for the run's controls.

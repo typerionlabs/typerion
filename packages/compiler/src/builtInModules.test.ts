@@ -80,6 +80,86 @@ describe('BUILT_IN_MODULE_TYPES', () => {
     session.dispose();
     expect(diagnostics.map(diagnostic => diagnostic.text)).toEqual([]);
   });
+  it('discriminates schema-free specs, explicit schemas and Plot nodes with typed picks', async () => {
+    const checker = await loadTsrsChecker(readFileSync(new URL('./vendor/tsrs/tsrs.wasm', import.meta.url)));
+    const session = checker.startSession(ROOT, {
+      [`${ROOT}/tsconfig.json`]: JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          target: 'es2022',
+          module: 'esnext',
+          moduleResolution: 'bundler',
+          lib: ['es2023', 'dom'],
+          skipLibCheck: true,
+          types: []
+        },
+        include: ['built-in-modules.d.ts', 'cell.tsx']
+      })
+    });
+    session.open(DECLARATIONS_PATH, BUILT_IN_MODULE_TYPES);
+    session.open(
+      SOURCE_PATH,
+      `
+import {chart, type ChartSpec, type Pick, type PickXY, type PointsPick, type PlotPickValue} from 'typerion:view';
+import type {Signal} from 'typerion:signal';
+const rows = [{day: 'Mon', rain: 3}];
+const spec = {mark: 'bar', width: 400, height: 200, data: {values: rows},
+  encoding: {x: {field: 'day', type: 'nominal'}, y: {field: 'rain', type: 'quantitative'}}} as const;
+const shown: void = chart(spec);
+declare const optionalSchema: {$schema?: string; mark: string; data: {values: typeof rows}};
+chart(optionalSchema);
+chart({mark: 'bar', data: {values: rows}, width: 640, height: 240});
+declare const polyglotRows: readonly {group: string; x: number; y: number}[];
+chart({title: 'Prediction', data: {values: polyglotRows}, mark: 'point',
+  encoding: {x: {field: 'x', type: 'quantitative'}, y: {field: 'y', type: 'quantitative'}}});
+declare const sqlRows: readonly Readonly<Record<string, unknown>>[];
+chart({data: {values: sqlRows}, mark: 'bar',
+  encoding: {x: {field: 'group', type: 'nominal'}, y: {field: 'count', type: 'quantitative'}}});
+const categories: Signal<Pick<string>> = chart(spec, {pick: 'x'});
+const quantities: Signal<Pick<number>> = chart(spec, {pick: 'y'});
+const both: Signal<PickXY<string, number>> = chart(spec, {pick: 'xy'});
+const points: Signal<PointsPick<{day: string; rain: number}>> = chart(spec, {pick: 'points'});
+const point: {readonly row: {day: string; rain: number} | undefined; readonly x: string | undefined} = chart(spec, {pick: 'point'}).get();
+const legend: Signal<Pick<string | number | Date>> = chart(spec, {pick: 'color'});
+chart({mark: 'line', encoding: {}});
+chart({layer: [], data: {values: rows}});
+chart({concat: [], encoding: {}});
+chart({hconcat: [], data: {}});
+chart({vconcat: [], data: {}});
+chart({facet: {}, spec: {}, data: {}});
+chart({repeat: [], spec: {}, data: {}});
+chart({spec: {}, encoding: {}});
+chart({$schema: 'https://vega.github.io/schema/vega-lite/v5.json', mark: 'bar'});
+chart({$schema: 'https://vega.github.io/schema/vega/v5.json', marks: []});
+declare const html: HTMLElement;
+declare const svg: SVGSVGElement;
+const htmlShown: void = chart(html);
+const svgShown: void = chart(svg);
+const htmlPick: Signal<Pick<PlotPickValue>> = chart(html, {pick: 'x'});
+const svgPick: Signal<PickXY<PlotPickValue, PlotPickValue>> = chart(svg, {pick: 'xy'});
+const plotPoints: Signal<PointsPick<Readonly<Record<string, PlotPickValue>>>> = chart(svg, {pick: 'points'});
+// @ts-expect-error DOM figures do not support Vega-Lite legend picks
+chart(html, {pick: 'color'});
+// @ts-expect-error DOM figures do not support Vega-Lite single-point picks
+chart(svg, {pick: 'point'});
+// @ts-expect-error DOM nodes are not specs
+const nodeSpec: ChartSpec = svg;
+// @ts-expect-error Specs are not DOM nodes
+const specNode: HTMLElement | SVGSVGElement = spec;
+// @ts-expect-error A chart needs a spec shape or node
+chart({width: 400, height: 200});
+// @ts-expect-error A mark alone has no data or encoding
+chart({mark: 'bar'});
+// @ts-expect-error Data alone has no drawing
+chart({data: {values: rows}});
+// @ts-expect-error An explicit schema must be a string
+chart({$schema: 6, mark: 'bar', data: {}});
+`
+    );
+    const {diagnostics} = await session.check([DECLARATIONS_PATH, SOURCE_PATH]);
+    session.dispose();
+    expect(diagnostics.map(diagnostic => diagnostic.text)).toEqual([]);
+  });
 });
 
 describe('listBuiltInExports', () => {

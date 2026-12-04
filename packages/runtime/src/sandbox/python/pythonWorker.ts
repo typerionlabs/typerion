@@ -9,7 +9,7 @@ import chartRegularFont from '@typerionlabs/ui/fonts/typerion-sans-latin-400.wof
 import chartSemiboldFont from '@typerionlabs/ui/fonts/typerion-sans-latin-600.woff?url';
 import * as v from 'valibot';
 
-import {describeOversizedFigure} from '#/sandbox/figures.ts';
+import {computeChartDisplay, describeOversizedFigure, VEGA_LITE_SCHEMA} from '#/sandbox/figures.ts';
 import {createLaneDataFiles, describeLaneFailure} from '#/sandbox/laneDataFiles.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
@@ -481,8 +481,12 @@ function readPython(): Promise<Pyodide> {
 
 /** @sideEffect Supplies the licensed fonts and shared chart palette to the interpreter. */
 function configureCharts(python: Pyodide): void {
-  const configure = python.globals.get('configure_chart_runtime') as PythonFunction<[unknown], void>;
+  const configure = python.globals.get('configure_chart_runtime') as PythonFunction<
+    [unknown, (json: string) => string],
+    void
+  >;
   const config = python.toPy({
+    vegaLiteSchema: VEGA_LITE_SCHEMA,
     fontFamily: CHART_FONT_FAMILY,
     fontStack: CHART_FONT_STACK,
     categoryColors: CATEGORY_COLORS,
@@ -501,7 +505,7 @@ function configureCharts(python: Pyodide): void {
     ]
   }) as PyProxy;
   try {
-    configure(config);
+    configure(config, (json: string) => computeChartDisplay(JSON.parse(json)).specJson);
   } finally {
     config.destroy();
     configure.destroy();

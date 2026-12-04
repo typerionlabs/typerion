@@ -5,7 +5,8 @@
 import type {SharedName} from '@typerionlabs/format';
 import * as v from 'valibot';
 
-import {describeOversizedFigure} from '#/sandbox/figures.ts';
+import {readSpecRows} from '#/sandbox/display/specRows.ts';
+import {computeChartDisplay, describeOversizedFigure, normalizeChartSpec} from '#/sandbox/figures.ts';
 import {computeRSharedType, readMembers, readRValue} from '#/sandbox/r/rValues.ts';
 import type {RFileReturnContext, RJsNode, RPickCache} from '#/sandbox/r/rValues.ts';
 import {restoreTableColumns} from '#/sandbox/tableColumns.ts';
@@ -45,6 +46,8 @@ const tablePacketSchema = v.strictObject({
   columnTypes: v.unknown(),
   selection: tableDisplaySchema.entries.selection
 });
+
+const vegaPacketSchema = v.strictObject({specJson: v.string()});
 
 const svgPacketSchema = v.strictObject({
   figure: v.strictObject({
@@ -156,6 +159,10 @@ function readShown(
   if (members.has('display')) {
     return readCapturedChart(members);
   }
+  const vega = members.get('vega');
+  if (vega !== undefined) {
+    return readVega(vega);
+  }
   const plotly = members.get('plotly');
   if (plotly !== undefined) {
     return readPlotly(plotly);
@@ -173,6 +180,23 @@ function readShown(
     shown.table = readTable(readRValue(table)?.value);
   }
   return shown;
+}
+
+function readVega(
+  node: RJsNode
+): {readonly display: FigureValue; readonly table?: NativeTable} | {readonly oversized: string} {
+  const packet = v.safeParse(vegaPacketSchema, readRValue(node)?.value);
+  if (!packet.success) {
+    throw new TypeError(`R reported an invalid captured chart: ${packet.issues[0].message}`);
+  }
+  const spec = normalizeChartSpec(JSON.parse(packet.output.specJson));
+  const display = computeChartDisplay(spec);
+  const oversized = describeOversizedFigure(display);
+  if (oversized !== undefined) {
+    return {oversized};
+  }
+  const rows = readSpecRows(spec);
+  return rows === undefined ? {display} : {display, table: {rows}};
 }
 
 function readRawSvg(node: RJsNode): {readonly display: FigureValue} | {readonly oversized: string} {

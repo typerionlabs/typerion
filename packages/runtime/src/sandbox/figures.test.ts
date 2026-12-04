@@ -15,6 +15,40 @@ const SCHEMA = 'https://vega.github.io/schema/vega-lite/v6.json';
  */
 
 describe('computeChartDisplay', () => {
+  test.each(['mark', 'layer', 'concat', 'hconcat', 'vconcat', 'facet', 'repeat', 'spec'])(
+    'defaults a schema-free %s spec without mutating its input',
+    drawing => {
+      const spec = Object.freeze({[drawing]: drawing === 'mark' ? 'bar' : [], data: {values: []}});
+      expect(JSON.parse(computeChartDisplay(spec).specJson)).toEqual({$schema: SCHEMA, ...spec});
+      expect(spec).not.toHaveProperty('$schema');
+    }
+  );
+
+  test('accepts encoding without top-level data and preserves explicit older schemas', () => {
+    expect(JSON.parse(computeChartDisplay({mark: 'bar', encoding: {}}).specJson)).toEqual({
+      $schema: SCHEMA,
+      mark: 'bar',
+      encoding: {}
+    });
+    const older = {$schema: 'https://vega.github.io/schema/vega-lite/v5.json', mark: 'bar'};
+    expect(computeChartDisplay(older).specJson).toBe(JSON.stringify(older));
+  });
+
+  test.each([
+    {},
+    {mark: 'bar'},
+    {data: {}},
+    [],
+    null,
+    1,
+    {$schema: 'https://vega.github.io/schema/vega/v5.json', mark: 'bar', data: {}},
+    {$schema: null, mark: 'bar', data: {}},
+    document.createElement('div'),
+    document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  ])('keeps the existing refusal for non-specs and other schemas: %j', spec => {
+    expect(() => computeChartDisplay(spec)).toThrow('chart takes a Vega-Lite spec, with its $schema.');
+  });
+
   test('refuses a spec JSON cannot carry, rather than leave the cell blank', () => {
     expect(() => computeChartDisplay({$schema: SCHEMA, data: {values: [{n: 1n}]}})).toThrow(
       'holds something JSON cannot carry'
