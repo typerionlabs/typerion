@@ -226,9 +226,11 @@ test.each([
 ])(
   'rows at rest %s stand where the tree draws them, at its levels, so nothing moves as it takes over',
   async (_, initial, count) => {
-    const screen = await render(<Inspector initial={initial} />);
+    const tree = holdTree(['loads']);
+    const screen = await render(<Inspector initial={initial} part={tree.part} />);
     const resting = readRowBoxes(screen.container, 'listitem');
     const restingLevels = readRowLevels(screen.container, 'listitem');
+    tree.release(0);
     await expect.element(screen.getByRole('treegrid')).toBeVisible();
 
     expect(resting).toHaveLength(count);

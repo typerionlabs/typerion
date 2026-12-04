@@ -26,6 +26,12 @@ test('a dialog takes focus as it opens, and Escape gives it back to what opened 
   expect(Number.parseFloat(getComputedStyle(close.element()).outlineWidth)).toBeGreaterThan(0);
   await expect.element(close).toHaveAccessibleName('Close dialog');
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
+  await Promise.all(
+    dialog
+      .element()
+      .parentElement!.parentElement!.getAnimations({subtree: true})
+      .map(animation => animation.finished)
+  );
   expect((await axe.run(dialog.element())).violations).toEqual([]);
   await userEvent.keyboard('{Tab}{Shift>}{Tab}{/Shift}');
   await expect.element(close).toHaveFocus();
