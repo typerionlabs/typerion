@@ -321,6 +321,13 @@ preparation: a cached package can serve that run from an already-hidden cell's q
 settle, finished hidden cells retain their pending callbacks until visible again. Making a held cell
 visible or remounting its view does not start it. The host starts it when the reader reaches it.
 
+## Cell console
+
+`log`, `info`, `warn`, `error` and `debug` retain their levels in the cell's Console output.
+`table`, `dir`, `dirxml`, `group` and `groupCollapsed` use the same bounded plain-text log form.
+`table` and `dir` inspect their first argument. Their display options do not change the text form.
+Other methods stay in the browser console, including assertions, counters, timers and traces.
+
 ## Cell failure metadata
 
 `RuntimeMessage`'s `cell-failed` has two independent optional diagnostics:
