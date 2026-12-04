@@ -3,7 +3,7 @@
  * that comes back holds each cell's first result and each frame's height at any width.
  */
 
-import type {Page} from '@playwright/test';
+import type {BrowserContext, Page} from '@playwright/test';
 import {preparePageRecording, recordPage} from '@typerionlabs/run/record';
 import type {RecordedPage} from '@typerionlabs/runtime/page-recorder';
 
@@ -164,7 +164,7 @@ for (const variant of ['saved', 'random', 'network'] as const) {
     browser
   }) => {
     test.setTimeout(RUN_MS + RECORD_MS);
-    await page.context().grantPermissions(['local-network-access'], {origin: BASE_URL});
+    await allowLocalNetwork(page.context());
     await page.route('**/recording-feed', route =>
       route.fulfill({json: [{disc_year: 2006}, {disc_year: 2014}, {disc_year: 2014}]})
     );
@@ -186,7 +186,8 @@ for (const variant of ['saved', 'random', 'network'] as const) {
         sandboxOrigin: `http://recording.localhost:${E2E_PORT + 1}`
       }
     );
-    const record = await recordPage(page, {runTimeoutMs: RUN_MS});
+    // This test requires a picture rather than the recorder's bounded optional attempt.
+    const record = await recordPage(page, {runTimeoutMs: RUN_MS, pictureTimeoutMs: RECORD_MS});
     expect({stuck: record.stuck, unsized: record.unsized}).toEqual({stuck: [], unsized: []});
     const chart = new Map(record.manifest.cells).get('chart');
     expect(chart).toMatchObject({
@@ -212,7 +213,7 @@ for (const variant of ['saved', 'random', 'network'] as const) {
       );
       const context = await browser.newContext({javaScriptEnabled: false});
       try {
-        await context.grantPermissions(['local-network-access'], {origin: BASE_URL});
+        await allowLocalNetwork(context);
         const first = await context.newPage();
         await first.route('**/recording-first', route =>
           route.fulfill({
@@ -258,6 +259,14 @@ for (const variant of ['saved', 'random', 'network'] as const) {
 /*
  * Helpers.
  */
+
+/** @sideEffect Grants Chromium's permission for the sandbox's local origin. */
+async function allowLocalNetwork(context: BrowserContext): Promise<void> {
+  if (context.browser()?.browserType().name() !== 'chromium') {
+    return;
+  }
+  await context.grantPermissions(['local-network-access'], {origin: BASE_URL});
+}
 
 async function readFrameBox(page: Page, title: string): Promise<{width: number; height: number}> {
   const frame = page.locator(`iframe[title="${title}"]`);
