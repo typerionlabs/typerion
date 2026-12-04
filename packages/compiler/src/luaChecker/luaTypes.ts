@@ -3,11 +3,12 @@ export type LuaType =
   | {kind: 'union'; members: readonly LuaType[]}
   | {kind: 'array'; element: LuaType}
   | {kind: 'record'; fields: readonly {name: string; type: LuaType; optional?: boolean}[]}
-  | {kind: 'codec'; name: 'null' | 'date' | 'bytes' | 'rows' | 'file'};
+  | {kind: 'codec'; name: 'null' | 'date' | 'calendar' | 'bytes' | 'rows' | 'file'};
 
 const CODEC_TYPES = {
   null: 'null',
   date: 'Date | null',
+  calendar: '(Date & Readonly<{__typerionCalendarDate: true}>)',
   bytes: 'Uint8Array',
   rows: 'Record<string, unknown>[]',
   file: 'File'
@@ -46,10 +47,21 @@ function formatActiveType(type: LuaType, active: Set<LuaType>): string {
     case 'array':
       return formatArray(type.element, active);
     case 'record':
-      return `{${type.fields.map(field => `${JSON.stringify(field.name)}${field.optional ? '?' : ''}: ${formatType(field.type, active)}`).join('; ')}}`;
+      return `{${type.fields.map(field => formatField(field, active)).join('; ')}}`;
     default:
       return type.kind;
   }
+}
+
+function formatField(
+  field: {readonly name: string; readonly type: LuaType; readonly optional?: boolean},
+  active: Set<LuaType>
+): string {
+  const members = field.type.kind === 'union' ? field.type.members : [field.type];
+  const present = members.filter(member => member.kind !== 'nil');
+  const optional = field.optional === true || present.length !== members.length;
+  const type = present.length === 0 ? 'never' : formatUnion(present, active);
+  return `${JSON.stringify(field.name)}${optional ? '?' : ''}: ${type}`;
 }
 
 function formatUnion(types: readonly LuaType[], active: Set<LuaType>): string {

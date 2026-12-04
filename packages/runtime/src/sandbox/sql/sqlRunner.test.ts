@@ -91,7 +91,7 @@ describe('SQL with the checked DuckDB engine', () => {
       expect(Object.keys(rows)).toEqual(['0']);
       expect(
         (await runner.run("select getvariable('cell.controls.name') as leftover", {}, {}, signal))[0]
-      ).toEqual({leftover: undefined});
+      ).toEqual({leftover: null});
       const next = await runner.run(
         'select count(*) as count from cell.data where count in $cell.controls.counts',
         tables,
@@ -281,7 +281,7 @@ describe('SQL with the checked DuckDB engine', () => {
         {},
         signal
       );
-      expect(retired[0]).toEqual({private_value: undefined});
+      expect(retired[0]).toEqual({private_value: null});
     },
     SQL_TIMEOUT_MS
   );
@@ -331,8 +331,8 @@ describe('SQL with the checked DuckDB engine', () => {
         integer: true,
         fractional: true,
         absent: true,
-        null_in: undefined,
-        null_not_in: undefined
+        null_in: null,
+        null_not_in: null
       });
       const minimum = '-170141183460469231731687303715884105728';
       const maximum = '170141183460469231731687303715884105727';
@@ -999,7 +999,7 @@ describe('SQL with the checked DuckDB engine', () => {
   );
 
   test(
-    'returns precision-qualified timestamps as dates with schema retained by subsequent SQL',
+    'preserves timestamp instants and their schema through subsequent SQL',
     async () => {
       const runner = start();
       const signal = new AbortController().signal;
@@ -1017,13 +1017,13 @@ describe('SQL with the checked DuckDB engine', () => {
         seconds: new Date('2024-01-01T00:00:00.000Z'),
         millis: new Date('2024-01-01T00:00:00.123Z'),
         nanos: new Date('2024-01-01T00:00:00.123Z'),
-        blank: undefined
+        blank: null
       });
       expect(readTableColumns(rows)).toEqual([
-        {name: 'seconds', type: 'date', hasBlank: false},
-        {name: 'millis', type: 'date', hasBlank: false},
-        {name: 'nanos', type: 'date', hasBlank: false},
-        {name: 'blank', type: 'date', hasBlank: true}
+        {name: 'seconds', type: 'datetime', hasBlank: false},
+        {name: 'millis', type: 'datetime', hasBlank: false},
+        {name: 'nanos', type: 'datetime', hasBlank: false},
+        {name: 'blank', type: 'datetime', hasBlank: true}
       ]);
       expect(
         (

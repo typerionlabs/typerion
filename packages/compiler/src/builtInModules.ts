@@ -1,3 +1,5 @@
+import {CALENDAR_DATE_TYPE} from '@typerionlabs/format/temporal';
+
 /*
  * Constants.
  */
@@ -109,12 +111,12 @@ declare module 'typerion:input' {
    * A day the reader types or picks from a calendar, as a \`Date\` at midnight UTC, as a data cell's
    * dates and a query's are, so it compares with them directly.
    */
-  export function date(options: DateOptions): StateSignal<Date>;
+  export function date(options: DateOptions): Omit<StateSignal<Date>, 'get'> & Signal<${CALENDAR_DATE_TYPE}>;
   /**
    * Two days the reader picks from one calendar, a first click for the start and a second for the end,
    * as a pair that always reads start then end.
    */
-  export function date(options: DateRangeOptions): StateSignal<readonly [Date, Date]>;
+  export function date(options: DateRangeOptions): Omit<StateSignal<readonly [Date, Date]>, 'get'> & Signal<readonly [${CALENDAR_DATE_TYPE}, ${CALENDAR_DATE_TYPE}]>;
   /** A time on the clock to the minute, \`'2026-10-29T09:00'\`, or a \`Date\`, an instant. */
   export type DateTime = Date | \`\${number}-\${number}-\${number}T\${number}:\${number}\`;
   export type DateTimeOptions = {

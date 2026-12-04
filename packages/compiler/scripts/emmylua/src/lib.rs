@@ -70,11 +70,12 @@ fn type_graph_inner(model: &SemanticModel<'_>, typ: &LuaType, active: &mut Vec<L
                     return json!({"kind": "codec", "name": "file"});
                 }
                 let trusted = !decl.get_locations().is_empty() && decl.get_locations().iter().all(|location|
-                    model.get_db().get_vfs().get_uri(&location.file_id).is_some_and(|uri| uri.as_str() == "file:///workspace/value.lua"));
+                    model.get_db().get_vfs().get_uri(&location.file_id).is_some_and(|uri| uri.as_str() == "file:///workspace/typerion/value.lua"));
                 if trusted {
                     let codec = match id.get_name() {
-                        "TyperionValueNull" => Some("null"),
+                        "LuaArrayNull" => Some("null"),
                         "TyperionValueDate" => Some("date"),
+                        "LuaCalendarDate" => Some("calendar"),
                         "TyperionValueBytes" => Some("bytes"),
                         "TyperionValueRows" => Some("rows"),
                         _ => None,
@@ -377,11 +378,14 @@ pub fn analyze_cells(input: &str) -> Result<String, JsValue> {
         .collect();
     analysis.update_files_by_path(std_files);
     let value_module = r#"
----@class TyperionValueNull
+---@class LuaArrayNull
 local Null = {}
 ---@class TyperionValueDate
 ---@field value number
 local Date = {}
+---@class LuaCalendarDate
+---@field value number
+local CalendarDate = {}
 ---@class TyperionValueBytes
 ---@field value string
 local Bytes = {}
@@ -390,11 +394,8 @@ local Bytes = {}
 ---@field columns? table
 local Rows = {}
 local value = {}
----@type TyperionValueNull
+---@type LuaArrayNull
 value.null = Null
----@param item any
----@return TypeGuard<TyperionValueNull|nil>
-function value.isnull(item) end
 ---@param milliseconds number
 ---@return TyperionValueDate
 function value.date(milliseconds) end
@@ -412,7 +413,7 @@ function value.array(values) end
 return value
 "#;
     analysis.update_files_by_path(vec![
-        (PathBuf::from("/workspace/value.lua"), Some(value_module.into())),
+        (PathBuf::from("/workspace/typerion/value.lua"), Some(value_module.into())),
         (PathBuf::from("/workspace/typerion/input.lua"), Some(include_str!("input.lua").into())),
         (PathBuf::from("/workspace/typerion/view.lua"), Some(include_str!("view.lua").into())),
     ]);

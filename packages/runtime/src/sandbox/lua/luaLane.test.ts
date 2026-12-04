@@ -27,6 +27,38 @@ describe('Lua lane', () => {
     ]);
   });
 
+  test('keeps missing record fields absent and table cells null', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {name: 'source', javascript: 'export const row = {y: null}; export const slots = [1, null, 3];'},
+      {
+        name: 'lua',
+        language: 'lua',
+        source: `
+          local input = require("cell.source")
+          local values = require("typerion.value")
+          assert(input.row.y == nil and not input.row.y)
+          assert(#input.slots == 3 and input.slots[2] == values.null)
+          assert(tostring(input.slots[2]) == "null" and input.slots[2])
+          local rows = values.rows({{}}, {{name="y", type="text", hasBlank=true}})
+          return {record=input.row, slots=input.slots, rows=rows}
+        `
+      },
+      {
+        name: 'reader',
+        javascript: `
+          import {record, slots, rows} from 'cell:lua';
+          export const passed = record.y === undefined && !Object.hasOwn(record, 'y')
+            && slots.length === 3 && slots[1] === null && rows[0].y === null;
+        `
+      }
+    ]);
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'passed') ?? [])).toEqual([
+      'true'
+    ]);
+  });
+
   test('retains a native function’s own imports after another cell runs', async () => {
     const runtime = startRuntime();
     await runAndWait(runtime, [

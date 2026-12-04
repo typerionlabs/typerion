@@ -1,3 +1,4 @@
+import {markCalendarDate} from '@typerionlabs/format/temporal';
 import {describe, expect, test} from 'vite-plus/test';
 
 import {queryTableData} from '#/lib/tableQuery.ts';
@@ -14,7 +15,7 @@ import type {TableData} from '#/schemas/tables.ts';
 describe('computeTableData', () => {
   test('makes a column of numbers a number column, and writes a day as its day', () => {
     const {data} = computeTableData([
-      {day: new Date('1781-03-13'), moons: 27, note: undefined},
+      {day: markCalendarDate(new Date('1781-03-13')), moons: 27, note: undefined},
       {day: new Date('2026-11-06T12:00:00Z'), moons: 2n, note: {kind: 'ice'}}
     ]);
 
@@ -116,13 +117,13 @@ describe('computeTableData', () => {
   });
 
   test('keeps a revision stable after caller order, values, dates and nested objects change', () => {
-    const first = {id: 1, when: new Date('2024-01-01'), nested: {value: 'before'}};
-    const second = {id: 2, when: new Date('2024-02-01'), nested: {value: 'second'}};
+    const first = {id: 1, when: markCalendarDate(new Date('2024-01-01')), nested: {value: 'before'}};
+    const second = {id: 2, when: markCalendarDate(new Date('2024-02-01')), nested: {value: 'second'}};
     const source = [first, second];
     const {data, rows} = computeTableData(source);
     // These author mutations must not change an existing revision's display or query backing.
     source.reverse();
-    source.push({id: 3, when: new Date('2024-03-01'), nested: {value: 'third'}});
+    source.push({id: 3, when: markCalendarDate(new Date('2024-03-01')), nested: {value: 'third'}});
     first.id = 9;
     first.when.setUTCFullYear(2030);
     first.nested.value = 'after';

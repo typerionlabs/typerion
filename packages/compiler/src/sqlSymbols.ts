@@ -92,6 +92,8 @@ const TYPE_NAMES: Readonly<Record<ResultColumnType, string>> = {
   text: 'text',
   boolean: 'boolean',
   date: 'date',
+  datetime: 'timestamp',
+  time: 'time',
   other: 'nested value'
 };
 
@@ -243,7 +245,7 @@ function readOwnColumns(cell: SqlReadCell): readonly ResultColumn[] | undefined 
   }
   return readDataTable(cell)
     .columns.filter(column => column.isValid)
-    .map(({name, type, hasBlank}) => ({name, type, hasBlank}));
+    .map(({name, valueType, hasBlank}) => ({name, type: valueType, hasBlank}));
 }
 
 function readTableSymbol(mention: SqlTableMention, table: SqlTableRead, offset: number): SqlSymbol {

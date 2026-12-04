@@ -15,6 +15,12 @@ const SCHEMA = 'https://vega.github.io/schema/vega-lite/v6.json';
  */
 
 describe('computeChartDisplay', () => {
+  test('retains missing data keys in the recorded chart spec', () => {
+    const spec = {mark: 'point', data: {values: [{label: 'missing', amount: null}]}};
+    const captured = JSON.parse(computeChartDisplay(spec).specJson);
+    expect(captured.data.values).toEqual([{label: 'missing', amount: null}]);
+  });
+
   test.each(['mark', 'layer', 'concat', 'hconcat', 'vconcat', 'facet', 'repeat', 'spec'])(
     'defaults a schema-free %s spec without mutating its input',
     drawing => {

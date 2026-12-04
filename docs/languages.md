@@ -61,23 +61,25 @@ The exact source pin and the reproducible-refresh follow-up are recorded in
 
 Lua cells run Lua 5.4 and return a table of exports.
 Read cells with `require("cell.name")`, displays with `require("typerion.view")`, controls with
-`require("typerion.input")`, and value helpers with `require("value")`.
+`require("typerion.input")`, and exceptional value helpers with `require("typerion.value")`.
 The wasmoon 1.16.0 runtime and EmmyLua 0.25.1 checker load only for notebooks with Lua cells.
+Ordinary rows, numbers, strings and tables need no value helper.
 
-| Value              | Crossing rule                                                                                                                                                                            |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Empty table        | `{}` is a record; `value.array()` or `__jsontype = "array"` marks an empty array.                                                                                                        |
-| Missing and null   | Missing keys stay absent; explicit nulls use the truthy `value.null` singleton, not `nil`.                                                                                               |
-| Null checks        | `value.isnull(x)` accepts absent values and explicit nulls without confusing `false`.                                                                                                    |
-| Integers           | Native signed 64-bit integers become JavaScript numbers when safe and `bigint` otherwise; wider input integers fail with a decimal-text remedy.                                          |
-| Floats             | Binary64 preserves `-0`, NaN and infinities; unsafe integral JavaScript numbers remain floats rather than being cast to Lua integers.                                                    |
-| Array holes        | Internal `nil` slots become null; marked `table.pack` arrays retain trailing slots through `n`.                                                                                          |
-| Text and binary    | Valid UTF-8 stays exact, including NUL and non-BMP text; invalid UTF-8 or unpaired UTF-16 surrogates fail, and `value.bytes` explicitly carries binary.                                  |
-| Dates              | `value.date` states epoch milliseconds; invalid or out-of-range dates become null, and JavaScript Date truncates sub-millisecond precision.                                              |
-| Schema-tagged rows | `value.rows` retains column metadata, including empty rows, while rows remain ordinary iterable arrays.                                                                                  |
-| Other collections  | Numeric typed arrays project to arrays, sets to arrays, and maps to text-keyed records; constructor identity is not preserved and colliding projected keys fail.                         |
-| Owned files        | Uploaded files expose `name`, `size`, `type` and a worker-local `path` for `io.open`; returning the value restores the owned File, not a record that resembles one.                      |
-| Unsupported values | Functions stay Lua-only; custom objects, cycles, symbol/non-enumerable record keys, extra array properties and mixed array/record keys fail with the value path and a plain-data remedy. |
+| Value                 | Crossing rule                                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Empty table           | `{}` is a record; `value.array()` or `__jsontype = "array"` marks an empty array.                                                                                                        |
+| Missing record fields | Incoming missing values read as plain `nil`; a nil record field leaves as an absent key, whose TypeScript lookup is `undefined` like any absent optional property.                       |
+| Missing table cells   | A row lacking a declared column retains a missing cell on export: `null`, `None`, `NA` or `NULL` in the receiving language.                                                              |
+| Missing array slots   | Only array slots use `require("typerion.value").null`; the codec restores missing values without shifting or losing slots.                                                               |
+| Integers              | Native signed 64-bit integers become JavaScript numbers when safe and `bigint` otherwise; wider input integers fail with a decimal-text remedy.                                          |
+| Floats                | Binary64 preserves `-0`, NaN and infinities; unsafe integral JavaScript numbers remain floats rather than being cast to Lua integers.                                                    |
+| Array holes           | Internal `nil` slots become null; marked `table.pack` arrays retain trailing slots through `n`.                                                                                          |
+| Text and binary       | Valid UTF-8 stays exact, including NUL and non-BMP text; invalid UTF-8 or unpaired UTF-16 surrogates fail, and `value.bytes` explicitly carries binary.                                  |
+| Dates                 | `value.date` states epoch milliseconds; invalid or out-of-range dates become null, and JavaScript Date truncates sub-millisecond precision.                                              |
+| Schema-tagged rows    | `value.rows` retains column metadata, including empty rows, while rows remain ordinary iterable arrays.                                                                                  |
+| Other collections     | Numeric typed arrays project to arrays, sets to arrays, and maps to text-keyed records; constructor identity is not preserved and colliding projected keys fail.                         |
+| Owned files           | Uploaded files expose `name`, `size`, `type` and a worker-local `path` for `io.open`; returning the value restores the owned File, not a record that resembles one.                      |
+| Unsupported values    | Functions stay Lua-only; custom objects, cycles, symbol/non-enumerable record keys, extra array properties and mixed array/record keys fail with the value path and a plain-data remedy. |
 
 Shared types come from ordinary code and LuaCATS annotations, with `unknown` for unrepresentable types,
 not a `shares` attribute.

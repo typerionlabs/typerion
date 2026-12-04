@@ -30,8 +30,7 @@ type CheckLine = {
 /**
  * The notebook's one line about itself: an error thrown outside any cell or why Run all did nothing,
  * then a crash, then what it waits for, then the check's answer with how long it took. Nothing runs
- * until the runtime is ready, so a count waits for it. The line stays short enough for one line at
- * phone width.
+ * until the runtime is ready, so a count waits for it.
  */
 export function computeCheckLine(
   check: CheckState,

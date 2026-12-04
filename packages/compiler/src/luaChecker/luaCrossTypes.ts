@@ -60,11 +60,12 @@ function field(name: string, type: string): Field {
 function formatType(
   type: string,
   classes: ReadonlyMap<string, readonly Field[]>,
-  active: ReadonlySet<string>
+  active: ReadonlySet<string>,
+  position: 'array' | 'field' = 'field'
 ): string {
   const union = splitTopLevel(type, '|');
   if (union.length > 1) {
-    return [...new Set(union.map(part => formatType(part.trim(), classes, active)))].join('|');
+    return [...new Set(union.map(part => formatType(part.trim(), classes, active, position)))].join('|');
   }
   const primitive: Readonly<Record<string, string>> = {
     Any: 'any',
@@ -72,8 +73,10 @@ function formatType(
     float: 'number',
     int: 'integer',
     bool: 'boolean',
-    None: 'TyperionValueNull',
+    None: position === 'array' ? 'LuaArrayNull' : 'nil',
     'datetime.datetime': 'TyperionValueDate',
+    'datetime.date': 'LuaCalendarDate',
+    'datetime.time': '{["__typerionTime"]: string}',
     bytes: 'TyperionValueBytes',
     TyperionFile: 'TyperionFile'
   };
@@ -102,7 +105,7 @@ function formatGenericType(
   switch (name) {
     case 'list':
     case 'set':
-      return `(${formatTypeArgument(args[0], classes, active)})[]`;
+      return `(${formatType(args[0] ?? 'Any', classes, active, 'array')})[]`;
     case 'dict':
       return `table<${formatTypeArgument(args[0], classes, active)}, ${formatTypeArgument(args[1], classes, active)}>`;
     case 'Literal':

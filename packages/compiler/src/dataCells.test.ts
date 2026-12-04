@@ -65,6 +65,12 @@ const EXPORTED_TYPE_PATTERN = /^export type (\w+)/gm;
  */
 
 describe('compileDataCell', () => {
+  it('retains blank fields as present null values through JSON', async () => {
+    const {rows} = await executeDataCell(createDataCell('label,count,when\nkept,1,2026-11-03\n,,\n'));
+    expect(rows[1]).toEqual({label: null, count: null, when: null});
+    expect(JSON.parse(JSON.stringify(rows[1]))).toEqual(rows[1]);
+  });
+
   it('reads quoted fields with commas, line breaks and doubled quotes as one value each', async () => {
     const {rows} = await executeDataCell(createDataCell('note,count\n"a, ""b""\nc",1\n'));
 
@@ -110,7 +116,7 @@ describe('compileDataCell', () => {
         value: index,
         checked: true,
         when: new Date('2024-01-01T00:00:00.000Z'),
-        note: undefined
+        note: null
       }));
 
       expect(rows).toEqual(expectedRows);
@@ -201,9 +207,11 @@ describe('compileDataCell', () => {
   });
 
   it('retains tied-text warnings and emits checkbox and date values', async () => {
-    const header = 'tied,checked,when\n';
+    const header = 'tied,checked,day,when\n';
     const numberLikeValue = '1';
-    const cell = createDataCell(`${header}${numberLikeValue},yes,2024-01-01\nx,No,2024-01-02T10:00Z\n`);
+    const cell = createDataCell(
+      `${header}${numberLikeValue},yes,2024-01-01,2024-01-01T10:00Z\nx,No,2024-01-02,2024-01-02T10:00Z\n`
+    );
     const {typescript, problems} = compileDataCell(cell);
 
     expect(problems.map(({severity, code, span}) => ({severity, code, span}))).toEqual([
@@ -216,8 +224,18 @@ describe('compileDataCell', () => {
     const {rows} = await executeEmittedCell<ExecutedDataCell>(cell.name, typescript);
 
     expect(rows).toEqual([
-      {tied: '1', checked: true, when: new Date('2024-01-01T00:00:00.000Z')},
-      {tied: 'x', checked: false, when: new Date('2024-01-02T10:00:00.000Z')}
+      {
+        tied: '1',
+        checked: true,
+        day: new Date('2024-01-01T00:00:00.000Z'),
+        when: new Date('2024-01-01T10:00:00.000Z')
+      },
+      {
+        tied: 'x',
+        checked: false,
+        day: new Date('2024-01-02T00:00:00.000Z'),
+        when: new Date('2024-01-02T10:00:00.000Z')
+      }
     ]);
   });
 

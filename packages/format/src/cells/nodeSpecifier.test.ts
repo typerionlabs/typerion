@@ -49,6 +49,7 @@ it.each([
 
 it('keeps built-in and malformed paths out of notebook resolution', () => {
   expect(readNativeNotebookSpecifier('typerion.view.extra')).toBeUndefined();
+  expect(readNativeNotebookSpecifier('typerion.value.extra')).toBeUndefined();
   expect(readNativeNotebookSpecifier('typerion.handle.view')).toBeUndefined();
   expect(readNativeNotebookSpecifier('elsewhere.examples.stars')).toBeUndefined();
   expect(() => computeNativeNotebookPath('cell:stars')).toThrow("isn't a notebook's address");

@@ -1,5 +1,5 @@
 local M = {}
-local null_mt, date_mt, bytes_mt = {}, {}, {}
+local null_mt, date_mt, calendar_mt, bytes_mt = {}, {}, {}, {}
 local rows_mt = {__jsontype='array'}
 local row_columns = setmetatable({}, {__mode='k'})
 local pick_mt, file_mt = {__jsontype='object'}, {__jsontype='object'}
@@ -12,7 +12,6 @@ end
 local MAX_DATE_MILLISECONDS = 8640000000000000
 null_mt.__tostring = function() return 'null' end
 M.null = setmetatable({}, null_mt)
-function M.isnull(value) return value == nil or value == M.null end
 function M.array(value) return setmetatable(value or {}, {__jsontype='array'}) end
 function M.liveCapabilities()
   collectgarbage('collect')
@@ -23,6 +22,7 @@ end
 function M.date(milliseconds) return setmetatable({value=milliseconds}, date_mt) end
 function M.bytes(value) return setmetatable({value=value}, bytes_mt) end
 function M.rows(rows, columns)
+  if columns ~= nil and next(columns) == nil then M.array(columns) end
   row_columns[rows] = columns
   return setmetatable(rows, rows_mt)
 end
@@ -33,10 +33,16 @@ function M.encode(value)
   local function put(s) out[#out+1] = s end
   local function sized(tag, s) put(tag .. #s .. ':' .. hex(s)) end
   local function fail(path, reason, remedy) error(path .. ': ' .. reason .. '; ' .. remedy,0) end
-  local function enc(v, depth, path)
+  local function enc(v, depth, path, context)
     if depth > 100 then fail(path,'Value nesting exceeds 100','flatten the data') end
     local kind = type(v)
-    if v == nil or rawequal(v,M.null) then put('n'); return end
+    if v == nil then put('n'); return end
+    if rawequal(v,M.null) then
+      if context ~= 'array' then
+        fail(path,'null stand-in is only valid in array slots','use nil to omit a record field')
+      end
+      put('n'); return
+    end
     if kind == 'boolean' then put(v and 't' or 'f'); return end
     if kind == 'number' then
       if math.type(v) == 'integer' then put('i' .. tostring(v) .. ';')
@@ -51,18 +57,18 @@ function M.encode(value)
     if holding[v] then fail(path,'Value cannot cross languages: cyclic table','export an acyclic snapshot') end
     holding[v] = true
     local mt = getmetatable(v)
-    local columns
-    if mt == rows_mt then
+    local is_rows = mt == rows_mt
+    local columns = is_rows and row_columns[v] or nil
+    if is_rows then
       put('r')
-      columns = row_columns[v] or M.null
     end
     if mt == pick_mt then put('p'); mt = object_mt
     elseif mt == file_mt then put('q'); mt = object_mt end
-    if mt == date_mt then
+    if mt == date_mt or mt == calendar_mt then
       local ms=v.value
       if type(ms)~='number' then fail(path,'date milliseconds must be a number','use value.date(epochMilliseconds)') end
       if ms~=ms or math.abs(ms)>MAX_DATE_MILLISECONDS then put('n')
-      else put('z'); enc(ms,depth+1,path..'.milliseconds') end
+      else put(mt == calendar_mt and 'c' or 'z'); enc(ms,depth+1,path..'.milliseconds') end
     elseif mt == bytes_mt then
       if type(v.value)~='string' then fail(path,'binary payload must be a string','use value.bytes(rawString)') end
       sized('b',v.value)
@@ -88,7 +94,7 @@ function M.encode(value)
       if numeric and shape ~= 'object' and (count > 0 or shape == 'array') then
         local n=packed or max
         put('a' .. n .. ':')
-        for i=1,n do enc(rawget(v,i),depth+1,path..'['..i..']') end
+        for i=1,n do enc(rawget(v,i),depth+1,path..'['..i..']','array') end
       else
         put('o' .. count .. ':')
         for k,item in next,v do
@@ -98,7 +104,7 @@ function M.encode(value)
         end
       end
     end
-    if columns ~= nil then enc(columns,depth+1,path..'.columnTypes') end
+    if is_rows then enc(columns,depth+1,path..'.columnTypes') end
     holding[v] = nil
   end
   enc(value,0,'$')
@@ -115,7 +121,7 @@ function M.decode(wire)
     if not stop then error('Invalid Value wire') end
     local s=wire:sub(p,stop-1); p=stop+1; return s
   end
-  local function dec(depth)
+  local function dec(depth, context)
     if depth > 100 then error('Value nesting exceeds 100') end
     local tag=take(1)
     if tag=='p' or tag=='q' then
@@ -130,7 +136,10 @@ function M.decode(wire)
       capability_values[key]=item
       return item
     end
-    if tag=='n' then return M.null end
+    if tag=='n' then
+      if context == 'array' then return M.null end
+      return nil
+    end
     if tag=='t' then return true end
     if tag=='f' then return false end
     if tag=='i' then
@@ -145,14 +154,19 @@ function M.decode(wire)
       return s
     end
     if tag=='z' then return M.date(dec(depth+1)) end
+    if tag=='c' then return setmetatable({value=dec(depth+1)}, calendar_mt) end
     if tag=='r' then local rows=dec(depth+1); return M.rows(rows,dec(depth+1)) end
     if tag=='a' or tag=='o' then
       local n=tonumber(count(':')); local v={}
       if tag=='a' then
         M.array(v); v.n=n
-        for i=1,n do v[i]=dec(depth+1) end
+        for i=1,n do v[i]=dec(depth+1,'array') end
       else
-        for _=1,n do local k=dec(depth+1); v[k]=dec(depth+1) end
+        for _=1,n do
+          local k=dec(depth+1)
+          local item=dec(depth+1)
+          v[k]=item
+        end
       end
       return v
     end

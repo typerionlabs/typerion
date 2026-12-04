@@ -1,19 +1,32 @@
+import {isCalendarDate, markCalendarDate} from '@typerionlabs/format/temporal';
+
+/*
+ * Constants.
+ */
+
 const utf8 = new TextEncoder();
 const text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const MIN_INT = -(1n << 63n);
 const MAX_INT = (1n << 63n) - 1n;
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
-const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-const unhex = s => Uint8Array.from({length: s.length / 2}, (_, i) => parseInt(s.slice(i * 2, i * 2 + 2), 16));
-const sized = (tag, bytes) => tag + bytes.length + ':' + hex(bytes);
 const capabilities = new WeakMap();
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Registers private capability metadata for `value`. */
 export function markCapability(value, kind) {
   capabilities.set(value, kind);
   return value;
 }
+
+/** @sideEffect Reads private capability metadata for `value`. */
 export function readCapability(value) {
   return capabilities.get(value);
 }
+
+/** Preserves values through the Lua wire without wasmoon coercion. */
 export function encode(value) {
   const holding = new Set();
   function encBigInt(v, path) {
@@ -30,7 +43,7 @@ export function encode(value) {
     }
     const bytes = new Uint8Array(8);
     new DataView(bytes.buffer).setFloat64(0, v);
-    return 'd' + hex(bytes);
+    return 'd' + encodeHex(bytes);
   }
   function encString(v, path) {
     const bytes = utf8.encode(v);
@@ -39,7 +52,7 @@ export function encode(value) {
         path + ': Value text contains an unpaired UTF-16 surrogate; pass Uint8Array binary instead'
       );
     }
-    return sized('s', bytes);
+    return writeSizedValue('s', bytes);
   }
   function enc(v, depth, path, plain = false) {
     if (depth > 100) {
@@ -85,10 +98,13 @@ export function encode(value) {
   }
   function encBuiltIn(v, depth, path) {
     if (v instanceof Date) {
-      return Number.isNaN(v.getTime()) ? 'n' : 'z' + enc(v.getTime(), depth + 1, path);
+      if (Number.isNaN(v.getTime())) {
+        return 'n';
+      }
+      return (isCalendarDate(v) ? 'c' : 'z') + enc(v.getTime(), depth + 1, path);
     }
     if (v instanceof Uint8Array) {
-      return sized('b', v);
+      return writeSizedValue('b', v);
     }
     return encHeld(v, depth, path);
   }
@@ -173,6 +189,7 @@ export function encode(value) {
   }
   return enc(value, 0, '$');
 }
+
 export function decode(wire) {
   const cursor = {position: 0};
   const take = n => {
@@ -205,12 +222,31 @@ export function decode(wire) {
     if (tag === 'z') {
       return new Date(Number(dec(depth + 1)));
     }
+    if (tag === 'c') {
+      return markCalendarDate(new Date(Number(dec(depth + 1))));
+    }
     return decSequence(tag, depth);
   }
   function decSequence(tag, depth) {
     if (tag === 'r') {
       const rows = dec(depth + 1);
       rows.columnTypes = dec(depth + 1);
+      if (Array.isArray(rows.columnTypes)) {
+        for (const row of rows) {
+          if (row !== null && typeof row === 'object' && !Array.isArray(row)) {
+            for (const column of rows.columnTypes) {
+              if (typeof column?.name === 'string' && !Object.hasOwn(row, column.name)) {
+                Object.defineProperty(row, column.name, {
+                  value: null,
+                  enumerable: true,
+                  configurable: true,
+                  writable: true
+                });
+              }
+            }
+          }
+        }
+      }
       return rows;
     }
     if (tag === 'a') {
@@ -238,7 +274,7 @@ export function decode(wire) {
       return decInteger();
     }
     if (tag === 'd') {
-      const bytes = unhex(take(16));
+      const bytes = decodeHex(take(16));
       return new DataView(bytes.buffer).getFloat64(0);
     }
     return decBytes(tag);
@@ -249,7 +285,7 @@ export function decode(wire) {
   }
   function decBytes(tag) {
     if (tag === 's' || tag === 'b') {
-      const bytes = unhex(take(Number(count(':')) * 2));
+      const bytes = decodeHex(take(Number(count(':')) * 2));
       if (tag === 'b') {
         return bytes;
       }
@@ -284,27 +320,8 @@ export function decode(wire) {
   }
   return result;
 }
-function readText(thread, index) {
-  const m = thread.lua.module;
-  const length = m._malloc(4);
-  try {
-    const pointer = m._lua_tolstring(thread.address, index, length);
-    const size = m.HEAPU32[length >>> 2];
-    const bytes = m.HEAPU8.subarray(pointer, pointer + size);
-    return text.decode(bytes);
-  } finally {
-    m._free(length);
-  }
-}
-function readAscii(thread, index) {
-  const value = readText(thread, index);
-  for (const character of value) {
-    if (character.charCodeAt(0) > 127) {
-      throw new Error('Non-ASCII codec transport');
-    }
-  }
-  return value;
-}
+
+/** @sideEffect Writes the Lua global `name`. */
 export function setAscii(lua, name, value) {
   const m = lua.global.lua.module;
   const bytes = utf8.encode(value);
@@ -320,6 +337,8 @@ export function setAscii(lua, name, value) {
     m._free(pointer);
   }
 }
+
+/** @sideEffect Executes `source` inside the Lua interpreter. */
 export function runEncoded(lua, source, name = '@cell.probe.lua') {
   const base = lua.global.getTop();
   const thread = lua.global.newThread();
@@ -338,4 +357,43 @@ export function runEncoded(lua, source, name = '@cell.probe.lua') {
     thread.close();
     lua.global.setTop(base);
   }
+}
+
+function encodeHex(bytes) {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function decodeHex(source) {
+  return Uint8Array.from({length: source.length / 2}, (_, index) =>
+    parseInt(source.slice(index * 2, index * 2 + 2), 16)
+  );
+}
+
+function writeSizedValue(tag, bytes) {
+  return tag + bytes.length + ':' + encodeHex(bytes);
+}
+
+/** @sideEffect Reads the Lua stack through its raw string API. */
+function readText(thread, index) {
+  const m = thread.lua.module;
+  const length = m._malloc(4);
+  try {
+    const pointer = m._lua_tolstring(thread.address, index, length);
+    const size = m.HEAPU32[length >>> 2];
+    const bytes = m.HEAPU8.subarray(pointer, pointer + size);
+    return text.decode(bytes);
+  } finally {
+    m._free(length);
+  }
+}
+
+/** @sideEffect Reads the Lua stack's codec transport. */
+function readAscii(thread, index) {
+  const value = readText(thread, index);
+  for (const character of value) {
+    if (character.charCodeAt(0) > 127) {
+      throw new Error('Non-ASCII codec transport');
+    }
+  }
+  return value;
 }

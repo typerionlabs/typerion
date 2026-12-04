@@ -49,6 +49,12 @@ class _ChartDataRefused(ValueError):
 _UNREADABLE_DATA = "This chart's data can't be shown: its plotted values couldn't be read."
 
 
+def _chart_temporal_json(value):
+    if isinstance(value, (_chart_datetime.date, _chart_datetime.time)):
+        return value.isoformat()
+    raise TypeError(f'Chart data cannot encode {type(value).__name__}. Share plain data.')
+
+
 def configure_chart_runtime(config, chart_spec_json):
     """@sideEffect Fix the chart font, palette and spec admission for this interpreter."""
     global _chart_config, _chart_spec_json
@@ -336,8 +342,8 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         if zoom:
             raise ValueError('zoom=True is for Matplotlib figures. An Altair chart zooms with .interactive().')
         spec = dict(figure) if is_spec else figure.to_dict()
-        if '$schema' not in spec:
-            spec = _chart_json.loads(_chart_spec_json(_chart_json.dumps(spec, allow_nan=False)))
+        spec = _chart_json.loads(_chart_spec_json(_chart_json.dumps(
+            spec, allow_nan=False, default=_chart_temporal_json)))
         if pick in ('x', 'y', 'xy'):
             _refuse_axisless_altair_pick(spec, pick)
         if alt is not None:
@@ -692,7 +698,7 @@ def _plotly_values(values):
 
 def _plotly_word(value):
     if isinstance(value, _chart_datetime.datetime):
-        return value.date().isoformat() if value.time() == _chart_datetime.time() else value.isoformat()
+        return value.isoformat()
     if isinstance(value, _chart_datetime.date):
         return value.isoformat()
     return value

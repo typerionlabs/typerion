@@ -226,6 +226,63 @@ test('a cell a sent run executes waits its turn until it starts, and a run that 
   expect(readCellTurn(ended, 'b')).toBe('not queued');
 });
 
+test('a rejected request settles running, queued and preparing cells while keeping previous results', () => {
+  const display = {kind: 'svg', markup: '<svg aria-label="Previous drawing"></svg>'} as const;
+  const recorded: NotebookRun = {
+    ...NO_RUN,
+    cells: new Map([
+      [
+        'recorded',
+        {
+          ...IDLE_RUN,
+          status: 'finished',
+          hasRecordedResult: true,
+          display,
+          outdated: [{name: 'input', kind: 'changed'}]
+        }
+      ],
+      ['current-record', {...IDLE_RUN, status: 'finished', hasRecordedResult: true, display}]
+    ])
+  };
+  const previous = applyRuntimeMessage(recorded, {...finished(0, []), display});
+  const queued = prepareRunSignatures(
+    prepareRunSources(
+      previous,
+      1,
+      new Map(['a', 'queued', 'recorded', 'current-record'].map(name => [name, {expressions: []}]))
+    ),
+    1,
+    new Map([
+      ['a', 'a1'],
+      ['queued', 'queued1']
+    ]),
+    ['a', 'queued']
+  );
+  const pending = {
+    ...applyRuntimeMessage(queued, started(1)),
+    preparing: new Map([[Symbol(), new Set(['preparing'])]])
+  };
+  const refused = applyRuntimeMessage(pending, {
+    channel: CHANNEL,
+    type: 'uncaught',
+    cause: 'unreadable-host-message',
+    error: "This run couldn't start. Reload the page. If it happens again, tell us."
+  });
+  for (const name of ['a', 'queued', 'preparing', 'recorded', 'current-record']) {
+    expect(readCellTurn(refused, name)).toBe('not queued');
+    expect(refused.cells.get(name)).toMatchObject({
+      status: 'failed',
+      startedAtMs: undefined,
+      next: undefined,
+      error: undefined
+    });
+  }
+  expect(refused.cells.get('a')?.display).toBe(display);
+  expect(refused.cells.get('recorded')?.display).toBe(display);
+  expect(refused.pendingRunId).toBeUndefined();
+  expect(readPlannedSignatures(refused).get('queued')).toBeUndefined();
+});
+
 test("a cell keeps the globals its last run's body made, and a later run that makes none clears them", () => {
   const leaked = applyAll([
     finished(1, []),
@@ -1449,7 +1506,10 @@ function started(runId: number): RuntimeMessage {
   return {channel: CHANNEL, type: 'cell-started', runId, name: 'a'};
 }
 
-function finished(runId: number, controls: readonly ControlDescriptor[]): RuntimeMessage {
+function finished(
+  runId: number,
+  controls: readonly ControlDescriptor[]
+): Extract<RuntimeMessage, {readonly type: 'cell-finished'}> {
   return {
     channel: CHANNEL,
     type: 'cell-finished',

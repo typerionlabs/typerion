@@ -58,7 +58,7 @@ export const rows = input.map(row => ({
   label: row.label,
   amount: row.amount * 2,
   ok: !row.ok,
-  missing: row.missing === null || row.missing === undefined
+  missing: row.missing === null
 }));
 ```
 
@@ -83,7 +83,7 @@ export const rows = input.map(row => ({
   label: row.label,
   amount: row.amount * 2,
   ok: !row.ok,
-  missing: row.missing === null || row.missing === undefined
+  missing: row.missing === null
 }));
 ```
 
@@ -108,7 +108,7 @@ export const rows = input.map(row => ({
   label: row.label,
   amount: row.amount * 2,
   ok: !row.ok,
-  missing: row.missing === null || row.missing === undefined
+  missing: row.missing === null
 }));
 ```
 
@@ -221,46 +221,43 @@ export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row
 ```
 
 ```lua {#lua-origin}
-local value = require("value")
-return {rows = {{label="Vega", amount=17, ok=true, missing=value.null}, {label="π", amount=4, ok=false, missing="kept"}}}
+local value = require("typerion.value")
+local columns = {{name="label", type="text", hasBlank=false}, {name="amount", type="number", hasBlank=false}, {name="ok", type="boolean", hasBlank=false}, {name="missing", type="text", hasBlank=true}}
+return {rows = value.rows({{label="Vega", amount=17, ok=true}, {label="π", amount=4, ok=false, missing="kept"}}, columns)}
 ```
 
 ```lua {#ts-lua}
-local value = require("value")
 local input = require("cell.ts-origin").rows
-local rows = value.array()
+local rows = {}
 for i, row in ipairs(input) do
-  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=value.isnull(row.missing)}
+  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=row.missing == nil}
 end
 return {rows=rows}
 ```
 
 ```lua {#py-lua}
-local value = require("value")
 local input = require("cell.py-origin").rows
-local rows = value.array()
+local rows = {}
 for i, row in ipairs(input) do
-  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=value.isnull(row.missing)}
+  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=row.missing == nil}
 end
 return {rows=rows}
 ```
 
 ```lua {#r-lua}
-local value = require("value")
 local input = require("cell.r-origin").rows
-local rows = value.array()
+local rows = {}
 for i, row in ipairs(input) do
-  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=value.isnull(row.missing)}
+  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=row.missing == nil}
 end
 return {rows=rows}
 ```
 
 ```lua {#sql-lua}
-local value = require("value")
 local input = require("cell.sql-origin").rows
-local rows = value.array()
+local rows = {}
 for i, row in ipairs(input) do
-  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=value.isnull(row.missing)}
+  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=row.missing == nil}
 end
 return {rows=rows}
 ```
@@ -274,7 +271,7 @@ export const rows = input.map(row => ({
   label: row.label,
   amount: row.amount * 2,
   ok: !row.ok,
-  missing: row.missing === null || row.missing === undefined
+  missing: row.missing === null
 }));
 ```
 

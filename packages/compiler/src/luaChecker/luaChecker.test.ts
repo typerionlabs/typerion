@@ -7,6 +7,7 @@ import {describe, expect, it} from 'vite-plus/test';
 import {buildNotebook} from '#/buildNotebook.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import {analyzeLua, loadLuaAnalyzer, luaSharedTypes} from '#/luaChecker/luaChecker.ts';
+import {computeLuaCrossTypeStub} from '#/luaChecker/luaCrossTypes.ts';
 import {askLua} from '#/luaChecker/luaLanguage.ts';
 import {loadCompileTools} from '#/node.ts';
 
@@ -138,9 +139,8 @@ describe('Lua analyzer integration', () => {
 
   it('maps trusted value wrapper identities to cross-language data types', async () => {
     const source =
-      'local value = require("value")\nreturn {missing=value.null, date=value.date(0), bytes=value.bytes("x"), rows=value.rows({}, {})}';
+      'local value = require("typerion.value")\nreturn {date=value.date(0), bytes=value.bytes("x"), rows=value.rows({}, {})}';
     const fields = luaSharedTypes(analyzeLua(await analyzer(), notebook(source))).get('producer');
-    expect(fields?.get('missing')).toBe('null');
     expect(fields?.get('date')).toBe('Date | null');
     expect(fields?.get('bytes')).toBe('Uint8Array');
     expect(fields?.get('rows')).toBe('Record<string, unknown>[]');
@@ -307,17 +307,45 @@ return {result = stats.t}
     });
   });
 
-  it('types single and multiple file choices and narrows explicit nulls', async () => {
+  it('types single and multiple file choices and narrows optional records with nil', async () => {
     const source =
-      'local input=require("typerion.input")\nlocal value=require("value")\nlocal selected=input.file({accept={".txt"}})\nlocal many=input.file({multiple=true})\nif selected then print(selected.path) end\nfor _, file in ipairs(many) do print(file.path) end\nlocal mirror=require("cell.mirror")\nif not value.isnull(mirror.file) then print(mirror.file.path) end\nreturn {selected=selected or value.null}';
+      'local input=require("typerion.input")\nlocal selected=input.file({accept={".txt"}})\nlocal many=input.file({multiple=true})\nif selected then print(selected.path) end\nfor _, file in ipairs(many) do print(file.path) end\nlocal mirror=require("cell.mirror")\nif mirror.file ~= nil then print(mirror.file.path) end\nreturn {selected=selected}';
     const stub = {
       name: 'cell.mirror',
-      source: '---@type TyperionFile|TyperionValueNull\nlocal file\nreturn {file=file}'
+      source: '---@type TyperionFile|nil\nlocal file\nreturn {file=file}'
     };
     const result = analyzeLua(await analyzer(), notebook(source), [], [stub]);
     expect(result.cells.flatMap(cell => cell.diagnostics)).toEqual([]);
     const selected = luaSharedTypes(result).get('producer')?.get('selected');
     expect(selected).toContain('File');
     expect(selected).toContain('null');
+  });
+
+  it('checks nullable record fields and array markers from cross-language declarations', async () => {
+    const source = [
+      'local values = require("typerion.value")',
+      'local data = require("cell.data")',
+      'if data.row.note ~= nil then print(data.row.note:upper()) end',
+      'if not data.row.note then print("missing") end',
+      'for _, item in ipairs(data.items) do',
+      '  if item ~= values.null then print(item + 1) end',
+      'end',
+      'return {row = data.row, items = data.items}'
+    ].join('\n');
+    const stub = computeLuaCrossTypeStub(
+      'export declare const row: {note?: string | null}; export declare const items: (number | null)[];',
+      () => undefined
+    );
+    const result = analyzeLua(
+      await analyzer(),
+      notebook(source),
+      [],
+      [{name: 'cell.data', source: stub.source}]
+    );
+    expect(result.cells.flatMap(cell => cell.diagnostics)).toEqual([]);
+    const fields = luaSharedTypes(result).get('producer');
+    expect(fields?.get('row')).toContain('string');
+    expect(fields?.get('items')).toContain('number');
+    expect(fields?.get('items')).toContain('null');
   });
 });

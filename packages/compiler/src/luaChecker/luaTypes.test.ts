@@ -52,13 +52,14 @@ return {values = values, choice = choice}
       ]
     };
     expect(formatLuaDataType(type)).toBe(
-      '{"maybe"?: number | null; "choice": string | number; "values": (number | null)[]; "box": {"value": string}; "quoted-key": boolean}'
+      '{"maybe"?: number; "choice": string | number; "values": (number | null)[]; "box": {"value": string}; "quoted-key": boolean}'
     );
   });
 
   it.each([
     [{kind: 'codec', name: 'null'}, 'null'],
     [{kind: 'codec', name: 'date'}, 'Date | null'],
+    [{kind: 'codec', name: 'calendar'}, '(Date & Readonly<{__typerionCalendarDate: true}>)'],
     [{kind: 'codec', name: 'bytes'}, 'Uint8Array'],
     [{kind: 'codec', name: 'rows'}, 'Record<string, unknown>[]'],
     [{kind: 'integer'}, 'number | bigint'],
@@ -92,6 +93,6 @@ return {values = values, choice = choice}
           fields: [{name: 'value', type: {kind: 'union', members: [{kind: 'number'}, {kind: 'nil'}]}}]
         }
       })
-    ).toBe('({"value": number | null} | null)[]');
+    ).toBe('({"value"?: number} | null)[]');
   });
 });

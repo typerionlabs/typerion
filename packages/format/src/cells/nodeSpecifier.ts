@@ -13,6 +13,7 @@ export const RESERVED_WORKSPACES: ReadonlySet<string> = new Set([
   'input',
   'text',
   'sql',
+  'value',
   'view',
   'react'
 ]);

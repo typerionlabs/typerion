@@ -1,4 +1,5 @@
 import {formatReadableNumber} from '@typerionlabs/format/numbers';
+import {isCalendarDate, isClockTime} from '@typerionlabs/format/temporal';
 
 import {formatPreview} from '#/sandbox/formatValue.ts';
 import {checkIsSignal} from '#/sandbox/signals.ts';
@@ -25,6 +26,12 @@ export function formatTextValue(value: unknown, locale?: string): string {
   }
   if (typeof plain === 'number') {
     return formatReadableNumber(plain, locale ?? readReaderLocale());
+  }
+  if (isCalendarDate(plain)) {
+    return plain.toLocaleDateString(locale ?? readReaderLocale(), {timeZone: 'UTC'});
+  }
+  if (isClockTime(plain)) {
+    return plain.__typerionTime;
   }
   if (typeof plain === 'bigint' || plain instanceof Date) {
     return plain.toLocaleString(locale ?? readReaderLocale());

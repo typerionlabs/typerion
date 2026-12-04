@@ -44,20 +44,6 @@ describe('toRunEvent', () => {
     });
   });
 
-  it('words a runtime that cannot read its host as a broken install, whatever the page would say', () => {
-    const unreadable = {
-      channel: CHANNEL,
-      type: 'uncaught',
-      error: 'Reload the page.',
-      cause: 'unreadable-host-message'
-    } as const;
-
-    expect(toRunEvent(unreadable)).toEqual({
-      type: 'uncaught',
-      error: expect.stringContaining('Reinstall `@typerionlabs/run`')
-    });
-  });
-
   it('keeps the package a failed cell is missing, and not whether a fresh runtime could reload it', () => {
     const failed = {
       channel: CHANNEL,

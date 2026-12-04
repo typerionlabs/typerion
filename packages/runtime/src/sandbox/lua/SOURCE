@@ -1,0 +1,22 @@
+Lua runtime and owned value codec provenance
+
+The runtime uses wasmoon 1.16.0, upstream revision
+87c783a8d0bf65afeda933fa47d8dc996be53bb3:
+https://github.com/ceifa/wasmoon
+https://registry.npmjs.org/wasmoon/-/wasmoon-1.16.0.tgz
+
+wasmoon is MIT licensed. Its exact package integrity is recorded in bun.lock,
+and the sandbox build includes its notice in LICENSE-dependencies.txt.
+Its Lua 5.4 interpreter and JavaScript loader are imported only inside Lua Workers.
+
+value-codec.js and value-codec.lua derive from Typerion's owned Lua value-bridge
+spike, not a third-party serializer. Original SHA-256s:
+value-codec.js  298673e8f527122eb6b71fa55a79a5957ea2229ac157f11b4f59396882097194
+value-codec.lua 30a54304fc21bdc68a0a775838219841b9d834d64a5fdfbe1424ef09ef65e5f5
+
+The paired codec uses raw Lua string APIs rather than wasmoon's automatic value
+conversion. Integration adds private pick/file identities, scoped capability
+retirement, table column and calendar identity, and path-specific loss refusals.
+The owner-approved missing-value rule replaces the spike's record null sentinel:
+record missing fields are nil, only array slots use the namespaced null value,
+and declared table columns restore missing cells when values leave Lua.

@@ -1,3 +1,5 @@
+import {CALENDAR_DATE_TYPE, CLOCK_TIME_TYPE} from '@typerionlabs/format/temporal';
+
 import type {NamedPythonTypeReader, PythonDataType} from '#/types/python.ts';
 
 /*
@@ -10,6 +12,8 @@ const BOOLEAN: PythonDataType = {kind: 'scalar', typescript: 'boolean', origin: 
 const STRING: PythonDataType = {kind: 'scalar', typescript: 'string', origin: 'builtins'};
 const NONE: PythonDataType = {kind: 'scalar', typescript: 'null', origin: 'types'};
 const DATE: PythonDataType = {kind: 'scalar', typescript: 'Date', origin: 'datetime'};
+const CALENDAR_DATE: PythonDataType = {kind: 'scalar', typescript: CALENDAR_DATE_TYPE, origin: 'datetime'};
+const TIME: PythonDataType = {kind: 'scalar', typescript: CLOCK_TIME_TYPE, origin: 'datetime'};
 // `int` and `float` shares follow TypeScript's `number` contract, as an author reads them. An `int` that
 // holds `True`, or a value past 2^53, still arrives as a boolean or a `bigint`.
 const SCALARS: ReadonlyMap<string, PythonDataType> = new Map<string, PythonDataType>([
@@ -21,9 +25,11 @@ const SCALARS: ReadonlyMap<string, PythonDataType> = new Map<string, PythonDataT
   ['bytes', {kind: 'scalar', typescript: 'Uint8Array', origin: 'builtins'}],
   ['None', NONE],
   ['LiteralString', STRING],
-  ['date', DATE],
+  ['date', CALENDAR_DATE],
+  ['time', TIME],
   ['datetime', DATE],
-  ['datetime.date', DATE],
+  ['datetime.date', CALENDAR_DATE],
+  ['datetime.time', TIME],
   ['datetime.datetime', DATE]
 ]);
 const MAX_SAFE_INTEGER = BigInt(Number.MAX_SAFE_INTEGER);

@@ -58,7 +58,9 @@ export function freezeCellExports(namespace: Readonly<Record<string, unknown>>):
 export function describeOwnedDataError(error: Error): string {
   if (
     error.name === 'TypeError' &&
-    /read.?only|not extensible|(?:Cannot|Unable to) (?:add|define|delete) property/i.test(error.message)
+    /read.?only|non.writable|not extensible|(?:Cannot|Unable to) (?:add|define|delete) property/i.test(
+      error.message
+    )
   ) {
     return `${error.message} ${OWNERSHIP_MESSAGE}`;
   }

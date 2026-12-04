@@ -32,6 +32,7 @@
     "./schemas": "./src/schemas/notebook.ts",
     "./spec": "./src/spec.ts",
     "./sql-cells": "./src/cells/sqlCells.ts",
+    "./temporal": "./src/temporal.ts",
     "./testing/sql": "./src/cells/forgedSql.fixture.ts",
     "./text-html": "./src/textHtml.ts",
     "./text-preparation": "./src/textPreparation.ts",

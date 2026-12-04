@@ -12,7 +12,10 @@ describe('computeLuaCrossTypeStub', () => {
         'export declare const count: number;',
         'export declare const rows: Reading[];',
         'export declare const maybe: boolean | null;',
+        'export declare const samples: (number | null)[];',
         'export declare const date: Date;',
+        'export declare const day: Date & Readonly<{__typerionCalendarDate: true}>;',
+        'export declare const clock: Readonly<{__typerionTime: string}>;',
         'export declare const bytes: Uint8Array;',
         'export declare function calculate(): number;'
       ].join('\n'),
@@ -20,9 +23,12 @@ describe('computeLuaCrossTypeStub', () => {
     );
     expect(source).toContain('---@type number\nlocal export_0');
     expect(source).toContain('["city"]: string');
-    expect(source).toContain('["note"]?: string|TyperionValueNull');
-    expect(source).toContain('---@type boolean|TyperionValueNull');
+    expect(source).toContain('["note"]?: string|nil');
+    expect(source).toContain('---@type boolean|nil');
+    expect(source).toContain('(number|LuaArrayNull)[]');
     expect(source).toContain('---@type TyperionValueDate');
+    expect(source).toContain('---@type LuaCalendarDate');
+    expect(source).toContain('{["__typerionTime"]: string}');
     expect(source).toContain('---@type TyperionValueBytes');
     expect(source).not.toContain('["calculate"]');
     expect(code).toEqual(['calculate']);
@@ -55,7 +61,7 @@ describe('computeLuaCrossTypeStub', () => {
 
   it('maps browser files and nulls to their Lua wrapper identities', () => {
     const {source} = computeLuaCrossTypeStub('export declare const file: File | null;', readNothing);
-    expect(source).toContain('TyperionFile|TyperionValueNull');
+    expect(source).toContain('TyperionFile|nil');
     const shadowed = computeLuaCrossTypeStub(
       'declare class File {}\nexport declare const file: File;',
       readNothing

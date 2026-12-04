@@ -1,4 +1,5 @@
 import type {ResultColumn} from '@typerionlabs/format';
+import {isCalendarDate, isClockTime, markCalendarDate} from '@typerionlabs/format/temporal';
 import * as v from 'valibot';
 
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
@@ -11,6 +12,7 @@ import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 export type TableCloneTransport = {
   readonly value: unknown;
   readonly columns: ReadonlyMap<unknown[], readonly ResultColumn[]>;
+  readonly days: ReadonlySet<Date>;
 };
 
 type ColumnSource = {readonly kind: 'typed' | 'parser'; readonly value: readonly unknown[]};
@@ -27,7 +29,7 @@ const TABLE_COLUMN_KEYS = ['columnTypes', 'columns'] as const;
 
 const columnSchema = v.strictObject({
   name: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
-  type: v.picklist(['number', 'text', 'boolean', 'date', 'other']),
+  type: v.picklist(['number', 'text', 'boolean', 'date', 'datetime', 'time', 'other']),
   hasBlank: v.boolean()
 });
 
@@ -112,24 +114,31 @@ export function listTableColumnNames(rows: readonly Readonly<Record<string, unkn
 export function prepareTableClone(value: unknown): TableCloneTransport {
   const sources = new Map<unknown[], ColumnSource>();
   const columns = new Map<unknown[], readonly ResultColumn[]>();
+  const days = new Set<Date>();
   const isDataGraph = visitTableArrays(value, new WeakSet(), rows => {
+    if (rows instanceof Date) {
+      if (isCalendarDate(rows)) {
+        days.add(rows);
+      }
+      return;
+    }
     const source = readColumnSource(rows);
     if (source !== undefined) {
       sources.set(rows, source);
     }
   });
   if (!isDataGraph) {
-    return {value, columns};
+    return {value, columns, days: new Set()};
   }
   for (const source of sources.values()) {
     if (!checkColumnSourceData(source)) {
-      return {value, columns};
+      return {value, columns, days: new Set()};
     }
   }
   for (const [rows, source] of sources) {
     columns.set(rows, parseColumnSource(source));
   }
-  return {value, columns};
+  return {value, columns, days};
 }
 
 /**
@@ -145,12 +154,27 @@ export function restoreTableColumns(transport: unknown): unknown {
     !('columns' in transport) ||
     !Object.hasOwn(transport, 'columns') ||
     !(transport.columns instanceof Map) ||
-    Object.keys(transport).length !== 2
+    !('days' in transport) ||
+    !Object.hasOwn(transport, 'days') ||
+    !(transport.days instanceof Set) ||
+    Object.keys(transport).length !== 3
   ) {
     throw new TypeError("This table's private transport envelope isn't valid.");
   }
   const arrays = new Set<unknown[]>();
-  visitTableArrays(transport.value, new WeakSet(), rows => arrays.add(rows));
+  const dates = new Set<Date>();
+  visitTableArrays(transport.value, new WeakSet(), value => {
+    if (value instanceof Date) {
+      dates.add(value);
+    } else {
+      arrays.add(value);
+    }
+  });
+  for (const day of transport.days) {
+    if (!(day instanceof Date) || !dates.has(day)) {
+      throw new TypeError("This calendar date's private metadata must name a date in its value.");
+    }
+  }
   if (transport.columns.size > arrays.size) {
     throw new TypeError("This table's private transport metadata names too many arrays.");
   }
@@ -162,6 +186,9 @@ export function restoreTableColumns(transport: unknown): unknown {
   });
   for (const {rows, columns} of checked) {
     attachTableColumns(rows, columns);
+  }
+  for (const day of transport.days) {
+    markCalendarDate(day);
   }
   return transport.value;
 }
@@ -274,11 +301,19 @@ function throwColumnMetadataError(source: ColumnSource, reason: string): never {
  * Accessors can change other properties, so their entire graph must travel without sidecars.
  * @sideEffect Calls `visit` for discovered arrays.
  */
-function visitTableArrays(value: unknown, seen: WeakSet<object>, visit: (rows: unknown[]) => void): boolean {
+function visitTableArrays(
+  value: unknown,
+  seen: WeakSet<object>,
+  visit: (value: unknown[] | Date) => void
+): boolean {
   if (typeof value !== 'object' || value === null || seen.has(value)) {
     return true;
   }
   seen.add(value);
+  if (value instanceof Date) {
+    visit(value);
+    return true;
+  }
   if (value instanceof Map) {
     return visitMapEntries(value, seen, visit);
   }
@@ -286,13 +321,24 @@ function visitTableArrays(value: unknown, seen: WeakSet<object>, visit: (rows: u
     return visitSetEntries(value, seen, visit);
   }
   if (Array.isArray(value)) {
-    if (checkHasAccessorColumns(value)) {
-      return false;
-    }
-    visit(value);
-  } else if (!checkIsPlainRecord(value)) {
+    return visitArrayProperties(value, seen, visit);
+  }
+  if (!checkIsPlainRecord(value)) {
     return checkIsNativeLeaf(value);
   }
+  return visitDataProperties(value, seen, visit);
+}
+
+/** @sideEffect Calls `visit` for the array and its data properties. */
+function visitArrayProperties(
+  value: unknown[],
+  seen: WeakSet<object>,
+  visit: (value: unknown[] | Date) => void
+): boolean {
+  if (checkHasAccessorColumns(value)) {
+    return false;
+  }
+  visit(value);
   return visitDataProperties(value, seen, visit);
 }
 
@@ -300,7 +346,7 @@ function visitTableArrays(value: unknown, seen: WeakSet<object>, visit: (rows: u
 function visitMapEntries(
   value: ReadonlyMap<unknown, unknown>,
   seen: WeakSet<object>,
-  visit: (rows: unknown[]) => void
+  visit: (value: unknown[] | Date) => void
 ): boolean {
   for (const [key, child] of Map.prototype.entries.call(value)) {
     if (!visitTableArrays(key, seen, visit) || !visitTableArrays(child, seen, visit)) {
@@ -314,7 +360,7 @@ function visitMapEntries(
 function visitSetEntries(
   value: ReadonlySet<unknown>,
   seen: WeakSet<object>,
-  visit: (rows: unknown[]) => void
+  visit: (value: unknown[] | Date) => void
 ): boolean {
   for (const child of Set.prototype.values.call(value)) {
     if (!visitTableArrays(child, seen, visit)) {
@@ -343,7 +389,7 @@ function checkIsPlainRecord(value: object): boolean {
 function visitDataProperties(
   value: object,
   seen: WeakSet<object>,
-  visit: (rows: unknown[]) => void
+  visit: (value: unknown[] | Date) => void
 ): boolean {
   for (const name of Object.keys(value)) {
     const descriptor = Object.getOwnPropertyDescriptor(value, name);
@@ -359,7 +405,10 @@ function visitDataProperties(
 
 function readKind(value: unknown): ResultColumn['type'] {
   if (value instanceof Date) {
-    return 'date';
+    return isCalendarDate(value) ? 'date' : 'datetime';
+  }
+  if (isClockTime(value)) {
+    return 'time';
   }
   switch (typeof value) {
     case 'number':

@@ -267,7 +267,7 @@ async function readEngine(): Promise<Engine> {
     );
     const readerFiles = createReaderFileStager(fileSystem);
     state.readFile = readerFiles.read;
-    await factory.mountFile('/value.lua', VALUE_CODEC);
+    await factory.mountFile('/typerion-codec.lua', VALUE_CODEC);
     lua.global.set('__typerion_host', (operation: string, wire: string) => {
       if (state.host === undefined) {
         throw new Error('A Lua helper was called outside its cell run.');

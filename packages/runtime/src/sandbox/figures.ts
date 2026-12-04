@@ -3,6 +3,8 @@
  * and throws on one it can't show, so a mistake fails at the call rather than leaving the cell blank.
  */
 
+import {isCalendarDate, isClockTime} from '@typerionlabs/format/temporal';
+
 import type {DisplayValue, FigureValue} from '#/schemas/displays.ts';
 import {FIGURE_CAPS, KIBIBYTE, MEBIBYTE} from '#/schemas/limits.ts';
 
@@ -16,6 +18,7 @@ const SVG_START_PATTERN = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg\b/;
 const VEGA_LITE_SCHEMA_PATTERN = /vega-lite/;
 export const VEGA_LITE_SCHEMA = 'https://vega.github.io/schema/vega-lite/v6.json';
 const VEGA_LITE_DRAWINGS = ['mark', 'layer', 'concat', 'hconcat', 'vconcat', 'facet', 'repeat', 'spec'];
+const MIDNIGHT_UTC = 'T00:00:00.000Z';
 
 /*
  * Helpers.
@@ -107,7 +110,15 @@ function checkIsImplicitSpec(spec: unknown): spec is Record<string, unknown> {
 /** The object's JSON, or `undefined` for one JSON can't carry, or that isn't an object once it has. */
 function toJson(value: object): string | undefined {
   try {
-    const json = JSON.stringify(value);
+    const json = JSON.stringify(value, function (key, member: unknown) {
+      if (typeof member === 'string' && member.endsWith(MIDNIGHT_UTC)) {
+        const original: unknown = Object.getOwnPropertyDescriptor(this, key)?.value;
+        if (isCalendarDate(original)) {
+          return member.slice(0, -MIDNIGHT_UTC.length);
+        }
+      }
+      return isClockTime(member) ? member.__typerionTime : member;
+    });
     const parsed: unknown = JSON.parse(json);
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? json : undefined;
   } catch {

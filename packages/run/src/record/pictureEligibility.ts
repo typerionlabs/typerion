@@ -321,7 +321,7 @@ function checkHasRImports(source: string): boolean {
 
 function checkHasLuaImports(source: string): boolean {
   return listLuaImports(source).every(({module}) =>
-    /^(?:value|typerion\.(?:view|input)|cell\.[a-z][a-z0-9-]*)$/.test(module)
+    /^(?:typerion\.(?:view|input|value)|cell\.[a-z][a-z0-9-]*)$/.test(module)
   );
 }
 

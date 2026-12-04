@@ -1,4 +1,8 @@
-local value = require('value')
+local value = assert(loadfile('/typerion-codec.lua'))()
+local public_value = {
+  null=value.null, array=value.array, bytes=value.bytes, date=value.date, rows=value.rows
+}
+package.preload['typerion.value'] = function() return public_value end
 local modules = {}
 local pending
 local next_id, occurrences = 0, {}
@@ -58,7 +62,6 @@ package.preload['typerion.input'] = function()
     local id, nth, label = control_identity(options)
     local selected = host('file', {id=id, nth=nth, options=options})
     commit_control(label, nth)
-    if value.isnull(selected) then return nil end
     return selected
   end
   return inputs
@@ -79,10 +82,10 @@ package.preload['typerion.view'] = function()
     svg = function(markup) host('svg', {markup=markup}) end,
     table = function(rows, options)
       local positions = host('table', {rows=rows, options=options or {}})
+      if positions == nil then return nil end
       if options and options.select == 'one' then
         return positions[1] and rows[positions[1]+1] or nil
       end
-      if value.isnull(positions) then return nil end
       local selected = value.array()
       for _, position in ipairs(positions) do selected[#selected+1] = rows[position+1] end
       return selected
@@ -94,7 +97,7 @@ local function run(request)
   next_id, occurrences = 0, {}
   local bindings = {}
   for path, input in pairs(request.inputs) do
-    if input.language == 'lua' and not value.isnull(input.modulePath) then
+    if input.language == 'lua' and input.modulePath ~= nil then
       local imported = modules[input.modulePath]
       if imported == nil then error("Lua module '" .. path .. "' is no longer loaded; run its cell again.", 0) end
       bindings[path] = imported
@@ -108,7 +111,7 @@ local function run(request)
     local imported = bindings[name]
     if imported ~= nil then return imported end
     if type(name) == 'string' and (name:match('^cell%.') or
-        (name:match('^typerion%.') and name ~= 'typerion.view' and name ~= 'typerion.input')) then
+        (name:match('^typerion%.') and name ~= 'typerion.view' and name ~= 'typerion.input' and name ~= 'typerion.value')) then
       error("module '" .. name .. "' not found", 2)
     end
     return require(name)

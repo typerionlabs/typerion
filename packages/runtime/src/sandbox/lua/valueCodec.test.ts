@@ -1,3 +1,4 @@
+import {isCalendarDate, markCalendarDate} from '@typerionlabs/format/temporal';
 import {describe, expect, test} from 'vitest';
 import {LuaFactory} from 'wasmoon';
 import wasmUrl from 'wasmoon/dist/glue.wasm?url';
@@ -19,8 +20,8 @@ describe('Lua value codec', () => {
     const factory = new LuaFactory(wasmUrl);
     const lua = await factory.createEngine({enableProxy: false});
     try {
-      await factory.mountFile('/value.lua', VALUE_CODEC);
-      runEncoded(lua, "package.path='/?.lua;'..package.path; V=require('value'); return 'n'");
+      await factory.mountFile('/typerion-codec.lua', VALUE_CODEC);
+      runEncoded(lua, "V=assert(loadfile('/typerion-codec.lua'))(); return 'n'");
       const roundTrip = (value: unknown): unknown => {
         setAscii(lua, '_wire', encode(value));
         return decode(runEncoded(lua, 'return V.encode(V.decode(_wire))'));
@@ -37,12 +38,58 @@ describe('Lua value codec', () => {
         new Uint8Array([0, 255, 128]),
         [],
         {},
-        [1, null, 3],
-        {nested: {missing: null}}
+        [1, null, 3]
       ];
       for (const value of values) {
         expect(roundTrip(value)).toEqual(value);
       }
+      expect(decode(runEncoded(lua, "return V.encode(V.decode('n') == nil)"))).toBe(true);
+      expect(() => runEncoded(lua, 'return V.encode({missing=V.null})')).toThrow(
+        /missing.*only valid in array slots.*nil/
+      );
+      expect(() => runEncoded(lua, 'return V.encode(V.null)')).toThrow(/only valid in array slots/);
+      expect(decode(runEncoded(lua, 'return V.encode(V.rows({}, {}))'))).toEqual(
+        Object.assign([], {columnTypes: []})
+      );
+      expect(roundTrip({nested: {missing: null}})).toEqual({nested: {}});
+      setAscii(lua, '_wire', encode({row: {y: null}, slots: [1, null, 3]}));
+      expect(
+        decode(
+          runEncoded(
+            lua,
+            `
+        local value = V.decode(_wire)
+        return V.encode({absent=value.row.y == nil, falsy=not value.row.y,
+          length=#value.slots, text=tostring(value.slots[2]), truthy=not not value.slots[2]})
+      `
+          )
+        )
+      ).toEqual({absent: true, falsy: true, length: 3, text: 'null', truthy: true});
+      const nullableRows = Object.assign([{y: null}, {y: 'kept'}], {
+        columnTypes: [{name: 'y', type: 'text', hasBlank: true}]
+      });
+      setAscii(lua, '_wire', encode(nullableRows));
+      const nullable = decode(
+        runEncoded(
+          lua,
+          `
+        local rows = V.decode(_wire)
+        assert(rows[1].y == nil and not rows[1].y)
+        return V.encode(rows)
+      `
+        )
+      );
+      expect(nullable).toEqual(nullableRows);
+      const day = markCalendarDate(new Date('2026-11-03T00:00:00.000Z'));
+      const moment = new Date('2026-11-03T00:00:00.000Z');
+      const temporal = roundTrip({day, moment, clock: {__typerionTime: '00:15:12.123456'}}) as {
+        day: Date;
+        moment: Date;
+        clock: {__typerionTime: string};
+      };
+      expect(isCalendarDate(temporal.day)).toBe(true);
+      expect(isCalendarDate(temporal.moment)).toBe(false);
+      expect(temporal.clock.__typerionTime).toBe('00:15:12.123456');
       expect(decode(runEncoded(lua, 'return V.encode(V.array(table.pack(1,nil,3,nil)))'))).toEqual([
         1,
         null,

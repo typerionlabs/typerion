@@ -109,9 +109,7 @@ function answerLuaDefinition(
     return {feature: 'definition', value: [{kind: 'cell', cell: target.cell, ...target.span}]};
   }
   const value: readonly DefinitionTarget[] =
-    path !== undefined && (path === '/workspace/value.lua' || path.startsWith('/workspace/typerion/'))
-      ? [{kind: 'declaration', path}]
-      : [];
+    path !== undefined && path.startsWith('/workspace/typerion/') ? [{kind: 'declaration', path}] : [];
   return {feature: 'definition', value};
 }
 
