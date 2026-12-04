@@ -56,6 +56,7 @@ export function useRunAllAction(onRunAll: () => void, runs: RunStore, mode: Note
     id: 'run-all',
     label: canRun ? 'Run all' : 'Run all, loading',
     glyph: playGlyph,
+    glyphTone: 'accent',
     shape: 'icon',
     shortcut: RUN_ALL_HOTKEY,
     isDisabled: !canRun,

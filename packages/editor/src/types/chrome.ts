@@ -17,6 +17,7 @@ export type PageAction = {
   readonly id: string;
   readonly label: string;
   readonly glyph?: Glyph;
+  readonly glyphTone?: IconButtonProps['glyphTone'];
   readonly shape?: 'button' | 'icon';
   readonly shortcut?: IconButtonProps['shortcut'];
   readonly isDisabled?: boolean;

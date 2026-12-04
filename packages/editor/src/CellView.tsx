@@ -553,7 +553,14 @@ function RunButton({
   const name = `Run cell ${cellName}`;
   return (
     <Tooltip label={name} isDisabled={!isNarrow}>
-      <Button size="sm" isPending={!canRun} onPress={onRun} aria-label={name} className={runButton}>
+      <Button
+        size="sm"
+        glyphTone="accent"
+        isPending={!canRun}
+        onPress={onRun}
+        aria-label={name}
+        className={runButton}
+      >
         <Icon glyph={playGlyph} size="label" />
         <span className={phoneHidden}>Run</span>
       </Button>

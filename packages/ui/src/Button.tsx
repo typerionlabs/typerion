@@ -19,7 +19,7 @@ export type ButtonLook = {
 };
 
 export type ButtonProps = ButtonLook &
-  Pick<ButtonVariant, 'tone'> &
+  Pick<ButtonVariant, 'tone' | 'glyphTone'> &
   Omit<ComponentProps<typeof AriaButton>, 'className'> & {
     className?: string;
   };
@@ -29,11 +29,20 @@ export type ButtonProps = ButtonLook &
  */
 
 /** React Aria's button, so it works in any of its slots, such as a `TooltipTrigger`. */
-export function Button({variant, size, tone, labelOverflow, className, children, ...props}: ButtonProps) {
+export function Button({
+  variant,
+  size,
+  tone,
+  glyphTone,
+  labelOverflow,
+  className,
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <AriaButton
       {...props}
-      className={cx(button({variant, size, tone, labelOverflow}), className)}
+      className={cx(button({variant, size, tone, glyphTone, labelOverflow}), className)}
       render={(buttonProps, state) => {
         // React Aria filters `aria-busy`, so the native render owns it.
         const busyProps = {...buttonProps, 'aria-busy': state.isPending || undefined};

@@ -508,6 +508,29 @@ test('row hints follow the same frozen visit through preview, back and reopening
   await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(TOOLTIP_NOTE);
 });
 
+test('the icon-only History trigger names its tooltip, opens by keyboard and stays active until closed', async () => {
+  const {screen} = await openHistory(0);
+  const trigger = screen.getByRole('button', {name: 'History', exact: true});
+  await userEvent.keyboard('{Escape}');
+  await expect.element(trigger).toHaveFocus();
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'false');
+  expect(trigger.element().textContent).toBe('');
+  const dependencies = screen.getByRole('button', {name: 'Dependencies', exact: true});
+  expect(trigger.element().getBoundingClientRect().width).toBe(
+    dependencies.element().getBoundingClientRect().width
+  );
+  await userEvent.unhover(trigger);
+  await userEvent.hover(trigger);
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent('History');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('heading', {name: 'History', exact: true})).toHaveFocus();
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'true');
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(trigger).toHaveFocus();
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('keyboard previews inert source, returns to the row, restores and recovers the previous draft', async () => {
   const {screen, fixture} = await openHistory(3);
   const original = (await fixture.store.readSaved(fixture.id))!.savedText;

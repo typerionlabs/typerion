@@ -101,6 +101,48 @@ afterEach(async () => {
   await emulateReaderMode('light');
 });
 
+test.each(READER_MODES)(
+  'accent glyphs keep neutral labels and yield to disabled and pending states in %s',
+  async mode => {
+    await emulateReaderMode(mode);
+    const draw = (state: 'ready' | 'disabled' | 'pending') => (
+      <>
+        <Button glyphTone="accent" isDisabled={state === 'disabled'} isPending={state === 'pending'}>
+          <Icon glyph={checkGlyph} />
+          Run
+        </Button>
+        <IconButton
+          glyphTone="accent"
+          glyph={checkGlyph}
+          label="Run all"
+          isDisabled={state === 'disabled'}
+          isPending={state === 'pending'}
+        />
+        <Button>Neutral</Button>
+      </>
+    );
+    const screen = await render(draw('ready'));
+    const buttons = [
+      screen.getByRole('button', {name: 'Run', exact: true}).element(),
+      screen.getByRole('button', {name: 'Run all', exact: true}).element()
+    ];
+    const neutral = screen.getByRole('button', {name: 'Neutral'}).element();
+    for (const button of buttons) {
+      expect(getComputedStyle(button).color).toBe(getComputedStyle(neutral).color);
+      expect(getComputedStyle(button).backgroundColor).toBe(getComputedStyle(neutral).backgroundColor);
+      if (mode !== 'forced colors') {
+        expect(getComputedStyle(button.querySelector('svg')!).color).not.toBe(getComputedStyle(button).color);
+      }
+    }
+    for (const state of ['disabled', 'pending'] as const) {
+      await screen.rerender(draw(state));
+      for (const button of buttons) {
+        expect(getComputedStyle(button.querySelector('svg')!).color).toBe(getComputedStyle(button).color);
+      }
+    }
+  }
+);
+
 test.each(['Button', 'NativeButton'] as const)(
   '%s keeps text words unfilled during a physical press',
   async component => {

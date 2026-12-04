@@ -1,7 +1,7 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import type {ButtonProps as AriaButtonProps} from 'react-aria-components';
 
-import type {ButtonLook} from '#/Button.tsx';
+import type {ButtonLook, ButtonProps} from '#/Button.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {IconButtonFace} from '#/IconButtonFace.tsx';
@@ -15,6 +15,7 @@ import {Tooltip} from '#/Tooltip.tsx';
 
 export type IconButtonProps = Pick<ButtonLook, 'size' | 'variant'> & {
   glyph: Glyph;
+  glyphTone?: ButtonProps['glyphTone'];
   label: string;
   shortcut?: HotkeyChord;
   tooltip?: 'name' | 'none';

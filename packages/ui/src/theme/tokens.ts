@@ -385,6 +385,7 @@ export const semanticTokens = defineSemanticTokens({
       // for it does.
       disabled: {value: computeSchemeModes(ref => ref('textMuted'), '{colors.system.grayText}')}
     },
+    // Accent marks what acts or responds: links, the primary action and a control's live glyph.
     accent: ACCENT_ROLES.accent,
     onAccent: ACCENT_ROLES.onAccent,
     accentHover: ACCENT_ROLES.accentHover,

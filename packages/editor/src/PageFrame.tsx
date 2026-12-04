@@ -196,6 +196,7 @@ function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primar
     ...intent,
     isDisabled: action.isDisabled,
     isPending: action.isPending,
+    glyphTone: action.glyphTone,
     onPress: ({target}: {readonly target: Element}) => action.onAction(readAnchor(target)),
     variant: emphasis,
     'aria-haspopup': action.menu === undefined ? undefined : 'menu',

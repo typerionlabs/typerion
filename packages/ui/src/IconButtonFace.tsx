@@ -10,7 +10,7 @@ import type {ButtonVariant} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-export type IconButtonFaceProps = Pick<ButtonVariant, 'variant' | 'size'> &
+export type IconButtonFaceProps = Pick<ButtonVariant, 'variant' | 'size' | 'glyphTone'> &
   Omit<AriaButtonProps, 'className' | 'render'> & {
     ariaKeyshortcuts: string | undefined;
   };
@@ -19,11 +19,18 @@ export type IconButtonFaceProps = Pick<ButtonVariant, 'variant' | 'size'> &
  * Components.
  */
 
-export function IconButtonFace({variant, size, ariaKeyshortcuts, children, ...props}: IconButtonFaceProps) {
+export function IconButtonFace({
+  variant,
+  size,
+  glyphTone,
+  ariaKeyshortcuts,
+  children,
+  ...props
+}: IconButtonFaceProps) {
   return (
     <AriaButton
       {...props}
-      className={button({variant, size, shape: 'icon'})}
+      className={button({variant, size, glyphTone, shape: 'icon'})}
       render={(buttonProps, {isPending}) => (
         // React Aria omits key shortcuts and may attach a duplicate tooltip description.
         <EarlyButton

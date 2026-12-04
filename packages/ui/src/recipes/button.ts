@@ -144,6 +144,13 @@ export const buttonRecipe = defineRecipe({
     _pointerCoarse: {minHeight: 'touchTarget'}
   },
   variants: {
+    glyphTone: {
+      accent: {
+        '&:not(:disabled, [aria-disabled="true"], [data-disabled], [data-pending]) > svg': {
+          color: 'accent'
+        }
+      }
+    },
     variant: {
       primary: {
         color: 'onAccent',

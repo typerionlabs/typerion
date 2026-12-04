@@ -1426,7 +1426,7 @@ function createHistorySurface(): HistorySurface {
  */
 function returnHistoryFocus(): void {
   for (const trigger of document.querySelectorAll<HTMLElement>('[data-page-bar] button[aria-pressed]')) {
-    if (trigger.textContent?.trim() === HISTORY_LABEL && trigger.getClientRects().length > 0) {
+    if (trigger.getAttribute('aria-label') === HISTORY_LABEL && trigger.getClientRects().length > 0) {
       trigger.focus();
       return;
     }
@@ -1453,6 +1453,7 @@ function computeHistoryActions({
       id: 'history',
       label: HISTORY_LABEL,
       glyph: historyGlyph,
+      shape: 'icon',
       isPressed: isOpen,
       isDisabled: !canOpen,
       onAction
