@@ -242,7 +242,6 @@ test.each([
  * Helpers.
  */
 
-<<<<<<< HEAD
 /** @sideEffect Reads the visible heading's ink and layout. */
 function readHeadingFrame(root: HTMLElement): string {
   return JSON.stringify(
