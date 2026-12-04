@@ -7,9 +7,20 @@ Contributor reference for the behavior of the current implementation. For notebo
 The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.
 Closing tags are case-sensitive.
 
-SQL failures keep DuckDB's message with one error-name prefix. The runner removes JavaScript stack
-frames because they locate the generated wrapper, not the authored query. SQL line mapping remains
-separate from this message cleanup.
+The SQL pass marks extension commands and Parquet scans in the authored source.
+Registered notebook files such as `data/stars.csv` and `data/stars.json` remain readable.
+DuckDB's pre-run binding check and runtime errors identify unavailable extensions from DuckDB's own
+catalog message, preserving the author's function spelling. An unknown function with no named extension
+keeps DuckDB's message.
+
+Other SQL failures keep DuckDB's message with one error-name prefix. The runner removes JavaScript
+stack frames because they locate the generated wrapper, not the authored query. SQL line mapping
+remains separate from this message cleanup.
+
+Parquet can be read in Python with pandas and Pyodide's pyarrow, including a file chosen with `ui.file`
+or a CORS-enabled URL. SQL can query the exported DataFrame. Python's `pyfetch` and TypeScript's `fetch`
+can read CORS-enabled URLs and export rows for SQL. The cell sandbox adds no origin allowlist or
+content-type restriction. Browser CORS and mixed-content rules still apply.
 
 ## Python shared types
 

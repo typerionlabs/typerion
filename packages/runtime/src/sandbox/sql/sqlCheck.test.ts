@@ -32,6 +32,20 @@ afterEach(() => {
 });
 
 describe('a SQL check before a query runs', () => {
+  test.each(['select ST_Area(NULL)', 'select ST_Area(NULL) from cell.missions'])(
+    'names the unavailable extension before running: %s',
+    async source => {
+      expect(await start().check(source, MISSIONS, new AbortController().signal)).toEqual({
+        outcome: 'problem',
+        problem: {
+          name: 'ST_Area',
+          message: "ST_Area needs DuckDB's spatial extension, which isn't available in the browser."
+        }
+      });
+    },
+    SQL_TIMEOUT_MS
+  );
+
   test(
     "flags an unknown column in DuckDB's words, on its name, and passes a query that binds",
     async () => {

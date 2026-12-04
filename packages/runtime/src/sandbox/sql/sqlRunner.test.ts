@@ -41,6 +41,18 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('SQL with the checked DuckDB engine', () => {
   test(
+    'rejects extension commands even after a valid leading query',
+    async () => {
+      await expect(
+        start().run('select 1 as ready; LOAD json', {}, {}, new AbortController().signal)
+      ).rejects.toThrow(
+        "SQL cells can't install or load DuckDB extensions. JSON and CSV reading are built in."
+      );
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
     "says SQL ran out of memory in place of DuckDB's settings, and keeps its other errors",
     async () => {
       const runner = start();
@@ -1304,6 +1316,21 @@ describe('SQL with the checked DuckDB engine', () => {
 
 describe("SQL reading the notebook's files", () => {
   test(
+    'reads JSON from a registered notebook file, without treating it as a URL',
+    async () => {
+      const rows = await start().run(
+        "select name from read_json('data/stars.json')",
+        {},
+        {},
+        new AbortController().signal,
+        createListedFiles()
+      );
+      expect([...rows]).toEqual([{name: 'Vega'}]);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
     'reads a listed file by either spelling, in place of a table or through read_csv',
     async () => {
       const runner = start();
@@ -1423,6 +1450,7 @@ describe('SQL in a notebook with no files', () => {
 function createListedFiles(): DataFileReader {
   const texts: Readonly<Record<string, string>> = {
     'data/stars.csv': 'name\nVega\n',
+    'data/stars.json': '[{"name":"Vega"}]',
     'data/planets.csv': 'name\nMars\n',
     'data/notes.txt': 'not a table'
   };

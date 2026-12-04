@@ -66,6 +66,13 @@ describe('computeSqlCheckRequest', () => {
     ).toBeDefined();
   });
 
+  it('checks scalar calls without tables so DuckDB can name their missing extension', () => {
+    expect(computeSqlCheckRequest(readQuery('select ST_Area(NULL)'), 'query')).toEqual({
+      source: 'select ST_Area(NULL)',
+      tables: {}
+    });
+  });
+
   it('never sends a file or URL scan, ATTACH, COPY or a second statement to the binder', () => {
     const sent = FORGED_SQL_QUERIES.filter(
       source => computeSqlCheckRequest(readQuery(source), 'query') !== undefined
@@ -80,8 +87,7 @@ describe('computeSqlCheckRequest', () => {
       'select * from cell.unwritten',
       'select * from cell.opaque',
       'select * from cell.below',
-      'select * from (select * from cell.missions)',
-      'select 1'
+      'select * from (select * from cell.missions)'
     ].filter(source => computeSqlCheckRequest(readQuery(source), 'query') !== undefined);
 
     expect(checked).toEqual([]);

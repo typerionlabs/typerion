@@ -9,11 +9,14 @@
  */
 
 import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import {homedir} from 'node:os';
 import {basename, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
+import type * as DuckDB from '@duckdb/duckdb-wasm/blocking';
 import {checkNotebook, formatProblems} from '@typerionlabs/compiler/check';
-import type {ImportResolver} from '@typerionlabs/compiler/check';
+import type {ImportResolver, Problem} from '@typerionlabs/compiler/check';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import type {Notebook} from '@typerionlabs/format';
 import {splitTextCell} from '@typerionlabs/format/cells';
@@ -22,6 +25,7 @@ import {createLibraryResolver} from '@typerionlabs/library';
 import {computeCacheRoot, prepareCacheRoot} from '#/cache.ts';
 import {createDeclarationFetch} from '#/declarationCache.ts';
 import {computeWebRCacheDir, loadRParser} from '#/rParser.ts';
+import {checkSqlExtensions} from '#/sqlExtensions.ts';
 
 /*
  * Constants.
@@ -103,7 +107,7 @@ const declarationFetch = await prepareCacheRoot(cacheRoot)
   });
 
 const checked = await loadCompileTools({pythonPackageTypes: 'scientific', fetch: declarationFetch})
-  .then(tools => checkNotebook(tools, source, resolveImports, loadCachedRParser))
+  .then(tools => checkNotebook(tools, source, resolveImports, loadCachedRParser, checkSqlCells))
   .catch((error: unknown) => {
     console.error(`Couldn't check ${file}: ${describeError(error)}`);
     process.exit(EXIT_UNCHECKED);
@@ -136,6 +140,20 @@ function loadCachedRParser(): ReturnType<typeof loadRParser> {
     fetch,
     report: line => console.error(line)
   });
+}
+
+/** @sideEffect Checks extension availability with the bundled SQL engine, without executing cells. */
+function checkSqlCells(notebook: Notebook): Promise<readonly Problem[]> {
+  if (!notebook.cells.some(cell => cell.language === 'sql')) {
+    return Promise.resolve([]);
+  }
+  const require = createRequire(import.meta.url);
+  return checkSqlExtensions(
+    notebook,
+    fileURLToPath(new URL('./vendor/sql/duckdb-eh.wasm', import.meta.url)),
+    (): typeof DuckDB =>
+      require(fileURLToPath(new URL('./vendor/sql/duckdb-node-blocking.cjs', import.meta.url)))
+  );
 }
 
 /** Whether a text cell of `notebook` holds a Mermaid or Graphviz diagram. */

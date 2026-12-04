@@ -96,7 +96,8 @@ export async function checkNotebook(
   tools: CompileTools,
   source: string,
   resolve: ImportResolver,
-  loadRParser: () => Promise<RParserOutcome>
+  loadRParser: () => Promise<RParserOutcome>,
+  checkSql?: (notebook: Notebook) => Promise<readonly Problem[]>
 ): Promise<CheckResult> {
   const read = readNotebookFile(source);
   const fileProblems = read.problems.map(describeFileProblem);
@@ -128,6 +129,7 @@ export async function checkNotebook(
     problems: orderByCell(read.notebook, [
       ...problems,
       ...r.problems,
+      ...((await checkSql?.(read.notebook)) ?? []),
       ...(await checkFragmentLinks(read.notebook))
     ]),
     notices,

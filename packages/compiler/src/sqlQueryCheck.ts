@@ -59,7 +59,7 @@ export function computeSqlCheckRequest(
     return undefined;
   }
   const mentions = listSqlTableMentions(cell.source);
-  if (mentions.length === 0 || !checkHasOnlyListedRelations(blanked, mentions)) {
+  if (!checkHasOnlyListedRelations(blanked, mentions)) {
     return undefined;
   }
   const known = readKnownTables(cells.slice(0, index));

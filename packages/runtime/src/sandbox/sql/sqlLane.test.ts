@@ -35,6 +35,28 @@ describe('authored SQL cells', () => {
       source: "select * from read_csv_auto('https://example.test/rows.csv')",
       message: "Error: SQL can't access an external file or unpinned extension: https://example.test/rows.csv"
     },
+    {
+      source: 'select ST_Area(NULL)',
+      message: "Error: ST_Area needs DuckDB's spatial extension, which isn't available in the browser."
+    },
+    {
+      source: 'INSTALL spatial',
+      message: "Error: SQL cells can't install or load DuckDB extensions. JSON and CSV reading are built in."
+    },
+    {
+      source: 'LOAD json',
+      message: "Error: SQL cells can't install or load DuckDB extensions. JSON and CSV reading are built in."
+    },
+    {
+      source: "select * from read_parquet('data/rows.parquet')",
+      message:
+        "Error: Parquet files can't be read in SQL cells. Put the table in a data cell, or read the file in a Python cell and query that cell."
+    },
+    {
+      source: "select * from 'rows.parquet'",
+      message:
+        "Error: Parquet files can't be read in SQL cells. Put the table in a data cell, or read the file in a Python cell and query that cell."
+    },
     {source: 'select broken syntax from', message: 'Error: syntax error at end of input'}
   ])(
     'reports the SQL failure without a repeated error name or generated JavaScript location: $source',

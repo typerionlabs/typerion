@@ -54,6 +54,37 @@ describe('typerion-check', () => {
     });
   });
 
+  it('reports SQL browser limits on the authored line and column, in cell order', async () => {
+    const checked = await runCheck(['sql-limits.typerion.md', '--json']);
+    expect(checked.code).toBe(1);
+    expect(checked.stderr).toBe('');
+    expect(JSON.parse(checked.stdout)).toMatchObject([
+      {
+        cell: 'extension',
+        line: 2,
+        column: 8,
+        language: 'sql',
+        message: "ST_Area needs DuckDB's spatial extension, which isn't available in the browser."
+      },
+      {
+        cell: 'install',
+        line: 2,
+        column: 3,
+        language: 'sql',
+        message: "SQL cells can't install or load DuckDB extensions. JSON and CSV reading are built in."
+      },
+      {
+        cell: 'parquet',
+        line: 2,
+        column: 6,
+        language: 'sql',
+        message:
+          "Parquet files can't be read in SQL cells. Put the table in a data cell, or read the file in a Python cell and query that cell."
+      },
+      {cell: 'last', line: 1, language: 'ts'}
+    ]);
+  });
+
   it.each([
     {name: 'Node', executable: process.execPath},
     {name: 'Bun', executable: 'bun'}
@@ -363,6 +394,14 @@ describe('typerion-check', () => {
           code: 1,
           stderr: ''
         }
+      );
+      const sql = await runFile(bin, ['sql-limits.typerion.md', '--json'], fileURLToPath(FIXTURES));
+      expect(sql).toMatchObject({code: 1, stderr: ''});
+      expect(JSON.parse(sql.stdout)).toContainEqual(
+        expect.objectContaining({
+          cell: 'extension',
+          message: "ST_Area needs DuckDB's spatial extension, which isn't available in the browser."
+        })
       );
     } finally {
       rmSync(installDir, {recursive: true, force: true});
