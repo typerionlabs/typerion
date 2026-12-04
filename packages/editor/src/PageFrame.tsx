@@ -242,6 +242,10 @@ function BarOverflow({
   const [isOpen, setIsOpen] = useState(false);
   const shownTheme = useShownTheme();
   const isCopyConfirmed = actions.some(action => action.copyConfirmation?.isCopied);
+  // A pending bar is replaced, so an open menu cannot survive its handoff.
+  const isUnavailable =
+    modes?.isDisabled === true &&
+    actions.every(action => action.isDisabled === true || action.isPending === true);
   useLayoutEffect(() => {
     actionsRef.current = actions;
   });
@@ -286,6 +290,7 @@ function BarOverflow({
           glyph={isCopyConfirmed ? checkGlyph : moreVerticalGlyph}
           label="More actions"
           variant="quiet"
+          isDisabled={isUnavailable}
         />
         <Menu placement="bottom end" aria-label="More actions" autoFocus="first">
           {modes !== undefined && (

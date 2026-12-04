@@ -323,41 +323,51 @@ test('changed recorded inputs hide the picture and cannot reveal a late recorded
 });
 
 test.each(['live-data', 'unverified-execution'] as const)(
-  'a %s fixed figure never borrows its record, even when live drawing times out',
+  'a %s fixed figure waits for its live run before starting the drawing deadline',
   async reason => {
     vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
     onTestFinished(() => {
       vi.useRealTimers();
     });
     const load = vi.fn(async () => ({kind: 'svg' as const, markup: NATIVE_MARKUP}));
-    const screen = await render(
+    const saved: Runtime.DeferredFigure = {
+      ...DEFERRED,
+      native: {
+        ...NATIVE,
+        layout: 'fixed',
+        appearances: undefined,
+        eligibility: {isEligible: false, reason}
+      }
+    };
+    const paint = (display: Runtime.FigureValue | Runtime.DeferredFigure) => (
       <DisplayFrame
         cellName="live-data"
-        sandboxOrigin={`http://data.localhost:${SANDBOX_PORT}`}
-        display={{
-          ...DEFERRED,
-          native: {
-            ...NATIVE,
-            layout: 'fixed',
-            appearances: undefined,
-            eligibility: {isEligible: false, reason}
-          }
-        }}
+        sandboxOrigin={window.location.origin}
+        display={display}
         sizing={RECORDED_SIZING}
         picking={undefined}
         onLoadFigure={load}
         renderFoot={() => undefined}
       />
     );
+    const screen = await render(paint(saved));
     await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
     expect(screen.container.querySelector('img')).toBeNull();
     expect(load).not.toHaveBeenCalled();
-    await expect.element(screen.getByTitle('Figure of cell live-data')).toBeInTheDocument();
+    const frame = screen.getByTitle('Figure of cell live-data');
+    await expect.element(frame).toBeInTheDocument();
+    await reportHeight(frame.element() as HTMLIFrameElement, {height: RECORDED_HEIGHT, isPending: true});
+    await settleViewport();
     await vi.advanceTimersByTimeAsync(30_000);
-    await expect.element(screen.getByRole('alert')).toBeVisible();
-    expect(screen.container.querySelector('figure')).toHaveAttribute('data-display-state', 'failed');
+    await settleViewport();
+    expect(screen.getByRole('alert').query()).toBeNull();
+    expect(screen.container.querySelector('figure')).toHaveAttribute('data-display-state', 'pending');
     expect(screen.container.querySelector('img')).toBeNull();
     expect(load).not.toHaveBeenCalled();
+    await screen.rerender(paint(LIVE_FIGURE));
+    await reportHeight(frame.element() as HTMLIFrameElement, {height: RECORDED_HEIGHT, isPending: false});
+    await settleViewport();
+    expect(screen.container.querySelector('figure')).toHaveAttribute('data-display-state', 'ready');
   }
 );
 
@@ -793,6 +803,14 @@ test('a silent frame ends its placeholder within thirty seconds', async () => {
     'data-display-state',
     'failed'
   );
+  await userEvent.click(screen.getByRole('button', {name: 'Retry', exact: true}));
+  const frame = screen.getByTitle('Figure of cell silent');
+  await expect.element(frame).toBeInTheDocument();
+  expect(screen.getByRole('alert').query()).toBeNull();
+  await reportHeight(frame.element() as HTMLIFrameElement, {height: RECORDED_HEIGHT, isPending: false});
+  await settleViewport();
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  expect(screen.container.querySelector('figure')).toHaveAttribute('data-display-state', 'ready');
 });
 
 test('a slow native drawing replaces its timeout notice when it actually finishes', async () => {
@@ -860,7 +878,6 @@ test('library loading does not consume the thirty-second drawing deadline', asyn
   expect(screen.getByRole('alert').query()).toBeNull();
   await vi.advanceTimersByTimeAsync(1);
   await expect.element(screen.getByRole('alert')).toBeVisible();
-  expect(screen.getByRole('button', {name: 'Retry', exact: true}).query()).toBeNull();
 });
 
 test('a known library failure keeps Retry after the drawing deadline passes', async () => {

@@ -8,7 +8,6 @@ summary: 'A cell shows one figure, a Vega-Lite chart or an SVG, which travels wi
 import {chart} from 'typerion:view';
 
 chart({
-  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
   data: {
     values: [
       {day: 'Mon', rain: 3},

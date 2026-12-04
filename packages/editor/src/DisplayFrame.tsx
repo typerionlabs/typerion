@@ -45,6 +45,8 @@ import {css} from '#styled-system/css/index.js';
 /** How the frame's chart library has loaded: first try, after its one fresh frame, or not at all. */
 type LibraryLoad = 'loading' | 'retried' | 'failed';
 
+type DrawingFailure = 'draw' | 'load' | 'timeout';
+
 type FrameAddress = {
   readonly sandboxOrigin: string;
   readonly generation: number;
@@ -166,7 +168,6 @@ export function DisplayFrame({
     isLoaded,
     cellName,
     display,
-    canDraw,
     canLoadFigure: canDraw && !hasChangedInputs,
     height,
     onLoadFigure,
@@ -293,7 +294,7 @@ function DrawingCover({
   native: RecordedNativeDrawing | undefined;
   imageSrc: string | undefined;
   height: number | undefined;
-  failure: 'draw' | 'load' | undefined;
+  failure: DrawingFailure | undefined;
   onRetry: () => void;
 }) {
   if (native === undefined || imageSrc !== undefined) {
@@ -309,7 +310,7 @@ function DrawingCover({
   return height === undefined ? <DrawingPending /> : undefined;
 }
 
-/** Why the figure isn't there. A library that didn't load gets Retry, and a failed draw fails again. */
+/** A fresh frame can recover a load or timeout failure, unlike a drawing the library rejected. */
 function NotDrawn({
   cellName,
   failure,
@@ -317,20 +318,21 @@ function NotDrawn({
   savedImage
 }: {
   cellName: string;
-  failure: 'draw' | 'load' | undefined;
+  failure: DrawingFailure | undefined;
   onRetry: () => void;
   savedImage?: string;
 }) {
   if (failure === undefined) {
     return undefined;
   }
-  const canRetry = failure === 'load';
+  const isLoadFailure = failure === 'load';
+  const canRetry = failure !== 'draw';
   const drawingMessage =
     savedImage !== undefined
       ? 'The live figure couldn’t be drawn. The saved figure is still shown.'
-      : 'The figure couldn’t be drawn. Run the cell again or reload the page.';
-  const message = canRetry ? 'The chart’s library couldn’t load.' : drawingMessage;
-  const label = canRetry
+      : 'The figure couldn’t be drawn.';
+  const message = isLoadFailure ? 'The chart’s library couldn’t load.' : drawingMessage;
+  const label = isLoadFailure
     ? `Figure of cell ${cellName}: the chart’s library couldn’t load.`
     : `Figure of cell ${cellName} couldn’t be drawn.`;
   return (
@@ -563,7 +565,6 @@ function useLiveDrawing({
   isLoaded,
   cellName,
   display,
-  canDraw,
   canLoadFigure,
   height,
   onLoadFigure,
@@ -576,7 +577,6 @@ function useLiveDrawing({
   isLoaded: boolean;
   cellName: string;
   display: FigureValue | DeferredFigure;
-  canDraw: boolean;
   canLoadFigure: boolean;
   height: number | undefined;
   onLoadFigure: LoadRecordedFigure | undefined;
@@ -599,7 +599,7 @@ function useLiveDrawing({
     sandboxOrigin,
     generation,
     display: drawing,
-    pending: {display, isNear: canDraw, height: canLoadFigure ? height : undefined},
+    pending: {display, isNear: canLoadFigure, height},
     reloadFrame
   });
   useShownDrawing({
@@ -657,7 +657,7 @@ function computeDrawingState({
   imageSrc,
   shouldAwaitLive
 }: {
-  failure: 'draw' | 'load' | undefined;
+  failure: DrawingFailure | undefined;
   displayState: ReturnType<typeof useDisplayHeight>['state'];
   height: number | undefined;
   imageSrc: string | undefined;
@@ -724,7 +724,7 @@ function useDrawingDeadline({
       stop?.();
     };
   }, [frame, sandboxOrigin, display, generation, isNear, height]);
-  return height === undefined && expired?.display === display && expired.generation === generation;
+  return isNear && height === undefined && expired?.display === display && expired.generation === generation;
 }
 
 /** @sideEffect Admits recorded drawings on approach, cell focus or an explicit reader request. */
@@ -1254,11 +1254,14 @@ function readFailure({
   readonly isUnavailable: boolean;
   readonly hasExpired: boolean;
   readonly load: LibraryLoad;
-}): 'draw' | 'load' | undefined {
-  if (isUndrawn || isUnavailable || (hasExpired && load !== 'failed')) {
+}): DrawingFailure | undefined {
+  if (isUndrawn || isUnavailable) {
     return 'draw';
   }
-  return load === 'failed' ? 'load' : undefined;
+  if (load === 'failed') {
+    return 'load';
+  }
+  return hasExpired ? 'timeout' : undefined;
 }
 
 function readSavedImage(display: FigureValue | DeferredFigure): DeferredFigure | undefined {

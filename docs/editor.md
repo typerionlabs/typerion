@@ -29,6 +29,8 @@ the same collapse threshold across that change, so persistent controls and the p
 stay in place. Keyboard order follows the visible order.
 Tools, mode and the primary action use `pageBar.groupGap` between groups, twice `pageBar.gap` within
 groups. Pending and loaded headers share that geometry and the existing narrow overflow menu.
+The pending header's overflow stays disabled until its tools are ready, so a press cannot open a menu
+that disappears when the real header replaces it.
 
 ## Language capabilities
 
@@ -316,7 +318,8 @@ template-publication callback.
 Preview's `ArticleProse` still publishes newly prepared metadata so citations and notes follow edits.
 
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
-width. Live figures without a saved picture draw even below the viewport. Eligible native recordings
+width. A view's height belongs to Edit or Preview, independently of whether its run hint is visible.
+Live figures without a saved picture draw even below the viewport. Eligible native recordings
 paint their drawing immediately in its intrinsic envelope. Ineligible native charts and waiting views
 share a centered, muted spinner from their first pending frame. A saved picture keeps that spinner
 until its image has loaded, unless its live drawing finishes first. The existing status is named

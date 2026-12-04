@@ -18,6 +18,7 @@ import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {DrawingPending, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {CellRun, PageText} from '#/runStates.ts';
+import type {NotebookMode} from '#/types/chrome.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {ViewReadout} from '#/ViewReadout.tsx';
 import {css} from '#styled-system/css/index.js';
@@ -66,6 +67,7 @@ export function ViewFrame({
   sandboxOrigin,
   pageText,
   completedRevision,
+  mode,
   placeholder,
   sizing,
   image
@@ -73,6 +75,7 @@ export function ViewFrame({
   cellName: string;
   sandboxOrigin: string;
   pageText: PageText;
+  mode: NotebookMode;
   /**
    * What the view says before it draws: the editor's hint to run it, a reader's loading status, or
    * nothing when a notice beside it already says why it won't draw.
@@ -94,7 +97,7 @@ export function ViewFrame({
     setSurfaces(current);
   }
   const figureRef = useReservedHeight(
-    {kind: 'view', mode: placeholder === 'run-hint' ? 'edit' : 'read', cellName},
+    {kind: 'view', mode, cellName},
     RESERVED_HEIGHT,
     surfaces.live.height,
     sizing

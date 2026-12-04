@@ -49,6 +49,7 @@ export function computeViewFrame(
       sandboxOrigin={sandboxOrigin}
       pageText={{legend: run.legend, readout: run.readout, caption: run.caption}}
       completedRevision={run.completedRevision}
+      mode={placeholder === 'run-hint' ? 'edit' : 'read'}
       placeholder={shown}
       sizing={run.sizing?.view}
       image={run.viewImage}

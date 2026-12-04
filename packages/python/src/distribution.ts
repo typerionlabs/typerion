@@ -2,6 +2,7 @@ import * as v from 'valibot';
 
 import {computeSha256} from '#/hash.ts';
 import {PythonPackageError} from '#/packageErrors.ts';
+import {normalizePythonPackageName} from '#/packageNames.ts';
 import type {PythonBuiltinPackage, PythonDistribution} from '#/types/packages.ts';
 
 /*
@@ -124,7 +125,7 @@ async function readDistribution(
   const modules = new Set<string>();
   for (const [key, entry] of entries.output) {
     packages.set(key, {
-      name: entry.name,
+      name: normalizePythonPackageName(entry.name),
       version: entry.version,
       sha256: entry.sha256,
       fileName: entry.file_name,

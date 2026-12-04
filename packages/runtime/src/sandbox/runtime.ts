@@ -871,7 +871,7 @@ function checkHasFileControls(controls: readonly {readonly kind: string}[] | und
   return controls?.some(control => control.kind === 'file') ?? false;
 }
 
-/** Only the log levels are the cell's own. Every other key, `constructor` included, is the browser's. */
+/** Inspections and group labels share the cell's text log. Other methods stay in the browser console. */
 function createCellConsole(cellName: string): Console {
   const cellRun = runByCell.get(cellName);
   const levels = new Map<PropertyKey, (...values: unknown[]) => void>(
@@ -884,6 +884,12 @@ function createCellConsole(cellName: string): Console {
       }
     ])
   );
+  const log = levels.get('log')!;
+  levels.set('table', value => log(value));
+  levels.set('dir', value => log(value));
+  levels.set('dirxml', log);
+  levels.set('group', log);
+  levels.set('groupCollapsed', log);
   return new Proxy(console, {get: (target, key) => levels.get(key) ?? Reflect.get(target, key)});
 }
 

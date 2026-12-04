@@ -274,4 +274,13 @@ through its sandbox policy. Matplotlib's `zoom=True` and retained-axis redraw AP
 Recorded Plotly figures keep their native JSON, library version and observed data page in the
 unchanged version-2 format. They carry no live pick binding or table-query handle.
 
-A figure that cannot draw shows an error. A later valid figure replaces that error and draws normally.
+## Figure loading and failures
+
+A recorded figure that needs live execution keeps its reserved space while its cell runs. That wait
+does not spend the drawing deadline or reveal an unverified saved drawing.
+
+An admitted drawing request has a 30-second deadline for a missing payload, silent frame or stalled
+draw. Chart-library loading uses its own progress deadline.
+
+Load failures and drawing timeouts offer **Retry**, which replaces the display frame. An explicit
+drawing error stays an error until a valid figure arrives.

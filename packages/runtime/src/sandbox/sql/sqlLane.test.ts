@@ -30,6 +30,29 @@ afterEach(() => {
 });
 
 describe('authored SQL cells', () => {
+  test.each([
+    {
+      source: "select * from read_csv_auto('https://example.test/rows.csv')",
+      message: "Error: SQL can't access an external file or unpinned extension: https://example.test/rows.csv"
+    },
+    {source: 'select broken syntax from', message: 'Error: syntax error at end of input'}
+  ])(
+    'reports the SQL failure without a repeated error name or generated JavaScript location: $source',
+    async ({source, message}) => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'query',
+          language: 'sql',
+          javascript: `import {query} from 'typerion:sql'; export const rows = await query(${JSON.stringify(source)});`
+        }
+      ]);
+      const result = runtime.messages.find(message => message.type === 'cell-failed');
+      expect(result).toMatchObject({type: 'cell-failed', error: message});
+    },
+    SQL_TIMEOUT_MS
+  );
+
   test(
     'read data and slider values and update TypeScript and Python readers reactively',
     async () => {

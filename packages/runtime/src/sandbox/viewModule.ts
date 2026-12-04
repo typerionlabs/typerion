@@ -3,7 +3,7 @@ import {describeMissingHtmlView} from '@typerionlabs/format/cells';
 import type {CellFace} from '#/sandbox/cellFace.ts';
 import {captureSourceRows, readChartPickOptions} from '#/sandbox/chartSelection.ts';
 import type {ChartPickBinding, ChartPickOptions, ChartPickSource} from '#/sandbox/chartSelection.ts';
-import {computeChartDisplay, computeSvgDisplay} from '#/sandbox/figures.ts';
+import {computeChartDisplay, computeSvgDisplay, normalizeChartSpec} from '#/sandbox/figures.ts';
 import {checkIsPlotFigure, readPlotFigure, readPlotPick} from '#/sandbox/plotFigure.ts';
 import type {PlotElement} from '#/sandbox/plotFigure.ts';
 import {computed} from '#/sandbox/signals.ts';
@@ -79,7 +79,7 @@ export function createViewModule(parts: ViewModuleParts): Readonly<Record<string
       if (options !== undefined) {
         selection = readChartPickOptions(options);
       }
-      const source = spec as Readonly<Record<string, unknown>>;
+      const source = normalizeChartSpec(spec);
       const rows = captureSourceRows(source);
       const pickSource = computePickSource(source, rows);
       const snapshot = snapshotChartRows(rows);

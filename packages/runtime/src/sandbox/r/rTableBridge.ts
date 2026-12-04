@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 
+import {computeChartDisplay, readChartSchema, VEGA_LITE_SCHEMA} from '#/sandbox/figures.ts';
 import {createNativeControls} from '#/sandbox/nativeControls.ts';
 import type {NativeControls, NativeStart} from '#/sandbox/nativeControls.ts';
 import {createNativeTableScope} from '#/sandbox/nativeTable.ts';
@@ -101,6 +102,9 @@ export function dispatch(): unknown {
   const bridge = readBridge(runtime);
   const phase = readScalar(bridge, 'phase');
   const owner = readOwner(bridge);
+  if (phase === 'spec') {
+    return readSpec(runtime, bridge);
+  }
   if (phase === 'control') {
     return new runtime.RList(makeValueControl(owner, bridge));
   }
@@ -113,6 +117,16 @@ export function dispatch(): unknown {
 /*
  * Helpers.
  */
+
+function readSpec(runtime: RWorkerApi, bridge: RWorkerEnvironment): RWorkerObject {
+  const spec = readDecoded(bridge.get('chart_spec').toJs(), 'chart spec');
+  const schema = readChartSchema(spec);
+  if (schema !== undefined && schema !== VEGA_LITE_SCHEMA) {
+    return new runtime.RObject(undefined);
+  }
+  const display = computeChartDisplay(spec);
+  return new runtime.RList(list([display.specJson], ['specJson']));
+}
 
 /** @sideEffect Updates the current table body's bridge state. */
 function dispatchTable(

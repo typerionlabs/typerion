@@ -34,6 +34,27 @@ test("takes a checked reader's bytes for each artifact, asking it by URL and pin
   expect(fetchFile).not.toHaveBeenCalled();
 });
 
+test('canonicalizes SDK distribution names without changing case-sensitive import names', async () => {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({
+      packages: {
+        pillow: {
+          name: 'Pillow',
+          version: '12.2.0',
+          sha256: 'a'.repeat(64),
+          file_name: 'pillow.whl',
+          imports: ['PIL'],
+          depends: []
+        }
+      }
+    })
+  ).buffer;
+  const distribution = await readPyodideDistribution(vi.fn<typeof fetch>(), async () => bytes);
+
+  expect(distribution.packages.get('pillow')).toMatchObject({name: 'pillow', imports: ['PIL']});
+  expect(distribution.modules.has('PIL')).toBe(true);
+});
+
 test.each([
   async () => {
     throw new TypeError('The socket connection was closed unexpectedly.');

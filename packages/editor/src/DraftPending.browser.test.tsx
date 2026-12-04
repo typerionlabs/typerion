@@ -1,6 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {Button} from '@typerionlabs/ui';
+import {Button, SidePanel} from '@typerionlabs/ui';
+import {useLayoutEffect} from 'react';
 import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -12,7 +13,10 @@ import {DraftPending} from '#/DraftPending.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 import {computeDraftHeadingKey} from '#/lib/draftHeading.ts';
 import {NotebookHero} from '#/NotebookHero.tsx';
+import {draftPanelChanged} from '#/state/dependencies.ts';
+import {injectEditorStore, useEditorDispatch, useEditorStore} from '#/state/store.ts';
 import type {EditorHost} from '#/types/host.ts';
+import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
 /*
  * Constants.
@@ -24,6 +28,33 @@ const SOURCE = 'export const answer = 43;';
 /*
  * Tests.
  */
+
+test('the pending notebook keeps the host panel and lets its close button retire the selection', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...base,
+    slots: {
+      pendingDraftPanel: ({draft, onClose}) => (
+        <SidePanel title="Publish" isOpen onClose={onClose}>
+          <span>{draft.notebookId}</span>
+        </SidePanel>
+      )
+    }
+  };
+  const query = new QueryClient();
+  onTestFinished(() => query.clear());
+  const screen = await render(
+    <AppProvider host={host} queryClient={query}>
+      <OpenHostPanel />
+      <DraftPending notebookId={SAMPLE_ID} store={host.store} />
+    </AppProvider>
+  );
+  const panel = screen.getByRole('region', {name: 'Publish', exact: true});
+  await expect.element(panel).toBeVisible();
+  await panel.getByRole('button', {name: 'Close panel'}).click();
+  await expect.element(panel).not.toBeInTheDocument();
+});
 
 test.each(['cached', 'missing'] as const)(
   'a streamed pending page reveals its heading with %s cells only after restoring the snapshot',
@@ -234,4 +265,14 @@ function nextFrame(): Promise<void> {
   const {promise, resolve} = createDeferred<void>();
   requestAnimationFrame(() => resolve());
   return promise;
+}
+
+function OpenHostPanel() {
+  const store = useEditorStore();
+  const dispatch = useEditorDispatch();
+  useLayoutEffect(() => {
+    injectEditorStore(store);
+    dispatch(draftPanelChanged('host'));
+  }, [store, dispatch]);
+  return null;
 }

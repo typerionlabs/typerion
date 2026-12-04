@@ -769,7 +769,12 @@ function DraftFrame({
       />
       <HistoryMount />
       {Panel !== undefined && (
-        <Panel api={api} isOpen={open === 'host'} onOpen={openPanel} onClose={closePanel} />
+        <Panel
+          api={api}
+          isOpen={open === 'host'}
+          onOpen={openPanel}
+          onClose={() => dispatch(draftPanelChanged(undefined))}
+        />
       )}
     </>
   );

@@ -26,6 +26,8 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {pageHeading} from '#/PageHeading.tsx';
 import {computeSaveTimePainterScript, SaveStatus} from '#/SaveStatus.tsx';
 import {isOwnedNotebookListCache, watchSnapshotAccess} from '#/SidebarContents.tsx';
+import {draftPanelChanged} from '#/state/dependencies.ts';
+import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {PageAction} from '#/types/chrome.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
 import {css, cx} from '#styled-system/css/index.js';
@@ -90,7 +92,7 @@ export function DraftPending({
   notebook?: {readonly title: string; readonly summary: string};
 }) {
   const {host} = useApp();
-  const tools = usePendingTools(store);
+  const tools = usePendingTools(notebookId, store);
   const isHydrated = useIsHydrated();
   const pendingId = useId();
   const pathname = host.usePathname();
@@ -211,6 +213,17 @@ export function DraftPending({
   );
 }
 
+function PendingHostPanel({notebookId, store}: {notebookId: string; store: NotebookStore}) {
+  const {host} = useApp();
+  const open = useEditorSelector(state => state.dependencies?.panel);
+  const dispatch = useEditorDispatch();
+  const Panel = host.slots?.pendingDraftPanel;
+  if (open !== 'host' || Panel === undefined) {
+    return null;
+  }
+  return <Panel draft={{notebookId, store}} onClose={() => dispatch(draftPanelChanged(undefined))} />;
+}
+
 /*
  * Styles.
  */
@@ -237,11 +250,18 @@ const pendingBlock = css({animation: 'none', opacity: 'inherit'});
  * Hooks.
  */
 
-function usePendingTools(store: NotebookStore) {
+function usePendingTools(notebookId: string, store: NotebookStore) {
+  const {host} = useApp();
   const history = useContext(HistoryContext);
   return {
     actions: store.versions === undefined ? PENDING_ACTIONS : HISTORY_PENDING_ACTIONS,
-    beside: history?.surface === undefined ? undefined : <HistoryMount />
+    beside:
+      history?.surface === undefined && host.slots?.pendingDraftPanel === undefined ? undefined : (
+        <>
+          <HistoryMount />
+          <PendingHostPanel notebookId={notebookId} store={store} />
+        </>
+      )
   };
 }
 
