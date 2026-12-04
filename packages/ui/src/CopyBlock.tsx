@@ -120,9 +120,8 @@ const address = css({
   width: 'fill',
   '& > a': {
     display: 'block',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
+    overflowWrap: 'anywhere',
+    whiteSpace: 'normal',
     _pointerCoarse: {
       boxSizing: 'border-box',
       minHeight: 'touchTarget',
