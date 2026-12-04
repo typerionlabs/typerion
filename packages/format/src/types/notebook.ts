@@ -55,7 +55,7 @@ export type DataCell = CellFields & {
   readonly types: readonly {readonly name: string; readonly type: DataColumnType}[];
 };
 
-export type ResultColumnType = DataColumnType | 'other';
+export type ResultColumnType = DataColumnType | 'datetime' | 'time' | 'other';
 
 export type ResultColumn = {
   readonly name: string;

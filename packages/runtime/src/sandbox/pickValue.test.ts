@@ -1,6 +1,20 @@
+import {isCalendarDate} from '@typerionlabs/format/temporal';
 import {expect, test} from 'vite-plus/test';
 
 import {parsePickData, readPickData, revivePickData} from '#/sandbox/pickValue.ts';
+
+test('retains calendar identity on a day-axis range', () => {
+  const at = Date.parse('2026-11-03');
+  const pick = revivePickData({
+    kind: 'axis',
+    axis: {kind: 'time', channel: 'x', title: 'Day', extent: [at, at], isDays: true},
+    part: {kind: 'all'}
+  });
+  if (!('range' in pick)) {
+    throw new Error('Expected a day-axis range.');
+  }
+  expect(isCalendarDate(pick.range?.[0])).toBe(true);
+});
 
 test('preserves time ranges and open ends through private transport', () => {
   const pick = revivePickData({

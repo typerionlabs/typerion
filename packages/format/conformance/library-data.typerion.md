@@ -39,7 +39,7 @@ table has no `byKey` export.
 
 In TypeScript, `Row` describes one row, and `Row['kind']` gives its kind column's type. Column names
 stay exact, including spaces and punctuation. Each column keeps what it holds: moons are numbers,
-rings are checked or not, and a discovery is a date, or `undefined` when blank.
+rings are checked or not, and a discovery is a date, or `null` when blank.
 
 ```ts {#lookups read="code output"}
 import {byKey, rows} from 'cell:planets';

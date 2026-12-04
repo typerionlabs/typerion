@@ -5,6 +5,20 @@ imports them by the cell's name. Values cross languages as data: numbers, string
 lists, records and tables. A function or a model stays in its own language. A cell imports only
 from cells above it.
 
+A present but missing value is `null` in TypeScript: a data-cell blank, SQL `NULL`, Python `None`
+or R `NA`. Nullable columns are `T | null`. `undefined` means an absent optional value.
+Use `??` for a default that handles either. An empty checkbox is unchecked (`false`).
+
+A calendar day stays Python `datetime.date`, R `Date` and SQL `DATE`. In TypeScript it is a `Date`
+at UTC midnight with a calendar-day marker. Typerion formats that day in UTC. For your own
+formatting, use UTC accessors or `toISOString().slice(0, 10)`, not local `Date` getters.
+A plain TypeScript `new Date(...)` is a timestamp, even at midnight.
+
+Timestamps without a zone cross as UTC. Zoned timestamps retain their instant, normalized to UTC,
+not their original zone name. JavaScript's millisecond precision bounds crossings.
+SQL `TIME` and Python `datetime.time` cross as a TypeScript `{__typerionTime: "HH:MM:SS"}` value,
+with fractional seconds when present. R has no base time-of-day type and receives that clock as text.
+
 ## How cells run
 
 Opening a notebook starts a run, and an article may wait to run cells farther down until you reach them.

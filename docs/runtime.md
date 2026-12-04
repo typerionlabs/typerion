@@ -2,6 +2,50 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Missing data
+
+Present-but-missing data crosses as `null`: SQL `NULL`, data-cell blanks, Python `None` and R `NA`.
+Generated nullable TypeScript columns use `T | null`. Optional values remain `undefined`.
+Blank checkboxes retain their unchecked (`false`) behavior.
+
+Whole-table records store missing display text as JSON `null`. Readers retain the internal
+`undefined` display sentinel, so old table records still read and filter correctly.
+Old chart JSON has already lost keys whose values were `undefined`. Readers show that captured
+spec unchanged. Rebuild records to capture the retained `null` keys.
+
+Existing notebooks must replace strict `undefined` checks for SQL or data fields with `null`.
+Destructuring defaults no longer replace those fields, and JSON retains their keys. `??` handles
+both missing data and absent optional values. Missing rows and unmade selections remain optional.
+
+## Calendar days, timestamps and clocks
+
+Calendar days from SQL, date-only data fields, Python `date`, R `Date` and date controls use a
+JavaScript `Date` at UTC midnight with a non-enumerable `__typerionCalendarDate` marker.
+Worker transfers carry that marker in the existing table-metadata sidecar. A midnight timestamp
+remains a timestamp. Python receives `datetime.date`, R receives `Date`, and SQL binds `DATE`.
+SQL lists and structs retain their nested temporal kinds without interpreting ordinary text.
+
+Tables, text interpolation and default chart day axes format calendar days in UTC. Explicitly authored
+local chart scales and JavaScript local getters still follow their requested timezone. Calendar-day
+chart data is serialized as `YYYY-MM-DD`; ordinary `JSON.stringify(date)` retains JavaScript's ISO
+timestamp behavior.
+
+Naive timestamps mean UTC at the boundary. Zoned timestamps retain their instant, not their source
+zone, and become aware UTC Python `datetime`, R UTC `POSIXct` and JavaScript `Date`. Crossings through
+JavaScript discard precision finer than a millisecond. Data fields containing a zoned date-time use
+timestamp column metadata rather than calendar-day metadata.
+Calendar days and timestamps in one data column are an error. Separate them into columns so a native
+table cannot silently promote a calendar day to a timestamp.
+
+Clock times retain their textual precision in `{__typerionTime: string}`, Python `datetime.time` and
+SQL `TIME`. R receives text because base R has no time-of-day value. Clock-only values have no date
+attached.
+
+Old chart records retain their captured JSON, including midnight ISO timestamps without calendar
+identity. A reader cannot infer whether those represented days or instants, or restore omitted keys.
+Rebuild affected library records with `bun run records:write <names>` against the current app.
+Old table records retain their already-formatted text and missing-display sentinels.
+
 ## Sandbox origins and credentials
 
 Sandbox and shared runtime-files responses send `Origin-Agent-Cluster: ?1`. This opts browsers such

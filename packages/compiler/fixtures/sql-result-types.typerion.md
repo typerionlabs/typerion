@@ -26,5 +26,5 @@ group by target
 import {rows} from 'cell:launches';
 
 export const busiest: string | undefined = rows.toSorted((left, right) => right.missions - left.missions)[0]?.target;
-export const first: Date | undefined = rows[0]?.['first launch'];
+export const first: Date | null | undefined = rows[0]?.['first launch'];
 ```

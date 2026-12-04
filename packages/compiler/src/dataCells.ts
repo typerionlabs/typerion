@@ -8,6 +8,7 @@ import {
   readDate
 } from '@typerionlabs/format/data';
 import type {CsvRecord, DataColumn, DataTable} from '@typerionlabs/format/data';
+import {CALENDAR_DATE_TYPE} from '@typerionlabs/format/temporal';
 
 import type {SourceProblem} from '#/types/compile.ts';
 
@@ -87,7 +88,7 @@ export function compileDataCell(cell: DataCell): {
   const included = table.columns.filter(column => column.isValid);
   const columnTypes = included.map(column => ({
     name: column.name,
-    type: column.type,
+    type: column.valueType,
     hasBlank: column.hasBlank
   }));
   const key = included.find(column => column.role === 'key');
@@ -194,7 +195,7 @@ function writeRowType(
     }
     // Blank keys remain an authoring error, and blank checkboxes are unchecked.
     if (column.hasBlank && column.role !== 'key' && column.type !== 'boolean') {
-      appendText(writer, ' | undefined');
+      appendText(writer, ' | null');
     }
   }
   appendText(writer, '};\n');
@@ -286,7 +287,7 @@ function writeFieldType(
   values: ReadonlyMap<string, CsvRecord[number]> | undefined
 ): void {
   if (values === undefined) {
-    appendText(writer, TS_TYPE_BY_DATA_TYPE[column.type]);
+    appendText(writer, column.valueType === 'date' ? CALENDAR_DATE_TYPE : TS_TYPE_BY_DATA_TYPE[column.type]);
     return;
   }
   if (values.size === 0) {
@@ -322,17 +323,25 @@ function writeValue(value: string, type: DataColumnType): string {
     return String(readCheckbox(value) ?? false);
   }
   if (value === '') {
-    return 'undefined';
+    return 'null';
   }
   if (type === 'number') {
     return value;
   }
   if (type === 'date') {
-    return `new Date(${JSON.stringify(readDate(value)?.toISOString() ?? value)})`;
+    const date = readDate(value);
+    const literal = `new Date(${JSON.stringify(date?.toISOString() ?? value)})`;
+    return columnDateLiteral(value, literal);
   }
   return JSON.stringify(value);
 }
 
+function columnDateLiteral(value: string, literal: string): string {
+  if (value.includes('T')) {
+    return literal;
+  }
+  return `Object.defineProperty(${literal}, '__typerionCalendarDate', {value: true}) as ${CALENDAR_DATE_TYPE}`;
+}
 function computeFieldKey(rowIndex: number, columnIndex: number): string {
   return `${rowIndex}:${columnIndex}`;
 }

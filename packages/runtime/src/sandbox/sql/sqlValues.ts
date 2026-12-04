@@ -1,5 +1,6 @@
 import type {ResultColumnType} from '@typerionlabs/format';
 import {blankSqlStringsAndComments, listSqlParameterMentions} from '@typerionlabs/format/cells';
+import {isCalendarDate, isClockTime, markCalendarDate} from '@typerionlabs/format/temporal';
 
 import {readTransportPick} from '#/sandbox/pickTransport.ts';
 import {revivePickData} from '#/sandbox/pickValue.ts';
@@ -12,7 +13,19 @@ import type {TableRow} from '#/sandbox/tables.ts';
  */
 
 export type InputColumn = {readonly name: string; readonly type: string};
-export type ColumnPlan = {readonly name: string; readonly type: ResultColumnType; readonly select: string};
+export type ColumnPlan = {
+  readonly name: string;
+  readonly type: ResultColumnType;
+  readonly select: string;
+  readonly temporal?:
+    | 'date'
+    | 'datetime'
+    | 'time'
+    | {readonly array: NonNullable<ColumnPlan['temporal']>}
+    | {readonly fields: Readonly<Record<string, NonNullable<ColumnPlan['temporal']>>>};
+};
+
+type SqlTemporalShape = NonNullable<ColumnPlan['temporal']>;
 
 type NumericTypeState = {
   hasValue: boolean;
@@ -29,7 +42,9 @@ export const TYPE_BY_KIND: Readonly<Record<ResultColumnType, string>> = {
   number: 'DOUBLE',
   text: 'VARCHAR',
   boolean: 'BOOLEAN',
-  date: 'TIMESTAMP',
+  date: 'DATE',
+  datetime: 'TIMESTAMP',
+  time: 'TIME',
   other: 'JSON'
 };
 
@@ -39,6 +54,7 @@ const HUGEINT_MIN = -(1n << 127n);
 const HUGEINT_MAX = (1n << 127n) - 1n;
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 const MAX_DECIMAL_PRECISION = 38;
+const TIMESTAMP_TYPE_PATTERN = /^(?:TIMESTAMP(?:_(?:S|MS|NS))?(?: WITH(?:OUT)? TIME ZONE)?|TIMESTAMPTZ)$/;
 
 /*
  * Helpers.
@@ -110,20 +126,17 @@ export function computeBinding(
     return {expression: 'null', values: []};
   }
   if (Array.isArray(value)) {
-    const kinds = new Set(value.map(readKind));
-    const kind = kinds.values().next().value ?? 'text';
-    if (kinds.size > 1 || kind === 'other' || value.some(item => item === null || item === undefined)) {
-      throw invalidParameter(name);
-    }
-    const type = kind === 'number' ? readNumericType(value) : TYPE_BY_KIND[kind];
-    const items = value.map(readBoundValue);
-    return {expression: `from_json(?, '["${type}"]')`, values: [JSON.stringify(items)]};
+    return computeArrayBinding(name, value);
   }
   if (readKind(value) === 'other') {
     throw invalidParameter(name);
   }
   if (value instanceof Date) {
-    return {expression: '?::timestamp', values: [value.toISOString()]};
+    const type = isCalendarDate(value) ? 'date' : 'timestamp';
+    return {expression: `?::${type}`, values: [readBoundValue(value)]};
+  }
+  if (isClockTime(value)) {
+    return {expression: '?::time', values: [value.__typerionTime]};
   }
   if (typeof value === 'bigint') {
     return {expression: `?::${readNumericType([value]).toLowerCase()}`, values: [String(value)]};
@@ -154,7 +167,10 @@ export function toInputRows(rows: readonly TableRow[], columns: readonly InputCo
           return [column.name, null];
         }
         if (value instanceof Date) {
-          return [column.name, value.toISOString()];
+          return [column.name, readBoundValue(value)];
+        }
+        if (isClockTime(value)) {
+          return [column.name, value.__typerionTime];
         }
         if (typeof value === 'bigint') {
           return [column.name, String(value)];
@@ -173,8 +189,14 @@ export function planSqlColumn(name: string, sqlType: string): ColumnPlan {
   if (/^(?:U?(?:TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT)|FLOAT|DOUBLE|DECIMAL\b.*)$/.test(sqlType)) {
     return {name, type: 'number', select: `${column}::double as ${column}`};
   }
-  if (/^(DATE|TIMESTAMP(?:_(?:S|MS|NS))?\b.*)$/.test(sqlType)) {
-    return {name, type: 'date', select: `epoch_ms(${column}::timestamp) as ${column}`};
+  if (sqlType === 'DATE') {
+    return {name, type: 'date', select: `${column}::varchar as ${column}`};
+  }
+  if (TIMESTAMP_TYPE_PATTERN.test(sqlType)) {
+    return {name, type: 'datetime', select: `epoch_ms(${column}) as ${column}`};
+  }
+  if (sqlType === 'TIME') {
+    return {name, type: 'time', select: `${column}::varchar as ${column}`};
   }
   if (sqlType === 'BOOLEAN') {
     return {name, type: 'boolean', select: column};
@@ -182,7 +204,9 @@ export function planSqlColumn(name: string, sqlType: string): ColumnPlan {
   if (sqlType === 'VARCHAR' || sqlType === 'UUID') {
     return {name, type: 'text', select: `${column}::varchar as ${column}`};
   }
-  return {name, type: 'other', select: `to_json(${column})::varchar as ${column}`};
+  const temporal = parseSqlTemporalShape(sqlType);
+  const select = `to_json(${column})::varchar as ${column}`;
+  return temporal === undefined ? {name, type: 'other', select} : {name, type: 'other', select, temporal};
 }
 
 export function convertSqlRow(row: TableRow, plans: readonly ColumnPlan[]): TableRow {
@@ -190,14 +214,127 @@ export function convertSqlRow(row: TableRow, plans: readonly ColumnPlan[]): Tabl
     plans.map(plan => {
       const value = row[plan.name];
       if (value === null || value === undefined) {
-        return [plan.name, undefined];
+        return [plan.name, null];
       }
       if (plan.type === 'date') {
+        return [plan.name, markCalendarDate(new Date(`${readTemporalText(value, plan.name)}T00:00:00.000Z`))];
+      }
+      if (plan.type === 'datetime') {
         return [plan.name, new Date(Number(value))];
       }
-      return [plan.name, plan.type === 'other' && typeof value === 'string' ? JSON.parse(value) : value];
+      if (plan.type === 'time') {
+        return [plan.name, {__typerionTime: readTemporalText(value, plan.name)}];
+      }
+      const parsed: unknown = plan.type === 'other' && typeof value === 'string' ? JSON.parse(value) : value;
+      return [plan.name, convertSqlTemporal(parsed, plan.temporal)];
     })
   );
+}
+
+function computeArrayBinding(name: string, values: readonly unknown[]) {
+  const kinds = new Set(values.map(readKind));
+  const kind = kinds.values().next().value ?? 'text';
+  if (kinds.size > 1 || kind === 'other' || values.some(item => item === null || item === undefined)) {
+    throw invalidParameter(name);
+  }
+  const type = kind === 'number' ? readNumericType(values) : TYPE_BY_KIND[kind];
+  return {expression: `from_json(?, '["${type}"]')`, values: [JSON.stringify(values.map(readBoundValue))]};
+}
+function readTemporalText(value: unknown, name: string): string {
+  if (typeof value !== 'string') {
+    throw new TypeError(`SQL column \`${name}\` did not return its temporal text.`);
+  }
+  return value;
+}
+
+function parseSqlTemporalShape(type: string): SqlTemporalShape | undefined {
+  const scalar = readSqlTemporalKind(type);
+  if (scalar !== undefined) {
+    return scalar;
+  }
+  const array = /^(.*)\[\d*\]$/.exec(type);
+  if (array !== null) {
+    const element = parseSqlTemporalShape(array[1] ?? '');
+    return element === undefined ? undefined : {array: element};
+  }
+  if (!type.startsWith('STRUCT(') || !type.endsWith(')')) {
+    return undefined;
+  }
+  const fields = Object.fromEntries(
+    splitSqlTypeFields(type.slice(7, -1)).flatMap(field => {
+      const member = /^("(?:[^"]|"")*"|\S+)\s+([\s\S]+)$/.exec(field.trim());
+      if (member === null) {
+        return [];
+      }
+      const raw = member[1] ?? '';
+      const name = raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw;
+      const shape = parseSqlTemporalShape(member[2] ?? '');
+      return shape === undefined ? [] : [[name, shape]];
+    })
+  );
+  return Object.keys(fields).length === 0 ? undefined : {fields};
+}
+
+function readSqlTemporalKind(type: string): Extract<SqlTemporalShape, string> | undefined {
+  if (type === 'DATE') {
+    return 'date';
+  }
+  if (type === 'TIME') {
+    return 'time';
+  }
+  return TIMESTAMP_TYPE_PATTERN.test(type) ? 'datetime' : undefined;
+}
+
+/** Quoted names remain tokens, so nested types need no token tree or quote-state allocations. */
+function splitSqlTypeFields(source: string): readonly string[] {
+  const fields: string[] = [];
+  let depth = 0;
+  let first = 0;
+  const tokens = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\(|\)|\[|\]|,|[^()[\],"']+/g;
+  for (const token of source.matchAll(tokens)) {
+    const character = token[0];
+    if (character === '(' || character === '[') {
+      depth += 1;
+    } else if (character === ')' || character === ']') {
+      depth -= 1;
+    } else if (character === ',' && depth === 0) {
+      fields.push(source.slice(first, token.index));
+      first = token.index + 1;
+    }
+  }
+  return [...fields, source.slice(first)];
+}
+
+function convertSqlTemporal(value: unknown, shape: SqlTemporalShape | undefined): unknown {
+  if (value === null || shape === undefined) {
+    return value;
+  }
+  if (typeof shape === 'string') {
+    return readSqlTemporalValue(readTemporalText(value, 'nested temporal value'), shape);
+  }
+  if ('array' in shape && Array.isArray(value)) {
+    return value.map(member => convertSqlTemporal(member, shape.array));
+  }
+  if ('fields' in shape && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([name, member]) => [
+        name,
+        convertSqlTemporal(member, Object.hasOwn(shape.fields, name) ? shape.fields[name] : undefined)
+      ])
+    );
+  }
+  throw new TypeError('SQL returned a temporal container that does not match its declared type.');
+}
+
+function readSqlTemporalValue(text: string, kind: Extract<SqlTemporalShape, string>): unknown {
+  if (kind === 'date') {
+    return markCalendarDate(new Date(`${text}T00:00:00.000Z`));
+  }
+  if (kind === 'time') {
+    return {__typerionTime: text};
+  }
+  const iso = text.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00');
+  return new Date(/(?:Z|[+-]\d{2}:\d{2})$/.test(iso) ? iso : `${iso}Z`);
 }
 
 function readCategoryValues(value: unknown): readonly (number | string)[] | undefined {
@@ -339,9 +476,6 @@ function invalidParameter(name: string): Error {
 }
 
 function readKind(value: unknown): ResultColumnType {
-  if (value instanceof Date && Number.isFinite(value.getTime())) {
-    return 'date';
-  }
   switch (typeof value) {
     case 'bigint':
       return 'number';
@@ -351,14 +485,27 @@ function readKind(value: unknown): ResultColumnType {
       return 'text';
     case 'boolean':
       return 'boolean';
+    case 'object':
+      return readTemporalKind(value);
     default:
       return 'other';
   }
 }
 
+function readTemporalKind(value: unknown): ResultColumnType {
+  if (value instanceof Date && Number.isFinite(value.getTime())) {
+    return isCalendarDate(value) ? 'date' : 'datetime';
+  }
+  return isClockTime(value) ? 'time' : 'other';
+}
+
 function readBoundValue(value: unknown): unknown {
   if (value instanceof Date) {
-    return value.toISOString();
+    const iso = value.toISOString();
+    return isCalendarDate(value) ? iso.slice(0, 10) : iso;
+  }
+  if (isClockTime(value)) {
+    return value.__typerionTime;
   }
   return typeof value === 'bigint' ? String(value) : value;
 }

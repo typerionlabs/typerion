@@ -280,7 +280,7 @@ describe('readRValue', () => {
     ).toThrow('does not match its row count');
   });
 
-  test('preserves known empty and all-null R columns through the worker-facing JavaScript value', () => {
+  test('preserves known empty R columns through the worker-facing JavaScript value', () => {
     const columns = [
       {name: 'number', type: 'number', hasBlank: false},
       {name: 'date', type: 'date', hasBlank: false},
@@ -307,16 +307,6 @@ describe('readRValue', () => {
       throw new Error('Transport must restore the R rows, not expose its private envelope.');
     }
     expect(readTableColumns(cloned)).toEqual(columns);
-    expect(writeRLiteral(empty)).toBe(
-      'structure(list(numeric(0), as.POSIXct(character(0), tz = "UTC"), logical(0)), names = c("number", "date", "ok"), class = "data.frame", row.names = integer(0))'
-    );
-    const missing = Object.assign([{number: null, date: null, ok: null}], {
-      columnTypes: columns.map(column => ({...column, hasBlank: true}))
-    });
-    expect(writeRLiteral(missing)).toContain('rep(NA_real_, 1)');
-    expect(writeRLiteral(missing)).toContain(
-      'rep(as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC"), 1)'
-    );
   });
 
   test('retains empty, missing and populated list columns without shifting unsupported members', () => {

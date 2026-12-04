@@ -127,7 +127,7 @@ function readKnownColumns(cell: Cell): readonly ResultColumn[] | undefined {
   if (columns.some(column => !column.isValid)) {
     return undefined;
   }
-  const declared = columns.map(({name, type, hasBlank}) => ({name, type, hasBlank}));
+  const declared = columns.map(({name, valueType, hasBlank}) => ({name, type: valueType, hasBlank}));
   return checkIsKnown(declared) ? declared : undefined;
 }
 

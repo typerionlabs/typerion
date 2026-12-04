@@ -128,7 +128,7 @@ describe('authored SQL cells', () => {
           pageSize: 10
         })
       ).toMatchObject({
-        rows: [['0', '1', 'DOUBLE', 'TIMESTAMP', 'BOOLEAN', 'DOUBLE', 'TIMESTAMP']]
+        rows: [['0', '1', 'DOUBLE', 'DATE', 'BOOLEAN', 'DOUBLE', 'DATE']]
       });
       expect(
         await runtime.host.queryTable('native-summary', {
@@ -148,7 +148,7 @@ describe('authored SQL cells', () => {
             'BOOLEAN',
             'VARCHAR',
             'DOUBLE',
-            'TIMESTAMP',
+            'DATE',
             'BOOLEAN',
             'VARCHAR',
             'JSON',
@@ -170,7 +170,7 @@ describe('authored SQL cells', () => {
           pageSize: 10
         })
       ).toMatchObject({
-        rows: [['0', 'DOUBLE', 'TIMESTAMP', 'BOOLEAN', 'VARCHAR']]
+        rows: [['0', 'DOUBLE', 'DATE', 'BOOLEAN', 'VARCHAR']]
       });
       runtime.host.dropCells(['first']);
       const boundary = runtime.messages.length;
@@ -198,7 +198,7 @@ describe('authored SQL cells', () => {
           pageSize: 10
         })
       ).toMatchObject({
-        rows: [['0', '1', 'DOUBLE', 'TIMESTAMP', 'BOOLEAN', 'DOUBLE', 'TIMESTAMP']]
+        rows: [['0', '1', 'DOUBLE', 'DATE', 'BOOLEAN', 'DOUBLE', 'DATE']]
       });
       expect(
         await runtime.host.queryTable('deque-summary', {
@@ -209,7 +209,7 @@ describe('authored SQL cells', () => {
           pageSize: 10
         })
       ).toMatchObject({
-        rows: [['0', 'DOUBLE', 'TIMESTAMP', 'BOOLEAN', 'VARCHAR']]
+        rows: [['0', 'DOUBLE', 'DATE', 'BOOLEAN', 'VARCHAR']]
       });
       await runAndWait(runtime, [
         {name: 'first', language: 'python', source: "rows = []\n__all__ = ['rows']"},

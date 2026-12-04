@@ -70,7 +70,7 @@ function readTable(cell: Cell): readonly SqlCompletionTable[] {
   if (cell.language === 'data') {
     const columns = readDataTable(cell)
       .columns.filter(column => column.isValid)
-      .map(({name, type, hasBlank}) => ({name, type, hasBlank}));
+      .map(({name, valueType, hasBlank}) => ({name, type: valueType, hasBlank}));
     return [
       {
         name: `cell.${computeSqlTableName(cell.name)}`,

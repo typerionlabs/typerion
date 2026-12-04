@@ -1,3 +1,4 @@
+import {markCalendarDate} from '@typerionlabs/format/temporal';
 import {describe, expect, test} from 'vite-plus/test';
 
 import {queryTableData} from '#/lib/tableQuery.ts';
@@ -40,6 +41,24 @@ const MODULE = createViewModule({
  */
 
 describe('createViewModule', () => {
+  test('preserves calendar identity through real chart snapshots without reclassifying midnight timestamps', () => {
+    const face = createCellFace();
+    const module = createUnselectedViewModule(face);
+    const day = markCalendarDate(new Date('2026-11-03'));
+    const instant = new Date('2026-11-03');
+    (module.chart as (spec: unknown) => void)({mark: 'point', data: {values: [{day, instant}]}});
+    day.setUTCDate(4);
+    instant.setUTCDate(4);
+    const display = face.read();
+    if (display?.kind !== 'vega-lite') {
+      throw new Error('Expected a retained chart.');
+    }
+    expect(JSON.parse(display.specJson).data.values).toEqual([
+      {day: '2026-11-03', instant: '2026-11-03T00:00:00.000Z'}
+    ]);
+    expect(display.data?.rows).toEqual([['2026-11-03', '2026-11-03T00:00:00.000Z']]);
+  });
+
   test('gives a cell with no view a `view` that says so when it is used', () => {
     const view = MODULE.view as HTMLElement;
 
@@ -165,9 +184,9 @@ describe('createViewModule', () => {
         rowReads.count += 1;
         return rowReads.count;
       },
-      day: new Date('2025-01-01T00:00:00.000Z')
+      day: markCalendarDate(new Date('2025-01-01T00:00:00.000Z'))
     };
-    const next = {value: 2, day: new Date('2025-01-02T00:00:00.000Z')};
+    const next = {value: 2, day: markCalendarDate(new Date('2025-01-02T00:00:00.000Z'))};
     const reads = {count: 0};
     const chart = module.chart as (spec: unknown, options: unknown) => Signal<unknown>;
     const picked = chart(
@@ -198,7 +217,7 @@ describe('createViewModule', () => {
     if (display?.kind !== 'vega-lite') {
       throw new Error('Chart was not retained.');
     }
-    expect(JSON.parse(display.specJson).data.values).toEqual([{value: 1, day: '2025-01-01T00:00:00.000Z'}]);
+    expect(JSON.parse(display.specJson).data.values).toEqual([{value: 1, day: '2025-01-01'}]);
     expect(display.data?.rows).toEqual([['1', '2025-01-01']]);
     const pickValue = picked.get();
     if (typeof pickValue !== 'object' || pickValue === null || !('row' in pickValue)) {

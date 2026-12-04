@@ -25,7 +25,12 @@ export const READ_PARTS: readonly ReadPart[] = ['code', 'output'];
 
 export const DATA_COLUMN_TYPES: readonly DataColumnType[] = ['number', 'text', 'boolean', 'date'];
 
-export const RESULT_COLUMN_TYPES: readonly ResultColumnType[] = [...DATA_COLUMN_TYPES, 'other'];
+export const RESULT_COLUMN_TYPES: readonly ResultColumnType[] = [
+  ...DATA_COLUMN_TYPES,
+  'datetime',
+  'time',
+  'other'
+];
 
 const BRACES_WORD = /^[\w-]+$/;
 

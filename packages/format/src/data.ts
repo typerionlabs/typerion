@@ -1,5 +1,6 @@
 import {parseCsv, writeCsvField} from '#/csv.ts';
 import type {CsvRecord} from '#/csv.ts';
+import {markCalendarDate} from '#/temporal.ts';
 import type {DataCell, DataColumnType} from '#/types/notebook.ts';
 
 export {findCsvSyntaxProblem, parseCsv, readCsvHeader} from '#/csv.ts';
@@ -19,6 +20,7 @@ export type DataColumn = {
   readonly name: string;
   readonly index: number;
   readonly type: DataColumnType;
+  readonly valueType: DataColumnType | 'datetime';
   readonly inferred: DataColumnType;
   readonly role: 'key' | 'set' | 'plain';
   readonly hasBlank: boolean;
@@ -160,11 +162,27 @@ export function readDataTable(cell: DataSettings & Pick<DataCell, 'name' | 'sour
         column: index
       });
     }
+    const type = role === 'plain' ? (override ?? inferred) : 'text';
+    const valueType = type === 'date' && values.some(value => value.includes('T')) ? 'datetime' : type;
+    if (checkHasMixedTemporalKinds(valueType, values)) {
+      headerIssues.push({
+        ...computeIssue(
+          cell.name,
+          at,
+          'error',
+          'data-temporal-kind',
+          `Column \`${field.value}\` mixes calendar days and timestamps. Put them in separate columns so a day keeps its date type.`
+        ),
+        row: -1,
+        column: index
+      });
+    }
     return {
       name: field.value,
       index,
       // A key or a fixed set is its values' union, so its values stay text whatever they look like.
-      type: role === 'plain' ? (override ?? inferred) : 'text',
+      type,
+      valueType,
       inferred: role === 'plain' ? inferred : 'text',
       role,
       hasBlank: values.some(value => value === ''),
@@ -295,7 +313,10 @@ export function readDate(value: string): Date | undefined {
     calendar.getUTCMonth() === month - 1 &&
     calendar.getUTCDate() === day;
   const moment = new Date(parts[0].length === DATE_ONLY_LENGTH ? Date.UTC(year, month - 1, day) : value);
-  return isRealDay && !Number.isNaN(moment.getTime()) ? moment : undefined;
+  if (!isRealDay || Number.isNaN(moment.getTime())) {
+    return undefined;
+  }
+  return parts[0].length === DATE_ONLY_LENGTH ? markCalendarDate(moment) : moment;
 }
 
 function readValueKind(value: string): ValueKind {
@@ -536,4 +557,8 @@ function readClipboardDelimiter(text: string): ',' | '\t' {
 
 function checkIsClipboardFieldBoundary(character: string | undefined): boolean {
   return character === ',' || character === '\n' || character === '\r';
+}
+
+function checkHasMixedTemporalKinds(columnType: DataColumn['valueType'], values: readonly string[]): boolean {
+  return columnType === 'datetime' && values.some(value => DATE_PATTERN.test(value));
 }

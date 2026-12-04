@@ -841,7 +841,7 @@ function translateShape(
 }
 
 /**
- * A value of an intersection is callable when any part is, and no other intersection has a Python form.
+ * Calendar markers retain date-only semantics. Other data intersections have no native Python form.
  * @sideEffect `translate` may write typed dicts.
  */
 function translateIntersection(
@@ -849,7 +849,19 @@ function translateIntersection(
   translate: Translator,
   context: string
 ): Translation {
+  const hasDate = types.some(part => part.kind === 'reference' && part.name === 'Date');
+  const hasCalendarMarker = types.some(checkHasCalendarMarker);
+  if (hasDate && hasCalendarMarker) {
+    return {kind: 'type', text: 'datetime.date'};
+  }
   return types.some(part => translate(part, context).kind === 'code') ? CODE : ANY;
+}
+
+function checkHasCalendarMarker(type: TypeNode): boolean {
+  if (type.kind === 'reference' && type.name === 'Readonly' && type.args[0] !== undefined) {
+    return checkHasCalendarMarker(type.args[0]);
+  }
+  return type.kind === 'object' && type.members.some(member => member.name === '__typerionCalendarDate');
 }
 
 function translateLiteral(value: string | number | boolean): Translation {
@@ -918,6 +930,9 @@ function translateObject(
   writer: DictWriter,
   context: string
 ): Translation {
+  if (type.members.length === 1 && type.members[0]?.name === '__typerionTime') {
+    return {kind: 'type', text: 'datetime.time'};
+  }
   if (type.isCallable) {
     return CODE;
   }

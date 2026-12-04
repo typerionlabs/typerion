@@ -207,50 +207,7 @@ function describeChartKind(spec: Record<string, unknown>): string {
  * midnight UTC in the reader's local time, which can show the previous day.
  */
 export function useUtcForDays(spec: Record<string, unknown>): Record<string, unknown> {
-  const rows = readSpecRows(spec);
-  const checkHoldsDays = (field: unknown): boolean =>
-    typeof field === 'string' &&
-    rows !== undefined &&
-    rows.length > 0 &&
-    rows.every(row => {
-      const value: unknown = checkIsRecord(row) ? row[field] : undefined;
-      return typeof value === 'string' && DAY_PATTERN.test(value);
-    });
-  const rewriteEntry = (entry: unknown, channel: string): unknown => {
-    if (Array.isArray(entry)) {
-      return entry.map(field => rewriteEntry(field, channel));
-    }
-    const isDays =
-      checkIsRecord(entry) &&
-      entry.type === 'temporal' &&
-      entry.timeUnit === undefined &&
-      checkHoldsDays(entry.field);
-    if (!isDays) {
-      return entry;
-    }
-    if (channel === 'tooltip') {
-      return {...entry, timeUnit: 'utcyearmonthdate'};
-    }
-    return checkIsRecord(entry.scale) && entry.scale.type !== undefined
-      ? entry
-      : {...entry, scale: {...readRecord(entry.scale), type: 'utc'}};
-  };
-  const rewrite = (node: unknown): unknown => {
-    if (!checkIsRecord(node)) {
-      return node;
-    }
-    const views = Object.fromEntries(
-      VIEW_KEYS.flatMap(key => (Array.isArray(node[key]) ? [[key, node[key].map(rewrite)]] : []))
-    );
-    if (!checkIsRecord(node.encoding)) {
-      return {...node, ...views};
-    }
-    const encoding = Object.fromEntries(
-      Object.entries(node.encoding).map(([channel, entry]) => [channel, rewriteEntry(entry, channel)])
-    );
-    return {...node, encoding, ...views};
-  };
-  return rewrite(spec) as Spec;
+  return rewriteUtcDays(spec, undefined, undefined) as Spec;
 }
 
 /**
@@ -296,6 +253,85 @@ export function checkHasScaleBoundInterval(spec: Record<string, unknown>): boole
     }
   }
   return checkIsRecord(spec.spec) && checkHasScaleBoundInterval(spec.spec);
+}
+
+function isTemporalEntry(entry: unknown): entry is Record<string, unknown> {
+  return (
+    checkIsRecord(entry) &&
+    entry.type === 'temporal' &&
+    (entry.timeUnit === undefined || typeof entry.timeUnit === 'string' || checkIsRecord(entry.timeUnit))
+  );
+}
+
+function toUtcDayUnit(unit: unknown): unknown {
+  if (typeof unit === 'string') {
+    return unit.startsWith('utc') ? unit : `utc${unit}`;
+  }
+  return checkIsRecord(unit) ? {...unit, utc: true} : 'utcyearmonthdate';
+}
+
+function rewriteUtcDays(
+  node: unknown,
+  inheritedRows: readonly unknown[] | undefined,
+  inheritedDatasets: unknown
+): unknown {
+  if (!checkIsRecord(node)) {
+    return node;
+  }
+  const datasets = node.datasets ?? inheritedDatasets;
+  const rows = Object.hasOwn(node, 'data') ? readSpecRows(node, datasets) : inheritedRows;
+  const views: Spec = Object.fromEntries(
+    VIEW_KEYS.flatMap(key =>
+      Array.isArray(node[key]) ? [[key, node[key].map(view => rewriteUtcDays(view, rows, datasets))]] : []
+    )
+  );
+  if (checkIsRecord(node.spec)) {
+    views.spec = rewriteUtcDays(node.spec, rows, datasets);
+  }
+  if (!checkIsRecord(node.encoding)) {
+    return {...node, ...views};
+  }
+  const encoding = Object.fromEntries(
+    Object.entries(node.encoding).map(([channel, entry]) => [
+      channel,
+      rewriteDayEncoding(entry, channel, rows)
+    ])
+  );
+  return {...node, encoding, ...views};
+}
+
+function rewriteDayEncoding(entry: unknown, channel: string, rows: readonly unknown[] | undefined): unknown {
+  if (Array.isArray(entry)) {
+    return entry.map(field => rewriteDayEncoding(field, channel, rows));
+  }
+  if (!isTemporalEntry(entry) || !checkHoldsDays(entry.field, rows)) {
+    return entry;
+  }
+  if (channel === 'tooltip' || channel === 'text') {
+    return {...entry, timeUnit: toUtcDayUnit(entry.timeUnit)};
+  }
+  const day = entry.timeUnit === undefined ? entry : {...entry, timeUnit: toUtcDayUnit(entry.timeUnit)};
+  return checkIsRecord(entry.scale) && entry.scale.type !== undefined
+    ? day
+    : {...day, scale: {...readRecord(entry.scale), type: 'utc'}};
+}
+
+function checkHoldsDays(field: unknown, rows: readonly unknown[] | undefined): boolean {
+  if (typeof field !== 'string' || rows === undefined) {
+    return false;
+  }
+  let hasDay = false;
+  for (const row of rows) {
+    const value: unknown = checkIsRecord(row) ? row[field] : undefined;
+    if (value === null || value === undefined) {
+      continue;
+    }
+    if (typeof value !== 'string' || !DAY_PATTERN.test(value)) {
+      return false;
+    }
+    hasDay = true;
+  }
+  return hasDay;
 }
 
 /** Only a mouse pans natively. Plain drags on pickable charts remain available for brushing. */
@@ -587,10 +623,9 @@ function checkShouldRetryLegend(root: HTMLElement, attempt: number, attemptCount
 }
 
 /** The rows the spec draws from: its own values, or the dataset its data names. */
-function readSpecRows(spec: Spec): readonly unknown[] | undefined {
+function readSpecRows(spec: Spec, datasets: unknown = spec.datasets): readonly unknown[] | undefined {
   const data = readRecord(spec.data);
-  const rows =
-    data.values ?? (typeof data.name === 'string' ? readRecord(spec.datasets)[data.name] : undefined);
+  const rows = data.values ?? (typeof data.name === 'string' ? readRecord(datasets)[data.name] : undefined);
   return Array.isArray(rows) ? rows : undefined;
 }
 

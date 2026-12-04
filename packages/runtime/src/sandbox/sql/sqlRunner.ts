@@ -465,7 +465,7 @@ async function readResult(
   const columnTypes: readonly ResultColumn[] = plans.map(plan => ({
     name: plan.name,
     type: plan.type,
-    hasBlank: rows.some(row => row[plan.name] === undefined)
+    hasBlank: rows.some(row => row[plan.name] === null)
   }));
   return attachTableColumns(rows, columnTypes);
 }

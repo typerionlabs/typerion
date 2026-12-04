@@ -1,4 +1,5 @@
 import type {Cell, LockTables, Notebook} from '@typerionlabs/format';
+import type {CALENDAR_DATE_TYPE, CLOCK_TIME_TYPE} from '@typerionlabs/format/temporal';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
 import type {LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
@@ -107,7 +108,16 @@ export type PythonPackageCheck = {
 export type PythonDataType =
   | {
       readonly kind: 'scalar';
-      readonly typescript: 'number' | 'bigint' | 'boolean' | 'string' | 'null' | 'Date' | 'Uint8Array';
+      readonly typescript:
+        | 'number'
+        | 'bigint'
+        | 'boolean'
+        | 'string'
+        | 'null'
+        | 'Date'
+        | 'Uint8Array'
+        | typeof CALENDAR_DATE_TYPE
+        | typeof CLOCK_TIME_TYPE;
       readonly origin: 'builtins' | 'datetime' | 'types';
     }
   | {readonly kind: 'union'; readonly members: readonly PythonDataType[]}

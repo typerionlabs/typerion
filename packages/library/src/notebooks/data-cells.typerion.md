@@ -30,7 +30,7 @@ Import the whole table as `rows`. Setting `key=name` also provides `byName`, so 
 reads Saturn's row. Setting `set=kind` limits that column's type to the kinds in the table.
 
 Columns keep their types: `moons` is a number, `rings` is a boolean and `discovered` is a date.
-A blank date is `undefined` in TypeScript.
+A blank date is `null` in TypeScript.
 
 ```ts {#lookups read="code output"}
 import {byName, rows} from 'cell:planets';
