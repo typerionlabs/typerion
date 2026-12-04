@@ -76,11 +76,17 @@ export const Previewing: Story = {
 };
 export const Restoring: Story = {
   render: () => <HistoryStory count={3} restore="pending" />,
-  play: restorePreview
+  play: async () => {
+    const button = await restorePreview();
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+  }
 };
 export const RestoreComplete: Story = {
   render: () => <HistoryStory count={3} restore="complete" />,
-  play: restorePreview
+  play: async () => {
+    const button = await restorePreview();
+    await waitFor(() => expect(button).toBeDisabled());
+  }
 };
 export const LoadingPreview: Story = {
   render: () => <HistoryStory count={3} source="pending" />,
@@ -334,5 +340,5 @@ async function restorePreview() {
   const button = within(document.body).getByRole('button', {name: 'Restore this version'});
   await waitFor(() => expect(button).toBeEnabled());
   await userEvent.click(button);
-  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  return button;
 }
