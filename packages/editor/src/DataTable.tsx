@@ -940,7 +940,6 @@ function renderTableSelection({
         rowId={picks.rowIds[0]}
         shownIds={shown.page.pageRowIds}
         pageKey={pageKey}
-        keptIds={shown.keptIds}
         dropped={picks.dropped}
         totalRowCount={table.rowCount}
         isExternal={pickSource !== undefined}

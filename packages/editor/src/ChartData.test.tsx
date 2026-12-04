@@ -164,11 +164,22 @@ test('a single-point chart uses radios and sends the projected point', async () 
   const control: Control = {...CONTROL, axes: [{kind: 'point', channel: 'point', title: 'Row'}]};
   const screen = await render(<Harness query={query} control={control} onChange={onChange} />);
   await userEvent.click(screen.getByRole('button', {name: 'Show data'}));
+  await expect.element(screen.getByRole('checkbox', {name: 'Picked only'})).not.toBeInTheDocument();
+  await expect.element(screen.getByText('0 of 6 picked')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('radio', {name: 'Select gold'}), {force: true});
   expect(onChange).toHaveBeenLastCalledWith({
     bindingId: 'binding',
     pick: [{kind: 'point', point: {series: 0, index: 3}}]
   });
+  await expect.element(screen.getByRole('radio', {name: 'Select gold'})).toBeChecked();
+  await expect
+    .element(screen.getByRole('radiogroup', {name: 'Selected row of Table of cell metals'}))
+    .toBeVisible();
+  await expect.element(screen.getByText('1 of 6 picked')).not.toBeInTheDocument();
+  expect(
+    (await axe.run(screen.getByRole('group', {name: 'Table of cell metals', exact: true}).element()))
+      .violations
+  ).toEqual([]);
 });
 
 test('same-shape reruns keep search while querying the new table', async () => {

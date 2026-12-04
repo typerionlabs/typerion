@@ -58,7 +58,6 @@ export function SingleRowSelection({
   rowId,
   shownIds,
   pageKey,
-  keptIds,
   dropped,
   totalRowCount,
   isExternal,
@@ -71,7 +70,6 @@ export function SingleRowSelection({
   rowId: string | undefined;
   shownIds: readonly string[] | undefined;
   pageKey: string;
-  keptIds: readonly string[] | undefined;
   dropped: number;
   totalRowCount: number;
   isExternal: boolean;
@@ -82,7 +80,6 @@ export function SingleRowSelection({
 }) {
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const shownPick = rowId !== undefined && shownIds?.includes(rowId) === true ? rowId : undefined;
-  const pickedIds = rowId === undefined ? NO_ROWS : [rowId];
   const pick = (nextRowId: string | undefined): void => {
     setProblem(describePickOutcome(onPick(nextRowId)));
   };
@@ -142,11 +139,7 @@ export function SingleRowSelection({
     },
     footer: (
       <SelectionStatus
-        status={
-          isExternal
-            ? problem
-            : joinSentences([describeSelection(pickedIds, keptIds), describeDropped(dropped), problem])
-        }
+        status={isExternal ? problem : joinSentences([describeDropped(dropped), problem])}
         widest={isExternal ? undefined : describeWidestSelection(totalRowCount)}
         isEmpty={rowId === undefined}
         onClear={() => pick(undefined)}

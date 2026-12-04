@@ -204,7 +204,7 @@ function ChartDataTable({
       onPick={pick.sendRows}
       onMatch={() => 'refused'}
       besideSearch={
-        mode !== undefined && (
+        mode === 'many' && (
           <span className={pickedBar}>
             <span>
               {formatCount(count)} of {formatCount(data.rowCount)} picked

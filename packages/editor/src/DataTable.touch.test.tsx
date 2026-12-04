@@ -19,21 +19,28 @@ const PHONE_HEIGHT = 844;
 
 const DESKTOP_WIDTH = 1280;
 
+const TOUCH_TARGET_PX = 44;
+
 /*
  * Tests.
  */
 
-test.each([NARROW_PHONE_WIDTH, PHONE_WIDTH])(
-  'at %s px the first pick and Clear keep a small table still and inside the phone',
-  async width => {
+test.each(
+  [NARROW_PHONE_WIDTH, PHONE_WIDTH].flatMap(width => [
+    {width, mode: 'one' as const, role: 'radio' as const},
+    {width, mode: 'many' as const, role: 'checkbox' as const}
+  ])
+)(
+  'at $width px the first $mode pick and Clear keep a small table still and inside the phone',
+  async ({width, mode, role}) => {
     await page.viewport(width, PHONE_HEIGHT);
     onTestFinished(() => page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT));
     const runtime = createFakeRuntime();
     const screen = await render(
-      <TableHarness table={runtime.display(1, SMALL_TABLE_ROWS, 'many')} onQuery={runtime.onQuery} />
+      <TableHarness table={runtime.display(1, SMALL_TABLE_ROWS, mode)} onQuery={runtime.onQuery} />
     );
     const group = screen.getByRole('group', {name: 'Table of cell planets'});
-    const pick = group.getByRole('checkbox', {name: 'Select p01'});
+    const pick = group.getByRole(role, {name: 'Select p01'});
     await expect.element(pick).toBeEnabled();
     await document.fonts.ready;
     const before = group.element().getBoundingClientRect().height;
@@ -49,9 +56,15 @@ test.each([NARROW_PHONE_WIDTH, PHONE_WIDTH])(
     if (label === null) {
       throw new Error('The table pick has no label.');
     }
+    const reach = getComputedStyle(label, '::after');
+    expect(Number.parseFloat(reach.width)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+    expect(label.getBoundingClientRect().height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
     await userEvent.click(label);
     await expect.element(pick).toBeChecked();
     await expect.element(group.getByRole('button', {name: 'Clear', exact: true})).toBeVisible();
+    if (mode === 'one') {
+      await expect.element(group.getByText(/^1 selected\.?$/)).not.toBeInTheDocument();
+    }
     expect(group.element().getBoundingClientRect().height).toBe(before);
 
     await userEvent.click(group.getByRole('button', {name: 'Clear', exact: true}));
