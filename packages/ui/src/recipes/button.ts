@@ -84,7 +84,6 @@ const DISCLOSURE_ACTIVE = '&:is([aria-expanded="true"], [data-set])';
  * dotted underline that turns solid while active.
  * `infoTip` is an information control beside text, muted with no tint box. It turns to its filled face
  * in the text's full color while active.
- * Accent marks what acts or responds: links, the primary action and a control's live glyph.
  */
 export const buttonRecipe = defineRecipe({
   className: 'button',

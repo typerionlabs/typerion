@@ -948,7 +948,7 @@ test.each(['light', 'dark'])('the selected row answers hover without changing it
 });
 
 test.each(['selected', 'unselected'] as const)(
-  'a %s row reserves copy confirmation space instead of covering its title',
+  'a %s row keeps only its copy tick visible without moving its title',
   async selection => {
     await prepareSidebar();
     const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -967,15 +967,23 @@ test.each(['selected', 'unselected'] as const)(
     await userEvent.hover(link);
     const row = link.element().closest('li')!;
     const before = row.getBoundingClientRect().toJSON();
+    const trigger = screen.getByRole('button', {name: `More for ${SAMPLE_ID}`});
+    const glyph = trigger.element().querySelector('svg')!.innerHTML;
+    const titleBefore = link.element().getBoundingClientRect().toJSON();
     await screen.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
     await screen.getByRole('menuitem', {name: 'Copy link'}).click();
     const status = row.querySelector<HTMLElement>('[role="status"]')!;
     await expect.element(status).toHaveTextContent('Link copied');
-    const note = status.getBoundingClientRect();
-    const title = link.element().getBoundingClientRect();
-    expect(note.left).toBeGreaterThanOrEqual(title.right);
-    expect(note.right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
-    expect(getComputedStyle(status).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    await userEvent.hover(
+      screen.getByRole('heading', {name: selection === 'selected' ? host.paths.edit(SAMPLE_ID) : '/'})
+    );
+    expect(trigger.element().querySelector('svg')!.innerHTML).not.toBe(glyph);
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    expect(link.element().getBoundingClientRect().toJSON()).toEqual(titleBefore);
+    expect(getComputedStyle(status).position).toBe('absolute');
+    await trigger.click();
+    await expect.element(screen.getByRole('menuitem', {name: 'Copy link'})).toBeVisible();
+    expect(trigger.element().querySelector('svg')!.innerHTML).toBe(glyph);
     expect(row.getBoundingClientRect().toJSON()).toEqual(before);
   }
 );

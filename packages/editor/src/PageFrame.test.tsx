@@ -1,6 +1,15 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {chooseTheme, Dialog, downloadGlyph, linkGlyph, playGlyph, shareGlyph} from '@typerionlabs/ui';
+import {
+  chooseTheme,
+  Dialog,
+  downloadGlyph,
+  linkGlyph,
+  LINK_COPIED,
+  playGlyph,
+  shareGlyph,
+  useCopyConfirmation
+} from '@typerionlabs/ui';
 import {useState} from 'react';
 import type {ReactNode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -309,6 +318,20 @@ test("an action's menu anchors to the control pressed, which stays active while 
   await expect.poll(() => getComputedStyle(button.element()).backgroundImage).not.toBe(resting);
 });
 
+test('a folded copy confirms in place and clears when its menu reopens', async () => {
+  const screen = await render(<CopiedFrame />);
+  const trigger = screen.getByRole('button', {name: 'More actions'});
+  const glyph = trigger.element().querySelector('svg')?.innerHTML;
+  const box = trigger.element().getBoundingClientRect();
+  await trigger.click();
+  await screen.getByRole('menuitem', {name: 'Share'}).click();
+  await expect.poll(() => trigger.element().querySelector('svg')?.innerHTML).not.toBe(glyph);
+  expect(trigger.element().getBoundingClientRect()).toEqual(box);
+  await trigger.click();
+  await expect.element(screen.getByRole('menuitem', {name: 'Share'})).toBeVisible();
+  expect(trigger.element().querySelector('svg')?.innerHTML).toBe(glyph);
+});
+
 test('a folded action opens a real dialog after the menu closes and returns focus to its trigger', async () => {
   const screen = await render(<DialogFrame />);
   const trigger = screen.getByRole('button', {name: 'More actions'});
@@ -455,6 +478,24 @@ function Frame({
         </PageFrame>
       </div>
     </TestProvider>
+  );
+}
+
+function CopiedFrame() {
+  const copied = useCopyConfirmation();
+  return (
+    <Frame
+      width={420}
+      actions={[
+        {
+          id: 'share',
+          label: 'Share',
+          glyph: shareGlyph,
+          copyConfirmation: copied,
+          onAction: () => copied.show(LINK_COPIED, 'copied')
+        }
+      ]}
+    />
   );
 }
 

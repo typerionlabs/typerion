@@ -2,6 +2,7 @@ import {Button, Icon, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import {EDIT_COPY_LABEL} from '#/notebookWords.ts';
 import type {EditorHost, LibraryCopyTarget} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -26,7 +27,7 @@ export function EditCopyButton({text}: {readonly text: string}) {
     <>
       <Button variant="secondary" isPending={copy.isPending} onPress={() => void copy.editCopy()}>
         <Icon glyph={renameGlyph} size="label" />
-        Edit a copy
+        {EDIT_COPY_LABEL}
       </Button>
       <CopyProblem problem={copy.problem} />
     </>

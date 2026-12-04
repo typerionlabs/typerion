@@ -57,7 +57,7 @@ export function DraftTitleMenu({
         onRemove={remove}
         download={download}
         access={access}
-        renderTrigger={displayTitle => (
+        renderTrigger={(displayTitle, confirmationGlyph) => (
           <Button
             variant="quiet"
             labelOverflow="truncates"
@@ -65,7 +65,7 @@ export function DraftTitleMenu({
             aria-label={displayTitle}
           >
             <span>{displayTitle}</span>
-            <Icon glyph={chevronDownGlyph} size="md" className={draftTitle.chevron} />
+            <Icon glyph={confirmationGlyph ?? chevronDownGlyph} size="md" className={draftTitle.chevron} />
           </Button>
         )}
       />

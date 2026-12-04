@@ -1,4 +1,5 @@
 export {announce, clearAnnouncements, COPY_CONFIRMATION_MS} from '#/feedback.ts';
+export {LINK_COPIED, useCopyConfirmation} from '#/useCopyConfirmation.ts';
 export {BrandMark} from '#/BrandMark.tsx';
 export type {BrandMarkProps} from '#/BrandMark.tsx';
 export {TaggedWordmark} from '#/TaggedWordmark.tsx';

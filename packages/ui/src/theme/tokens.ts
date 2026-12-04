@@ -385,6 +385,9 @@ export const semanticTokens = defineSemanticTokens({
       // for it does.
       disabled: {value: computeSchemeModes(ref => ref('textMuted'), '{colors.system.grayText}')}
     },
+    // Accent marks links, the page's primary action, the Run glyph (it executes code), and a control's
+    // live value (a slider's filled track, a checked box, a selected item). Glyphs that only show what
+    // kind of control something is (chevrons, the calendar, Reset) are neutral.
     accent: ACCENT_ROLES.accent,
     onAccent: ACCENT_ROLES.onAccent,
     accentHover: ACCENT_ROLES.accentHover,
@@ -671,6 +674,7 @@ export const semanticTokens = defineSemanticTokens({
       inline: {value: '{spacing.4}'},
       block: {value: '{spacing.1.6}'},
       gap: {value: '{spacing.2}'},
+      groupGap: {value: '{spacing.4}'},
       titleGap: {value: '{spacing.1}'}
     },
     floating: {

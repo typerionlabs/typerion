@@ -27,6 +27,8 @@ Draft headers place Run all and Dependencies before History, the mode switch, th
 action and theme. Preview removes the two authoring actions. `PageModes.hiddenActionCount` keeps
 the same collapse threshold across that change, so persistent controls and the phone overflow trigger
 stay in place. Keyboard order follows the visible order.
+Tools, mode and the primary action use `pageBar.groupGap` between groups, twice `pageBar.gap` within
+groups. Pending and loaded headers share that geometry and the existing narrow overflow menu.
 
 ## Keyboard shortcuts
 

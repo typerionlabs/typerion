@@ -1,4 +1,5 @@
 import '#/index.css';
+import axe from 'axe-core';
 import {useLayoutEffect, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -58,6 +59,13 @@ const DAYS_IN_WEEK = 7;
 /*
  * Tests.
  */
+
+test('the date field and its open calendar have no accessibility violations', async () => {
+  const screen = await render(<DatePicker {...LAUNCH} />);
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+  await screen.getByRole('button', {name: `Calendar ${LAUNCH.label}`}).click();
+  expect((await axe.run(screen.getByRole('dialog').element())).violations).toEqual([]);
+});
 
 test('the woken day picker writes the server value in the same box', async () => {
   const server = renderOnServer(<DatePicker {...LAUNCH} />);

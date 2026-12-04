@@ -264,13 +264,13 @@ descriptions reserve their existing minimum line box even before streamed child 
 Hosts reuse `@typerionlabs/ui/recipes/page-body` rather than bundling another recipe factory.
 Ordinary non-notebook page headings omit an empty description.
 
-An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
-seconds and announces it once. A row reserves space for the note beside its menu, truncating the title
-rather than covering it. A title-menu result briefly replaces the entire save status at the replaced
-word's text origin and baseline, without moving the bar. Save words stay tight against the edited time.
-Without a save status, a narrow screen puts the result below its trigger. Long results truncate within
-the bar or row. A newer action clears the previous result. Late results from an earlier action or a
-retired menu stay silent. Returning nothing shows nothing.
+An action may return or resolve to a short string. `LINK_COPIED` from `@typerionlabs/ui` swaps the
+trigger's glyph for a tick through `useCopyConfirmation`, with the shared `COPY_CONFIRMATION_MS`
+lifetime. The confirmation is announced without visible text or a changed button box. Sidebar
+triggers stay visible during confirmation. Reopening the menu clears it immediately. Custom
+`renderTrigger` callbacks receive the confirmation glyph as their second argument.
+Other results remain visible beside the trigger. A newer action clears the previous result, and late
+results from an earlier action or retired menu stay silent. Returning nothing shows nothing.
 
 `slots.notebookMenuNote(notebook, store)` supplies a short heading above the actions in both menus.
 It receives the notebook's `id`, current `title` and actual store. Omit it or return `undefined` for no
