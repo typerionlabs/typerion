@@ -347,8 +347,9 @@ after document capture identifies the synthetic click. Unmarked assistive clicks
 
 `ValueBox`, shared by numeric fields and slider value boxes, keeps unfinished text in the native
 input. A synchronous render during runtime startup cannot restore the previous number before the
-input handler reads the edit. Enter and blur commit within the field's bounds. Escape and disabling
-restore the provided value. Focused text entered before hydration remains a draft.
+commit handler reads the edit. Enter and blur commit within the field's bounds. Escape and disabling
+restore the provided value. Enter before hydration commits on adoption, even with the box focused.
+Further typing stays a draft without losing the earlier commit.
 The reader retains non-file control moves until the first live checkpoint, not just frame readiness.
 Only the latest move reaches that control, so interpreter startup queues one rerun rather than extra
 default-value runs.
