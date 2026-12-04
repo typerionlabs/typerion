@@ -71,6 +71,7 @@ export function computeFigure(
     readonly onLoadFigure?: LoadRecordedFigure | undefined;
   }
 ): ReactNode {
+  const queryPhase = run.status === 'running' ? 'running' : 'ready';
   if (run.display?.kind === 'table') {
     return (
       <DataTable
@@ -78,6 +79,7 @@ export function computeFigure(
         numberPrecision={cell.language === 'data' ? 'source' : 'computed'}
         table={run.display}
         picks={run.picks}
+        queryPhase={queryPhase}
         onQuery={tables.onQueryTable}
         onPick={tables.onPickRows}
         onMatch={tables.onMatchRows}
@@ -105,6 +107,7 @@ export function computeFigure(
       sizing={run.sizing?.display}
       recordedInputs={run.hasRecordedResult && run.outdated !== undefined ? 'changed' : 'matching'}
       control={chartControl}
+      queryPhase={queryPhase}
       onQuery={tables.onQueryTable}
       onControlChange={tables.onControlChange}
       onRedrawChart={tables.onRedrawChart}

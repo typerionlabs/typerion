@@ -409,6 +409,9 @@ report from an obsolete width, so even its first accepted measurement fits the d
 `DataTable` adapts runtime selection descriptors once. Its private `SingleRowSelection` contains the
 current-page radio group. `MultipleRowSelection` contains checkbox rows, range picks and filter-wide
 selection. Both supply header, row and footer pieces to the same table frame, preserving its layout.
+Queries wait while the table's cell runs, and a reply retired by that run cannot become an unanswered
+query error. A terminal unanswered query still shows its recovery action. Footer text wraps within
+the table's width and never contributes to its intrinsic width.
 
 Code and Markdown editors use Tab to indent. Press Escape, then Tab, to move on, even when Escape
 also dismisses a completion or language popup.

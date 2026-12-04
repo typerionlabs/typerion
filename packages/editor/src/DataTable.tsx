@@ -144,6 +144,7 @@ export function DataTable(props: {
   table: TableDisplay;
   picks: TablePicks;
   numberPrecision?: NumberPrecision;
+  queryPhase?: 'running' | 'ready';
   /** Content shown beside the search field, even when the table is too small to search. */
   besideSearch?: ReactNode;
   pickSource?: {
@@ -168,6 +169,7 @@ function ShapedTable({
   numberPrecision,
   besideSearch,
   pickSource,
+  queryPhase = 'ready',
   onQuery,
   onPick,
   onMatch
@@ -177,7 +179,10 @@ function ShapedTable({
   const [ask, setAsk] = useState(FIRST_ASK);
   const [draft, setDraft] = useTableDraft(ask, setAsk);
   const chrome = computeTableChrome(table.rowCount, table.columns.length);
-  const shown = useTablePage(cellName, table, ask, picks, onQuery, setAsk, pickSource?.pointProjection);
+  const shown = useTablePage(cellName, table, ask, picks, onQuery, setAsk, {
+    projection: pickSource?.pointProjection,
+    phase: queryPhase
+  });
   const scrollRef = useRef<HTMLDivElement>(null);
   // A page's first row stands for the page, whose table a one-pick group draws afresh.
   const pageKey = shown.page.pageRowIds?.[0] ?? '';
@@ -661,7 +666,6 @@ const tableScroll = css({
 });
 
 const tableStyle = css({
-  // As wide as its box at least, which a footer wider than a narrow table sets.
   minWidth: 'fill',
   // Separate borders belong to their cells, so a frozen cell keeps its border as it stays put.
   borderCollapse: 'separate',
@@ -737,6 +741,8 @@ const footer = css({
   gap: 'table.gap',
   fontSize: 'log',
   color: 'text.muted',
+  contain: 'inline-size',
+  minWidth: 'none',
   fontVariantNumeric: 'tabular-nums'
 });
 
@@ -796,7 +802,7 @@ function useTablePage(
   picks: TablePicks,
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>,
   onClamp: (ask: TableAsk) => void,
-  projection: TableQuery['pointProjection']
+  {projection, phase}: {projection: TableQuery['pointProjection']; phase: 'running' | 'ready'}
 ): TableView {
   const [reply, setReply] = useState<Reply | undefined>(undefined);
   const [answered, setAnswered] = useState<ShownPage | undefined>(undefined);
@@ -806,9 +812,10 @@ function useTablePage(
   const picksKey = JSON.stringify(picks);
   const query = computeTableQuery(ask, selection, readReaderLocale(), projection);
   const queryProblem = readTableQueryProblem(isOwnPage, cellName, query);
+  const checkCanSettle = useEffectEvent(() => phase === 'ready');
   const requestPage = useEffectEvent((request: {isCurrent: boolean}) => {
     void onQuery(cellName, query).then(answer => {
-      if (request.isCurrent) {
+      if (request.isCurrent && checkCanSettle()) {
         settleAnswer(normalizePointPage(answer), ask, picks, tableId, currency, {
           onReply: setReply,
           onPage: setAnswered,
@@ -818,7 +825,7 @@ function useTablePage(
     });
   });
   useEffect(() => {
-    if (isOwnPage || queryProblem !== undefined) {
+    if (phase === 'running' || isOwnPage || queryProblem !== undefined) {
       return undefined;
     }
     const request = {isCurrent: true};
@@ -826,7 +833,19 @@ function useTablePage(
     return () => {
       request.isCurrent = false;
     };
-  }, [isOwnPage, queryProblem, ask, currency, picksKey, selection, tableId, onQuery, onClamp, cellName]);
+  }, [
+    phase,
+    isOwnPage,
+    queryProblem,
+    ask,
+    currency,
+    picksKey,
+    selection,
+    tableId,
+    onQuery,
+    onClamp,
+    cellName
+  ]);
   const currentReply = readCurrencyReply(reply, currency, projection);
   const currentAnswer = readCurrencyAnswer(answered, currency, projection, tableId);
   return computeTableView(table, ask, picks, {
