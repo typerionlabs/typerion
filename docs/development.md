@@ -155,7 +155,9 @@ archive fails instead of reaching a mirror. On a cache miss, a test job emits a 
 missing key, then installs from the mirrors with preparation's fatal index refresh, three fetch
 retries and IPv4 policy. This fallback keeps a cache-visibility failure from blocking every shard.
 Playwright's `install-deps --dry-run` verifies the installed set on either path.
-Browser binaries install separately, without `--with-deps`.
+Browser binaries install separately, without `--with-deps`. Both system-package preparation and
+binary installation include Chromium, Firefox and WebKit. Changing that browser set invalidates
+the system-package cache, even when the Playwright version stays the same.
 
 Chromium uses a certificate-pinned local proxy to preserve browser caching. Firefox and WebKit use
 context routing instead: Chromium's per-launch certificate pin does not apply to them, and Linux
