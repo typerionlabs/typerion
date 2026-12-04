@@ -1757,6 +1757,8 @@ test.each(['default', 'selected'] as const)(
     expect(replaced.version).not.toBe(before.version);
     expect(replaced.savedText).toContain(REPLACEMENT_TITLE);
 
+    await screen.getByRole('button', {name: 'Close draft tools'}).click();
+    await expect.element(screen.getByRole('dialog', {name: 'Draft tools panel'})).not.toBeInTheDocument();
     await typeAtEnd('Source of cell other', ' // after replacement');
     await screen.getByRole('button', {name: 'More actions'}).click();
     await screen.getByRole('menuitem', {name: 'Draft tools'}).click();
