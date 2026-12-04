@@ -28,6 +28,7 @@ import {
   syntaxHighlighting
 } from '@codemirror/language';
 import type {StreamParser, StringStream} from '@codemirror/language';
+import {lua} from '@codemirror/legacy-modes/mode/lua';
 import {setDiagnostics} from '@codemirror/lint';
 import type {Diagnostic} from '@codemirror/lint';
 import {Compartment, EditorSelection, EditorState, Transaction} from '@codemirror/state';
@@ -585,8 +586,22 @@ function computeGrammar(language: CellEditorLanguage): Extension {
       return javascript({typescript: true, jsx: true});
     case 'python':
       return [python(), indentUnit.of(PYTHON_INDENT)];
+    case 'lua':
+      return StreamLanguage.define(lua);
     case 'r':
       return rLanguage;
+    default:
+      return computePresentationGrammar(grammar);
+  }
+}
+
+function computePresentationGrammar(
+  grammar: Exclude<
+    (typeof EDITING_LANGUAGES)[CellEditorLanguage]['grammar'],
+    'typescript' | 'python' | 'lua' | 'r'
+  >
+): Extension {
+  switch (grammar) {
     case 'markdown':
       return [
         markdown({codeLanguages: [...DIAGRAM_LANGUAGES]}),

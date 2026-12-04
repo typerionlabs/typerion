@@ -1,0 +1,62 @@
+--- a/emmy_lsp_types-0.1.0/src/uri.rs
++++ b/emmy_lsp_types-0.1.0/src/uri.rs
+@@ -18,8 +18,21 @@
+ 
+ impl Uri {
+     pub fn parse_from_file_path(path: &Path) -> Result<Self, url::ParseError> {
++        #[cfg(not(target_arch = "wasm32"))]
+         let url =
+             url::Url::from_file_path(path).map_err(|_| url::ParseError::RelativeUrlWithoutBase)?;
++        #[cfg(target_arch = "wasm32")]
++        let url = {
++            let path = path
++                .to_str()
++                .filter(|path| path.starts_with('/'))
++                .ok_or(url::ParseError::RelativeUrlWithoutBase)?;
++            let mut url = url::Url::parse("file:///")?;
++            url.path_segments_mut()
++                .map_err(|_| url::ParseError::RelativeUrlWithoutBase)?
++                .extend(path.split('/').skip(1));
++            url
++        };
+         Ok(Uri(url))
+     }
+ 
+--- a/emmylua_code_analysis-0.25.1/src/vfs/file_uri_handler.rs
++++ b/emmylua_code_analysis-0.25.1/src/vfs/file_uri_handler.rs
+@@ -1,13 +1,12 @@
+ use lsp_types::Uri;
+ use percent_encoding::percent_decode_str;
+ use std::path::PathBuf;
++#[cfg(test)]
+ use std::str::FromStr;
+ use url::Url;
+ 
+ pub fn file_path_to_uri(path: &PathBuf) -> Option<Uri> {
+-    Url::from_file_path(path)
+-        .ok()
+-        .and_then(|url| Uri::from_str(url.as_str()).ok())
++    Uri::parse_from_file_path(path).ok()
+ }
+ 
+ pub fn uri_to_file_path(uri: &Uri) -> Option<PathBuf> {
+--- a/emmylua_code_analysis-0.25.1/src/profile/mod.rs
++++ b/emmylua_code_analysis-0.25.1/src/profile/mod.rs
+@@ -1,5 +1,8 @@
+ use log::info;
++#[cfg(not(target_arch = "wasm32"))]
+ use std::time::Instant;
++#[cfg(target_arch = "wasm32")]
++use web_time::Instant;
+ 
+ pub struct Profile<'a> {
+     name: &'a str,
+--- a/emmylua_code_analysis-0.25.1/Cargo.toml
++++ b/emmylua_code_analysis-0.25.1/Cargo.toml
+@@ -167,3 +167,6 @@
+ 
+ [lints.rust]
+ unused_qualifications = "deny"
++
++[target.'cfg(target_arch = "wasm32")'.dependencies.web-time]
++version = "=1.1.0"

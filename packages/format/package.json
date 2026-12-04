@@ -48,6 +48,7 @@
     "@lezer/python": "1.1.19",
     "es-module-lexer": "3.0.4",
     "katex": "0.19.1",
+    "luaparse": "0.3.1",
     "markdown-it": "15.0.3",
     "smol-toml": "1.9.1",
     "valibot": "1.5.0",
@@ -55,6 +56,7 @@
   },
   "devDependencies": {
     "@typerionlabs/config": "workspace:*",
+    "@types/luaparse": "0.2.13",
     "fast-check": "4.10.2"
   }
 }

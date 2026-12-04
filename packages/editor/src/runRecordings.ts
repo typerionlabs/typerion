@@ -68,6 +68,7 @@ export function computeRecordedCell(
     }
     case 'ts':
     case 'py':
+    case 'lua':
     case 'md':
     case 'data':
       return undefined;

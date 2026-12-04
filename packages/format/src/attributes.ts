@@ -33,6 +33,7 @@ export const READ_ATTRIBUTES_BY_LANGUAGE: Readonly<Record<CellLanguage, Readonly
   md: new Set([READ_ATTRIBUTE]),
   ts: new Set([READ_ATTRIBUTE]),
   py: new Set([READ_ATTRIBUTE]),
+  lua: new Set([READ_ATTRIBUTE]),
   data: new Set([READ_ATTRIBUTE, KEY_ATTRIBUTE, SET_ATTRIBUTE, TYPES_ATTRIBUTE]),
   sql: new Set([READ_ATTRIBUTE, COLUMNS_ATTRIBUTE]),
   r: new Set([READ_ATTRIBUTE, SHARES_ATTRIBUTE])

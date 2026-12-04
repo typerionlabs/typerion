@@ -1,0 +1,154 @@
+local value = require('value')
+local modules = {}
+local pending
+local next_id, occurrences = 0, {}
+local absent_label = {}
+local function control_identity(options)
+  local label = options.label
+  if label == nil then label = absent_label end
+  return next_id, occurrences[label] or 0, label
+end
+local function commit_control(label, nth)
+  next_id = next_id + 1
+  occurrences[label] = nth + 1
+end
+local function host(operation, data)
+  return value.decode(__typerion_host(operation, value.encode(data)))
+end
+value.configureCapabilities(function(item, key)
+  if key ~= 'contains' then return nil end
+  return function(first, ...)
+    local id = rawget(item, '__typerion_pick')
+    if first == item then return host('pickContains', {id=id, args=value.array(table.pack(...))}) end
+    return host('pickContains', {id=id, args=value.array(table.pack(first, ...))})
+  end
+end, function(file) return file.path end)
+value.configureCapabilities = nil
+local live_capabilities = value.liveCapabilities
+value.liveCapabilities = nil
+
+
+print = function(...)
+  local parts = {}
+  for i = 1, select('#', ...) do parts[i] = tostring(select(i, ...)) end
+  host('log', {text=table.concat(parts, '\t')})
+end
+
+io.write = function(...)
+  local parts = {}
+  for i = 1, select('#', ...) do parts[i] = tostring(select(i, ...)) end
+  host('log', {text=table.concat(parts)})
+  return io.stdout
+end
+
+package.preload['typerion.input'] = function()
+  local inputs = {}
+  for _, kind in ipairs({'slider', 'number', 'text', 'date', 'datetime', 'color', 'choice', 'multiselect', 'toggle', 'button', 'play'}) do
+    inputs[kind] = function(options)
+      options = options or {}
+      local id, nth, label = control_identity(options)
+      local result = host('control', {kind=kind, id=id, nth=nth, options=options})
+      commit_control(label, nth)
+      if result.kind == 'datetime' then return value.date(result.epochMs) end
+      return result.value
+    end
+  end
+  inputs.file = function(options)
+    options = options or {}
+    local id, nth, label = control_identity(options)
+    local selected = host('file', {id=id, nth=nth, options=options})
+    commit_control(label, nth)
+    if value.isnull(selected) then return nil end
+    return selected
+  end
+  return inputs
+end
+
+package.preload['typerion.view'] = function()
+  return {
+    chart = function(spec, options)
+      options = options or {}
+      if options.pick then
+        local id, nth, label = control_identity(options)
+        local picked = host('chart', {spec=spec, options=options, id=id, nth=nth})
+        commit_control(label, nth)
+        return picked
+      end
+      host('chart', {spec=spec, options=options})
+    end,
+    svg = function(markup) host('svg', {markup=markup}) end,
+    table = function(rows, options)
+      local positions = host('table', {rows=rows, options=options or {}})
+      if options and options.select == 'one' then
+        return positions[1] and rows[positions[1]+1] or nil
+      end
+      if value.isnull(positions) then return nil end
+      local selected = value.array()
+      for _, position in ipairs(positions) do selected[#selected+1] = rows[position+1] end
+      return selected
+    end
+  }
+end
+
+local function run(request)
+  next_id, occurrences = 0, {}
+  local bindings = {}
+  for path, input in pairs(request.inputs) do
+    if input.language == 'lua' and not value.isnull(input.modulePath) then
+      local imported = modules[input.modulePath]
+      if imported == nil then error("Lua module '" .. path .. "' is no longer loaded; run its cell again.", 0) end
+      bindings[path] = imported
+    else
+      bindings[path] = input.values
+    end
+  end
+  package.loaded['typerion.input'] = nil
+  local environment = setmetatable({}, {__index=_G})
+  environment.require = function(name)
+    local imported = bindings[name]
+    if imported ~= nil then return imported end
+    if type(name) == 'string' and (name:match('^cell%.') or
+        (name:match('^typerion%.') and name ~= 'typerion.view' and name ~= 'typerion.input')) then
+      error("module '" .. name .. "' not found", 2)
+    end
+    return require(name)
+  end
+  local chunk, err = load(request.source, '@cell.' .. request.cellName .. '.lua', 't', environment)
+  if not chunk then error(err, 0) end
+  local exports = chunk()
+  if type(exports) ~= 'table' then error('A Lua cell must return a table of exports.', 0) end
+  local values, code = {}, {}
+  for name, item in pairs(exports) do
+    if type(name) ~= 'string' then error('A Lua cell export name must be text.', 0) end
+    if type(item) == 'function' then code[name] = 'function' else values[name] = item end
+  end
+  local wire = value.encode({values=values, code=code})
+  pending = {path=request.modulePath, exports=exports}
+  return wire
+end
+
+function __typerion_run(wire)
+  return run(value.decode(wire))
+end
+
+function __typerion_commit()
+  modules[pending.path] = pending.exports
+  pending = nil
+  return 'n'
+end
+
+function __typerion_abort()
+  pending = nil
+  return 'n'
+end
+
+function __typerion_live_capabilities()
+  return value.encode(live_capabilities())
+end
+
+function __typerion_drop(wire)
+  local path = value.decode(wire)
+  modules[path] = nil
+  package.loaded[path] = nil
+  return 'n'
+end

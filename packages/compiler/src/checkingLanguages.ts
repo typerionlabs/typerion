@@ -4,7 +4,9 @@ import {
   listRExportPositions,
   listRExports,
   listTypeScriptImports,
-  readPythonExports
+  readPythonExports,
+  readLuaExports,
+  listLuaExportPositions
 } from '@typerionlabs/format/cells';
 import type {CellLanguage} from '@typerionlabs/format/languages';
 
@@ -20,10 +22,10 @@ import type {CellSpan} from '#/types/language.ts';
 
 export type {LanguageFeature};
 
-type QuestionBackend = 'typescript' | 'python' | 'r' | 'r-editor' | 'sql' | 'sqlCatalog';
+type QuestionBackend = 'typescript' | 'python' | 'lua' | 'r' | 'r-editor' | 'sql' | 'sqlCatalog';
 
 type CheckingLanguage = {
-  readonly checker: 'typescript' | 'python' | 'r-parser' | 'duckdb' | undefined;
+  readonly checker: 'typescript' | 'python' | 'lua' | 'r-parser' | 'duckdb' | undefined;
   readonly features: {
     readonly [Feature in LanguageFeature]:
       | Exclude<QuestionBackend, 'r' | 'r-editor' | 'sqlCatalog'>
@@ -37,7 +39,7 @@ type CheckingLanguage = {
     | undefined;
   readonly declarations:
     | {
-        readonly language: 'py' | 'r';
+        readonly language: 'py' | 'r' | 'lua';
         readonly origin: 'checked' | 'recorded';
         readonly notebookCodeReason: string;
         readonly readSourcePositions:
@@ -135,6 +137,39 @@ export const CHECKING_LANGUAGES = {
       }
     },
     packageResolver: 'pypi'
+  },
+  lua: {
+    frameCompletion: undefined,
+    renameRefusal: undefined,
+    checker: 'lua',
+    readSourceImports: undefined,
+    readRenameExports: listLuaExportPositions,
+    describeRenameRefusal: undefined,
+    features: {
+      definition: 'lua',
+      references: 'lua',
+      rename: 'lua',
+      hover: 'lua',
+      complete: 'lua',
+      resolveCompletion: undefined, // Lua completions already contain their details.
+      signatureHelp: undefined // The analyzer adapter does not expose signature help.
+    },
+    readExports: (source: string) => {
+      const exports = readLuaExports(source);
+      return exports.isDynamic ? undefined : {names: exports.names, stars: []};
+    },
+    declarations: {
+      language: 'lua',
+      notebookCodeReason:
+        'is Lua code, such as a function, and only data crosses between Lua and other languages.',
+      origin: 'checked',
+      readTypes: (_source: string, inferred: ReadonlyMap<string, string>) => inferred,
+      readSourcePositions: undefined,
+      describeCodeImport: (name: string, owner: string) =>
+        `\`${name}\` in cell \`${owner}\` is Lua code and cannot cross languages.`,
+      shareFix: undefined
+    },
+    packageResolver: undefined
   },
   r: {
     frameCompletion: 'r',
@@ -242,6 +277,7 @@ export function readLanguageFeatureRoute(
       return 'r-editor';
     case 'typescript':
     case 'python':
+    case 'lua':
     case 'r':
     case 'sql':
     case 'sqlCatalog':

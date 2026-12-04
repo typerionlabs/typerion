@@ -126,7 +126,7 @@ export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>({
                     v.strictObject({
                       module: identifier,
                       cell: ownedCell,
-                      language: v.picklist(['python', 'r']),
+                      language: v.picklist(['python', 'r', 'lua']),
                       source: v.string(),
                       imports
                     })

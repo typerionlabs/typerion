@@ -59,6 +59,7 @@ for (const [language, source] of [
     'import pandas as pd\nfrom io import StringIO\nsales = pd.read_csv(StringIO("x,y\\n1,2"))\ndef render():\n    return sales\nrender()'
   ],
   ['ts', 'import {slider} from "typerion:input"; export const value = slider({min:1,max:5,value:2});'],
+  ['lua', 'local view = require("typerion.view")\nview.svg("<svg width=\\"10\\" height=\\"10\\"/>")'],
   [
     'ts',
     'import {svg} from "typerion:view"; const id = "daily"; svg(`<svg id="${id}" width="10" height="10"/>`);'
@@ -89,7 +90,11 @@ for (const [language, source, reason] of [
   ['ts', 'export const value = navigator.hardwareConcurrency', 'unverified-execution'],
   ['py', 'from unknown import plot\nplot()', 'unverified-execution'],
   ['py', 'def plot():\n    return computeCurrentReadings()\nplot()', 'unverified-execution'],
-  ['ts', 'const values = computeCurrentReadings()', 'unverified-execution']
+  ['ts', 'const values = computeCurrentReadings()', 'unverified-execution'],
+  ['lua', 'local view = require("socket")\nview.svg("<svg/>")', 'unverified-execution'],
+  ['lua', 'local view = require("cell." .. name)\nview.svg("<svg/>")', 'unverified-execution'],
+  ['lua', '(load "\\114eturn math.\\114\\97\\110\\100\\111\\109()")()', 'unverified-execution'],
+  ['lua', 'local invoke = load; invoke "return 1"()', 'unverified-execution']
 ]) {
   test(`${language} effect keeps pending: ${source}`, () => {
     expect(

@@ -33,7 +33,8 @@
     "@typerionlabs/format": "workspace:*",
     "@typerionlabs/python": "workspace:*",
     "@typerionlabs/ui": "workspace:*",
-    "valibot": "1.5.0"
+    "valibot": "1.5.0",
+    "wasmoon": "1.16.0"
   },
   "devDependencies": {
     "@typerionlabs/compiler": "workspace:*",

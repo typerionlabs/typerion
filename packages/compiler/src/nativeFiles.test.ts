@@ -14,7 +14,7 @@ const WASM_MAGIC = '0061736d';
  */
 
 describe('copyNativeCompilers', () => {
-  it('writes both checkers as WebAssembly, each with its license', () => {
+  it('writes the checkers as WebAssembly, each with its license', () => {
     const files = new Map<string, Buffer>();
     copyNativeCompilers().generateBundle.call({
       emitFile: file => {
@@ -26,5 +26,8 @@ describe('copyNativeCompilers', () => {
       expect(files.get(`vendor/${checker}/${checker}.wasm`)?.subarray(0, 4).toString('hex')).toBe(WASM_MAGIC);
       expect(files.get(`vendor/${checker}/LICENSE`)?.length).toBeGreaterThan(0);
     }
+    expect(files.get('vendor/emmylua/checker_bg.wasm')?.subarray(0, 4).toString('hex')).toBe(WASM_MAGIC);
+    expect(files.get('vendor/emmylua/LICENSE')?.length).toBeGreaterThan(0);
+    expect(files.get('vendor/emmylua/SOURCE')?.length).toBeGreaterThan(0);
   });
 });

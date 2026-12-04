@@ -218,6 +218,35 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
   });
 });
 
+test('a Run sends Lua cells from their source', () => {
+  const notebook = readNotebookFile(
+    '---\ntyperion: 1\ntitle: Lua\nsummary: Lua\n---\n\n```lua {#answer}\nreturn {answer = 42}\n```\n'
+  ).notebook!;
+  const plan = planRun(
+    {
+      kind: 'checked',
+      result: {
+        problems: [],
+        built: {
+          javascriptByCell: new Map(),
+          moduleUrlByPackage: new Map(),
+          definitionPositionsByCell: new Map(),
+          valueExportsByCell: new Map()
+        },
+        lockAdditions: {},
+        packageFailures: []
+      }
+    },
+    notebook,
+    'captured',
+    'every cell'
+  );
+  expect(plan).toMatchObject({
+    kind: 'run',
+    cells: [{name: 'answer', language: 'lua', source: 'return {answer = 42}'}]
+  });
+});
+
 test('a Run retains R source and pins, compiled SQL mode and views, and notebook order', () => {
   const plan = planRun(
     {

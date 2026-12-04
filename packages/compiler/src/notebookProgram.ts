@@ -28,7 +28,7 @@ export type NotebookProgram = {
    */
   readonly sharedModules: readonly {
     readonly cell: string;
-    readonly language: 'py' | 'r';
+    readonly language: 'py' | 'r' | 'lua';
     readonly path: string;
     readonly text: string;
     readonly names: readonly string[];
@@ -165,16 +165,18 @@ const EMPTY_SHARED_TYPES: ReadonlyMap<string, string> = new Map();
 export function computeNotebookProgram(
   cells: readonly Cell[],
   dependencies: readonly ProgramDependency[],
-  pythonTypes?: PythonSharedTypes
+  pythonTypes?: PythonSharedTypes,
+  luaTypes?: PythonSharedTypes
 ): NotebookProgram {
   const built = cells.flatMap((cell, index) => computeProgramCell(cell, cells.slice(0, index)) ?? []);
   const programCells = built.map(({programCell}) => programCell);
   const pythonDefinitions = cells.some(cell => CHECKING_LANGUAGES[cell.language].checker === 'python')
     ? computePythonValueDefinitions(cells)
     : undefined;
-  const shared = cells.flatMap(
-    cell => computeSharedModule(cell, pythonTypes, pythonDefinitions?.get(cell.name)) ?? []
-  );
+  const shared = cells.flatMap(cell => {
+    const types = CHECKING_LANGUAGES[cell.language].checker === 'lua' ? luaTypes : pythonTypes;
+    return computeSharedModule(cell, types, pythonDefinitions?.get(cell.name)) ?? [];
+  });
   const dependencyFiles = dependencies.map(
     ({specifier, source}) => [computeDependencyPath(specifier), source] as const
   );
@@ -433,6 +435,7 @@ function computeProgramCell(
     }
     case 'py':
     case 'r':
+    case 'lua':
       return undefined;
     default:
       throw new Error(`Unknown cell: ${String(cell satisfies never)}`);
@@ -457,13 +460,15 @@ function computeSharedModule(
   if (declarations === undefined) {
     return undefined;
   }
+  const inferred = pythonTypes?.get(cell.name);
   const typeByName = declarations.readTypes(
     cell.source,
-    pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES,
+    inferred ?? EMPTY_SHARED_TYPES,
     'shares' in cell ? cell.shares : undefined
   );
   const exports = LANGUAGE_SYNTAX[declarations.language].readSharedExports(cell.source);
-  const exported = exports.names;
+  const checkedLua = CHECKING_LANGUAGES[cell.language].checker === 'lua';
+  const exported = checkedLua ? [...(inferred?.keys() ?? [])] : exports.names;
   const readIsCode = (name: string): boolean =>
     typeByName.get(name) === R_ONLY || definitions?.get(name)?.isCode === true;
   const shared = exported.filter(name => !readIsCode(name));
@@ -478,7 +483,7 @@ function computeSharedModule(
     text: lines.join('\n'),
     names,
     exportedNames: exported,
-    hasDynamicExports: exports.isDynamic,
+    hasDynamicExports: exports.isDynamic || (checkedLua && inferred === undefined),
     typeByName,
     codeNames: [...new Set(exported.filter(readIsCode))]
   };

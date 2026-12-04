@@ -1,0 +1,341 @@
+const utf8 = new TextEncoder();
+const text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+const MIN_INT = -(1n << 63n);
+const MAX_INT = (1n << 63n) - 1n;
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+const unhex = s => Uint8Array.from({length: s.length / 2}, (_, i) => parseInt(s.slice(i * 2, i * 2 + 2), 16));
+const sized = (tag, bytes) => tag + bytes.length + ':' + hex(bytes);
+const capabilities = new WeakMap();
+export function markCapability(value, kind) {
+  capabilities.set(value, kind);
+  return value;
+}
+export function readCapability(value) {
+  return capabilities.get(value);
+}
+export function encode(value) {
+  const holding = new Set();
+  function encBigInt(v, path) {
+    if (v < MIN_INT || v > MAX_INT) {
+      throw new RangeError(
+        path + ': Integer outside Lua signed 64-bit range: ' + v + '; pass decimal text instead'
+      );
+    }
+    return 'i' + v + ';';
+  }
+  function encNumber(v) {
+    if (Number.isSafeInteger(v) && !Object.is(v, -0)) {
+      return 'i' + v + ';';
+    }
+    const bytes = new Uint8Array(8);
+    new DataView(bytes.buffer).setFloat64(0, v);
+    return 'd' + hex(bytes);
+  }
+  function encString(v, path) {
+    const bytes = utf8.encode(v);
+    if (text.decode(bytes) !== v) {
+      throw new TypeError(
+        path + ': Value text contains an unpaired UTF-16 surrogate; pass Uint8Array binary instead'
+      );
+    }
+    return sized('s', bytes);
+  }
+  function enc(v, depth, path, plain = false) {
+    if (depth > 100) {
+      throw new TypeError(path + ': Value nesting exceeds 100; flatten the data');
+    }
+    if (v === null || v === undefined) {
+      return 'n';
+    }
+    return encPrimitive(v, depth, path, plain);
+  }
+  function encPrimitive(v, depth, path, plain) {
+    if (typeof v === 'boolean') {
+      return v ? 't' : 'f';
+    }
+    return encNumeric(v, depth, path, plain);
+  }
+  function encNumeric(v, depth, path, plain) {
+    if (typeof v === 'bigint') {
+      return encBigInt(v, path);
+    }
+    if (typeof v === 'number') {
+      return encNumber(v);
+    }
+    return encRemaining(v, depth, path, plain);
+  }
+  function encRemaining(v, depth, path, plain) {
+    if (typeof v === 'string') {
+      return encString(v, path);
+    }
+    if (typeof v !== 'object') {
+      throw new TypeError(
+        path + ': Value cannot cross languages: ' + typeof v + '; export plain data instead'
+      );
+    }
+    return encSpecial(v, depth, path, plain);
+  }
+  function encSpecial(v, depth, path, plain) {
+    const capability = capabilities.get(v);
+    if (!plain && capability !== undefined) {
+      return (capability === 'pick' ? 'p' : 'q') + enc(v, depth + 1, path, true);
+    }
+    return encBuiltIn(v, depth, path);
+  }
+  function encBuiltIn(v, depth, path) {
+    if (v instanceof Date) {
+      return Number.isNaN(v.getTime()) ? 'n' : 'z' + enc(v.getTime(), depth + 1, path);
+    }
+    if (v instanceof Uint8Array) {
+      return sized('b', v);
+    }
+    return encHeld(v, depth, path);
+  }
+  function encHeld(v, depth, path) {
+    if (holding.has(v)) {
+      throw new TypeError(path + ': Value cannot cross languages: cyclic object; export an acyclic snapshot');
+    }
+    holding.add(v);
+    try {
+      return encObject(v, depth, path);
+    } finally {
+      holding.delete(v);
+    }
+  }
+  function encArray(v, depth, path) {
+    validateArray(v, path);
+    const rows =
+      'a' +
+      v.length +
+      ':' +
+      Array.from({length: v.length}, (_, i) => enc(v[i], depth + 1, path + '[' + i + ']')).join('');
+    return Object.hasOwn(v, 'columnTypes')
+      ? 'r' + rows + enc(v.columnTypes, depth + 1, path + '.columnTypes')
+      : rows;
+  }
+  function validateArray(v, path) {
+    for (const key of Reflect.ownKeys(v)) {
+      if (key === 'length' || key === 'columnTypes') {
+        continue;
+      }
+      validateArrayKey(v, key, path);
+    }
+  }
+  function validateArrayKey(v, key, path) {
+    if (typeof key !== 'string' || !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= v.length) {
+      throw new TypeError(
+        path + ': Array has a non-index property ' + String(key) + '; move it into a record'
+      );
+    }
+  }
+  function encObject(v, depth, path) {
+    if (Array.isArray(v)) {
+      return encArray(v, depth, path);
+    }
+    if (ArrayBuffer.isView(v) && !(v instanceof DataView)) {
+      return enc(Array.from(v), depth + 1, path);
+    }
+    return encCollection(v, depth, path);
+  }
+  function encCollection(v, depth, path) {
+    if (v instanceof Set) {
+      return enc(Array.from(v), depth + 1, path);
+    }
+    if (v instanceof Map) {
+      return encMap(v, depth, path);
+    }
+    return encRecord(v, depth, path);
+  }
+  function encMap(v, depth, path) {
+    const entries = Array.from(v, ([k, x]) => [String(k), x]);
+    const keys = new Set(entries.map(([k]) => k));
+    if (keys.size !== entries.length) {
+      throw new TypeError(path + ': Map keys collide when converted to text; use unique text keys');
+    }
+    return enc(Object.fromEntries(entries), depth + 1, path);
+  }
+  function encRecord(v, depth, path) {
+    if (Object.getPrototypeOf(v) !== Object.prototype && Object.getPrototypeOf(v) !== null) {
+      throw new TypeError(
+        path + ': Value cannot cross languages: ' + v.constructor?.name + '; export plain data instead'
+      );
+    }
+    const entries = Object.entries(v);
+    return (
+      'o' +
+      entries.length +
+      ':' +
+      entries
+        .map(([k, x]) => enc(k, depth + 1, path) + enc(x, depth + 1, path + '[' + JSON.stringify(k) + ']'))
+        .join('')
+    );
+  }
+  return enc(value, 0, '$');
+}
+export function decode(wire) {
+  const cursor = {position: 0};
+  const take = n => {
+    if (cursor.position + n > wire.length) {
+      throw new Error('Truncated Value wire');
+    }
+    const s = wire.slice(cursor.position, cursor.position + n);
+    cursor.position += n;
+    return s;
+  };
+  const count = delimiter => {
+    const end = wire.indexOf(delimiter, cursor.position);
+    if (end < 0) {
+      throw new Error('Invalid Value wire');
+    }
+    const s = wire.slice(cursor.position, end);
+    cursor.position = end + 1;
+    return s;
+  };
+  function dec(depth) {
+    if (depth > 100) {
+      throw new TypeError('Value nesting exceeds 100');
+    }
+    return decTag(take(1), depth);
+  }
+  function decTag(tag, depth) {
+    if (tag === 'p' || tag === 'q') {
+      return decCapability(tag, depth);
+    }
+    if (tag === 'z') {
+      return new Date(Number(dec(depth + 1)));
+    }
+    return decSequence(tag, depth);
+  }
+  function decSequence(tag, depth) {
+    if (tag === 'r') {
+      const rows = dec(depth + 1);
+      rows.columnTypes = dec(depth + 1);
+      return rows;
+    }
+    if (tag === 'a') {
+      return Array.from({length: Number(count(':'))}, () => dec(depth + 1));
+    }
+    if (tag === 'o') {
+      return decRecord(depth);
+    }
+    return decScalar(tag);
+  }
+  function decScalar(tag) {
+    if (tag === 'n') {
+      return null;
+    }
+    if (tag === 't') {
+      return true;
+    }
+    if (tag === 'f') {
+      return false;
+    }
+    return decNumberOrBytes(tag);
+  }
+  function decNumberOrBytes(tag) {
+    if (tag === 'i') {
+      return decInteger();
+    }
+    if (tag === 'd') {
+      const bytes = unhex(take(16));
+      return new DataView(bytes.buffer).getFloat64(0);
+    }
+    return decBytes(tag);
+  }
+  function decInteger() {
+    const n = BigInt(count(';'));
+    return n >= -MAX_SAFE && n <= MAX_SAFE ? Number(n) : n;
+  }
+  function decBytes(tag) {
+    if (tag === 's' || tag === 'b') {
+      const bytes = unhex(take(Number(count(':')) * 2));
+      if (tag === 'b') {
+        return bytes;
+      }
+      return text.decode(bytes);
+    }
+    throw new Error('Invalid Value wire tag: ' + tag);
+  }
+  function decCapability(tag, depth) {
+    const value = dec(depth + 1);
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      throw new TypeError('Invalid capability transport');
+    }
+    return markCapability(value, capabilityKind(tag));
+  }
+  function capabilityKind(tag) {
+    return tag === 'p' ? 'pick' : 'file';
+  }
+  function decRecord(depth) {
+    return Object.fromEntries(
+      Array.from({length: Number(count(':'))}, () => {
+        const k = dec(depth + 1);
+        if (typeof k !== 'string') {
+          throw new TypeError('Value record key is not UTF-8 text');
+        }
+        return [k, dec(depth + 1)];
+      })
+    );
+  }
+  const result = dec(0);
+  if (cursor.position !== wire.length) {
+    throw new Error('Trailing Value wire');
+  }
+  return result;
+}
+function readText(thread, index) {
+  const m = thread.lua.module;
+  const length = m._malloc(4);
+  try {
+    const pointer = m._lua_tolstring(thread.address, index, length);
+    const size = m.HEAPU32[length >>> 2];
+    const bytes = m.HEAPU8.subarray(pointer, pointer + size);
+    return text.decode(bytes);
+  } finally {
+    m._free(length);
+  }
+}
+function readAscii(thread, index) {
+  const value = readText(thread, index);
+  for (const character of value) {
+    if (character.charCodeAt(0) > 127) {
+      throw new Error('Non-ASCII codec transport');
+    }
+  }
+  return value;
+}
+export function setAscii(lua, name, value) {
+  const m = lua.global.lua.module;
+  const bytes = utf8.encode(value);
+  if (bytes.some(b => b > 127)) {
+    throw new Error('Non-ASCII codec transport');
+  }
+  const pointer = m._malloc(bytes.length || 1);
+  try {
+    m.HEAPU8.set(bytes, pointer);
+    m._lua_pushlstring(lua.global.address, pointer, bytes.length);
+    lua.global.lua.lua_setglobal(lua.global.address, name);
+  } finally {
+    m._free(pointer);
+  }
+}
+export function runEncoded(lua, source, name = '@cell.probe.lua') {
+  const base = lua.global.getTop();
+  const thread = lua.global.newThread();
+  try {
+    thread.loadString(source, name);
+    const status = thread.resume(0);
+    if (status.result !== 0) {
+      thread.lua.luaL_traceback(thread.address, thread.address, null, 1);
+      throw new Error(readText(thread, -2) + '\n' + readText(thread, -1));
+    }
+    if (status.resultCount !== 1) {
+      throw new Error('Codec chunk must return one wire string');
+    }
+    return readAscii(thread, -1);
+  } finally {
+    thread.close();
+    lua.global.setTop(base);
+  }
+}

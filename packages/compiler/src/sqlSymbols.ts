@@ -83,7 +83,8 @@ const KIND_NAMES: Readonly<Record<SqlReadCell['language'], string>> = {
   sql: 'SQL cell',
   ts: 'TypeScript cell',
   py: 'Python cell',
-  r: 'R cell'
+  r: 'R cell',
+  lua: 'Lua cell'
 };
 
 const TYPE_NAMES: Readonly<Record<ResultColumnType, string>> = {

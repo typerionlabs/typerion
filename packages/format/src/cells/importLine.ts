@@ -4,11 +4,21 @@ import {parser as pythonParser} from '@lezer/python';
 
 import {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
 import {
-  computeNativeNotebookPath,
-  listPythonNotebookImports,
-  listRNotebookImports
-} from '#/cells/nativeNotebookImports.ts';
+  checkIsLuaName,
+  describeLuaShare,
+  listLuaCellImports,
+  listLuaExports,
+  listLuaNotebookImports,
+  listLuaStarterShares,
+  readLuaExports,
+  renameLuaCellImports,
+  writeLuaCellImport,
+  writeLuaNotebookImport,
+  writeLuaStarterImport
+} from '#/cells/luaCells.ts';
+import {listPythonNotebookImports, listRNotebookImports} from '#/cells/nativeNotebookImports.ts';
 import type {NativeNotebookImport} from '#/cells/nativeNotebookImports.ts';
+import {computeNativeNotebookPath} from '#/cells/nodeSpecifier.ts';
 import {listPythonExports, readPythonExports} from '#/cells/pythonCells.ts';
 import {listRExports} from '#/cells/rCells.ts';
 import {
@@ -160,6 +170,25 @@ export const LANGUAGE_SYNTAX = {
     checkIsAttributeName: checkIsPythonName,
     renameCellImports: computePythonEdits,
     describeShare: describePythonShare
+  },
+  lua: {
+    readPackageImport: undefined,
+    checkDefinesName: undefined,
+    computeImportEdit: undefined,
+    computeShareEdits: undefined,
+    writeNotebookImport: writeLuaNotebookImport,
+    listSharedTypes: undefined,
+    listCellImports: listLuaCellImports,
+    listNotebookImports: listLuaNotebookImports,
+    listValueExports: listLuaExports,
+    writeCellImport: writeLuaCellImport,
+    listStarterShares: listLuaStarterShares,
+    readSharedExports: readLuaExports,
+    writeStarterImport: writeLuaStarterImport,
+    canImportTypes: undefined,
+    checkIsAttributeName: checkIsLuaName,
+    renameCellImports: renameLuaCellImports,
+    describeShare: describeLuaShare
   },
   r: {
     readPackageImport: undefined,

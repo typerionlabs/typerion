@@ -7,6 +7,8 @@ import {
   readMissingName,
   listPythonCellImports,
   listPythonNotebookImports,
+  listLuaCellImports,
+  listLuaNotebookImports,
   LANGUAGE_SYNTAX,
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
@@ -24,6 +26,9 @@ import {computeDependencyUsage, computeUnimportedPins} from '#/dependencyUsage.t
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
 import {computeFormulaProblems} from '#/formulaProblems.ts';
+import {luaProblems, luaSharedTypes} from '#/luaChecker/luaChecker.ts';
+import type {LuaResult, LuaStub} from '#/luaChecker/luaChecker.ts';
+import {computeLuaCrossTypeStub} from '#/luaChecker/luaCrossTypes.ts';
 import {
   checkIsCompiledModule,
   computeCodeExportProbes,
@@ -115,6 +120,7 @@ type CrossLanguageCheck = {
   readonly acquisition: TypeAcquisition;
   readonly written: readonly string[];
   readonly codeProbes: CodeImportProbes | undefined;
+  readonly luaResult: LuaResult | undefined;
 };
 
 /*
@@ -213,19 +219,21 @@ export async function buildNotebook(
     pythonPackages.sources,
     notebookSources
   );
-  const initialLayout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
+  const luaResult = await readCompilers(tools).checkLua(notebook);
+  const luaTypes = luaResult === undefined ? undefined : luaSharedTypes(luaResult);
+  const initialLayout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes, luaTypes);
   const written = listPackageSpecifiers([
     ...imports.map(({specifier}) => specifier),
     ...imported.packageSpecifiers
   ]);
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
   const codeProbes = computeCodeImportProbes(notebook.cells, acquired);
-  const {layout, typeScript, pythonProblems} = await checkCrossLanguageProgram(
+  const {layout, typeScript, pythonProblems, checkedLua} = await checkCrossLanguageProgram(
     tools,
     notebook,
     initialLayout,
     uncheckedPythonProblems,
-    {imported, acquired, pythonPackages, notebookSources, acquisition, written, codeProbes}
+    {imported, acquired, pythonPackages, notebookSources, acquisition, written, codeProbes, luaResult}
   );
   const codeImports = describeCodeImports(codeProbes, typeScript.diagnostics);
   const {diagnostics} = codeImports;
@@ -249,7 +257,8 @@ export async function buildNotebook(
     notebook.cells,
     modules,
     dependencyModules,
-    imported.nodes
+    imported.nodes,
+    layout.sharedModules
   );
   // Only a notebook whose R cell reads an unshared name pays for this, to word it as the run does.
   const codeExportNames = await probeCodeExports(
@@ -263,6 +272,7 @@ export async function buildNotebook(
     ...layout.problems,
     ...pythonPackages.problems,
     ...pythonProblems,
+    ...(checkedLua === undefined ? [] : luaProblems(notebook, checkedLua)),
     ...codeImports.problems,
     ...visibility.cells,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
@@ -391,10 +401,12 @@ async function checkCrossLanguageProgram(
     imported.moduleTypes
   );
   let pythonProblems = uncheckedPythonProblems;
+  let checkedLua = context.luaResult;
   // Each round advances at least one crossing in the ordered cell graph.
   for (let round = 0; round < notebook.cells.length; round += 1) {
     const typeScriptStubs = readPythonTypeScriptStubs(tools, notebook.cells, layout, acquired);
-    if (typeScriptStubs.size === 0) {
+    const luaStubs = readLuaTypeScriptStubs(tools, notebook.cells, layout);
+    if (typeScriptStubs.size === 0 && checkedLua === undefined) {
       break;
     }
     const checkedPythonTypes = await readCompilers(tools).checkPython(
@@ -409,7 +421,14 @@ async function checkCrossLanguageProgram(
       notebookSources,
       typeScriptStubs
     );
-    const checkedLayout = computeNotebookProgram(notebook.cells, imported.dependencies, checkedPythonTypes);
+    checkedLua = await readCompilers(tools).checkLua(notebook, luaStubs);
+    const checkedTypes = checkedLua === undefined ? undefined : luaSharedTypes(checkedLua);
+    const checkedLayout = computeNotebookProgram(
+      notebook.cells,
+      imported.dependencies,
+      checkedPythonTypes,
+      checkedTypes
+    );
     if ([...checkedLayout.files].every(([path, text]) => layout.files.get(path) === text)) {
       break;
     }
@@ -424,7 +443,7 @@ async function checkCrossLanguageProgram(
       imported.moduleTypes
     );
   }
-  return {layout, typeScript, pythonProblems};
+  return {layout, typeScript, pythonProblems, checkedLua};
 }
 
 /**
@@ -486,7 +505,7 @@ function listPythonTypeScriptImports(
   const programCells = new Set([
     ...layout.cells.map(cell => cell.name),
     ...layout.sharedModules
-      .filter(module => CHECKING_LANGUAGES[module.language].declarations.origin === 'recorded')
+      .filter(module => CHECKING_LANGUAGES[module.language].checker !== 'python')
       .map(module => module.cell)
   ]);
   const modules = new Map<string, string>();
@@ -506,6 +525,54 @@ function listPythonTypeScriptImports(
     }
   }
   return [...modules].map(([specifier, path]) => ({specifier, path}));
+}
+
+function readLuaTypeScriptStubs(
+  tools: CompileTools,
+  cells: readonly Cell[],
+  layout: NotebookProgram
+): readonly LuaStub[] {
+  const modules = new Map<string, string>();
+  for (const cell of cells) {
+    if (CHECKING_LANGUAGES[cell.language].checker !== 'lua') {
+      continue;
+    }
+    for (const name of listLuaCellImports(cell.source)) {
+      if (cells.some(owner => owner.name === name && CHECKING_LANGUAGES[owner.language].checker !== 'lua')) {
+        modules.set(`${CELL_PREFIX}${name}`, `cell.${name}`);
+      }
+    }
+    for (const {specifier} of listLuaNotebookImports(cell.source)) {
+      modules.set(specifier, computeNativeNotebookPath(specifier));
+    }
+  }
+  if (modules.size === 0) {
+    return [];
+  }
+  const paths = new Map([
+    ...layout.cells.map(cell => [`${CELL_PREFIX}${cell.name}`, cell.path] as const),
+    ...layout.sharedModules.map(module => [`${CELL_PREFIX}${module.cell}`, module.path] as const),
+    ...[...layout.specifierByPath].map(([path, specifier]) => [specifier, path] as const)
+  ]);
+  return readCompilers(tools).askTypeScript(
+    openFiles => openFiles,
+    session => {
+      const readDeclarations = (specifier: string): string | undefined => {
+        const path = paths.get(specifier);
+        if (path === undefined) {
+          return undefined;
+        }
+        const shared = layout.sharedModules.find(module => module.path === path);
+        return shared?.text ?? session.declarations([path]).get(computeDeclarationPath(path));
+      };
+      return [...modules].flatMap(([specifier, name]) => {
+        const declarations = readDeclarations(specifier);
+        return declarations === undefined
+          ? []
+          : [{name, source: computeLuaCrossTypeStub(declarations, readDeclarations).source}];
+      });
+    }
+  );
 }
 
 /** Where the program writes the declarations of the module at `path`. */
@@ -1001,8 +1068,11 @@ function placeCellDiagnostics(
       const range = computeRange(lineStarts, from, Math.max(from, mapOffset(diagnostic.end)));
       const described = describeDiagnostic(diagnostic);
       const owner = /Module '"cell:([^"]+)"' (?:declares|has no exported member)/.exec(diagnostic.text)?.[1];
-      const hasDynamicExports = layout.sharedModules.some(
-        shared => shared.cell === owner && shared.hasDynamicExports
+      const hasDynamicPythonExports = layout.sharedModules.some(
+        shared =>
+          shared.cell === owner &&
+          shared.hasDynamicExports &&
+          CHECKING_LANGUAGES[shared.language].checker === 'python'
       );
       const problem: CompileProblem = {
         kind: 'cell',
@@ -1010,7 +1080,7 @@ function placeCellDiagnostics(
         range,
         ...described,
         message:
-          hasDynamicExports && owner !== undefined
+          hasDynamicPythonExports && owner !== undefined
             ? describeComputedPythonShares(owner)
             : (describeTypeScriptCodeImport(diagnostic.text, layout, imports) ?? described.message)
       };

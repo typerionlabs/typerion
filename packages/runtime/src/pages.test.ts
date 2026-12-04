@@ -24,6 +24,7 @@ describe('readSandboxFile under a given root', () => {
   mkdirSync(ROOT);
   mkdirSync(SIBLING);
   writeFileSync(join(ROOT, 'runtime.html'), '<p>runtime</p>');
+  writeFileSync(join(ROOT, 'engine.wasm'), Uint8Array.of(0, 97, 115, 109));
   writeFileSync(join(PARENT, 'outside.html'), '<p>outside</p>');
   writeFileSync(join(SIBLING, 'runtime.html'), '<p>sibling</p>');
   afterAll(() => {
@@ -32,6 +33,12 @@ describe('readSandboxFile under a given root', () => {
 
   it('reads a file of the root by the path it is served at', () => {
     expect(readSandboxFile('/runtime.html', ROOT)?.content.toString('utf8')).toBe('<p>runtime</p>');
+  });
+
+  it('serves Wasm bytes with the streaming compilation content type', () => {
+    const file = readSandboxFile('/engine.wasm', ROOT);
+    expect(file?.contentType).toBe('application/wasm');
+    expect(file?.content).toEqual(Buffer.from([0, 97, 115, 109]));
   });
 
   it('serves the built-in TopoJSON as JSON', () => {

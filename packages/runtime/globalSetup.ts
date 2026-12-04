@@ -361,12 +361,20 @@ function computeFixtureRunCells(
   cell: Cell,
   builtByCell: ReadonlyMap<string, CompiledFixtureCell>
 ): readonly RunCell[] {
-  if (cell.language === 'py') {
-    return [{name: cell.name, language: 'python', source: cell.source}];
-  }
-  if (cell.language === 'r') {
-    return [{name: cell.name, language: 'r', source: cell.source}];
+  const native = computeNativeFixtureRunCell(cell);
+  if (native !== undefined) {
+    return [native];
   }
   const built = builtByCell.get(cell.name);
   return built === undefined ? [] : [built];
+}
+
+function computeNativeFixtureRunCell(cell: Cell): RunCell | undefined {
+  if (cell.language === 'py') {
+    return {name: cell.name, language: 'python', source: cell.source};
+  }
+  if (cell.language === 'r' || cell.language === 'lua') {
+    return {name: cell.name, language: cell.language, source: cell.source};
+  }
+  return undefined;
 }

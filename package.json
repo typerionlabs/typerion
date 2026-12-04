@@ -15,6 +15,7 @@
     "dev": "bun tools/repo/src/dev.ts",
     "dev:tailscale": "bun tools/repo/src/dev.ts --tailscale",
     "e2e": "vp run --filter @typerionlabs/ui codegen && vp run --filter @typerionlabs/editor codegen && vp run --no-cache --filter @typerionlabs/local e2e && vp run --no-cache --filter @typerionlabs/local e2e:built",
+    "emmylua:build": "bash packages/compiler/scripts/emmylua/build.sh",
     "fallow:audit": "fallow audit",
     "gate": "bun tools/repo/src/gate.ts",
     "prepare": "vp config && vp run -r codegen",

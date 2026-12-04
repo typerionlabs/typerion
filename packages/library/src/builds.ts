@@ -16,6 +16,7 @@ const BUILD_BY_ADDRESS: ReadonlyMap<string, () => Promise<{readonly default: str
       [CATALOG_ADDRESSES.typescriptImports, () => import('#/builds/typescript-imports.build.json?raw')],
       [CATALOG_ADDRESSES.pythonImports, () => import('#/builds/python-imports.build.json?raw')],
       [CATALOG_ADDRESSES.rImports, () => import('#/builds/r-imports.build.json?raw')],
+      [CATALOG_ADDRESSES.luaImports, () => import('#/builds/lua-imports.build.json?raw')],
       [CATALOG_ADDRESSES.textCells, () => import('#/builds/text-cells.build.json?raw')],
       [CATALOG_ADDRESSES.dataCells, () => import('#/builds/data-cells.build.json?raw')],
       [CATALOG_ADDRESSES.sqlCells, () => import('#/builds/sql-cells.build.json?raw')],

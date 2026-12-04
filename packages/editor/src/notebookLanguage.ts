@@ -292,6 +292,9 @@ export function createNotebookLanguage(
         ) {
           return undefined;
         }
+        if (readFeatureRoute('resolveCompletion') === undefined) {
+          return undefined;
+        }
         if (readFeatureRoute('resolveCompletion') === 'r-editor') {
           return resolveRTableCompletion(source, item);
         }
@@ -301,6 +304,9 @@ export function createNotebookLanguage(
         return outcome.kind === 'answered' ? outcome.value : undefined;
       },
       signatureHelp: async (source, offset, triggerCharacter) => {
+        if (readFeatureRoute('signatureHelp') === undefined) {
+          return undefined;
+        }
         if (readFeatureRoute('signatureHelp') === 'r-editor') {
           return readRTableSignatureHelp(source, offset) ?? (await askRSignatureHelp(source, offset));
         }

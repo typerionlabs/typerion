@@ -9,6 +9,7 @@ import {
   findMissingNameImport,
   readMissingName,
   listNativeImports,
+  listLuaCellImports,
   listPythonCellImports,
   listRCellImports,
   listTypeScriptImports
@@ -60,6 +61,7 @@ import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatVal
 import {checkIsExpandable, inspectLevel, UNREADABLE_PREVIEW} from '#/sandbox/inspectValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
+import {createLuaLane} from '#/sandbox/lua/luaLane.ts';
 import {
   checkIsModuleLoadFailure,
   importModule,
@@ -108,6 +110,7 @@ import type {MountedView} from '#/sandbox/views.ts';
 import {readLaneInputs} from '#/sandbox/workerLane.ts';
 import type {
   ChartLane,
+  Lane,
   LaneEvents,
   LaneInput,
   LaneLanguage,
@@ -235,7 +238,7 @@ type PendingRun = {
 
 type LaneStep = Extract<CellStep, LaneCell>;
 
-type LaneByLanguage = {readonly python: ChartLane; readonly r: RLane};
+type LaneByLanguage = {readonly python: ChartLane; readonly r: RLane; readonly lua: Lane};
 
 type LaneImports = readonly {readonly cellName: string; readonly path: string}[];
 
@@ -497,6 +500,19 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     },
     readPins: readRPins,
     readPackageStore: readRPackageStore
+  },
+  lua: {
+    canQueryNativeCharts: undefined,
+    packageTransition: undefined,
+    readShareReport: undefined,
+    name: LANGUAGES.lua.name,
+    start: events => createLuaLane(events),
+    computeModulePath: cellName => `cell.${cellName}`,
+    listCellImports: listLuaCellImports,
+    describeOutOfMemory: error => error,
+    readLanguageInput: () => ({language: LANGUAGES.lua.runtimeName}),
+    readPins: undefined,
+    readPackageStore: undefined
   }
 };
 

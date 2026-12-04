@@ -1,0 +1,219 @@
+import {afterEach, describe, expect, test} from 'vite-plus/test';
+
+import {createFirstRenderCapture} from '#/recordingCapture.ts';
+import {readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
+import {disposers, readCellResult, readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
+
+afterEach(() => {
+  for (const dispose of disposers.splice(0)) {
+    dispose();
+  }
+});
+
+describe('Lua lane', () => {
+  test('keeps native functions callable from another Lua cell and shares plain data', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {name: 'producer', language: 'lua', source: 'return {count=21, twice=function(n) return n*2 end}'},
+      {
+        name: 'consumer',
+        language: 'lua',
+        source: 'local p=require("cell.producer"); return {answer=p.twice(p.count)}'
+      }
+    ]);
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'consumer', 'answer') ?? [])).toEqual([
+      '42'
+    ]);
+  });
+
+  test('retains a native function’s own imports after another cell runs', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {name: 'base', language: 'lua', source: 'return {count=21}'},
+      {
+        name: 'producer',
+        language: 'lua',
+        source: 'return {twice=function() return require("cell.base").count * 2 end}'
+      },
+      {name: 'other', language: 'lua', source: 'return {count=1}'},
+      {name: 'consumer', language: 'lua', source: 'return {answer=require("cell.producer").twice()}'}
+    ]);
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'consumer', 'answer') ?? [])).toEqual([
+      '42'
+    ]);
+  });
+
+  test('shows SVG, Vega-Lite, tables and value controls', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {name: 'svg', language: 'lua', source: 'require("typerion.view").svg("<svg></svg>"); return {}'},
+      {
+        name: 'chart',
+        language: 'lua',
+        source:
+          'require("typerion.view").chart({data={values={{x=1}}},mark="point",encoding={x={field="x",type="quantitative"}}}); return {}'
+      },
+      {name: 'table', language: 'lua', source: 'require("typerion.view").table({{x=1},{x=2}}); return {}'},
+      {
+        name: 'control',
+        language: 'lua',
+        source:
+          'local n=require("typerion.input").slider({min=0,max=10,value=5,label="Amount"}); return {n=n}'
+      }
+    ]);
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+    const finished = runtime.messages.flatMap(message => {
+      const cell = readCellResult(message);
+      return cell === undefined ? [] : [cell];
+    });
+    expect(finished.find(cell => cell.name === 'svg')).toMatchObject({display: {kind: 'svg'}});
+    expect(finished.find(cell => cell.name === 'chart')).toMatchObject({display: {kind: 'vega-lite'}});
+    expect(finished.find(cell => cell.name === 'table')).toMatchObject({display: {kind: 'table'}});
+    expect(runtime.messages.flatMap(message => readExport(message, 'control', 'n') ?? [])).toEqual(['5']);
+  });
+
+  test('keeps ordinary records with capability-like keys as plain data', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'source',
+        javascript: 'export const data = {__typerion_pick: "ordinary", __typerion_file: "ordinary"};'
+      },
+      {
+        name: 'lua',
+        language: 'lua',
+        source:
+          'local data=require("cell.source").data; return {data=data, plain=getmetatable(data)==nil and data.contains==nil}'
+      },
+      {
+        name: 'reader',
+        javascript:
+          'import {data} from "cell:lua"; export const pick = data.__typerion_pick; export const file = data.__typerion_file;'
+      }
+    ]);
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'lua', 'plain') ?? [])).toEqual(['true']);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'pick') ?? [])).toEqual([
+      '"ordinary"'
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'file') ?? [])).toEqual([
+      '"ordinary"'
+    ]);
+  });
+
+  test('refuses class instances and symbol-keyed records before crossing into Lua', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'class-source',
+        javascript: 'class C { constructor() { this.x = 1; } } export const value = new C();'
+      },
+      {name: 'symbol-source', javascript: 'export const value = {[Symbol("x")]: 1, ok: 2};'},
+      {name: 'class-reader', language: 'lua', source: 'return {value=require("cell.class-source").value}'},
+      {name: 'symbol-reader', language: 'lua', source: 'return {value=require("cell.symbol-source").value}'}
+    ]);
+    const failures = runtime.messages.filter(message => message.type === 'cell-failed');
+    expect(failures.find(message => message.name === 'class-reader')?.error).toMatch(/value.*C.*plain data/);
+    expect(failures.find(message => message.name === 'symbol-reader')?.error).toMatch(
+      /value.*symbol key.*plain data/
+    );
+  });
+
+  test('keeps control IDs after a caught refusal and distinguishes absent and empty labels', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'controls',
+        language: 'lua',
+        source: `
+        local ui = require("typerion.input")
+        local ok = pcall(function() ui.slider({min=10, max=0, value=5}) end)
+        local first = ui.slider({min=0, max=10, value=2})
+        local second = ui.slider({min=0, max=10, value=3, label=""})
+        return {caught=not ok, first=first, second=second}
+      `
+      }
+    ]);
+    const initial = runtime.messages
+      .filter(message => message.type === 'cell-finished')
+      .findLast(message => message.name === 'controls');
+    expect(initial?.controls.map(control => [control.id, control.label])).toEqual([
+      [0, undefined],
+      [1, '']
+    ]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'controls', 'caught') ?? [])).toEqual([
+      'true'
+    ]);
+    const moved = runtime.waitFor(message => readExport(message, 'controls', 'second') === '7');
+    runtime.host.setControl('controls', 1, 7);
+    await moved;
+  });
+
+  test('passes a chosen reader file between Lua cells without re-staging its native binding', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'producer',
+        language: 'lua',
+        source: 'return {file=require("typerion.input").file({label="Upload"})}'
+      },
+      {
+        name: 'consumer',
+        language: 'lua',
+        source: `
+        local file = require("cell.producer").file
+        if not file then return {content="none"} end
+        local opened = assert(io.open(file.path, "rb"))
+        local content = opened:read("*a")
+        opened:close()
+        return {content=content}
+      `
+      }
+    ]);
+    const producer = runtime.messages
+      .filter(message => message.type === 'cell-finished')
+      .findLast(message => message.name === 'producer');
+    const chooser = producer?.controls.find(control => control.kind === 'file');
+    if (chooser === undefined) {
+      throw new Error('The Lua cell drew no file control.');
+    }
+    const received = runtime.waitFor(message => readExport(message, 'consumer', 'content') === '"hello"');
+    runtime.host.setControl('producer', chooser.id, {
+      files: [new File(['hello'], 'notes.txt', {type: 'text/plain'})],
+      key: chooser.key,
+      revision: 1
+    });
+    await received;
+  });
+
+  test('records and restores a published Lua figure', async () => {
+    const runtime = startRuntime();
+    const identity = {
+      notebookHash: 'a'.repeat(64),
+      frameCssHash: 'b'.repeat(64),
+      cellNames: new Set(['figure'])
+    };
+    const runId = runtime.host.run([
+      {
+        name: 'figure',
+        language: 'lua',
+        source: 'require("typerion.view").svg("<svg></svg>"); return {answer=42}'
+      }
+    ]);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    const capture = createFirstRenderCapture({runId, identity});
+    for (const message of runtime.messages) {
+      capture.observe(message);
+    }
+    const captured = capture.finish();
+    const {manifest, assets} = await serializeRecordedView(captured);
+    const {snapshot} = await readRecordedView(manifest, identity, async hash => assets.get(hash));
+    expect(snapshot.cells.get('figure')).toMatchObject({
+      status: 'finished',
+      display: {kind: 'svg', markup: '<svg></svg>'},
+      exports: [{name: 'answer', preview: '42'}]
+    });
+  });
+});

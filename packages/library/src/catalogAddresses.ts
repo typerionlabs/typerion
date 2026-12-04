@@ -3,6 +3,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   typescriptImports: Object.freeze({workspace: 'examples', name: 'typescript-imports'}),
   pythonImports: Object.freeze({workspace: 'examples', name: 'python-imports'}),
   rImports: Object.freeze({workspace: 'examples', name: 'r-imports'}),
+  luaImports: Object.freeze({workspace: 'examples', name: 'lua-imports'}),
   textCells: Object.freeze({workspace: 'examples', name: 'text-cells'}),
   dataCells: Object.freeze({workspace: 'examples', name: 'data-cells'}),
   sqlCells: Object.freeze({workspace: 'examples', name: 'sql-cells'}),

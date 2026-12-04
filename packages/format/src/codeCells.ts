@@ -114,6 +114,7 @@ export function readCodeCell(
       };
     case 'ts':
     case 'py':
+    case 'lua':
       return {...fields, language};
     default: {
       const unreachable: never = language;

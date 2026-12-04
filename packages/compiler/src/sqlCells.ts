@@ -19,7 +19,7 @@ import type {CellEdit, CellSpan} from '#/types/language.ts';
 
 export type SqlSourceCell = {
   readonly name: string;
-  readonly language: 'ts' | 'py' | 'r' | 'sql' | 'data';
+  readonly language: 'ts' | 'py' | 'r' | 'lua' | 'sql' | 'data';
   readonly exports: readonly string[];
 };
 
@@ -79,7 +79,8 @@ const LANGUAGE_NAMES: Readonly<Record<SqlSourceCell['language'], string>> = {
   sql: 'SQL cell',
   ts: 'TypeScript cell',
   py: 'Python cell',
-  r: 'R cell'
+  r: 'R cell',
+  lua: 'Lua cell'
 };
 
 const MAX_SUGGESTION_DISTANCE = 2;

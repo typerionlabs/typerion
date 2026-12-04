@@ -5,6 +5,7 @@ import {normalizePythonPackageName} from '@typerionlabs/python/names';
 import {createCdnClient} from '#/cdnClient.ts';
 import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {createImportFaces, describeImportWrites} from '#/importFaces.ts';
+import type {LuaAnalyzer, LuaResult, LuaStub} from '#/luaChecker/luaChecker.ts';
 import {BUILT_IN_MODULES_PATH, computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {BaseFiles} from '#/notebookProgram.ts';
 import {createTypeAcquisition} from '#/typeAcquisition.ts';
@@ -90,6 +91,10 @@ export type CompileTools = {
       notebookSources?: ReadonlyMap<string, string>,
       typeScriptStubs?: TypeScriptStubs
     ) => Promise<readonly SourceProblem[]>;
+    readonly checkLua: (notebook: Notebook, stubs?: readonly LuaStub[]) => Promise<LuaResult | undefined>;
+    readonly readLuaAnalyzer: () => Promise<LuaAnalyzer>;
+    readonly readLuaStubs: () => readonly LuaStub[];
+    readonly readLuaTypes: (notebook: Notebook) => PythonSharedTypes | undefined;
     /**
      * The npm packages acquired so far, pinned to `lockedVersions`. A lock the acquisition can't serve
      * starts a new one, which reads its files from the shared cache, and so does a notebook that writes
@@ -159,7 +164,8 @@ export function createCompileTools(
   readPythonPackageTypes?: (
     notebook: Notebook,
     packages: PythonPackageCheck
-  ) => Promise<ReadonlyMap<string, string>>
+  ) => Promise<ReadonlyMap<string, string>>,
+  loadLua: () => Promise<LuaAnalyzer> = () => loadBrowserLuaChecker(fetchFile)
 ): CompileTools {
   let session:
     | {readonly key: string; readonly session: TypeScriptSession; readonly base: BaseFiles}
@@ -182,6 +188,36 @@ export function createCompileTools(
      */
     snapshots: readonly PythonSnapshot[];
   } = {checker: undefined, packages: undefined, snapshots: []};
+  const luaState: {
+    checker?: Promise<LuaAnalyzer>;
+    stubs: readonly LuaStub[];
+    snapshot?: {
+      readonly cells: readonly Pick<Cell, 'name' | 'language' | 'source'>[];
+      readonly types: PythonSharedTypes;
+    };
+  } = {stubs: []};
+  const readLuaAnalyzer = (): Promise<LuaAnalyzer> => {
+    luaState.checker ??= loadLua();
+    return luaState.checker;
+  };
+  const checkLua = async (
+    notebook: Notebook,
+    stubs: readonly LuaStub[] = []
+  ): Promise<LuaResult | undefined> => {
+    if (!notebook.cells.some(cell => CHECKING_LANGUAGES[cell.language].checker === 'lua')) {
+      return undefined;
+    }
+    const {analyzeLua, luaSharedTypes} = await import('#/luaChecker/luaChecker.ts');
+    luaState.stubs = stubs;
+    const result = analyzeLua(await readLuaAnalyzer(), notebook, [], stubs);
+    luaState.snapshot = {
+      cells: notebook.cells
+        .filter(cell => CHECKING_LANGUAGES[cell.language].checker === 'lua')
+        .map(({name, language, source}) => ({name, language, source})),
+      types: luaSharedTypes(result)
+    };
+    return result;
+  };
   const preparePythonPackages = async (
     notebook: Notebook,
     policy?: 'resolve' | 'locked'
@@ -493,6 +529,17 @@ export function createCompileTools(
       askPythonImporters,
       askPythonSymbol,
       readPythonProblems,
+      checkLua,
+      readLuaAnalyzer,
+      readLuaStubs: () => luaState.stubs,
+      readLuaTypes: notebook =>
+        luaState.snapshot !== undefined &&
+        checkSamePythonDraft(
+          luaState.snapshot.cells,
+          notebook.cells.filter(cell => CHECKING_LANGUAGES[cell.language].checker === 'lua')
+        )
+          ? luaState.snapshot.types
+          : undefined,
       readTypeAcquisition,
       askTypeScript
     }
@@ -546,6 +593,11 @@ function disposeCrashed(session: TypeScriptSession): void {
 async function loadBrowserPythonChecker(fetchFile: typeof fetch): Promise<PythonChecker> {
   const {loadPythonChecker} = await import('#/pythonChecker/pythonChecker.ts');
   return loadPythonChecker(await fetchFile(new URL('./vendor/ty/ty.wasm', import.meta.url)));
+}
+
+async function loadBrowserLuaChecker(fetchFile: typeof fetch): Promise<LuaAnalyzer> {
+  const {loadLuaAnalyzer} = await import('#/luaChecker/luaChecker.ts');
+  return loadLuaAnalyzer(await fetchFile(new URL('./vendor/emmylua/checker_bg.wasm', import.meta.url)));
 }
 
 function checkSamePythonDraft(previous: PythonSnapshot['cells'], current: readonly Cell[]): boolean {

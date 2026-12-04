@@ -101,6 +101,18 @@ export const LANGUAGES = {
     runtimeName: 'r',
     lockEcosystem: 'cran'
   },
+  lua: {
+    id: 'lua',
+    name: 'Lua',
+    short: 'LUA',
+    full: 'Lua 5.4',
+    sourceName: 'Lua',
+    fenceTags: ['lua'],
+    fenceTag: 'lua',
+    kind: 'worker',
+    runtimeName: 'lua',
+    lockEcosystem: 'luarocks'
+  },
   sql: {
     id: 'sql',
     name: 'SQL',

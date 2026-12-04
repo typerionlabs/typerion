@@ -1346,6 +1346,64 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     expect(textual?.items.some(item => item.label === 'toUpperCase')).toBe(true);
     expect(textual?.items.some(item => item.label === 'toFixed')).toBe(false);
   });
+
+  it('uses the latest checked Lua record types for TypeScript editor questions', async () => {
+    const fresh = await loadCompileTools({fetch: createFakeFetch({})});
+    const notebook = readNotebook(`---
+typerion: 1
+---
+\`\`\`lua {#producer}
+---@class Reading
+---@field amount number
+---@class Data
+---@field nested Reading
+---@type Data
+local data = {nested = {amount = 3}}
+return {data = data}
+\`\`\`
+\`\`\`ts {#use}
+import {data} from 'cell:producer';
+const wrong: string = data.nested.amount;
+\`\`\`
+`);
+    const resolve: DependencyResolver = () => Promise.resolve({kind: 'missing'});
+    const checked = await buildNotebook(fresh, notebook, resolve);
+    expect(
+      checked.problems.some(
+        problem => problem.kind === 'cell' && problem.cell === 'use' && problem.severity === 'error'
+      )
+    ).toBe(true);
+
+    const draft = editCell(notebook, 'use', source => `${source}\ndata.nested.amount.`);
+    const numeric = ask(fresh, {
+      feature: 'complete',
+      notebook: draft,
+      cell: 'use',
+      offset: readSource('use', draft).length,
+      triggerCharacter: '.'
+    });
+    expect(numeric?.items.some(item => item.label === 'toFixed')).toBe(true);
+
+    const changed = editCell(notebook, 'producer', source =>
+      source.replace('amount number', 'amount string').replace('amount = 3', 'amount = "ready"')
+    );
+    const rechecked = await buildNotebook(fresh, changed, resolve);
+    expect(
+      rechecked.problems.some(
+        problem => problem.kind === 'cell' && problem.cell === 'use' && problem.severity === 'error'
+      )
+    ).toBe(false);
+    const changedDraft = editCell(changed, 'use', source => `${source}\ndata.nested.amount.`);
+    const textual = ask(fresh, {
+      feature: 'complete',
+      notebook: changedDraft,
+      cell: 'use',
+      offset: readSource('use', changedDraft).length,
+      triggerCharacter: '.'
+    });
+    expect(textual?.items.some(item => item.label === 'toUpperCase')).toBe(true);
+    expect(textual?.items.some(item => item.label === 'toFixed')).toBe(false);
+  });
 });
 
 /*

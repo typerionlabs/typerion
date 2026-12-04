@@ -288,6 +288,7 @@ function checkBelongsToNotebook(notebook: Notebook, parts: Omit<NotebookReaderSo
         return true;
       case 'python':
       case 'r':
+      case 'lua':
       case 'sql':
         return programNames.includes(name);
       default:
@@ -308,6 +309,7 @@ function readStoredRunLanguage(language: RuntimeLanguage): RunLanguage {
       return 'javascript';
     case 'python':
     case 'r':
+    case 'lua':
     case 'sql':
       return language;
     default:

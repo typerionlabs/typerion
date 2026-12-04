@@ -15,7 +15,7 @@ export const REFERENCES_CLASS = 'references';
 export const LOCK_CLASS = 'lock';
 
 /** In the order a writer writes them. */
-const LOCK_ECOSYSTEMS: readonly LockEcosystem[] = ['npm', 'pypi', 'cran'];
+const LOCK_ECOSYSTEMS: readonly LockEcosystem[] = ['npm', 'pypi', 'cran', 'luarocks'];
 
 /** The table of what the pinned packages depend on, with a table per ecosystem under it. */
 const RESOLVED_TABLE = 'resolved';
@@ -25,14 +25,20 @@ const IMPORTS_TABLE = 'imports';
 const DATA_TABLE = 'data';
 
 /** How a sentence names each ecosystem, as its registry spells itself. */
-const ECOSYSTEM_LABELS: Readonly<Record<LockEcosystem, string>> = {npm: 'npm', pypi: 'PyPI', cran: 'CRAN'};
+const ECOSYSTEM_LABELS: Readonly<Record<LockEcosystem, string>> = {
+  npm: 'npm',
+  pypi: 'PyPI',
+  cran: 'CRAN',
+  luarocks: 'LuaRocks'
+};
 
 /** An entry each ecosystem's sentences show as the form that passes. */
 const ECOSYSTEM_EXAMPLES: Readonly<Record<LockEcosystem, {readonly name: string; readonly version: string}>> =
   {
     npm: {name: 'axios', version: '1.20.0'},
     pypi: {name: 'plotly', version: '6.0.0'},
-    cran: {name: 'glue', version: '1.8.0'}
+    cran: {name: 'glue', version: '1.8.0'},
+    luarocks: {name: 'lunajson', version: '1.2.3-1'}
   };
 
 /** What the entry schema found wrong, which `describeEntryIssue` turns into a sentence. */

@@ -1,5 +1,6 @@
 import type {CellLanguage} from '@typerionlabs/format';
 import {listPythonCellImports, listRCellImports} from '@typerionlabs/format/cell-imports';
+import {blankLuaImports, listLuaCellImports, listLuaImports} from '@typerionlabs/format/cells';
 import {checkHasPythonSets} from '@typerionlabs/format/python-cells';
 import {
   blankSqlStringsAndComments,
@@ -42,6 +43,8 @@ const DYNAMIC_CODE =
 const NONDETERMINISTIC =
   /\b(?:random|rand|randn|randint|default_rng|empty|sample|rnorm|runif|rbinom|rexp|rgamma|rpois|Sys\.time|Sys\.Date|proc\.time|performance|Date|datetime|time|today|now|uuid|secrets|crypto|play|file)\b/;
 const PYTHON_PROCESS_STATE = /\b(?:hash|id)\b/;
+/** Lua loaders also accept a string argument without parentheses. */
+const LUA_DYNAMIC_CODE = /\b(?:load|loadfile|dofile|_G|_ENV|debug|os|io|package)\b/;
 const PYTHON_MODULES =
   /^(?:matplotlib(?:\.pyplot|\.figure)?|numpy|pandas|math|statistics|io|IPython\.display|typerion\.(?:view|input)|cell\.[\w]+)$/;
 const R_PACKAGES = /^(?:ggplot2|typerion)$/;
@@ -95,6 +98,14 @@ const PICTURE_LANGUAGES = {
     checkState: undefined,
     checkImports: checkHasRImports,
     readInputs: listRCellImports,
+    hasQueryLineage: undefined
+  },
+  lua: {
+    compute: computeCodePictureEligibility,
+    normalize: blankLuaImports,
+    checkState: source => !LUA_DYNAMIC_CODE.test(source),
+    checkImports: checkHasLuaImports,
+    readInputs: listLuaCellImports,
     hasQueryLineage: undefined
   },
   sql: {
@@ -305,6 +316,12 @@ function checkHasPythonImports(source: string): boolean {
 function checkHasRImports(source: string): boolean {
   return Array.from(source.matchAll(/\b(?:library|require)\s*\(\s*['"]?([\w.]+)|\b([\w.]+)::/g)).every(
     match => R_PACKAGES.test((match[1] ?? match[2])!)
+  );
+}
+
+function checkHasLuaImports(source: string): boolean {
+  return listLuaImports(source).every(({module}) =>
+    /^(?:value|typerion\.(?:view|input)|cell\.[a-z][a-z0-9-]*)$/.test(module)
   );
 }
 

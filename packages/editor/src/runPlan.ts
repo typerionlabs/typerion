@@ -304,7 +304,8 @@ function computeSignatures(cells: readonly RunCell[], built: BuiltNotebook): Rea
         const shell = [cell.viewShell?.html, cell.viewShell?.css];
         return [cell.name, JSON.stringify([cell.javascript, shell, imported])] as const;
       }
-      return [cell.name, JSON.stringify([cell.source, cell.packages ?? null, imported])] as const;
+      const packages = 'packages' in cell ? cell.packages : undefined;
+      return [cell.name, JSON.stringify([cell.source, packages ?? null, imported])] as const;
     })
   );
 }
@@ -330,6 +331,8 @@ function computeRunCell(
   switch (cell.language) {
     case 'r':
       return [{name: cell.name, language: LANGUAGES.r.runtimeName, source: cell.source, packages}];
+    case 'lua':
+      return [{name: cell.name, language: LANGUAGES.lua.runtimeName, source: cell.source}];
     case 'py':
       return [
         {

@@ -41,6 +41,10 @@ export async function loadCompileTools(options: LoadOptions = {}): Promise<Compi
     undefined,
     options.pythonPackageTypes === 'scientific'
       ? createScientificPythonTypes(options.fetch ?? fetch)
-      : undefined
+      : undefined,
+    async () => {
+      const {loadLuaAnalyzer} = await import('#/luaChecker/luaChecker.ts');
+      return loadLuaAnalyzer(await readFile(new URL('./vendor/emmylua/checker_bg.wasm', import.meta.url)));
+    }
   );
 }

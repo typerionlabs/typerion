@@ -129,7 +129,12 @@ export function serveNotebookChecker(
       const current = await readTools();
       const compilers = readCompilers(current);
       const pythonTypes = await compilers.checkPython(request.notebook);
-      const program = computeNotebookProgram(request.notebook.cells, [], pythonTypes);
+      const program = computeNotebookProgram(
+        request.notebook.cells,
+        [],
+        pythonTypes,
+        compilers.readLuaTypes(request.notebook)
+      );
       const checked = await compilers.checkImportDiscovery(program.files);
       const modules = new Map(
         program.cells.map(cell => {
@@ -137,7 +142,13 @@ export function serveNotebookChecker(
           return [cell.name, javascript === undefined ? undefined : readEmittedModule(javascript)] as const;
         })
       );
-      const exports = computeNotebookExportCatalog(request.notebook.cells, modules, new Map(), []).cells;
+      const exports = computeNotebookExportCatalog(
+        request.notebook.cells,
+        modules,
+        new Map(),
+        [],
+        program.sharedModules
+      ).cells;
       const value = readSqlCompletionCatalog(request.notebook, request.cell, exports, pythonTypes);
       port.postMessage({kind: 'sqlCatalog', id: request.id, value});
     } catch (error) {
@@ -185,6 +196,8 @@ async function askCell(
   switch (backend) {
     case 'python':
       return askPythonCell(tools, question);
+    case 'lua':
+      return askLuaCell(tools, question);
     case 'sql':
       return askSqlCell(tools, question);
     case 'r': {
@@ -208,9 +221,10 @@ async function askCell(
 
 function readWorkerQuestionBackend(
   backend: (typeof CHECKING_LANGUAGES)[CellLanguage]['features'][LanguageQuestion['feature']]
-): 'python' | 'sql' | 'r' | 'typescript' | undefined {
+): 'python' | 'lua' | 'sql' | 'r' | 'typescript' | undefined {
   switch (backend) {
     case 'python':
+    case 'lua':
     case 'r':
     case undefined:
       return backend;
@@ -397,14 +411,24 @@ function readOwnerOffset(
   if (owner === undefined || target === undefined) {
     return undefined;
   }
-  const offset = target.kind === 'cell' ? target.from : readShareOffset(owner.source, target);
+  const offset = target.kind === 'cell' ? target.from : readShareOffset(owner.source, owner.language, target);
   return offset === undefined ? undefined : {cell: owner.name, offset, language: owner.language};
 }
 
 /** Where another kind of cell writes a name it shares, which TypeScript reads through Typerion's module. */
-function readShareOffset(source: string, target: DefinitionTarget): number | undefined {
+function readShareOffset(
+  source: string,
+  language: CellLanguage,
+  target: DefinitionTarget
+): number | undefined {
   const name = target.kind === 'export' ? target.name : undefined;
-  return name === undefined ? undefined : findShareDefinition(source, name)?.from;
+  if (name === undefined) {
+    return undefined;
+  }
+  return (
+    CHECKING_LANGUAGES[language].readRenameExports?.(source).find(entry => entry.name === name)?.from ??
+    findShareDefinition(source, name)?.from
+  );
 }
 
 /**
@@ -422,7 +446,8 @@ async function askPythonCell(tools: CompileTools, question: LanguageQuestion): P
   }
   const other = answerSharedSymbol(tools, question, shared, await compilers.checkPython(question.notebook));
   const readers = listRReaders(question.notebook.cells, shared.cell, shared.name);
-  return mergeAnswers(question, answer, withReaders(question, other, readers));
+  const combined = mergeAnswers(question, answer, withReaders(question, other, readers));
+  return addLuaImporters(tools, question, shared, combined);
 }
 
 /**
@@ -442,6 +467,39 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
   if (shared !== undefined) {
     return askPythonCell(tools, {...question, ...shared});
   }
+  const luaDefinition = readLuaExportDefinition(tools, question, pythonTypes);
+  if (luaDefinition !== undefined) {
+    return askLuaCell(tools, {...question, ...luaDefinition});
+  }
+  return answerCodeImporters(tools, question, pythonTypes);
+}
+
+function readLuaExportDefinition(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  pythonTypes: PythonSharedTypes | undefined
+): {readonly cell: string; readonly offset: number} | undefined {
+  const definition = readFirstDefinition(tools, question, pythonTypes);
+  if (definition?.kind !== 'export' || definition.name === undefined) {
+    return undefined;
+  }
+  const owner = question.notebook.cells.find(
+    cell => cell.name === definition.cell && CHECKING_LANGUAGES[cell.language].checker === 'lua'
+  );
+  const position =
+    owner === undefined
+      ? undefined
+      : CHECKING_LANGUAGES.lua.readRenameExports(owner.source).find(entry => entry.name === definition.name)
+          ?.from;
+  return owner === undefined || position === undefined ? undefined : {cell: owner.name, offset: position};
+}
+
+async function answerCodeImporters(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  pythonTypes: PythonSharedTypes | undefined
+): Promise<LanguageAnswer> {
+  const compilers = readCompilers(tools);
   const answer = answerLanguageQuestion(tools, question, pythonTypes);
   const places =
     answer.feature === 'rename' && answer.value.kind === 'refused' && answer.value.unfollowed !== undefined
@@ -455,17 +513,148 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
   const readers = listRReaders(question.notebook.cells, exported.cell, exported.name);
   const own = withReaders(question, answer, readers);
   if (question.feature === 'references') {
-    return mergeAnswers(question, own, {
+    const combined = mergeAnswers(question, own, {
       feature: 'references',
       value: {places: importers, firstReads: [], unlisted: []}
     });
+    return addLuaImporters(tools, question, exported, combined);
   }
   const changes = importers.map(({cell, source, spans}) => ({
     cell,
     source,
     edits: spans.map(span => ({...span, insert: question.newName}))
   }));
-  return mergeAnswers(question, own, {feature: 'rename', value: {kind: 'renamed', changes}});
+  const combined = mergeAnswers(question, own, {feature: 'rename', value: {kind: 'renamed', changes}});
+  return addLuaImporters(tools, question, exported, combined);
+}
+async function addLuaImporters(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  symbol: {readonly cell: string; readonly name: string},
+  answer: LanguageAnswer
+): Promise<LanguageAnswer> {
+  if (!question.notebook.cells.some(cell => CHECKING_LANGUAGES[cell.language].checker === 'lua')) {
+    return answer;
+  }
+  const {findLuaImporters, renameLuaImporters} = await import('#/luaChecker/luaCrossSymbols.ts');
+  const analyzer = await readCompilers(tools).readLuaAnalyzer();
+  if (question.feature === 'references') {
+    const places = findLuaImporters(analyzer, question.notebook, symbol);
+    if (places === undefined) {
+      return answer;
+    }
+    return mergeAnswers(question, answer, {
+      feature: 'references',
+      value: {places, firstReads: [], unlisted: []}
+    });
+  }
+  return mergeAnswers(question, answer, {
+    feature: 'rename',
+    value: renameLuaImporters(analyzer, question.notebook, symbol, question.newName)
+  });
+}
+
+async function askLuaCell(tools: CompileTools, question: LanguageQuestion): Promise<LanguageAnswer> {
+  const {askLua} = await import('#/luaChecker/luaLanguage.ts');
+  const compilers = readCompilers(tools);
+  const analyzer = await compilers.readLuaAnalyzer();
+  const answer = askLua(analyzer, question, compilers.readLuaStubs());
+  if (
+    question.feature !== 'rename' &&
+    question.feature !== 'references' &&
+    question.feature !== 'definition'
+  ) {
+    return answer;
+  }
+  const {resolveLuaSharedSymbol} = await import('#/luaChecker/luaCrossSymbols.ts');
+  const luaTypes = compilers.readLuaTypes(question.notebook);
+  const candidates = listLuaSymbolCandidates(question.notebook.cells, luaTypes);
+  const symbol = resolveLuaSharedSymbol(
+    analyzer,
+    question.notebook,
+    question.cell,
+    question.offset,
+    candidates
+  );
+  if (symbol === undefined) {
+    return answer;
+  }
+  return answerLuaOwner(tools, question, symbol, answer);
+}
+
+function answerLuaOwner(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references' | 'definition'}>,
+  symbol: {readonly cell: string; readonly name: string},
+  answer: LanguageAnswer
+): Promise<LanguageAnswer> | LanguageAnswer {
+  const owner = question.notebook.cells.find(cell => cell.name === symbol.cell);
+  if (owner === undefined) {
+    return answer;
+  }
+  if (question.feature === 'definition') {
+    return CHECKING_LANGUAGES[owner.language].checker === 'lua'
+      ? answer
+      : {
+          feature: 'definition',
+          value: [{kind: 'export', cell: owner.name, name: symbol.name}]
+        };
+  }
+  if (CHECKING_LANGUAGES[owner.language].checker !== 'lua') {
+    const position =
+      CHECKING_LANGUAGES[owner.language]
+        .readRenameExports?.(owner.source)
+        .find(entry => entry.name === symbol.name)?.from ??
+      findShareDefinition(owner.source, symbol.name)?.from;
+    return position === undefined
+      ? answer
+      : askCell(tools, {...question, cell: owner.name, offset: position}, owner.language);
+  }
+  return answerLuaSharedSymbol(tools, question, symbol, answer);
+}
+
+function listLuaSymbolCandidates(
+  cells: LanguageQuestion['notebook']['cells'],
+  luaTypes: PythonSharedTypes | undefined
+): {readonly cell: string; readonly name: string}[] {
+  return cells.flatMap(cell => {
+    const checking = CHECKING_LANGUAGES[cell.language];
+    const names =
+      checking.checker === 'lua'
+        ? [...(luaTypes?.get(cell.name)?.keys() ?? [])]
+        : (checking.readExports?.(cell.source, undefined)?.names ??
+          checking.readRenameExports?.(cell.source).map(entry => entry.name) ??
+          []);
+    return names.map(name => ({cell: cell.name, name}));
+  });
+}
+
+async function answerLuaSharedSymbol(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  symbol: {readonly cell: string; readonly name: string},
+  answer: LanguageAnswer
+): Promise<LanguageAnswer> {
+  const compilers = readCompilers(tools);
+  const pythonTypes = await compilers.checkPython(question.notebook);
+  const other = answerSharedSymbol(tools, question, symbol, pythonTypes);
+  const python = await compilers.askPythonImporters(question.notebook, symbol.cell, symbol.name);
+  const readers = listRReaders(question.notebook.cells, symbol.cell, symbol.name);
+  const extra: LanguageAnswer =
+    question.feature === 'references'
+      ? {feature: 'references', value: {places: python, firstReads: [], unlisted: []}}
+      : {
+          feature: 'rename',
+          value: {
+            kind: 'renamed',
+            changes: python.map(place => ({
+              cell: place.cell,
+              source: place.source,
+              edits: place.spans.map(span => ({...span, insert: question.newName}))
+            }))
+          }
+        };
+  return mergeAnswers(question, mergeAnswers(question, answer, withReaders(question, other, readers)), extra);
 }
 
 /**

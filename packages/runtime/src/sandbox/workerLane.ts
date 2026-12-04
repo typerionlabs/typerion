@@ -12,6 +12,7 @@ import * as v from 'valibot';
 import {readControlSignal} from '#/sandbox/controls.ts';
 import type {NamedDataFile, NamedDataFiles} from '#/sandbox/dataFiles.ts';
 import {computeVegaAxes, readKnownVegaAxes} from '#/sandbox/display/vegaAxes.ts';
+import {checkLuaValueProjection} from '#/sandbox/lua/luaValueAdmission.ts';
 import {readNativeChart} from '#/sandbox/nativeChart.ts';
 import type {NativeChart} from '#/sandbox/nativeChart.ts';
 import {collectPickReferences, restorePickReply} from '#/sandbox/pickTransport.ts';
@@ -87,6 +88,9 @@ export type LaneRunRequest<Language extends LaneLanguage = LaneLanguage> = {
       readonly language: 'r';
       /** Actual imported R namespaces and their captured notebook dependency closure. */
       readonly inputOrigins: readonly string[];
+    };
+    readonly lua: {
+      readonly language: 'lua';
     };
   }[Language];
   /** Each package the notebook's lock pins, by name, which the cell's packages install at. */
@@ -236,7 +240,7 @@ const RESTART_HINT = 'It starts afresh for the next run.';
 
 const MAX_SCHEDULED_REDRAWS = 50;
 
-const LANGUAGE_NAMES = {typescript: 'TypeScript', python: 'Python', r: 'R'} as const;
+const LANGUAGE_NAMES = {typescript: 'TypeScript', python: 'Python', r: 'R', lua: 'Lua'} as const;
 
 /*
  * Schemas.
@@ -863,6 +867,9 @@ export function readLaneInputs(
   }
   for (const [modulePath, shared] of entries) {
     inputs[modulePath] = readLaneInput(shared);
+  }
+  if (readerName === 'Lua') {
+    checkLuaValueProjection(inputs);
   }
   const captured = captureReaderValue(inputs);
   if (captured !== undefined) {

@@ -12,6 +12,8 @@ export function readFirstCellExample(language: CellEditorLanguage): string | und
       return "import {slider} from 'typerion:input';\nexport const amount = slider({min: 0, max: 10, value: 5, step: 1});\nexport const message = `You chose ${amount.get()}.`;";
     case 'python-slider':
       return 'import typerion.input as ui\namount = ui.slider(min=0, max=10, value=5, step=1)\nprint(f"You chose {amount}.")';
+    case 'lua-slider':
+      return 'local input = require("typerion.input")\nlocal amount = input.slider({min = 0, max = 10, value = 5, step = 1})\nprint("You chose " .. amount .. ".")\nreturn {amount = amount}';
     case 'r-slider':
       return 'amount <- typerion::slider(min = 0, max = 10, value = 5, step = 1)\ncat(paste0("You chose ", amount, "."))';
     case undefined:

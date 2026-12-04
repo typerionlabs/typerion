@@ -32,3 +32,7 @@ select 6 as f
 g
 7
 ```
+
+```lua {#in-lua}
+return {h = 8}
+```

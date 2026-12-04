@@ -227,6 +227,13 @@ const pythonCellSchema = v.strictObject({
   packages: v.optional(createPythonPackageEnvironmentSchema(MAX_PACKAGES, MAX_TEXT_LENGTH))
 });
 
+const luaCellSchema = v.strictObject({
+  name: textSchema,
+  restoreControls: v.optional(controlSnapshotsSchema),
+  language: v.literal('lua'),
+  source: v.string()
+});
+
 /** An archive's SHA-256, as the notebook's lock writes it. */
 const sha256Schema = v.pipe(
   v.string(),
@@ -312,6 +319,7 @@ const runCellSchema = v.union([
   typeScriptCellSchema,
   pythonCellSchema,
   rCellSchema,
+  luaCellSchema,
   sqlCellSchema,
   heldCellSchema
 ]);
@@ -1071,7 +1079,10 @@ export type PackagePin = v.InferOutput<typeof packagePinSchema>;
 export type PackageEcosystem = (typeof PACKAGE_ECOSYSTEMS)[number];
 
 /** A cell that runs from its source in a Worker of its own language. */
-export type LaneCell = v.InferOutput<typeof pythonCellSchema> | v.InferOutput<typeof rCellSchema>;
+export type LaneCell =
+  | v.InferOutput<typeof pythonCellSchema>
+  | v.InferOutput<typeof rCellSchema>
+  | v.InferOutput<typeof luaCellSchema>;
 
 export type HostMessage = v.InferOutput<typeof hostMessageSchema>;
 

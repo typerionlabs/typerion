@@ -452,6 +452,59 @@ export const exact: 42 = answer;
     expect(found.kind === 'answered' ? found.value.unlisted : found).toEqual([]);
   });
 
+  it('renames a Lua cell export from a SQL query', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---
+typerion: 1
+---
+\`\`\`lua {#owner}
+return {moons={{name="Io"}}}
+\`\`\`
+\`\`\`sql {#names}
+select name from cell.owner.moons
+\`\`\`
+`);
+    await checker.check(notebook);
+    const query = notebook.cells.find(cell => cell.name === 'names')?.source ?? '';
+    const renamed = await checker.rename(
+      {notebook, cell: 'names', offset: query.indexOf('moons') + 1},
+      'satellites'
+    );
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toEqual([
+      ['owner', 'return {satellites={{name="Io"}}}'],
+      ['names', 'select name from cell.owner.satellites']
+    ]);
+  });
+
+  it('renames a quoted Lua keyword export and its TypeScript consumer together', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---
+typerion: 1
+---
+\`\`\`lua {#owner}
+return {["end"]=3}
+\`\`\`
+\`\`\`ts {#consumer}
+import {end} from "cell:owner";
+export const result = end;
+\`\`\`
+`);
+    await checker.check(notebook);
+    const source = notebook.cells.find(cell => cell.name === 'owner')?.source ?? '';
+    const renamed = await checker.rename(
+      {notebook, cell: 'owner', offset: source.indexOf('end') + 1},
+      'total'
+    );
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toEqual([
+      ['owner', 'return {["total"]=3}'],
+      ['consumer', 'import {total} from "cell:owner";\nexport const result = total;']
+    ]);
+  });
+
   it("renames a Python cell's shared table from a query, where Python writes it and the query reads it", async () => {
     checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
     const notebook = readNotebook(`---

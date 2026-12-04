@@ -1,6 +1,6 @@
 # Typerion
 
-Typerion is a notebook app that runs TypeScript, Python, R and SQL in the browser.
+Typerion is a notebook app that runs TypeScript, Python, R, SQL and Lua in the browser.
 A notebook is a `.typerion.md` file with code, text and data cells whose values can feed other cells,
 interactive controls and charts.
 
@@ -25,7 +25,7 @@ Drafts are saved in this browser's IndexedDB storage. Use **Download** to keep a
 `.typerion.md` copy, including unsaved edits. Private windows lose their drafts when closed.
 
 The app serves notebook code on sandbox origins separate from the app.
-Python and R load their browser interpreters when needed.
+Python, R and Lua load their browser interpreters when needed.
 Package and interpreter downloads need a network connection until cached.
 
 Stop the dev servers with Ctrl+C.

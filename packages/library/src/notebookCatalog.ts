@@ -45,6 +45,14 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.luaImports,
+    section: 'start',
+    title: 'Lua imports',
+    summary: 'Share Lua values across cells and notebooks.',
+    load: () => import('#/notebooks/lua-imports.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.textCells,
     section: 'cells',
     title: 'Text cells',

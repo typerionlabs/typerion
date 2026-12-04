@@ -225,7 +225,11 @@ export default defineConfig({
                 provider: playwright({contextOptions: {hasTouch: true}})
               },
               {browser: 'webkit', name: 'webkit', include: WEBKIT_SUITES},
-              {browser: 'firefox', name: 'firefox', include: ['src/DependenciesPanel.browser.test.tsx']}
+              {
+                browser: 'firefox',
+                name: 'firefox',
+                include: ['src/DependenciesPanel.browser.test.tsx', 'src/languageFeatures.test.tsx']
+              }
             ]
           }
         }

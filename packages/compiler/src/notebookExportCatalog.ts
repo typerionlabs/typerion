@@ -5,6 +5,7 @@ import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import type {ValueExportInput} from '#/checkingLanguages.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
 import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
+import type {NotebookProgram} from '#/notebookProgram.ts';
 import type {BuiltNotebook, ValueExports} from '#/types/compile.ts';
 
 /*
@@ -27,7 +28,8 @@ export function computeNotebookExportCatalog(
   cells: readonly Cell[],
   rootModules: ReadonlyMap<string, EmittedModule | undefined>,
   dependencyModules: ReadonlyMap<string, EmittedModule | undefined>,
-  owners: readonly Pick<PreparedNotebookImports['nodes'][number], 'node' | 'modules'>[]
+  owners: readonly Pick<PreparedNotebookImports['nodes'][number], 'node' | 'modules'>[],
+  checkedModules: NotebookProgram['sharedModules'] = []
 ): {
   readonly cells: BuiltNotebook['valueExportsByCell'];
   readonly modules: NonNullable<BuiltNotebook['dependencies']>['valueExportsByModule'];
@@ -48,26 +50,18 @@ export function computeNotebookExportCatalog(
       );
     }
   }
-  for (const owner of owners) {
-    const byName = new Map(owner.node.notebook.cells.map(cell => [cell.name, cell]));
-    for (const module of owner.modules) {
-      const cell = byName.get(module.cell);
-      if (cell !== undefined && !isCodeCell(cell)) {
-        nonCodeModules.add(module.specifier);
-        inputs.delete(module.specifier);
-      } else if (cell !== undefined && dependencyModules.has(module.specifier)) {
-        inputs.set(
-          module.specifier,
-          CHECKING_LANGUAGES[cell.language].readExports?.(
-            cell.source,
-            dependencyModules.get(module.specifier)
-          )
-        );
-      }
-    }
-  }
+
+  addOwnerInputs(inputs, nonCodeModules, dependencyModules, owners);
 
   const resolved = new Map<string, ValueExports>();
+  for (const module of checkedModules) {
+    if (CHECKING_LANGUAGES[module.language].checker === 'lua') {
+      resolved.set(`cell:${module.cell}`, {
+        names: module.exportedNames,
+        completeness: module.hasDynamicExports ? 'partial' : 'complete'
+      });
+    }
+  }
   const visiting = new Set<string>();
   function resolve(specifier: string): ValueExports {
     const cached = resolved.get(specifier);
@@ -93,6 +87,32 @@ export function computeNotebookExportCatalog(
         .map(specifier => [specifier, resolve(specifier)])
     )
   };
+}
+
+function addOwnerInputs(
+  inputs: Map<string, ValueExportInput | undefined>,
+  nonCodeModules: Set<string>,
+  dependencyModules: ReadonlyMap<string, EmittedModule | undefined>,
+  owners: readonly Pick<PreparedNotebookImports['nodes'][number], 'node' | 'modules'>[]
+): void {
+  for (const owner of owners) {
+    const byName = new Map(owner.node.notebook.cells.map(cell => [cell.name, cell]));
+    for (const module of owner.modules) {
+      const cell = byName.get(module.cell);
+      if (cell !== undefined && !isCodeCell(cell)) {
+        nonCodeModules.add(module.specifier);
+        inputs.delete(module.specifier);
+      } else if (cell !== undefined && dependencyModules.has(module.specifier)) {
+        inputs.set(
+          module.specifier,
+          CHECKING_LANGUAGES[cell.language].readExports?.(
+            cell.source,
+            dependencyModules.get(module.specifier)
+          )
+        );
+      }
+    }
+  }
 }
 
 /*

@@ -14,7 +14,7 @@ import type {
  */
 
 /** The authored source grammar controls completion edits and documentation. */
-export type CompletionSourceMode = 'typescript' | 'python' | 'r' | 'markdown';
+export type CompletionSourceMode = 'typescript' | 'python' | 'lua' | 'r' | 'markdown';
 
 export type PackageSelection = {readonly source: 'npm' | 'pypi'; readonly name: string};
 

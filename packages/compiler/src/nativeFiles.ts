@@ -30,7 +30,10 @@ const NATIVE_FILES = [
   'vendor/ty/ty.wasm',
   'vendor/ty/LICENSE',
   'vendor/ty/COMMIT',
-  'vendor/ty/SOURCE'
+  'vendor/ty/SOURCE',
+  'vendor/emmylua/checker_bg.wasm',
+  'vendor/emmylua/LICENSE',
+  'vendor/emmylua/SOURCE'
 ] as const;
 
 const SCIENTIFIC_TYPE_FILES = [

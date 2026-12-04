@@ -353,7 +353,7 @@ export function languageCompletionSources(
   announce: Announce
 ): readonly CompletionSource[] {
   const languageSource = computeLanguageSource(service, highlighter, sourceMode, announce);
-  if (sourceMode === 'python' || sourceMode === 'r') {
+  if (sourceMode === 'python' || sourceMode === 'lua' || sourceMode === 'r') {
     return [languageSource];
   }
   return [
@@ -407,7 +407,7 @@ function filterCompletions(
   service: CellLanguageService,
   sourceMode: CompletionSourceMode
 ): readonly CellCompletion[] {
-  if (sourceMode === 'python' || sourceMode === 'r') {
+  if (sourceMode === 'python' || sourceMode === 'lua' || sourceMode === 'r') {
     return items;
   }
   const importable = new Set(service.readImportableSpecifiers().map(entry => entry.specifier));

@@ -166,6 +166,17 @@ describe('captured notebook imports', () => {
       reader: "#' @export\ntwice <- typerion.lab.tsfits::peak * 2\n",
       own: "#' @export\nbase <- 1\n",
       both: "#' @export\ntotal <- typerion.lab.tsfits::peak + cell.base::base\n"
+    },
+    {
+      reads: 'a Lua cell beside it',
+      language: 'lua',
+      specifier: 'typerion:lab/luafits',
+      baseJavascript: undefined,
+      base: 'return {base=250}',
+      fits: 'return {peak=require("cell.base").base * 2}',
+      reader: 'return {twice=require("typerion.lab.luafits").peak * 2}',
+      own: 'return {base=1}',
+      both: 'return {total=require("typerion.lab.luafits").peak + require("cell.base").base}'
     }
   ] as const)(
     "a $language cell reads an imported notebook's $language exports cell, which reads $reads named as one of its own, and loses it once the import is gone",
@@ -871,7 +882,7 @@ function readBaseModules(module: string, javascript: string | undefined): RunDep
 function readBaseCell(
   module: string,
   javascript: string | undefined,
-  language: 'python' | 'r',
+  language: 'python' | 'r' | 'lua',
   source: string
 ): RunDependencies['notebooks'][number]['cells'][number] {
   if (javascript !== undefined) {

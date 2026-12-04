@@ -1,6 +1,10 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
+import {
+  checkIsNodeSpecifier,
+  computeNativeNotebookPath,
+  readNativeNotebookSpecifier
+} from '#/cells/nodeSpecifier.ts';
 
 /*
  * Tests.
@@ -33,4 +37,19 @@ describe('checkIsNodeSpecifier', () => {
 
     expect(hostile.filter(checkIsNodeSpecifier)).toEqual([]);
   });
+});
+
+it.each([
+  ['typerion:@milo/my-data', 'typerion.handle.milo.my_data'],
+  ['typerion:examples/my-data', 'typerion.examples.my_data']
+])('maps %s to its dotted native path and back', (specifier, path) => {
+  expect(computeNativeNotebookPath(specifier)).toBe(path);
+  expect(readNativeNotebookSpecifier(path)).toBe(specifier);
+});
+
+it('keeps built-in and malformed paths out of notebook resolution', () => {
+  expect(readNativeNotebookSpecifier('typerion.view.extra')).toBeUndefined();
+  expect(readNativeNotebookSpecifier('typerion.handle.view')).toBeUndefined();
+  expect(readNativeNotebookSpecifier('elsewhere.examples.stars')).toBeUndefined();
+  expect(() => computeNativeNotebookPath('cell:stars')).toThrow("isn't a notebook's address");
 });

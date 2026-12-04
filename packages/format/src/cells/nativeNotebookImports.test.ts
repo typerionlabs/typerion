@@ -1,7 +1,6 @@
 import {describe, expect, it} from 'vite-plus/test';
 
 import {
-  computeNativeNotebookPath,
   listNativeImportedNames,
   listNativeImports,
   listPythonNotebookImports,
@@ -34,9 +33,6 @@ describe('native notebook imports', () => {
       ['typerion:lab/core', 'typerion.lab.core'],
       ['typerion:lab/plain', 'typerion.lab.plain']
     ]);
-    expect(found.map(({specifier}) => computeNativeNotebookPath(specifier))).toEqual(
-      found.map(({path}) => path)
-    );
     expect(found.map(({from, to}) => source.slice(from, to))).toEqual(found.map(({path}) => path));
   });
 

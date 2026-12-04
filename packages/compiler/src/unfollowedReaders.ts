@@ -73,6 +73,7 @@ export function listRReaders(
       }
       case 'ts':
       case 'py':
+      case 'lua':
       case 'sql':
       case 'md':
       case 'data':

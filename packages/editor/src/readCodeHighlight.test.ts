@@ -41,6 +41,14 @@ test('server preparation colors code without browser scheduling APIs', async () 
   expect(lines?.[0]?.find(entry => entry.content.includes('Preparation'))?.color).toBe(COMMENT_COLOR);
 });
 
+test('Lua long comments retain their matching bracket level', async () => {
+  const source = '--[=[\ncomment ]]\nstill comment\n]=]\nlocal value = 1';
+  const lines = await highlightReadCode(source, 'lua', new AbortController().signal);
+
+  expect(lines?.[2]?.find(entry => entry.content.includes('still comment'))?.color).toBe(COMMENT_COLOR);
+  expect(lines?.[4]?.find(entry => entry.content.includes('local'))?.color).not.toBe(COMMENT_COLOR);
+});
+
 /*
  * Helpers.
  */

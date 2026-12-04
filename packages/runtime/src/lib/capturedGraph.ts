@@ -16,6 +16,7 @@ type CapturedCellByLanguage = {
   readonly sql: Extract<CapturedNotebook['cells'][number], {readonly language?: 'sql'}>;
   readonly python: Extract<CapturedNotebook['cells'][number], {readonly language: 'python'}>;
   readonly r: Extract<CapturedNotebook['cells'][number], {readonly language: 'r'}>;
+  readonly lua: Extract<CapturedNotebook['cells'][number], {readonly language: 'lua'}>;
 };
 
 type OwnedCellBuilder<Language extends RuntimeLanguage> = (
@@ -51,7 +52,7 @@ export type CapturedGraph = {
   readonly ownerByCell: ReadonlyMap<string, string>;
   readonly bindingModules: ReadonlySet<string>;
   /**
-   * For each Python or R cell, the import each of its inputs comes through, as its source names it:
+   * For each native cell, the import each of its inputs comes through, as its source names it:
    * `cell:<name>`, or a notebook such as `typerion:lab/fits`, whose exports cell it reads.
    */
   readonly importByInput: ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -66,7 +67,7 @@ type GraphIndex = {
   readonly labelByCell: Map<string, string>;
   readonly ownerByCell: Map<string, string>;
   readonly bindingModules: Set<string>;
-  /** Each imported Python or R cell's imports, which it reads in its source rather than as a module. */
+  /** Each imported native cell's imports, which it reads in its source rather than as a module. */
   readonly nativeImports: Map<string, readonly string[]>;
 };
 
@@ -84,6 +85,7 @@ const CAPTURED_LANGUAGES: {
   typescript: computeOwnedTypeScriptCell,
   python: computeOwnedPythonCell,
   r: computeOwnedRCell,
+  lua: computeOwnedLuaCell,
   sql: computeOwnedSqlCell
 };
 
@@ -248,6 +250,15 @@ function computeOwnedRCell(entry: CapturedCellByLanguage['r'], notebook: Capture
     language: 'r',
     source: entry.source,
     packages: notebook.cranPins
+  };
+}
+
+function computeOwnedLuaCell(entry: CapturedCellByLanguage['lua']): RunCell {
+  return {
+    name: entry.module,
+    restoreControls: entry.cell.restoreControls?.slice(),
+    language: 'lua',
+    source: entry.source
   };
 }
 

@@ -63,6 +63,7 @@ export function computeNewCell(language: CellLanguage, name: string, source: str
       return {...fields, language, shares: undefined};
     case 'ts':
     case 'py':
+    case 'lua':
     case 'md':
       return {...fields, language};
     default: {

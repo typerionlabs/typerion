@@ -65,7 +65,7 @@ export function computeRuntimeDependencies(
   };
 }
 
-/** Every compiled module but a Python or R cell's, which runs from its source and has none. */
+/** Every compiled module but a worker cell's, which runs from its source and has none. */
 function listCapturedModules(graph: CompiledDependencies): RunDependencies['modules'] {
   const aliasTargets = new Map([...graph.imports, ...graph.notebooks.flatMap(owner => [...owner.imports])]);
   const native = new Set(graph.notebooks.flatMap(listNativeModules));
@@ -89,6 +89,7 @@ function readOwnedCell(
   }
   switch (cell.language) {
     case 'py':
+    case 'lua':
     case 'r': {
       const language = LANGUAGES[cell.language].runtimeName;
       const imports = listNativeImports(cell.source, language);

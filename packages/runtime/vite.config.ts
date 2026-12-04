@@ -64,6 +64,13 @@ const NODE_SUITES = [
   'src/sandbox/workerRuntimeFiles.test.ts'
 ];
 
+/** Adds Firefox conformance without changing other interpreters' established browser matrix. */
+const FIREFOX_SUITES = [
+  'src/sandbox/lua/*.test.ts',
+  'src/languageValues.test.ts',
+  'src/capturedGraphRuntime.test.ts'
+];
+
 /** Each page a sandbox serves, by the name its built file takes. */
 const SANDBOX_PAGES = ['runtime', 'view', 'display'] as const;
 
@@ -162,6 +169,7 @@ export default defineConfig({
             screenshotFailures: false,
             instances: [
               {browser: 'chromium', name: 'chromium'},
+              {browser: 'firefox', name: 'firefox', include: FIREFOX_SUITES},
               {browser: 'webkit', name: 'webkit'}
             ]
           }

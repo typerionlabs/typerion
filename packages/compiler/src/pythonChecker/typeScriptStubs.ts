@@ -91,6 +91,7 @@ type DictWriter = {
   readonly taken: Set<string>;
   readonly aliases: Map<string, Translation>;
   readonly readModule: (specifier: string) => Declarations | undefined;
+  readonly specialTypes: ReadonlyMap<string, string>;
 };
 
 /** How a type translates in place: through its own module's names, at its depth. */
@@ -239,6 +240,21 @@ export function computeTypeScriptStub(
   declarations: string,
   readModuleDeclarations: (specifier: string) => string | undefined
 ): TypeScriptStub {
+  const {definitions, values, code} = resolveTypeScriptStub(declarations, readModuleDeclarations);
+  const lines = [...values].flatMap(([name, type]) => (checkIsPythonName(name) ? [`${name}: ${type}`] : []));
+  return {stub: [...HEADER, ...definitions, ...lines, ''].join('\n'), code};
+}
+
+/** Resolves all exported names before applying a consumer language's identifier rules. */
+export function resolveTypeScriptStub(
+  declarations: string,
+  readModuleDeclarations: (specifier: string) => string | undefined,
+  specialTypes: ReadonlyMap<string, string> = new Map()
+): {
+  readonly definitions: readonly string[];
+  readonly values: ReadonlyMap<string, string>;
+  readonly code: readonly string[];
+} {
   const modules = new Map<string, Declarations | undefined>();
   const readModule = (specifier: string): Declarations | undefined => {
     if (!modules.has(specifier)) {
@@ -252,7 +268,8 @@ export function computeTypeScriptStub(
     lines: [],
     taken: new Set([...HEADER_NAMES, ...exported.keys()]),
     aliases: new Map(),
-    readModule
+    readModule,
+    specialTypes
   };
   const entries = [...exported].map(([name, found]) => ({
     name,
@@ -262,12 +279,12 @@ export function computeTypeScriptStub(
         : translateType(found.type, found.declarations, writer, toPascalCase(name), 0)
   }));
   const code = entries.flatMap(entry => (entry.translation.kind === 'code' ? [entry.name] : []));
-  const lines = entries.flatMap(entry =>
-    entry.translation.kind === 'type' && checkIsPythonName(entry.name)
-      ? [`${entry.name}: ${entry.translation.text}`]
-      : []
+  const values = new Map(
+    entries.flatMap(entry =>
+      entry.translation.kind === 'type' ? [[entry.name, entry.translation.text] as const] : []
+    )
   );
-  return {stub: [...HEADER, ...writer.lines, ...lines, ''].join('\n'), code};
+  return {definitions: writer.lines, values, code};
 }
 
 /**
@@ -519,8 +536,8 @@ function readExportList(cursor: Cursor, into: Map<string, string>): void {
   take(cursor, '{');
   for (; peek(cursor) !== '}' && peek(cursor) !== undefined;) {
     take(cursor, 'type');
-    const local = next(cursor);
-    into.set(local, take(cursor, 'as') ? next(cursor) : local);
+    const local = readPropertyName(next(cursor));
+    into.set(local, take(cursor, 'as') ? readPropertyName(next(cursor)) : local);
     take(cursor, ',');
   }
   take(cursor, '}');
@@ -950,6 +967,17 @@ function translateReference(
   context: string,
   depth: number
 ): Translation {
+  if (
+    type.module === undefined &&
+    !declarations.classes.has(type.name) &&
+    !declarations.aliases.has(type.name) &&
+    !declarations.imports.has(type.name)
+  ) {
+    const special = writer.specialTypes.get(type.name);
+    if (special !== undefined) {
+      return {kind: 'type', text: special};
+    }
+  }
   const translate: Translator = (inner, innerContext) =>
     translateType(inner, declarations, writer, innerContext, depth + 1);
   const known = translateKnownReference(type, translate, writer, context);

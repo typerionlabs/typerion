@@ -5,6 +5,8 @@
 
 import {typescriptLanguage} from '@codemirror/lang-javascript';
 import {pythonLanguage} from '@codemirror/lang-python';
+import {StreamLanguage} from '@codemirror/language';
+import {lua} from '@codemirror/legacy-modes/mode/lua';
 import {highlightCode} from '@lezer/highlight';
 import type {Highlighter} from '@lezer/highlight';
 
@@ -33,6 +35,8 @@ const FENCE = /^```(\w*)\s*$/;
 const DOCUMENTATION_LANGUAGES = Object.values(EDITING_LANGUAGES).flatMap(({documentation}) =>
   documentation === undefined ? [] : [documentation]
 );
+
+const LUA_LANGUAGE = StreamLanguage.define(lua);
 
 /**
  * Inline code, strong, emphasis and links. Underscore emphasis must stand apart from words, so names like
@@ -83,7 +87,7 @@ export function renderCompletionDocs(
   documentation: string | undefined,
   highlighter: Highlighter,
   className: string,
-  language: 'typescript' | 'python' | 'r'
+  language: 'typescript' | 'python' | 'lua' | 'r'
 ): HTMLElement | undefined {
   const signature = detail === undefined || detail === '' ? '' : `\`\`\`${language}\n${detail}\n\`\`\``;
   const markdown = [signature, documentation ?? ''].filter(part => part !== '').join('\n\n');
@@ -228,6 +232,8 @@ function readCodeParser(language: string) {
       return rLanguage.parser;
     case 'python':
       return pythonLanguage.parser;
+    case 'lua':
+      return LUA_LANGUAGE.parser;
     case 'typescript':
       return typescriptLanguage.parser;
     case undefined:

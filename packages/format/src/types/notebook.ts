@@ -52,6 +52,7 @@ export type Cell = {
   readonly data: DataCell;
   readonly ts: ScriptCell & {readonly language: 'ts'};
   readonly py: ScriptCell & {readonly language: 'py'};
+  readonly lua: ScriptCell & {readonly language: 'lua'};
   readonly r: RCell;
   readonly sql: SqlCell;
 }[CellLanguage];
@@ -67,7 +68,7 @@ export type ViewShell = {readonly html: string; readonly css: string};
 
 export type TextCell = CellFields & {readonly language: 'md'};
 
-export type ScriptCell = CellFields & {readonly language: 'ts' | 'py'};
+export type ScriptCell = CellFields & {readonly language: 'ts' | 'py' | 'lua'};
 
 export type DataColumnType = 'number' | 'text' | 'boolean' | 'date';
 
@@ -101,7 +102,7 @@ export type RCell = CellFields & {
   readonly shares: readonly SharedName[] | undefined;
 };
 
-export type LockEcosystem = 'npm' | 'pypi' | 'cran';
+export type LockEcosystem = 'npm' | 'pypi' | 'cran' | 'luarocks';
 
 export type LockEntry = {
   readonly version: string;

@@ -1,0 +1,165 @@
+local M = {}
+local null_mt, date_mt, bytes_mt = {}, {}, {}
+local rows_mt = {__jsontype='array'}
+local row_columns = setmetatable({}, {__mode='k'})
+local pick_mt, file_mt = {__jsontype='object'}, {__jsontype='object'}
+local object_mt = {__jsontype='object'}
+local capability_values = setmetatable({}, {__mode='v'})
+function M.configureCapabilities(pick_index, file_tostring)
+  pick_mt.__index = pick_index
+  file_mt.__tostring = file_tostring
+end
+local MAX_DATE_MILLISECONDS = 8640000000000000
+null_mt.__tostring = function() return 'null' end
+M.null = setmetatable({}, null_mt)
+function M.isnull(value) return value == nil or value == M.null end
+function M.array(value) return setmetatable(value or {}, {__jsontype='array'}) end
+function M.liveCapabilities()
+  collectgarbage('collect')
+  local live = M.array()
+  for id in pairs(capability_values) do live[#live+1] = id end
+  return live
+end
+function M.date(milliseconds) return setmetatable({value=milliseconds}, date_mt) end
+function M.bytes(value) return setmetatable({value=value}, bytes_mt) end
+function M.rows(rows, columns)
+  row_columns[rows] = columns
+  return setmetatable(rows, rows_mt)
+end
+local function hex(s) return (s:gsub('.', function(c) return string.format('%02x', string.byte(c)) end)) end
+local function unhex(s) return (s:gsub('..', function(c) return string.char(tonumber(c,16)) end)) end
+function M.encode(value)
+  local out, holding = {}, {}
+  local function put(s) out[#out+1] = s end
+  local function sized(tag, s) put(tag .. #s .. ':' .. hex(s)) end
+  local function fail(path, reason, remedy) error(path .. ': ' .. reason .. '; ' .. remedy,0) end
+  local function enc(v, depth, path)
+    if depth > 100 then fail(path,'Value nesting exceeds 100','flatten the data') end
+    local kind = type(v)
+    if v == nil or rawequal(v,M.null) then put('n'); return end
+    if kind == 'boolean' then put(v and 't' or 'f'); return end
+    if kind == 'number' then
+      if math.type(v) == 'integer' then put('i' .. tostring(v) .. ';')
+      else put('d' .. hex(string.pack('>d',v))) end
+      return
+    end
+    if kind == 'string' then
+      if not utf8.len(v) then fail(path,'invalid UTF-8 text','use value.bytes(s) for binary data') end
+      sized('s',v); return
+    end
+    if kind ~= 'table' then fail(path,'Value cannot cross languages: ' .. kind,'keep it Lua-only; export plain data instead') end
+    if holding[v] then fail(path,'Value cannot cross languages: cyclic table','export an acyclic snapshot') end
+    holding[v] = true
+    local mt = getmetatable(v)
+    local columns
+    if mt == rows_mt then
+      put('r')
+      columns = row_columns[v] or M.null
+    end
+    if mt == pick_mt then put('p'); mt = object_mt
+    elseif mt == file_mt then put('q'); mt = object_mt end
+    if mt == date_mt then
+      local ms=v.value
+      if type(ms)~='number' then fail(path,'date milliseconds must be a number','use value.date(epochMilliseconds)') end
+      if ms~=ms or math.abs(ms)>MAX_DATE_MILLISECONDS then put('n')
+      else put('z'); enc(ms,depth+1,path..'.milliseconds') end
+    elseif mt == bytes_mt then
+      if type(v.value)~='string' then fail(path,'binary payload must be a string','use value.bytes(rawString)') end
+      sized('b',v.value)
+    elseif mt ~= nil and mt.__jsontype ~= 'array' and mt.__jsontype ~= 'object' then
+      fail(path,'Value cannot cross languages: custom metatable','export a plain table')
+    else
+      local shape = mt and mt.__jsontype
+      local packed = shape == 'array' and rawget(v,'n') or nil
+      if packed ~= nil and (type(packed) ~= 'number' or math.type(packed) ~= 'integer' or packed<0) then
+        fail(path,'invalid packed length','set n to a nonnegative integer')
+      end
+      local count, max, numeric = 0, 0, true
+      for k in next,v do
+        if not (packed ~= nil and k == 'n') then
+          count=count+1
+          if type(k) ~= 'number' or math.type(k) ~= 'integer' or k < 1 then numeric=false
+          else max=math.max(max,k) end
+        end
+      end
+      if shape == 'array' and (not numeric or (packed and max>packed)) then
+        fail(path,'invalid explicit array','keep positive integer keys only and n at least the largest index')
+      end
+      if numeric and shape ~= 'object' and (count > 0 or shape == 'array') then
+        local n=packed or max
+        put('a' .. n .. ':')
+        for i=1,n do enc(rawget(v,i),depth+1,path..'['..i..']') end
+      else
+        put('o' .. count .. ':')
+        for k,item in next,v do
+          if type(k) ~= 'string' then fail(path,'Value record keys must be strings (mixed array/record table)','separate the array and record into named fields') end
+          if not utf8.len(k) then fail(path,'invalid UTF-8 record key','use UTF-8 names and keep binary data in value.bytes') end
+          sized('s',k); enc(item,depth+1,path..'['..string.format('%q',k)..']')
+        end
+      end
+    end
+    if columns ~= nil then enc(columns,depth+1,path..'.columnTypes') end
+    holding[v] = nil
+  end
+  enc(value,0,'$')
+  return table.concat(out)
+end
+function M.decode(wire)
+  local p=1
+  local function take(n)
+    if p+n-1 > #wire then error('Truncated Value wire') end
+    local s=wire:sub(p,p+n-1); p=p+n; return s
+  end
+  local function count(delimiter)
+    local stop=wire:find(delimiter,p,true)
+    if not stop then error('Invalid Value wire') end
+    local s=wire:sub(p,stop-1); p=stop+1; return s
+  end
+  local function dec(depth)
+    if depth > 100 then error('Value nesting exceeds 100') end
+    local tag=take(1)
+    if tag=='p' or tag=='q' then
+      local item=dec(depth+1)
+      if type(item)~='table' or getmetatable(item)~=nil then error('Invalid capability transport') end
+      local id=rawget(item,tag=='p' and '__typerion_pick' or '__typerion_file')
+      if type(id)~='string' then error('Invalid capability transport') end
+      local key=tag..id
+      local existing=capability_values[key]
+      if existing~=nil then return existing end
+      setmetatable(item,tag=='p' and pick_mt or file_mt)
+      capability_values[key]=item
+      return item
+    end
+    if tag=='n' then return M.null end
+    if tag=='t' then return true end
+    if tag=='f' then return false end
+    if tag=='i' then
+      local s=count(';'); local n=tonumber(s)
+      if not n or math.type(n)~='integer' then error('Integer outside Lua signed 64-bit range: '..s) end
+      return n
+    end
+    if tag=='d' then return (string.unpack('>d',unhex(take(16)))) end
+    if tag=='s' or tag=='b' then
+      local s=unhex(take(tonumber(count(':'))*2))
+      if tag=='b' then return M.bytes(s) end
+      return s
+    end
+    if tag=='z' then return M.date(dec(depth+1)) end
+    if tag=='r' then local rows=dec(depth+1); return M.rows(rows,dec(depth+1)) end
+    if tag=='a' or tag=='o' then
+      local n=tonumber(count(':')); local v={}
+      if tag=='a' then
+        M.array(v); v.n=n
+        for i=1,n do v[i]=dec(depth+1) end
+      else
+        for _=1,n do local k=dec(depth+1); v[k]=dec(depth+1) end
+      end
+      return v
+    end
+    error('Invalid Value wire tag: '..tag)
+  end
+  local value=dec(0)
+  if p~=#wire+1 then error('Trailing Value wire') end
+  return value
+end
+return M

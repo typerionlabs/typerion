@@ -3,6 +3,7 @@ import {
   findExportsCell,
   findPythonExportName,
   findShareDefinition,
+  listLuaExportPositions,
   listNativeImportedNames,
   listPythonExports,
   listRExportPositions,
@@ -89,10 +90,10 @@ function listShares(cell: DefinitionCell, name: string): readonly Share[] {
       return listTypeScriptShares(cell.source, name);
     case 'py':
       return listPythonShares(cell.source, name);
-    case 'r': {
-      const span = listRExportPositions(cell.source).get(name);
-      return span === undefined ? [] : [{kind: 'written', ...span}];
-    }
+    case 'lua':
+      return listWrittenShare(listLuaExportPositions(cell.source).find(entry => entry.name === name));
+    case 'r':
+      return listWrittenShare(listRExportPositions(cell.source).get(name));
     case 'data':
     case 'sql':
       return WHOLE_CELL;
@@ -103,6 +104,10 @@ function listShares(cell: DefinitionCell, name: string): readonly Share[] {
       return unreachable;
     }
   }
+}
+
+function listWrittenShare(span: {readonly from: number; readonly to: number} | undefined): readonly Share[] {
+  return span === undefined ? [] : [{kind: 'written', from: span.from, to: span.to}];
 }
 
 /**

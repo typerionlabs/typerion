@@ -50,6 +50,27 @@ ${PYTHON_SOURCE}
 \`\`\`
 `;
 
+const LUA_NOTEBOOK = `---
+typerion: 1
+title: 'Lua values'
+summary: ''
+---
+
+\`\`\`lua {#stats}
+return {total = 3}
+\`\`\`
+
+\`\`\`lua {#reader}
+local stats = require("cell.stats")
+return {result = stats.total}
+\`\`\`
+
+\`\`\`lua {#quoted}
+local stats = require("cell.stats")
+return {result = stats["total"]}
+\`\`\`
+`;
+
 /** A TypeScript cell's rows, which two queries read as a table. */
 const SQL_NOTEBOOK = `---
 typerion: 1
@@ -440,6 +461,73 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'Lua completes a member before a closing brace without requesting unsupported details',
+  async () => {
+    const errors = vi.spyOn(console, 'error');
+    onTestFinished(() => errors.mockRestore());
+    await openLuaNotebook();
+    await placeCursor(await findWord('reader', 'total', 'last'));
+    await userEvent.keyboard('{End}{ArrowLeft}{Backspace}{Backspace}{Backspace}{Backspace}');
+    await userEvent.keyboard('{Control>} {/Control}');
+
+    const option = await vi.waitFor(
+      () => {
+        const found = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
+          candidate => candidate.querySelector('.cm-completionLabel')?.textContent === 'total'
+        );
+        expect(found).toBeDefined();
+        return found!;
+      },
+      {timeout: CHECKER_TIMEOUT_MS}
+    );
+    const details = await findTooltip('.cm-completionInfo');
+    await vi.waitFor(() => expect(details.textContent).toContain('3'));
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('completion info:');
+    await userEvent.click(option);
+    await vi.waitFor(() => expect(readSource('reader')).toContain('stats.total}'));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Lua rename refuses a keyword and updates quoted member uses across cells',
+  async () => {
+    await openLuaNotebook();
+    await placeCursor(await findWord('stats', 'total', 'first'));
+    await userEvent.keyboard('{Shift>}{F12}{/Shift}');
+    const references = await vi.waitFor(
+      () => {
+        const found = document.querySelector('.cm-typerion-references');
+        expect(found?.textContent).toContain('quoted');
+        return found!;
+      },
+      {timeout: CHECKER_TIMEOUT_MS}
+    );
+    expect(references.textContent).toContain('reader');
+    await userEvent.keyboard('{Escape}');
+    await placeCursor(await findWord('stats', 'total', 'first'));
+    await userEvent.keyboard('{F2}');
+    const field = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>('.cm-typerion-rename input');
+      expect(found).toBe(document.activeElement);
+      return found!;
+    });
+    await userEvent.fill(field, 'end');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => field.getAttribute('aria-invalid'), {timeout: CHECKER_TIMEOUT_MS}).toBe('true');
+    expect(readSource('stats')).toContain('total = 3');
+    expect(readSource('quoted')).toContain('stats["total"]');
+
+    await userEvent.fill(field, 'amount');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => readSource('stats'), {timeout: CHECKER_TIMEOUT_MS}).toContain('amount = 3');
+    expect(readSource('reader')).toContain('stats.amount');
+    expect(readSource('quoted')).toContain('stats["amount"]');
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -500,6 +588,16 @@ async function openPythonNotebook(): Promise<void> {
     timeout: CHECKER_TIMEOUT_MS
   });
   await vi.waitFor(() => findEditor('geometry'));
+}
+
+async function openLuaNotebook(): Promise<void> {
+  await renderRunnablePage(LUA_NOTEBOOK);
+  await vi.waitFor(() => expect(document.body.textContent).toContain('No type errors'), {
+    timeout: CHECKER_TIMEOUT_MS
+  });
+  for (const cellName of ['stats', 'reader', 'quoted']) {
+    await vi.waitFor(() => findEditor(cellName));
+  }
 }
 
 async function openSqlNotebook(): Promise<void> {

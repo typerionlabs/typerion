@@ -1,12 +1,12 @@
 import {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
-import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
+import {listLuaCellImports, listLuaImportedNames, listLuaNotebookImports} from '#/cells/luaCells.ts';
+import {readNativeNotebookSpecifier} from '#/cells/nodeSpecifier.ts';
 
 /*
  * Types.
  */
 
-/** A notebook a Python or R cell imports, by its address, where the cell spells it. */
-/** A name a Python or R cell takes from a notebook or a cell it imports, where the cell writes it. */
+/** A directly selected imported name and its source location. */
 export type NativeImportedName = {
   /** The notebook's address, such as `typerion:lab/peaks`, or the cell's, such as `cell:fits`. */
   readonly specifier: string;
@@ -15,6 +15,7 @@ export type NativeImportedName = {
   readonly to: number;
 };
 
+/** A notebook module path, its canonical address and its source location. */
 export type NativeNotebookImport = {
   /** The address, as a TypeScript cell writes it, such as `typerion:@milo/forecasts`. */
   readonly specifier: string;
@@ -28,23 +29,7 @@ export type NativeNotebookImport = {
  * Constants.
  */
 
-/**
- * Workspaces a library notebook can't live in: `handle` holds people's notebooks, and the rest are the
- * built-in modules a cell imports from `typerion` itself.
- */
-export const RESERVED_WORKSPACES: ReadonlySet<string> = new Set([
-  'handle',
-  'signal',
-  'input',
-  'text',
-  'sql',
-  'view',
-  'react'
-]);
-
 const PREFIX = 'typerion';
-
-const HANDLE = 'handle';
 
 /** A part of a path: a workspace, handle or name, with `_` where its address has `-`. */
 const PART = '[a-z][a-z0-9_]*';
@@ -100,25 +85,31 @@ const R_READ_PATTERN = new RegExp(`(?<![\\w.])(${PREFIX}(?:\\.${PART}){2,3}):::?
  */
 
 /**
- * Everything a Python or R cell imports, as a captured run lists it: the cells of its own notebook as
+ * Everything a worker cell imports, as a captured run lists it: the cells of its own notebook as
  * `cell:<name>`, in the order it first reads them, then each notebook it imports, once, by address.
  */
-export function listNativeImports(source: string, language: 'python' | 'r'): readonly string[] {
-  let cells: readonly string[];
-  let notebooks: readonly NativeNotebookImport[];
+export function listNativeImports(source: string, language: 'python' | 'r' | 'lua'): readonly string[] {
+  const {cells, notebooks} = readNativeImports(source, language);
+  return [...cells.map(name => `cell:${name}`), ...new Set(notebooks.map(entry => entry.specifier))];
+}
+
+function readNativeImports(
+  source: string,
+  language: 'python' | 'r' | 'lua'
+): {
+  readonly cells: readonly string[];
+  readonly notebooks: readonly NativeNotebookImport[];
+} {
   switch (language) {
     case 'python':
-      cells = listPythonCellImports(source);
-      notebooks = listPythonNotebookImports(source);
-      break;
+      return {cells: listPythonCellImports(source), notebooks: listPythonNotebookImports(source)};
     case 'r':
-      cells = listRCellImports(source);
-      notebooks = listRNotebookImports(source);
-      break;
+      return {cells: listRCellImports(source), notebooks: listRNotebookImports(source)};
+    case 'lua':
+      return {cells: listLuaCellImports(source), notebooks: listLuaNotebookImports(source)};
     default:
       throw new Error(`Unknown native syntax: ${String(language satisfies never)}`);
   }
-  return [...cells.map(name => `cell:${name}`), ...new Set(notebooks.map(entry => entry.specifier))];
 }
 
 /**
@@ -129,9 +120,11 @@ export function listNativeImports(source: string, language: 'python' | 'r'): rea
  */
 export function listNativeImportedNames(
   source: string,
-  language: 'python' | 'r'
+  language: 'python' | 'r' | 'lua'
 ): readonly NativeImportedName[] {
   switch (language) {
+    case 'lua':
+      return listLuaImportedNames(source);
     case 'r': {
       const code = blankRStringsAndComments(source);
       return [...code.matchAll(R_NAME_READ_PATTERN)].flatMap(match => {
@@ -172,47 +165,6 @@ export function listPythonNotebookImports(source: string): readonly NativeNotebo
 export function listRNotebookImports(source: string): readonly NativeNotebookImport[] {
   const code = blankRStringsAndComments(source);
   return [...code.matchAll(R_READ_PATTERN)].flatMap(match => readImport(match[1] ?? '', match.index));
-}
-
-/**
- * How a Python or R cell spells the notebook at `specifier`: `typerion:@milo/my-data` as
- * `typerion.handle.milo.my_data`, and `typerion:examples/stars` as `typerion.examples.stars`.
- * @throws For anything but a notebook's address.
- */
-export function computeNativeNotebookPath(specifier: string): string {
-  const match = /^typerion:(@?)([a-z][a-z0-9-]*)\/([a-z][a-z0-9-]*)$/.exec(specifier);
-  if (match === null) {
-    throw new Error(`${specifier} isn't a notebook's address.`);
-  }
-  const [, at, owner = '', name = ''] = match;
-  const parts = at === '@' ? [HANDLE, owner, name] : [owner, name];
-  return [PREFIX, ...parts.map(part => part.replaceAll('-', '_'))].join('.');
-}
-
-/** The address a native path names, or `undefined` for a path that names no notebook. */
-export function readNativeNotebookSpecifier(path: string): string | undefined {
-  const [prefix, ...parts] = path.split('.').map(part => part.replaceAll('_', '-'));
-  if (prefix !== PREFIX) {
-    return undefined;
-  }
-  const [first, second, third] = parts;
-  const specifier = readSpecifierOf(parts.length, first, second, third);
-  return specifier !== undefined && checkIsNodeSpecifier(specifier) ? specifier : undefined;
-}
-
-function readSpecifierOf(
-  count: number,
-  first: string | undefined,
-  second: string | undefined,
-  third: string | undefined
-): string | undefined {
-  if (count === 3 && first === HANDLE) {
-    return `typerion:@${second}/${third}`;
-  }
-  if (count === 2 && first !== undefined && !RESERVED_WORKSPACES.has(first)) {
-    return `typerion:${first}/${second}`;
-  }
-  return undefined;
 }
 
 /**

@@ -52,6 +52,11 @@ test('a new code cell imports what the nearest cell above shares, passing over o
   expect(computeCellStarter('py', [CONFIG, FITS])).toBe('from cell.fit_model import slope\n\n');
 });
 
+test('a Lua starter imports values from the nearest usable cell', () => {
+  const data = {...CONFIG, name: 'data', source: 'export const count = 1;'};
+  expect(computeCellStarter('lua', [data, BROKEN])).toBe('local count = require("cell.data").count\n\n');
+});
+
 test('starters import every runtime binding and mark types, but never import declarations', () => {
   const source = [
     'const local = 1;',

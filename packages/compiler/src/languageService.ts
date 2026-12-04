@@ -94,7 +94,7 @@ export function answerLanguageQuestion(
   pythonTypes: PythonSharedTypes | undefined = readCompilers(tools).readPythonTypes(question.notebook)
 ): LanguageAnswer {
   const authored = readLanguageCell(question);
-  const program = readQuestionProgram(tools, question.notebook.cells, pythonTypes);
+  const program = readQuestionProgram(tools, question.notebook, pythonTypes);
   const cell = program.cells.find(candidate => candidate.name === authored.name);
   if (cell === undefined) {
     return answerOutsideExpression(question);
@@ -144,7 +144,7 @@ export function answerSqlImport(
   question: Extract<LanguageQuestion, {feature: 'hover' | 'definition' | 'references'}>,
   pythonTypes: PythonSharedTypes | undefined
 ): LanguageAnswer {
-  const program = readQuestionProgram(tools, question.notebook.cells, pythonTypes);
+  const program = readQuestionProgram(tools, question.notebook, pythonTypes);
   const cell = program.cells.find(candidate => candidate.name === question.cell);
   if (cell?.module.kind !== 'sql') {
     throw new Error(`The notebook has no SQL cell named \`${question.cell}\` to ask about.`);
@@ -165,7 +165,7 @@ export function answerSharedSymbol(
   shared: SharedSymbol,
   pythonTypes: PythonSharedTypes | undefined
 ): LanguageAnswer {
-  const program = readQuestionProgram(tools, question.notebook.cells, pythonTypes);
+  const program = readQuestionProgram(tools, question.notebook, pythonTypes);
   const module = program.sharedModules.find(candidate => candidate.cell === shared.cell);
   if (
     module === undefined &&
@@ -247,10 +247,11 @@ function askAtImport(
 /** @sideEffect Replaces the compiler's query scope when its draft or canonical modules change. */
 function readQuestionProgram(
   tools: CompileTools,
-  cells: LanguageQuestion['notebook']['cells'],
+  notebook: LanguageQuestion['notebook'],
   pythonTypes: PythonSharedTypes | undefined
 ): NotebookProgram {
-  const program = computeNotebookProgram(cells, [], pythonTypes);
+  const {cells} = notebook;
+  const program = computeNotebookProgram(cells, [], pythonTypes, readCompilers(tools).readLuaTypes(notebook));
   if (!cells.some(cell => isTextCell(cell))) {
     QUERY_SCOPES.delete(tools);
     return program;

@@ -100,7 +100,7 @@ describe('captured graph admission', () => {
     expectTypeOf<OwnedCell<v.InferOutput<typeof capturedGraphSchema>>>().toHaveProperty('restoreControls');
   });
 
-  test("an imported notebook's Python or R cell carries its source and imports, and nothing else", () => {
+  test("an imported notebook's native cell carries its source and imports, and nothing else", () => {
     const owner = graph.notebooks[0];
     const native = {
       module: `typerion:_/${'a'.repeat(64)}/milo/library/fits`,
@@ -117,6 +117,7 @@ describe('captured graph admission', () => {
     expect(v.is(hostMessageSchema, run)).toBe(true);
     expect(v.is(capturedGraphSchema, withCells(native))).toBe(true);
     expect(v.is(capturedGraphSchema, withCells({...native, language: 'r', imports: []}))).toBe(true);
+    expect(v.is(capturedGraphSchema, withCells({...native, language: 'lua', imports: []}))).toBe(true);
     const {source: _source, ...withoutSource} = native;
     expect(v.is(capturedGraphSchema, withCells(withoutSource))).toBe(false);
     expect(v.is(capturedGraphSchema, withCells({...owner.cells[0], source: 'x'}))).toBe(false);

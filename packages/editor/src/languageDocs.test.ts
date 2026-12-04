@@ -84,6 +84,13 @@ test('R completion details use R keywords rather than the TypeScript grammar', (
   ]);
 });
 
+test('Lua completion details use Lua keyword highlighting', () => {
+  const docs = renderCompletionDocs('local value = 1', undefined, HIGHLIGHTER, 'docs', 'lua');
+
+  expect(docs?.querySelector('pre span')?.textContent).toBe('local');
+  expect(docs?.querySelector('pre')?.textContent).toBe('local value = 1');
+});
+
 test('an unsupported fence remains plain code instead of being parsed as TypeScript', () => {
   const docs = render('```unknown\nif value:\n```');
 

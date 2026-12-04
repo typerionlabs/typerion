@@ -13,6 +13,7 @@ const VALUE_LANGUAGES = {
   py: 'exchange',
   r: 'exchange',
   sql: 'exchange',
+  lua: 'exchange',
   md: undefined,
   data: undefined
 } as const satisfies Readonly<Record<CellLanguage, 'exchange' | undefined>>;

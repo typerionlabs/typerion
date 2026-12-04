@@ -91,6 +91,7 @@ function readRenameGrammar(language: CellLanguage | undefined): 'ts' | 'py' | un
     case 'md':
     case 'data':
     case 'r':
+    case 'lua':
     case 'sql':
     case undefined:
       return undefined;

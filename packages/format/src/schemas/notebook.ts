@@ -123,7 +123,7 @@ const cellFields = {
 };
 
 const cellSchema = v.variant('language', [
-  v.strictObject({...cellFields, language: v.picklist(['md', 'ts', 'py'])}),
+  v.strictObject({...cellFields, language: v.picklist(['md', 'ts', 'py', 'lua'])}),
   v.strictObject({
     ...cellFields,
     language: v.literal('data'),
@@ -208,7 +208,8 @@ const pythonRootEntrySchema = v.strictObject({
 const lockTablesSchema = v.strictObject({
   npm: lockEcosystemSchema,
   pypi: lockEcosystemSchema,
-  cran: lockEcosystemSchema
+  cran: lockEcosystemSchema,
+  luarocks: lockEcosystemSchema
 });
 
 const resolvedLockTablesSchema = v.strictObject({

@@ -72,6 +72,15 @@
       "key": null,
       "set": [],
       "types": []
+    },
+    {
+      "name": "in-lua",
+      "language": "lua",
+      "source": "return {h = 8}",
+      "read": null,
+      "classes": [],
+      "attributes": [],
+      "shell": null
     }
   ],
   "references": "",

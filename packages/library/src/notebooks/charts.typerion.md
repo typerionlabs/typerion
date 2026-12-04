@@ -504,6 +504,12 @@ export const pickedDays = picked.length;
 export const warmest = picked.reduce((best, row) => (row.high > best.high ? row : best), picked[0] ?? rows[0]);
 ```
 
+```lua {#lua-picked read="code output"}
+local result = require("cell.warmest")
+print(string.format("%d picked days", result.pickedDays))
+return {pickedDays = result.pickedDays, warmest = result.warmest}
+```
+
 ```sql {#between columns="kind:text days:number rain:number" read="code output"}
 -- `between` reads the date range, including both endpoints.
 select kind, count(*) as days, round(sum(rain), 1) as rain

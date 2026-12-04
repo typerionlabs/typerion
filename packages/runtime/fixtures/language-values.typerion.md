@@ -219,3 +219,143 @@ if (!Array.isArray(rows)) {
 }
 export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
 ```
+
+```lua {#lua-origin}
+local value = require("value")
+return {rows = {{label="Vega", amount=17, ok=true, missing=value.null}, {label="π", amount=4, ok=false, missing="kept"}}}
+```
+
+```lua {#ts-lua}
+local value = require("value")
+local input = require("cell.ts-origin").rows
+local rows = value.array()
+for i, row in ipairs(input) do
+  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=value.isnull(row.missing)}
+end
+return {rows=rows}
+```
+
+```lua {#py-lua}
+local value = require("value")
+local input = require("cell.py-origin").rows
+local rows = value.array()
+for i, row in ipairs(input) do
+  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=value.isnull(row.missing)}
+end
+return {rows=rows}
+```
+
+```lua {#r-lua}
+local value = require("value")
+local input = require("cell.r-origin").rows
+local rows = value.array()
+for i, row in ipairs(input) do
+  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=value.isnull(row.missing)}
+end
+return {rows=rows}
+```
+
+```lua {#sql-lua}
+local value = require("value")
+local input = require("cell.sql-origin").rows
+local rows = value.array()
+for i, row in ipairs(input) do
+  rows[i] = {label=row.label, amount=row.amount * 2, ok=not row.ok, missing=value.isnull(row.missing)}
+end
+return {rows=rows}
+```
+
+```ts {#lua-ts}
+import {rows as input} from 'cell:lua-origin';
+if (!Array.isArray(input)) {
+  throw new Error('Expected shared rows.');
+}
+export const rows = input.map(row => ({
+  label: row.label,
+  amount: row.amount * 2,
+  ok: !row.ok,
+  missing: row.missing === null || row.missing === undefined
+}));
+```
+
+```py {#lua-py}
+from cell.lua_origin import rows as input_rows
+rows = [dict(label=row['label'], amount=row['amount'] * 2, ok=not row['ok'], missing=row['missing'] is None) for row in input_rows]
+__all__ = ['rows']
+```
+
+```r {#lua-r}
+input_rows <- cell.lua_origin::rows
+#' @export
+rows <- data.frame(label = input_rows$label, amount = input_rows$amount * 2, ok = !input_rows$ok, missing = is.na(input_rows$missing))
+```
+
+```sql {#lua-sql}
+select label, amount * 2 as amount, not ok as ok, missing is null as missing
+from cell.lua_origin.rows
+order by amount desc
+```
+
+```ts {#verify-ts-lua}
+import {rows} from 'cell:ts-lua';
+if (!Array.isArray(rows)) {
+  throw new Error('Expected computed rows.');
+}
+export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
+```
+
+```ts {#verify-py-lua}
+import {rows} from 'cell:py-lua';
+if (!Array.isArray(rows)) {
+  throw new Error('Expected computed rows.');
+}
+export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
+```
+
+```ts {#verify-r-lua}
+import {rows} from 'cell:r-lua';
+if (!Array.isArray(rows)) {
+  throw new Error('Expected computed rows.');
+}
+export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
+```
+
+```ts {#verify-sql-lua}
+import {rows} from 'cell:sql-lua';
+if (!Array.isArray(rows)) {
+  throw new Error('Expected computed rows.');
+}
+export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
+```
+
+```ts {#verify-lua-ts}
+import {rows} from 'cell:lua-ts';
+if (!Array.isArray(rows)) {
+  throw new Error('Expected computed rows.');
+}
+export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
+```
+
+```ts {#verify-lua-py}
+import {rows} from 'cell:lua-py';
+if (!Array.isArray(rows)) {
+  throw new Error('Expected computed rows.');
+}
+export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
+```
+
+```ts {#verify-lua-r}
+import {rows} from 'cell:lua-r';
+if (!Array.isArray(rows)) {
+  throw new Error('Expected computed rows.');
+}
+export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
+```
+
+```ts {#verify-lua-sql}
+import {rows} from 'cell:lua-sql';
+if (!Array.isArray(rows)) {
+  throw new Error('Expected computed rows.');
+}
+export const values = JSON.stringify(rows.map(row => [row.label, row.amount, row.ok, row.missing]));
+```

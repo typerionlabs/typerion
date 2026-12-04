@@ -17,6 +17,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 type PackageListing = {readonly name: string; readonly versions: readonly string[]};
+type FindableEcosystem = Exclude<LockEcosystem, 'luarocks'>;
 
 /*
  * Components.
@@ -29,7 +30,7 @@ export function AddPackageForm({
   onDone
 }: {
   readonly api: DraftActionApi;
-  readonly source: LockEcosystem;
+  readonly source: Exclude<LockEcosystem, 'luarocks'>;
   readonly onDone: () => void;
 }) {
   const [name, setName] = useState('');
@@ -79,7 +80,7 @@ function PackageLookup({
   onDone
 }: {
   readonly name: string;
-  readonly source: LockEcosystem;
+  readonly source: FindableEcosystem;
   readonly api: DraftActionApi;
   readonly onDone: () => void;
 }) {
@@ -149,7 +150,7 @@ const actions = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap'});
 /** @sideEffect Requests registry metadata, reusing webR's off-thread catalog across lookups. */
 async function findPackage(
   queryClient: QueryClient,
-  source: LockEcosystem,
+  source: FindableEcosystem,
   name: string
 ): Promise<PackageListing> {
   if (source !== 'cran') {

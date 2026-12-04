@@ -14,14 +14,23 @@ type HighlightGrammar = {
   readonly name: string;
   readonly fenceTags: readonly string[];
   readonly load: () => Promise<typeof typeScriptGrammar>;
-  /** Python and Markdown terminators use backreferences that precompiled grammars erase. */
+  /** Some grammars use backreferences that precompiled grammars erase. */
   readonly loadPrecompiled: (() => Promise<typeof precompiledTypeScriptGrammar>) | undefined;
 };
 
 type EditingLanguage = {
-  readonly grammar: 'typescript' | 'python' | 'r' | 'markdown' | 'bibtex' | 'html' | 'css' | undefined;
+  readonly grammar:
+    | 'typescript'
+    | 'python'
+    | 'lua'
+    | 'r'
+    | 'markdown'
+    | 'bibtex'
+    | 'html'
+    | 'css'
+    | undefined;
   readonly documentation:
-    | {readonly grammar: 'typescript' | 'python' | 'r'; readonly fenceTags: readonly string[]}
+    | {readonly grammar: 'typescript' | 'python' | 'lua' | 'r'; readonly fenceTags: readonly string[]}
     | undefined;
   readonly completion: CompletionSourceMode | 'sql' | 'bibtex' | undefined;
   readonly actions: SymbolActions;
@@ -29,7 +38,7 @@ type EditingLanguage = {
   readonly prompt: string | undefined;
   readonly editorLabel: 'source' | 'sources' | 'html-shell' | 'css-shell';
   /** The example stays behind the live editor’s loading boundary. */
-  readonly firstExample: 'typescript-slider' | 'python-slider' | 'r-slider' | undefined;
+  readonly firstExample: 'typescript-slider' | 'python-slider' | 'lua-slider' | 'r-slider' | undefined;
   readonly canRunAndAdvance: true | undefined;
   readonly shouldDeferRecordedEngine: true | undefined;
   readonly canStopReader: true | undefined;
@@ -94,6 +103,29 @@ export const EDITING_LANGUAGES = {
       name: 'python',
       fenceTags: LANGUAGES.py.fenceTags,
       load: () => import('@shikijs/langs/python'),
+      loadPrecompiled: undefined
+    }
+  },
+  lua: {
+    editorLabel: 'source',
+    firstExample: 'lua-slider',
+    shouldDeferRecordedEngine: true,
+    canStopReader: true,
+    preloader: undefined,
+    canAddView: undefined,
+    grammar: 'lua',
+    documentation: {grammar: 'lua', fenceTags: LANGUAGES.lua.fenceTags},
+    completion: 'lua',
+    actions: 'symbols',
+    starter: 'imports',
+    prompt: CODE_PROMPT,
+    canRunAndAdvance: true,
+    hasLineNumbers: true,
+    shouldWrap: false,
+    highlight: {
+      name: 'lua',
+      fenceTags: LANGUAGES.lua.fenceTags,
+      load: () => import('@shikijs/langs/lua'),
       loadPrecompiled: undefined
     }
   },

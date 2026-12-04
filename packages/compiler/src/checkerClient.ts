@@ -394,24 +394,28 @@ function readLanguageOutcome(reply: Settlement, feature: LanguageFeature): Langu
   return {kind: 'crashed', message: `The checker answered a ${feature} question with something else.`};
 }
 
+const ANSWERABLE_BACKENDS = {
+  typescript: true,
+  python: true,
+  lua: true,
+  r: true,
+  sql: true
+} as const;
+
 /** Whether a checker answers `question`. */
 function checkIsAnswerable(question: LanguageQuestion): boolean {
   const cell = question.notebook.cells.find(candidate => candidate.name === question.cell);
   const backend =
     cell === undefined ? undefined : CHECKING_LANGUAGES[cell.language].features[question.feature];
-  switch (backend) {
-    case 'typescript':
-    case 'python':
-    case 'r':
-    case 'sql':
-      return true;
-    case 'r-editor':
-    case 'sqlCatalog':
-    case undefined:
-      return false;
-    default:
-      throw new Error(`Unknown question backend: ${String(backend satisfies never)}`);
+  if (backend === undefined || backend === 'r-editor' || backend === 'sqlCatalog') {
+    return false;
   }
+  const answerable: Readonly<Record<typeof backend, boolean>> = ANSWERABLE_BACKENDS;
+  const result = answerable[backend];
+  if (result === undefined) {
+    throw new Error(`Unknown question backend: ${String(backend)}`);
+  }
+  return result;
 }
 
 /** A resolver that threw fails its node's import, in the resolver's own words, rather than the check. */

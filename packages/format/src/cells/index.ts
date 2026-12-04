@@ -6,18 +6,30 @@ export {
   listSharedTypeNames,
   writeImportLine
 } from '#/cells/importLine.ts';
+export {
+  blankLuaImports,
+  checkIsLuaName,
+  listLuaCellImports,
+  listLuaExportPositions,
+  listLuaExports,
+  listLuaImports,
+  listLuaNotebookImports,
+  readLuaExports
+} from '#/cells/luaCells.ts';
 export {describeMissingNameImport, findMissingNameImport, readMissingName} from '#/cells/missingNames.ts';
 export {
-  computeNativeNotebookPath,
   listNativeImportedNames,
   listNativeImports,
   listPythonNotebookImports,
-  listRNotebookImports,
-  readNativeNotebookSpecifier,
-  RESERVED_WORKSPACES
+  listRNotebookImports
 } from '#/cells/nativeNotebookImports.ts';
 export type {NativeImportedName, NativeNotebookImport} from '#/cells/nativeNotebookImports.ts';
-export {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
+export {
+  checkIsNodeSpecifier,
+  computeNativeNotebookPath,
+  readNativeNotebookSpecifier,
+  RESERVED_WORKSPACES
+} from '#/cells/nodeSpecifier.ts';
 export {findPythonExportName, listPythonExports, readPythonExports} from '#/cells/pythonCells.ts';
 export {findShareDefinition} from '#/cells/shareDefinitions.ts';
 export {listRExportPositions, listRExports, R_ONLY, readRNameAt, SHARE_HINTS} from '#/cells/rCells.ts';

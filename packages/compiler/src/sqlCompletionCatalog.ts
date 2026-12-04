@@ -14,7 +14,7 @@ export type SqlCompletionName = {
   readonly name: string;
   readonly cellName: string;
   readonly exportName: string;
-  readonly kind: 'data' | 'sql' | 'ts' | 'py' | 'r';
+  readonly kind: 'data' | 'sql' | 'ts' | 'py' | 'r' | 'lua';
 };
 
 export type SqlCompletionTable = SqlCompletionName & {readonly columns: readonly ResultColumn[]};

@@ -26,7 +26,7 @@ type RuleContext = {
  * Constants.
  */
 
-const OWN_LANGUAGE_FOLDER = /(?:^|\/)(?:typescript|python|pythonChecker|r|sql)\//;
+const OWN_LANGUAGE_FOLDER = /(?:^|\/)(?:typescript|python|pythonChecker|r|sql|lua|luaChecker)\//;
 const TEST_SOURCE = /(?:\.(?:test|fixture)\.[cm]?[jt]sx?$|\/e2e\/|\/globalSetup\.[cm]?[jt]s$)/;
 const LANGUAGE_TABLES: ReadonlySet<string | undefined> = new Set([
   'LANGUAGES',

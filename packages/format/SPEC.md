@@ -197,6 +197,7 @@ A code cell is a fence whose attributes hold `#name`. Its language tag says what
 | `ts`, `typescript` | `ts`                       | `ts`              |
 | `python`, `py`     | `py`                       | `python`          |
 | `r`                | `r`                        | `r`               |
+| `lua`              | `lua`                      | `lua`             |
 | `sql`              | `sql`                      | `sql`             |
 | `csv`              | `data`                     | `csv`             |
 
@@ -238,12 +239,12 @@ export const a = 1;
 
 This cell keeps `[["width", "wide"]]`. Each language reads these attributes and keeps the rest:
 
-| Language         | Attributes it reads           |
-| ---------------- | ----------------------------- |
-| `ts`, `py`, `md` | `read`                        |
-| `data`           | `read`, `key`, `set`, `types` |
-| `sql`            | `read`, `columns`             |
-| `r`              | `read`, `shares`              |
+| Language                | Attributes it reads           |
+| ----------------------- | ----------------------------- |
+| `ts`, `py`, `lua`, `md` | `read`                        |
+| `data`                  | `read`, `key`, `set`, `types` |
+| `sql`                   | `read`, `columns`             |
+| `r`                     | `read`, `shares`              |
 
 So `columns=` on a TypeScript cell is kept, not read. A cell keeps its classes too, in order, such as
 `.wide` in `{#a .wide}`.
@@ -586,7 +587,7 @@ rlang = "1.1.6"
   - No two paths are equal ignoring ASCII case, and no path, ignoring ASCII case, is a folder
     another path needs, as `data/a` beside `data/a/b.csv`.
   - No two paths spell a folder differently, ignoring ASCII case.
-- `[npm]`, `[pypi]` and `[cran]` pin the packages cells import, by name.
+- `[npm]`, `[pypi]`, `[cran]` and `[luarocks]` pin the packages cells import, by name.
 - `[resolved.npm]` and `[resolved.cran]` pin what those packages depend on.
 - `[resolved.pypi]` records the complete Python environment, including direct pins, with every version
   and SHA-256. Exactly the direct distributions carry `root = true` and the same `closure_sha256`.
@@ -627,7 +628,7 @@ remains authoritative for dependency, marker and version validation under PEP 50
 A TOML syntax error reports the line TOML names. Every other lock error reports the lock fence's
 opening line.
 
-A writer writes `imports`, then `data`, then the ecosystems in the order `npm`, `pypi`, `cran`, then the
+A writer writes `imports`, then `data`, then the ecosystems in the order `npm`, `pypi`, `cran`, `luarocks`, then the
 `resolved` tables in the same order, then the kept tables. Top-level values that aren't tables,
 which TOML must put before any table, come first. It sorts entries by name, by Unicode code point
 once lowercased, then by code point, so the order never depends on the runtime's locale and `R6`

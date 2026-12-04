@@ -710,6 +710,26 @@ describe('createWorkerLane', () => {
 });
 
 describe('readLaneInputs', () => {
+  test('rejects lossy Lua projections before structured cloning', () => {
+    const read = (value: unknown) =>
+      readLaneInputs(
+        {
+          'cell.source': {language: 'typescript', values: {value}, code: {}}
+        },
+        'Lua'
+      );
+    const items = Object.assign([1], {extra: 'not an index'});
+    expect(() => read(items)).toThrow(/value.*non-index property extra.*record/);
+    expect(() =>
+      read(
+        new Map<number | string, string>([
+          [1, 'first'],
+          ['1', 'second']
+        ])
+      )
+    ).toThrow(/value.*Map keys collide.*unique text keys/);
+  });
+
   test("reads a signal's value, and leaves behind what can't cross, saying what it is and who reads it", () => {
     const count = signal(3);
     const inputs = untrack(() =>

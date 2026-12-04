@@ -1,0 +1,28 @@
+EmmyLua checker WebAssembly source and provenance
+
+The adapter in packages/compiler/scripts/emmylua/src/lib.rs is based on the
+lua-spike checker probe. Its Cargo.lock pins the complete Rust dependency graph.
+The analyzer and parser come from crates.io: emmylua_code_analysis 0.25.1
+(source revision 6f8b4246634aa24c140bd7abb78f0a3083d67e73) and
+emmylua_parser 0.29.1. The recipe also patches emmy_lsp_types 0.1.0. Their
+upstream repositories are https://github.com/CppCXY/emmylua-analyzer-rust
+and https://github.com/EmmyLuaLs/emmy_lsp_types. The patched crates are
+checked against their crates.io SHA-256 digests before extraction.
+The checked-in LuaCATS files under packages/compiler/scripts/emmylua/src define
+the trusted input and view modules supplied to the analyzer.
+
+The analyzer-wasm.patch adapts file URLs and the clock for wasm32. The build
+uses Rust 1.98.0 (commit 88d9e12ae178fab0fb5cc050a94da85685d449ea),
+wasm32-unknown-unknown, and wasm-bindgen-cli 0.2.130, without wasm-opt.
+The release profile strips debug information, and the recipe remaps build,
+Cargo home and Rust sysroot paths in the compiled module. It uses an exclusive,
+fixed build directory so Cargo's path-derived crate identifiers remain stable.
+Generated declaration lint-disable headers are removed before copying or comparing.
+
+Build: bash packages/compiler/scripts/emmylua/build.sh
+Compare a fresh build: bash packages/compiler/scripts/emmylua/build.sh --check
+The recipe fetches pinned crates and Cargo dependencies and requires their
+network availability.
+
+The adjacent licenses preserve the upstream MIT notices for the analyzer and
+emmy_lsp_types. Cargo.lock records the other dependencies in the Wasm module.

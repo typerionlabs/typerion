@@ -128,6 +128,7 @@ function writeLanguageAttributes(cell: Cell): readonly Attribute[] {
       return writeRAttributes(cell);
     case 'ts':
     case 'py':
+    case 'lua':
     case 'md':
       return [];
     default: {

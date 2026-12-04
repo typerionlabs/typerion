@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "560e22eaffedcd6de77930388a4c0ac7dc9ef64a3b1b3ddb729ae95a2a7d815d",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "notebookHash": "68052866dbfc371e32ccaf0df13353edc583650df13dc55de87bf3921bac4ac1",
+  "frameCssHash": "dd33118c44be84b957c811d30eb9ffb88a30918603493a985dc2860034ca055c",
   "cells": [
     [
       "days",
@@ -190,12 +190,12 @@
               }
             ],
             "appearances": {
-              "light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
-              "dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
-              "more-light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
-              "more-dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
-              "forced-light": "767c9c2b3a0b3f1fa78fc3764faa9cf5c602b758e7b1c747c8693f36d9264ecf",
-              "forced-dark": "92a14c1dca2bc0a494a76ac156bb870b000d3245c4aa312c6b9748d9f166e69b"
+              "light": "3383004c9c4ed88afb5c5a1e0b61d54df43c8ef9137ef7ababcded97ebc8c4c0",
+              "dark": "e0ec86e426746d90faeb19a51dc2c4a0399b1881a5d192a4a204f77bb7d68b2e",
+              "more-light": "3383004c9c4ed88afb5c5a1e0b61d54df43c8ef9137ef7ababcded97ebc8c4c0",
+              "more-dark": "e0ec86e426746d90faeb19a51dc2c4a0399b1881a5d192a4a204f77bb7d68b2e",
+              "forced-light": "f37101fbb566fda4e736c3a9dd8bab2688597053a7fb6779ea3fbbd97a25ff5b",
+              "forced-dark": "d706a8ed117d4fd82cbbe182f5ff0642b49b881d7a7e8a622cd4e2994303c1e1"
             },
             "eligibility": {
               "isEligible": false,
@@ -282,12 +282,12 @@
               }
             ],
             "appearances": {
-              "light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
-              "dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
-              "more-light": "764bfc93ea2908d0dcae9bfe9ff9909f8296c8b9727b52ba674c851fa6759070",
-              "more-dark": "41e24a9b747d1d78b0e54f31d873be205c9c230854d9cc5d6582b12302316847",
-              "forced-light": "767c9c2b3a0b3f1fa78fc3764faa9cf5c602b758e7b1c747c8693f36d9264ecf",
-              "forced-dark": "92a14c1dca2bc0a494a76ac156bb870b000d3245c4aa312c6b9748d9f166e69b"
+              "light": "3383004c9c4ed88afb5c5a1e0b61d54df43c8ef9137ef7ababcded97ebc8c4c0",
+              "dark": "e0ec86e426746d90faeb19a51dc2c4a0399b1881a5d192a4a204f77bb7d68b2e",
+              "more-light": "3383004c9c4ed88afb5c5a1e0b61d54df43c8ef9137ef7ababcded97ebc8c4c0",
+              "more-dark": "e0ec86e426746d90faeb19a51dc2c4a0399b1881a5d192a4a204f77bb7d68b2e",
+              "forced-light": "f37101fbb566fda4e736c3a9dd8bab2688597053a7fb6779ea3fbbd97a25ff5b",
+              "forced-dark": "d706a8ed117d4fd82cbbe182f5ff0642b49b881d7a7e8a622cd4e2994303c1e1"
             },
             "eligibility": {
               "isEligible": false,
@@ -646,6 +646,31 @@
       }
     ],
     [
+      "lua-picked",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "365 picked days"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "pickedDays",
+            "preview": "365"
+          },
+          {
+            "name": "warmest",
+            "preview": "{day: \"2025-07-16\", rain: 0, high: 33.2, kind: \"clear\"}",
+            "isExpandable": true
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
       "between",
       {
         "logs": [],
@@ -780,12 +805,12 @@
               }
             ],
             "appearances": {
-              "light": "f379d204535a5512e34d1768127d70eba613749e0d352870b327caceb08744bb",
-              "dark": "c3b3146a227b70d33337a757a35c5c1f3cc4e6a47b74d2bc824c25e2b4fde5d5",
-              "more-light": "f379d204535a5512e34d1768127d70eba613749e0d352870b327caceb08744bb",
-              "more-dark": "c3b3146a227b70d33337a757a35c5c1f3cc4e6a47b74d2bc824c25e2b4fde5d5",
-              "forced-light": "9ae8cb8c2075024f05beb52b1020f4050c08b9429805d5a6c4389b79ca9fedd4",
-              "forced-dark": "1046e6a6fe1ffd64ee4ac77d7f8bc45de5c85ab03af8854242f2dc380f7d4c31"
+              "light": "6a307503d9c4ba109a8bdefa523f9299e6b24c8ff91e83709790fef7be2ac7d4",
+              "dark": "9453e3cbf05e46ebda75c34af62b3cee210b39c645fdc2bcbe4048aae8763d11",
+              "more-light": "6a307503d9c4ba109a8bdefa523f9299e6b24c8ff91e83709790fef7be2ac7d4",
+              "more-dark": "9453e3cbf05e46ebda75c34af62b3cee210b39c645fdc2bcbe4048aae8763d11",
+              "forced-light": "3cd05fe9fd302927256914b5ccda96ca9ddca14f01d5191f39caca491da16896",
+              "forced-dark": "6952fef9f32f2bc0018f0ba3672d16203534aa1125a795dc09a499f9fca9bca4"
             },
             "eligibility": {
               "isEligible": false,
@@ -989,12 +1014,12 @@
               }
             ],
             "appearances": {
-              "light": "a9ebe39cfd2abdfa343fee4a18314e14380446b901870d7e43d8a6c9af8997f0",
-              "dark": "dddf12ffaa3e6c873f2987affeb87ec7a96c9b688355df7e602836725dcb9367",
-              "more-light": "a9ebe39cfd2abdfa343fee4a18314e14380446b901870d7e43d8a6c9af8997f0",
-              "more-dark": "dddf12ffaa3e6c873f2987affeb87ec7a96c9b688355df7e602836725dcb9367",
-              "forced-light": "102d19aca6858cdf0eb4111b99137ab026bbeaeac2cb89078a875a039911d4f9",
-              "forced-dark": "58cd635e1a547c27c1317872bee95b86d507cd6869c1d4c71c6119bd4b6b4c55"
+              "light": "37f34ca12300e57c5cc69ef0100ac9bf56ddb35e3f7435b1c203ad60f684974e",
+              "dark": "c01a90506b4320564e7c607ef8a47e64876f8eae28fb527dd4335a33dbe5c74f",
+              "more-light": "37f34ca12300e57c5cc69ef0100ac9bf56ddb35e3f7435b1c203ad60f684974e",
+              "more-dark": "c01a90506b4320564e7c607ef8a47e64876f8eae28fb527dd4335a33dbe5c74f",
+              "forced-light": "b97e3201c052493de867a9a42a9ed3e801eae06a97a879a77f8cd260beb73c4f",
+              "forced-dark": "317861e747e8efd394ceddff2d4bdae1d74df687d65264ca0a5c2e53faeb2fb5"
             },
             "eligibility": {
               "isEligible": false,
@@ -1224,7 +1249,7 @@
           "kind": "figure",
           "hash": "c7b5ebbde2d3b1a3d4e895f2c8c89c06a9621da4aea1493f900ef3172c751cc8",
           "image": {
-            "hash": "4ebde724fccbd87be1e711b0068f01a93f6b6afbfeca46bb024a9fd316f5a2a9",
+            "hash": "35a93b476739fad9a9ce12e753640b9b386db56a331ad19cd7f76b26f00d9ccc",
             "description": "Seattle's rain against its high, each day of 2025 by kind. scatter chart of Rain (mm) by High (°C)"
           }
         }
@@ -1452,12 +1477,12 @@
               }
             ],
             "appearances": {
-              "light": "d7ac0c6365ffab71a6d8b11625f6a5916b70d98051c5b4bec634eb2f7d63fbca",
-              "dark": "d95fc6fd8e31c00c7d9ab57361252c3a95733d309e138d043734d0b419f029b0",
-              "more-light": "d7ac0c6365ffab71a6d8b11625f6a5916b70d98051c5b4bec634eb2f7d63fbca",
-              "more-dark": "d95fc6fd8e31c00c7d9ab57361252c3a95733d309e138d043734d0b419f029b0",
-              "forced-light": "52f398eda49158dff8c3869da7893c36198afb0bd32ba75bb72e3353f2a4c36d",
-              "forced-dark": "3dcc8bf38baab4c44fac85d51698f46da0be7c90328077ee19f14873e837b206"
+              "light": "b9c6849056bef10bdd1b2839d79b147dbd27e1659fb752604a226f3265ce30e6",
+              "dark": "962eacb6a4df68262ac9c01b764d4307d412c3d7b0df78fc9a9d904549edc1eb",
+              "more-light": "b9c6849056bef10bdd1b2839d79b147dbd27e1659fb752604a226f3265ce30e6",
+              "more-dark": "962eacb6a4df68262ac9c01b764d4307d412c3d7b0df78fc9a9d904549edc1eb",
+              "forced-light": "0cfb0576286b21da44ea3cfa7062f7664a888b1cac5b43f5a8a58e8e6f61adf6",
+              "forced-dark": "592137861a012ecbe950f3802132cca35c40a6bc0b0b3a8842b2fa37762144ec"
             },
             "eligibility": {
               "isEligible": false,
@@ -1727,12 +1752,12 @@
               }
             ],
             "appearances": {
-              "light": "29877c708cde7636fc700c0b6ef4ffc8b5c4ba05face66b946de8e94b466d64f",
-              "dark": "25965663a17c4c26a30613681bcb96ee9f52386b37e149fbe837a2c705a798c8",
-              "more-light": "29877c708cde7636fc700c0b6ef4ffc8b5c4ba05face66b946de8e94b466d64f",
-              "more-dark": "25965663a17c4c26a30613681bcb96ee9f52386b37e149fbe837a2c705a798c8",
-              "forced-light": "a1cb9ef160df3a54993695e07701df08d9430d988578cf04dc93329f6bd1af00",
-              "forced-dark": "44875844a02b1f126dd128dcd3daed9eb82255888baa39fad719684661004146"
+              "light": "f1abc7dd84f21404e7e50aa15175ecb0454eddf34c497feec1b28eb4ca97c744",
+              "dark": "e518cca969749b79f6df754dbdbd95a7caf50ba2ecfbdfc3ce7f620c26a0a2a3",
+              "more-light": "f1abc7dd84f21404e7e50aa15175ecb0454eddf34c497feec1b28eb4ca97c744",
+              "more-dark": "e518cca969749b79f6df754dbdbd95a7caf50ba2ecfbdfc3ce7f620c26a0a2a3",
+              "forced-light": "23be4983db1649cafc6f6d409fef17d9520afc16143033f9f793ec77eda52d2a",
+              "forced-dark": "ded8b5778aadfc494a54dbcba8336ed8a94feb32e8dd72c34a7f9831b1b1e568"
             },
             "eligibility": {
               "isEligible": false,
@@ -1790,12 +1815,12 @@
               }
             ],
             "appearances": {
-              "light": "29877c708cde7636fc700c0b6ef4ffc8b5c4ba05face66b946de8e94b466d64f",
-              "dark": "25965663a17c4c26a30613681bcb96ee9f52386b37e149fbe837a2c705a798c8",
-              "more-light": "29877c708cde7636fc700c0b6ef4ffc8b5c4ba05face66b946de8e94b466d64f",
-              "more-dark": "25965663a17c4c26a30613681bcb96ee9f52386b37e149fbe837a2c705a798c8",
-              "forced-light": "a1cb9ef160df3a54993695e07701df08d9430d988578cf04dc93329f6bd1af00",
-              "forced-dark": "44875844a02b1f126dd128dcd3daed9eb82255888baa39fad719684661004146"
+              "light": "f1abc7dd84f21404e7e50aa15175ecb0454eddf34c497feec1b28eb4ca97c744",
+              "dark": "e518cca969749b79f6df754dbdbd95a7caf50ba2ecfbdfc3ce7f620c26a0a2a3",
+              "more-light": "f1abc7dd84f21404e7e50aa15175ecb0454eddf34c497feec1b28eb4ca97c744",
+              "more-dark": "e518cca969749b79f6df754dbdbd95a7caf50ba2ecfbdfc3ce7f620c26a0a2a3",
+              "forced-light": "23be4983db1649cafc6f6d409fef17d9520afc16143033f9f793ec77eda52d2a",
+              "forced-dark": "ded8b5778aadfc494a54dbcba8336ed8a94feb32e8dd72c34a7f9831b1b1e568"
             },
             "eligibility": {
               "isEligible": false,
@@ -2015,7 +2040,7 @@
           "kind": "figure",
           "hash": "e8b615f3fdd9be94dd3d1d2041e2af406f287cb845765df53b6066874a0cb2a5",
           "image": {
-            "hash": "85b305da5b21ea8f3e755876186ee621a7934ac7ba5915e02b8fe7efafbb361c",
+            "hash": "c19ca8b32ce2c10f590e6fc446ab534c16aaa9d6ed14aed947709de961ac05d0",
             "description": "Seattle's rain against its high, each day of 2025, drawn with Plotly"
           }
         }
@@ -2210,7 +2235,7 @@
           "kind": "figure",
           "hash": "b9ac5714dac79f346b6c069f90478ecf9cedb95452a3338898fba53fda15a2b2",
           "image": {
-            "hash": "c43f8b2da58bc6e412c3f94f8f920183544fda63aa517a3066f1ea86cde83536",
+            "hash": "2b028a2a3deb64c72ce0def4637115b764b9740f626de13cf25067e86a0646a2",
             "description": "Seattle's daily high through 2025, drawn with ggplot2 and ggplotly"
           }
         }

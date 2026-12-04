@@ -19,8 +19,8 @@ and computed access. Language tables and language-owned folders are exempt. Use 
 predicates for text, data, compiled, query and worker roles. Genuine variant dispatch uses an
 exhaustive switch with a `never` check.
 
-The runtime's cross-language value check exercises all twelve directed pairs of TypeScript,
-Python, R and SQL, including rows, numbers, booleans, Unicode and missing values. Each consumer
+The runtime's cross-language value check exercises all twenty directed pairs of TypeScript,
+Python, R, SQL and Lua, including rows, numbers, booleans, Unicode and missing values. Each consumer
 computes in its own language before the result is checked.
 
 ## SQL references
@@ -56,6 +56,37 @@ sources.
 
 The exact source pin and the reproducible-refresh follow-up are recorded in
 [`packages/compiler/src/vendor/ty/SOURCE`](../packages/compiler/src/vendor/ty/SOURCE).
+
+## Lua
+
+Lua cells run Lua 5.4 and return a table of exports.
+Read cells with `require("cell.name")`, displays with `require("typerion.view")`, controls with
+`require("typerion.input")`, and value helpers with `require("value")`.
+The wasmoon 1.16.0 runtime and EmmyLua 0.25.1 checker load only for notebooks with Lua cells.
+
+| Value              | Crossing rule                                                                                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Empty table        | `{}` is a record; `value.array()` or `__jsontype = "array"` marks an empty array.                                                                                                        |
+| Missing and null   | Missing keys stay absent; explicit nulls use the truthy `value.null` singleton, not `nil`.                                                                                               |
+| Null checks        | `value.isnull(x)` accepts absent values and explicit nulls without confusing `false`.                                                                                                    |
+| Integers           | Native signed 64-bit integers become JavaScript numbers when safe and `bigint` otherwise; wider input integers fail with a decimal-text remedy.                                          |
+| Floats             | Binary64 preserves `-0`, NaN and infinities; unsafe integral JavaScript numbers remain floats rather than being cast to Lua integers.                                                    |
+| Array holes        | Internal `nil` slots become null; marked `table.pack` arrays retain trailing slots through `n`.                                                                                          |
+| Text and binary    | Valid UTF-8 stays exact, including NUL and non-BMP text; invalid UTF-8 or unpaired UTF-16 surrogates fail, and `value.bytes` explicitly carries binary.                                  |
+| Dates              | `value.date` states epoch milliseconds; invalid or out-of-range dates become null, and JavaScript Date truncates sub-millisecond precision.                                              |
+| Schema-tagged rows | `value.rows` retains column metadata, including empty rows, while rows remain ordinary iterable arrays.                                                                                  |
+| Other collections  | Numeric typed arrays project to arrays, sets to arrays, and maps to text-keyed records; constructor identity is not preserved and colliding projected keys fail.                         |
+| Owned files        | Uploaded files expose `name`, `size`, `type` and a worker-local `path` for `io.open`; returning the value restores the owned File, not a record that resembles one.                      |
+| Unsupported values | Functions stay Lua-only; custom objects, cycles, symbol/non-enumerable record keys, extra array properties and mixed array/record keys fail with the value path and a plain-data remedy. |
+
+Shared types come from ordinary code and LuaCATS annotations, with `unknown` for unrepresentable types,
+not a `shares` attribute.
+Diagnostics, hover, completion, definitions, references and rename use the native analyzer across cells.
+Statically resolved quoted and computed keys participate in rename; unsafe dynamic keys and collisions
+refuse the whole edit.
+Completion details are already present, and signature help is explicitly absent from the capability table.
+The pinned source, licenses and reproducible checker recipe are recorded in
+[`packages/compiler/src/vendor/emmylua/SOURCE`](../packages/compiler/src/vendor/emmylua/SOURCE).
 
 ## R shared types
 
