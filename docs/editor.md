@@ -85,6 +85,8 @@ saved reader so creation-only wrappers keep that handoff. It never reopens the k
 behind a skeleton. Existing notebooks still use their cached heading and cells,
 or placeholders while their content is unknown. Known pending titles and descriptions use the
 editable fields' line boxes, padding and borders. An uncached title cannot reserve unknown wrapping.
+Known-empty headings paint the editable fields' placeholders in their muted color from the first
+frame. A title-only list entry does not establish whether the description is empty.
 The live code editor resolves its initial line metrics before first paint, so line numbers do not
 drop into the content padding a frame later.
 
