@@ -8,10 +8,12 @@ import type {CellEdit, CellSpan, DefinitionTarget, ReferencesAnswer} from '@type
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import {findShareDefinition, readRNameAt} from '@typerionlabs/format/cells';
+import {LANGUAGES, isCodeCell} from '@typerionlabs/format/languages';
 import type {RAnswer, RQuestion} from '@typerionlabs/runtime';
 
 import {createEditHistoryGroup} from '#/editHistory.ts';
 import type {EditHistoryGroup} from '#/editHistory.ts';
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {
   computeFrameCompletions,
   mergeFrameCompletions,
@@ -103,16 +105,6 @@ const DECLARED_ELSEWHERE = 'This is defined in a package’s or the language’s
 
 const NO_REFERENCES = 'There’s no name here to find references to.';
 
-/** Each kind of cell as an import specifier's list names it. */
-const LANGUAGE_NAMES: Readonly<Record<Cell['language'], string>> = {
-  ts: 'TypeScript',
-  py: 'Python',
-  r: 'R',
-  sql: 'SQL',
-  data: 'Data',
-  md: 'Text'
-};
-
 /** The modules every notebook may import, as an import specifier's list names them. */
 const BUILT_IN_SPECIFIERS: readonly ImportableSpecifier[] = Object.keys(listBuiltInExports()).map(
   specifier => ({specifier, detail: 'built-in'})
@@ -187,7 +179,9 @@ export function createNotebookLanguage(
     const readName = (): string => readPage().readCellName(cellId) ?? cellId;
     const checkIsRCell = (): boolean => {
       const cellName = readName();
-      return readNotebook().cells.some(cell => cell.name === cellName && cell.language === 'r');
+      return readNotebook().cells.some(
+        cell => cell.name === cellName && EDITING_LANGUAGES[cell.language].completion === 'r'
+      );
     };
     // R has no checker, so these ask R itself about the cell as it last ran.
     const askR = (feature: Feature, question: RQuestion): Promise<RAnswer | undefined> =>
@@ -232,7 +226,9 @@ export function createNotebookLanguage(
       }
       const binding = readFrameBinding(source, context.target, cell.language, cell.name);
       const recorded = readPage().readFrameColumns?.(binding.cellName, binding.exportName);
-      const columns = recorded ?? (cell.language === 'r' ? await readRFrameColumns(context) : undefined);
+      const columns =
+        recorded ??
+        (EDITING_LANGUAGES[cell.language].completion === 'r' ? await readRFrameColumns(context) : undefined);
       return columns === undefined
         ? undefined
         : computeFrameCompletions(source, offset, cell.language, context, columns);
@@ -443,8 +439,8 @@ function listImportableSpecifiers(notebook: Notebook, cellName: string): readonl
   const index = notebook.cells.findIndex(cell => cell.name === cellName);
   const cells = notebook.cells
     .slice(0, Math.max(index, 0))
-    .filter(cell => cell.language !== 'md')
-    .map(cell => ({specifier: `cell:${cell.name}`, detail: LANGUAGE_NAMES[cell.language]}));
+    .filter(isCodeCell)
+    .map(cell => ({specifier: `cell:${cell.name}`, detail: LANGUAGES[cell.language].name}));
   return [...cells, ...BUILT_IN_SPECIFIERS];
 }
 
@@ -480,7 +476,8 @@ function readCellSource(notebook: Notebook, cellName: string): string | undefine
 }
 
 function isFrameCell(cell: Cell | undefined): cell is Extract<Cell, {language: 'r' | 'py'}> {
-  return cell?.language === 'r' || cell?.language === 'py';
+  const completion = cell === undefined ? undefined : EDITING_LANGUAGES[cell.language].completion;
+  return completion === 'r' || completion === 'python';
 }
 
 function computeDefinitionHover(

@@ -6,6 +6,7 @@ import {link} from '@typerionlabs/ui/recipes';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 import type {ReadCodeLanguage} from '#/types/readCode.ts';
 import {css} from '#styled-system/css/index.js';
@@ -28,21 +29,11 @@ const TASK_CHECKBOX_MARK = renderToStaticMarkup(
     createElement(Icon, {glyph: checkGlyph, className: `${TASK_CHECKBOX_MARK_CLASS} task-list-mark`})
   )
 );
-const CODE_LANGUAGES: Readonly<Record<string, ReadCodeLanguage>> = {
-  ts: 'ts',
-  typescript: 'ts',
-  js: 'ts',
-  javascript: 'ts',
-  py: 'py',
-  python: 'py',
-  r: 'r',
-  sql: 'sql',
-  md: 'md',
-  markdown: 'md',
-  csv: 'data',
-  html: 'html',
-  css: 'css'
-};
+const CODE_LANGUAGES = Object.fromEntries(
+  Object.entries(EDITING_LANGUAGES).flatMap(([language, {highlight}]) =>
+    highlight === undefined ? [] : highlight.fenceTags.map(tag => [tag, language])
+  )
+) as Readonly<Record<string, ReadCodeLanguage>>;
 
 /*
  * Helpers.

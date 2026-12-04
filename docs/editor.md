@@ -30,6 +30,17 @@ stay in place. Keyboard order follows the visible order.
 Tools, mode and the primary action use `pageBar.groupGap` between groups, twice `pageBar.gap` within
 groups. Pending and loaded headers share that geometry and the existing narrow overflow menu.
 
+## Language capabilities
+
+`EDITING_LANGUAGES` is complete over cell languages and the embedded BibTeX, HTML and CSS editors.
+Each row declares grammar, completion, symbol actions, starter, prompt, wrapping, line numbers and
+Run-and-advance support. Documentation and source highlighting use the same rows. An unavailable
+grammar or feature is explicitly `undefined`.
+
+Grammar identifiers keep CodeMirror behind the editor's existing on-demand import. Source grammar
+loaders stay lazy, and Python and Markdown use original patterns to retain their closing-delimiter
+backreferences. Their precompiled patterns cannot preserve those matches.
+
 ## Keyboard shortcuts
 
 The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each notebook's menu.

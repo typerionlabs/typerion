@@ -4,9 +4,9 @@ import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} fro
 import type {KeyboardEvent as ReactKeyboardEvent, ReactNode} from 'react';
 import {flushSync} from 'react-dom';
 
-import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {EDITOR_EXIT_HINT, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {computeExampleSelection, readFirstCellExample} from '#/firstCellExample.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
@@ -202,8 +202,10 @@ function EditorStandIn({
   label: string;
   language: CellEditorLanguage;
 }) {
-  const lineNumbers = language === 'md' ? undefined : source.split('\n').map((_, index) => index + 1);
-  const prompt = source === '' ? EDITOR_PROMPTS[language] : undefined;
+  const lineNumbers = EDITING_LANGUAGES[language].hasLineNumbers
+    ? source.split('\n').map((_, index) => index + 1)
+    : undefined;
+  const prompt = source === '' ? EDITING_LANGUAGES[language].prompt : undefined;
   return (
     <div className={standIn}>
       {lineNumbers !== undefined && (

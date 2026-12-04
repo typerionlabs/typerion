@@ -1,5 +1,6 @@
 import type {GrammarState, HighlighterCore, ThemeRegistration, ThemedToken} from '@shikijs/core';
 
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import type {ReadCodeLanguage} from '#/types/readCode.ts';
 import {token} from '#styled-system/tokens/index.js';
 
@@ -42,52 +43,6 @@ const THEME: ThemeRegistration = {
 };
 
 /**
- * Static patterns stay precompiled to avoid blocking input while TypeScript's grammar compiles.
- * Python's quote and Markdown's fence terminators refer back to their opening match. Their precompiled
- * grammars erase those references, so these two must compile from the original patterns.
- */
-const LANGUAGES = {
-  ts: {
-    name: 'typescript',
-    loadPrecompiled: () => import('@shikijs/langs-precompiled/typescript'),
-    load: () => import('@shikijs/langs/typescript')
-  },
-  py: {
-    name: 'python',
-    load: () => import('@shikijs/langs/python')
-  },
-  r: {
-    name: 'r',
-    loadPrecompiled: () => import('@shikijs/langs-precompiled/r'),
-    load: () => import('@shikijs/langs/r')
-  },
-  sql: {
-    name: 'sql',
-    loadPrecompiled: () => import('@shikijs/langs-precompiled/sql'),
-    load: () => import('@shikijs/langs/sql')
-  },
-  md: {
-    name: 'markdown',
-    load: () => import('@shikijs/langs/markdown')
-  },
-  data: {
-    name: 'csv',
-    loadPrecompiled: () => import('@shikijs/langs-precompiled/csv'),
-    load: () => import('@shikijs/langs/csv')
-  },
-  html: {
-    name: 'html',
-    loadPrecompiled: () => import('@shikijs/langs-precompiled/html'),
-    load: () => import('@shikijs/langs/html')
-  },
-  css: {
-    name: 'css',
-    loadPrecompiled: () => import('@shikijs/langs-precompiled/css'),
-    load: () => import('@shikijs/langs/css')
-  }
-} as const;
-
-/**
  * How long one task tokenizes before it hands the main thread back, so a long block, or several reaching
  * the screen at once, never holds a phone's input for long. A line is the smallest step.
  */
@@ -99,8 +54,8 @@ const LINE_SEPARATOR = /\r?\n/g;
 // One engine, one theme and this finite set of grammars. No cells or tokenized source stay in the cache.
 const cache: {
   highlighter?: Promise<HighlighterCore>;
-  languages: Partial<Record<ReadCodeLanguage, Promise<void>>>;
-} = {languages: {}};
+  readonly languages: Map<ReadCodeLanguage, Promise<void>>;
+} = {languages: new Map()};
 
 /*
  * Functions.
@@ -119,11 +74,16 @@ export async function highlightReadCode(
   if (signal.aborted) {
     return undefined;
   }
-  const grammar = LANGUAGES[language];
-  cache.languages[language] ??= highlighter.loadLanguage(
-    'loadPrecompiled' in grammar && checkCanReadPrecompiled() ? grammar.loadPrecompiled() : grammar.load()
-  );
-  await cache.languages[language];
+  const grammar = EDITING_LANGUAGES[language].highlight;
+  const loading =
+    cache.languages.get(language) ??
+    highlighter.loadLanguage(
+      grammar.loadPrecompiled !== undefined && checkCanReadPrecompiled()
+        ? grammar.loadPrecompiled()
+        : grammar.load()
+    );
+  cache.languages.set(language, loading);
+  await loading;
   return tokenizeInTasks(highlighter, source, grammar.name, signal);
 }
 

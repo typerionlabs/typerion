@@ -8,6 +8,7 @@ import {pythonLanguage} from '@codemirror/lang-python';
 import {highlightCode} from '@lezer/highlight';
 import type {Highlighter} from '@lezer/highlight';
 
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {rLanguage} from '#/rLanguage.ts';
 
 /*
@@ -28,6 +29,10 @@ type DocBlock =
  */
 
 const FENCE = /^```(\w*)\s*$/;
+
+const DOCUMENTATION_LANGUAGES = Object.values(EDITING_LANGUAGES).flatMap(({documentation}) =>
+  documentation === undefined ? [] : [documentation]
+);
 
 /**
  * Inline code, strong, emphasis and links. Underscore emphasis must stand apart from words, so names like
@@ -214,20 +219,21 @@ function renderCode(code: string, language: string, highlighter: Highlighter): H
 }
 
 function readCodeParser(language: string) {
-  switch (language.toLowerCase()) {
+  const normalized = language.toLowerCase();
+  const grammar = DOCUMENTATION_LANGUAGES.find(entry =>
+    entry.fenceTags.some(tag => tag === normalized)
+  )?.grammar;
+  switch (grammar) {
     case 'r':
       return rLanguage.parser;
-    case 'py':
     case 'python':
       return pythonLanguage.parser;
-    case '':
-    case 'ts':
     case 'typescript':
-    case 'js':
-    case 'javascript':
       return typescriptLanguage.parser;
-    default:
+    case undefined:
       return undefined;
+    default:
+      throw new Error(`Unknown documentation grammar: ${String(grammar satisfies never)}`);
   }
 }
 

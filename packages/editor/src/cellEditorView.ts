@@ -39,11 +39,11 @@ import {getHotkeyManager} from '@tanstack/react-hotkeys';
 import type {CellLanguage} from '@typerionlabs/format';
 
 import {completeBibtex} from '#/bibtexCompletion.ts';
-import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
 import {CHECK_DELAY_MS} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource, noteCompletionSource} from '#/citationCompletion.ts';
 import {createDiagnosticText} from '#/DiagnosticText.tsx';
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {STANDARD_EDITOR_KEYMAP} from '#/editorKeymap.ts';
 import {UNUSED_MARK_CLASS, editorTheme, highlightStyle} from '#/editorTheme.ts';
@@ -61,7 +61,7 @@ import {QUIET_REVEAL_USER_EVENT, signatureHelp, SOURCE_INSTALL_USER_EVENT} from 
 import {sqlCompletionSource} from '#/sqlCompletion.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
 import {symbolRename} from '#/symbolRename.ts';
-import type {Announce, CellLanguageService, CompletionSourceMode} from '#/types/language.ts';
+import type {Announce, CellLanguageService} from '#/types/language.ts';
 import type {CellEditorLinks, CellSourceView, CitationSources} from '#/types/source.ts';
 import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
 import type {VimEntry} from '#/vimCells.ts';
@@ -102,18 +102,6 @@ type BibtexState = {
  */
 
 const PYTHON_INDENT = '    ';
-const RUN_AND_ADVANCE_LANGUAGES: Readonly<Partial<Record<CellEditorLanguage, true>>> = {
-  ts: true,
-  py: true,
-  r: true,
-  sql: true
-};
-const SOURCE_MODES: Readonly<Partial<Record<CellEditorLanguage, CompletionSourceMode>>> = {
-  ts: 'typescript',
-  py: 'python',
-  r: 'r',
-  md: 'markdown'
-};
 
 /** Matches CodeMirror's escape hatch while language and Vim handlers consume Escape first. */
 const TAB_ESCAPE_MS = 2_000;
@@ -174,7 +162,7 @@ export function createCellEditorView(options: {
   const {parent, source, label, language, keyBindings, onSourceChange, onRun, languageService, citations} =
     options;
   const labelCompartment = new Compartment();
-  const prompt = EDITOR_PROMPTS[language];
+  const prompt = EDITING_LANGUAGES[language].prompt;
   const keyBindingsCompartment = new Compartment();
   const historyCompartment = new Compartment();
   let appliedKeyBindings = keyBindings;
@@ -225,7 +213,7 @@ export function createCellEditorView(options: {
       });
       refreshDiagnostics();
     }
-    if (language !== 'py') {
+    if (EDITING_LANGUAGES[language].grammar !== 'python') {
       return;
     }
     const line = update.state.doc.lineAt(update.state.selection.main.head).number;
@@ -262,8 +250,8 @@ export function createCellEditorView(options: {
     state: EditorState.create({
       doc: source,
       extensions: [
-        language === 'md' ? [] : lineNumbers(),
-        language === 'md' || language === 'bibtex' ? EditorView.lineWrapping : [],
+        EDITING_LANGUAGES[language].hasLineNumbers ? lineNumbers() : [],
+        EDITING_LANGUAGES[language].shouldWrap ? EditorView.lineWrapping : [],
         prompt === undefined ? [] : placeholder(prompt),
         historyCompartment.of(history()),
         linkedHistory(),
@@ -374,7 +362,7 @@ export function createCellEditorView(options: {
   };
   view.scrollDOM.addEventListener('click', focusBelowSource);
   const runAndAdvance =
-    options.onRunAndAdvance === undefined || !RUN_AND_ADVANCE_LANGUAGES[language]
+    options.onRunAndAdvance === undefined || !EDITING_LANGUAGES[language].canRunAndAdvance
       ? undefined
       : getHotkeyManager().register(
           SHORTCUTS.advance.keys[0],
@@ -529,38 +517,35 @@ function computeLanguageFeatures(
 ): Extension {
   const citationSources =
     citations === undefined ? [] : [citationCompletionSource(citations), noteCompletionSource(citations)];
-  const proseSources = language === 'md' ? [...citationSources, completeLatexCommand] : [];
-  if (language === 'bibtex') {
+  const {completion, actions} = EDITING_LANGUAGES[language];
+  const proseSources = completion === 'markdown' ? [...citationSources, completeLatexCommand] : [];
+  if (completion === 'bibtex') {
     return autocompletion({defaultKeymap: false, override: [completeBibtex]});
   }
   if (service === undefined) {
     return proseSources.length === 0 ? [] : autocompletion({defaultKeymap: false, override: proseSources});
   }
   // A query's completions come from its tables' catalog, and its calls have no signatures to show.
-  if (language === 'sql') {
+  if (completion === 'sql') {
     return [
       autocompletion({defaultKeymap: false, override: [sqlCompletionSource(service, highlightStyle)]}),
       languageHover(service, highlightStyle, announce, 'symbols'),
       cursorHover(service, highlightStyle, announce, 'symbols'),
-      goToDefinition(service, announce),
-      computeSymbolEditing('symbols', service, announce)
+      computeSymbolFeatures('symbols', service, announce)
     ];
   }
-  const sourceMode = SOURCE_MODES[language];
-  if (sourceMode === undefined) {
+  if (completion === undefined) {
     return [];
   }
-  const actions = computeSymbolActions(language);
   return [
     autocompletion({
       defaultKeymap: false,
-      override: [...proseSources, ...languageCompletionSources(service, highlightStyle, sourceMode, announce)]
+      override: [...proseSources, ...languageCompletionSources(service, highlightStyle, completion, announce)]
     }),
     languageHover(service, highlightStyle, announce, actions),
     cursorHover(service, highlightStyle, announce, actions),
     signatureHelp(service, highlightStyle, announce),
-    actions === 'docs-only' ? [] : goToDefinition(service, announce),
-    computeSymbolEditing(actions, service, announce)
+    computeSymbolFeatures(actions, service, announce)
   ];
 }
 
@@ -568,60 +553,58 @@ function computeLanguageFeatures(
  * F2 opens the rename field wherever names can be followed, so R's field says why its names stay as
  * they are rather than F2 doing nothing.
  */
-function computeSymbolEditing(
+function computeSymbolFeatures(
   actions: SymbolActions,
   service: CellLanguageService,
   announce: Announce
 ): Extension {
-  if (actions === 'symbols') {
-    return [symbolRename(service, announce), symbolReferences(service, announce)];
+  switch (actions) {
+    case 'symbols':
+      return [
+        goToDefinition(service, announce),
+        symbolRename(service, announce),
+        symbolReferences(service, announce)
+      ];
+    case 'definition':
+      return [goToDefinition(service, announce), symbolRename(service, announce)];
+    case 'docs-only':
+      return [];
+    default:
+      throw new Error(`Unknown symbol actions: ${String(actions satisfies never)}`);
   }
-  return actions === 'definition' ? symbolRename(service, announce) : [];
-}
-
-/**
- * What a language's names offer beyond their docs. R has no checker to follow a name, so it goes to a
- * definition read from source but neither renames nor finds references.
- */
-function computeSymbolActions(language: CellEditorLanguage): SymbolActions {
-  if (language === 'ts' || language === 'md' || language === 'py') {
-    return 'symbols';
-  }
-  return language === 'r' ? 'definition' : 'docs-only';
 }
 
 /**
  * Each language's grammar, which colors its source through the editor's theme and indents its blocks.
  * Python's blocks indent by four spaces, as PEP 8 writes them.
  */
-function computeGrammar(language: CellEditorLanguage) {
-  if (language === 'ts') {
-    return javascript({typescript: true, jsx: true});
+function computeGrammar(language: CellEditorLanguage): Extension {
+  const {grammar} = EDITING_LANGUAGES[language];
+  switch (grammar) {
+    case 'typescript':
+      return javascript({typescript: true, jsx: true});
+    case 'python':
+      return [python(), indentUnit.of(PYTHON_INDENT)];
+    case 'r':
+      return rLanguage;
+    case 'markdown':
+      return [
+        markdown({codeLanguages: [...DIAGRAM_LANGUAGES]}),
+        proseHighlighting,
+        proseMarks(highlightStyle),
+        formulaEditing()
+      ];
+    case 'bibtex':
+      return [bibtexLanguage, proseHighlighting];
+    case 'html':
+      return html();
+    case 'css':
+      return cssLanguage();
+    case undefined:
+      return [];
+    default:
+      throw new Error(`Unknown grammar: ${String(grammar satisfies never)}`);
   }
-  if (language === 'py') {
-    return [python(), indentUnit.of(PYTHON_INDENT)];
-  }
-  if (language === 'r') {
-    return rLanguage;
-  }
-  if (language === 'md') {
-    return [
-      markdown({codeLanguages: [...DIAGRAM_LANGUAGES]}),
-      proseHighlighting,
-      proseMarks(highlightStyle),
-      formulaEditing()
-    ];
-  }
-  if (language === 'bibtex') {
-    return [bibtexLanguage, proseHighlighting];
-  }
-  if (language === 'html') {
-    return html();
-  }
-  if (language === 'css') {
-    return cssLanguage();
-  }
-  return [];
 }
 
 function computeLabel(label: string) {

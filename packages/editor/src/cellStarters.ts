@@ -8,6 +8,8 @@
 import type {CellLanguage} from '@typerionlabs/format';
 import {computeSqlTableName, LANGUAGE_SYNTAX, SQL_CELL_CATALOG} from '@typerionlabs/format/cells';
 
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
+
 /*
  * Types.
  */
@@ -34,11 +36,18 @@ const DATA_STARTER = 'name,value\nfirst,1';
 
 /** A new cell's first lines in `language`, from the cells above it, nearest last. */
 export function computeCellStarter(language: CellLanguage, cellsAbove: readonly StarterCell[]): string {
-  if (language === 'data') {
-    return DATA_STARTER;
-  }
-  if (language === 'sql') {
-    return computeQueryStarter(cellsAbove);
+  const {starter} = EDITING_LANGUAGES[language];
+  switch (starter) {
+    case 'data':
+      return DATA_STARTER;
+    case 'query':
+      return computeQueryStarter(cellsAbove);
+    case undefined:
+      return '';
+    case 'imports':
+      break;
+    default:
+      throw new Error(`Unknown starter: ${String(starter satisfies never)}`);
   }
   const syntax = LANGUAGE_SYNTAX[language];
   if (syntax.writeStarterImport === undefined) {
@@ -60,9 +69,10 @@ export function computeCellStarter(language: CellLanguage, cellsAbove: readonly 
 
 /** A query that reads the nearest table above, a data cell's or another query's, whole. */
 function computeQueryStarter(cellsAbove: readonly StarterCell[]): string {
-  const table = cellsAbove
-    .toReversed()
-    .find(cell => !cell.isInError && (cell.language === 'data' || cell.language === 'sql'));
+  const table = cellsAbove.toReversed().find(cell => {
+    const {starter} = EDITING_LANGUAGES[cell.language];
+    return !cell.isInError && (starter === 'data' || starter === 'query');
+  });
   if (table === undefined) {
     return '';
   }
