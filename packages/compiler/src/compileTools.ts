@@ -3,6 +3,7 @@ import type {PythonPackageResolver, PythonProjectFinder} from '@typerionlabs/pyt
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import {createCdnClient} from '#/cdnClient.ts';
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {createImportFaces, describeImportWrites} from '#/importFaces.ts';
 import {BUILT_IN_MODULES_PATH, computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {BaseFiles} from '#/notebookProgram.ts';
@@ -185,7 +186,7 @@ export function createCompileTools(
     notebook: Notebook,
     policy?: 'resolve' | 'locked'
   ): Promise<PythonPackageCheck> => {
-    if (!notebook.cells.some(cell => cell.language === 'py')) {
+    if (!notebook.cells.some(cell => CHECKING_LANGUAGES[cell.language].packageResolver === 'pypi')) {
       // With no Python cell, every pin is one no cell imports.
       const roots = Object.keys(notebook.lock.packages.pypi ?? {}).map(normalizePythonPackageName);
       return {...EMPTY_PYTHON_PACKAGES, unimportedRoots: [...new Set(roots)].toSorted()};
@@ -246,7 +247,7 @@ export function createCompileTools(
     notebookSources: ReadonlyMap<string, string> = EMPTY_PYTHON_SOURCES,
     typeScriptStubs: TypeScriptStubs = EMPTY_TYPESCRIPT_STUBS
   ): Promise<PythonSharedTypes> => {
-    if (!notebook.cells.some(cell => cell.language === 'py')) {
+    if (!notebook.cells.some(cell => CHECKING_LANGUAGES[cell.language].checker === 'python')) {
       pythonState.snapshots = [];
       return EMPTY_PYTHON_TYPES;
     }
@@ -291,7 +292,7 @@ export function createCompileTools(
     notebook: Notebook,
     packageSources?: ReadonlyMap<string, string>
   ): Promise<PythonDefinitions> => {
-    if (!notebook.cells.some(cell => cell.language === 'py')) {
+    if (!notebook.cells.some(cell => CHECKING_LANGUAGES[cell.language].checker === 'python')) {
       return EMPTY_PYTHON_DEFINITIONS;
     }
     const snapshot = readLatestSnapshot(notebook);
@@ -339,7 +340,7 @@ export function createCompileTools(
     notebookSources?: ReadonlyMap<string, string>,
     typeScriptStubs?: TypeScriptStubs
   ): Promise<readonly SourceProblem[]> => {
-    if (!notebook.cells.some(cell => cell.language === 'py')) {
+    if (!notebook.cells.some(cell => CHECKING_LANGUAGES[cell.language].checker === 'python')) {
       return EMPTY_PYTHON_PROBLEMS;
     }
     return (await readPythonChecker()).readProblems(

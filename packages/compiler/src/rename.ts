@@ -1,10 +1,7 @@
+import {LANGUAGES} from '@typerionlabs/format/languages';
+
 import {RESERVED_PREFIX} from '#/emittedJavaScript.ts';
-import {
-  checkIsCellSourcePath,
-  describeUnimportable,
-  LANGUAGE_NAMES,
-  readDependencySpecifier
-} from '#/notebookProgram.ts';
+import {checkIsCellSourcePath, describeUnimportable, readDependencySpecifier} from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {checkIsPythonKeyword} from '#/pythonChecker/pythonProject.ts';
 import {computeSpan} from '#/sourcePositions.ts';
@@ -230,7 +227,7 @@ function describeReservedName(name: string): string {
 function describeExportRefusal(cellName: string, program: NotebookProgram): string {
   const shared = program.sharedModules.find(module => module.cell === cellName);
   if (shared !== undefined) {
-    return `The ${LANGUAGE_NAMES[shared.language]} cell \`${cellName}\` shares this name, so rename it there.`;
+    return `The ${LANGUAGES[shared.language].name} cell \`${cellName}\` shares this name, so rename it there.`;
   }
   const cell = program.cells.find(candidate => candidate.name === cellName);
   if (cell?.module.kind === 'data') {

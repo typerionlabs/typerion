@@ -1,6 +1,8 @@
 import type {Cell} from '@typerionlabs/format';
-import {readPythonExports, listRExports} from '@typerionlabs/format/cells';
+import {isCodeCell} from '@typerionlabs/format/languages';
 
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
+import type {ValueExportInput} from '#/checkingLanguages.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
 import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
 import type {BuiltNotebook, ValueExports} from '#/types/compile.ts';
@@ -8,11 +10,6 @@ import type {BuiltNotebook, ValueExports} from '#/types/compile.ts';
 /*
  * Types.
  */
-
-type CatalogInput = {
-  readonly names: readonly string[];
-  readonly stars: readonly string[];
-};
 
 type StarCandidate = {count: number; partialCount: number};
 
@@ -35,7 +32,7 @@ export function computeNotebookExportCatalog(
   readonly cells: BuiltNotebook['valueExportsByCell'];
   readonly modules: NonNullable<BuiltNotebook['dependencies']>['valueExportsByModule'];
 } {
-  const inputs = new Map<string, CatalogInput | undefined>();
+  const inputs = new Map<string, ValueExportInput | undefined>();
   const nonCodeModules = new Set<string>();
   for (const [specifier, module] of dependencyModules) {
     inputs.set(
@@ -44,19 +41,28 @@ export function computeNotebookExportCatalog(
     );
   }
   for (const cell of cells) {
-    if (cell.language !== 'md') {
-      inputs.set(`cell:${cell.name}`, readCellInput(cell, rootModules.get(cell.name)));
+    if (isCodeCell(cell)) {
+      inputs.set(
+        `cell:${cell.name}`,
+        CHECKING_LANGUAGES[cell.language].readExports?.(cell.source, rootModules.get(cell.name))
+      );
     }
   }
   for (const owner of owners) {
     const byName = new Map(owner.node.notebook.cells.map(cell => [cell.name, cell]));
     for (const module of owner.modules) {
       const cell = byName.get(module.cell);
-      if (cell?.language === 'md') {
+      if (cell !== undefined && !isCodeCell(cell)) {
         nonCodeModules.add(module.specifier);
         inputs.delete(module.specifier);
       } else if (cell !== undefined && dependencyModules.has(module.specifier)) {
-        inputs.set(module.specifier, readCellInput(cell, dependencyModules.get(module.specifier)));
+        inputs.set(
+          module.specifier,
+          CHECKING_LANGUAGES[cell.language].readExports?.(
+            cell.source,
+            dependencyModules.get(module.specifier)
+          )
+        );
       }
     }
   }
@@ -80,9 +86,7 @@ export function computeNotebookExportCatalog(
   }
 
   return {
-    cells: new Map(
-      cells.filter(cell => cell.language !== 'md').map(cell => [cell.name, resolve(`cell:${cell.name}`)])
-    ),
+    cells: new Map(cells.filter(isCodeCell).map(cell => [cell.name, resolve(`cell:${cell.name}`)])),
     modules: new Map(
       [...dependencyModules.keys()]
         .filter(specifier => !nonCodeModules.has(specifier))
@@ -147,15 +151,4 @@ function finishValueExports(
     names,
     completeness
   };
-}
-
-function readCellInput(cell: Cell, module: EmittedModule | undefined): CatalogInput | undefined {
-  if (cell.language === 'py') {
-    const exports = readPythonExports(cell.source);
-    return exports.isDynamic ? undefined : {names: exports.names, stars: []};
-  }
-  if (cell.language === 'r') {
-    return {names: listRExports(cell.source), stars: []};
-  }
-  return module === undefined ? undefined : {names: module.exportNames, stars: module.exportAllSpecifiers};
 }

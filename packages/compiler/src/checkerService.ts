@@ -1,7 +1,9 @@
 import {parser as typeScriptParser} from '@lezer/javascript';
 import {findShareDefinition} from '@typerionlabs/format/cells';
+import type {CellLanguage} from '@typerionlabs/format/languages';
 
 import {buildNotebook} from '#/buildNotebook.ts';
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
@@ -174,21 +176,35 @@ function describeError(error: unknown): string {
 async function askCell(
   tools: CompileTools,
   question: LanguageQuestion,
-  language: string | undefined
+  language: CellLanguage | undefined
 ): Promise<LanguageAnswer> {
-  if (language === 'py') {
-    return askPythonCell(tools, question);
+  if (language === undefined) {
+    return askCodeCell(tools, question);
   }
-  if (language === 'sql') {
-    return askSqlCell(tools, question);
+  const backend = CHECKING_LANGUAGES[language].features[question.feature];
+  switch (backend) {
+    case 'python':
+      return askPythonCell(tools, question);
+    case 'sql':
+    case 'sqlCatalog':
+      return askSqlCell(tools, question);
+    case 'r': {
+      const definition = question as Extract<LanguageQuestion, {feature: 'definition'}>;
+      return {
+        feature: 'definition',
+        value: answerRDefinition(definition.notebook, definition.cell, definition.offset)
+      };
+    }
+    case 'typescript':
+      return askCodeCell(tools, question);
+    case undefined:
+      // Unsupported questions keep the existing refusal from their checker.
+      return CHECKING_LANGUAGES[language].checker === 'duckdb'
+        ? askSqlCell(tools, question)
+        : askCodeCell(tools, question);
+    default:
+      throw new Error(`Unknown question backend: ${String(backend satisfies never)}`);
   }
-  if (language === 'r' && question.feature === 'definition') {
-    return {
-      feature: 'definition',
-      value: answerRDefinition(question.notebook, question.cell, question.offset)
-    };
-  }
-  return askCodeCell(tools, question);
 }
 
 /**
@@ -353,7 +369,7 @@ function readSymbolCell(symbol: SharedSymbolRead): SqlReadCell {
 function readOwnerOffset(
   question: CellOffset,
   definition: LanguageAnswer | undefined
-): {readonly cell: string; readonly offset: number; readonly language: string} | undefined {
+): {readonly cell: string; readonly offset: number; readonly language: CellLanguage} | undefined {
   const target = definition?.feature === 'definition' ? definition.value[0] : undefined;
   const owner = question.notebook.cells.find(
     cell => (target?.kind === 'cell' || target?.kind === 'export') && cell.name === target.cell

@@ -2,6 +2,18 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Language capabilities
+
+`CHECKING_LANGUAGES` is complete over `CellLanguage`. Each row names its checker, package resolver,
+value-export reader and shared declarations. Its feature table explicitly lists definition, references,
+rename, hover, completion, completion resolution and signature help. An unavailable feature is
+`undefined`, not an omitted key.
+
+TypeScript and Markdown live expressions use TypeScript's service. Python uses ty. R has syntax
+parsing and source-based definition lookup, but no other checker editor features. The editor's R
+session suggestions and documentation are separate runtime features. SQL completion uses its catalog,
+while hover and symbol actions use SQL's source model and the shared-name checker.
+
 ## Browser worker boundary
 
 `@typerionlabs/compiler/browser` may be imported during server rendering, but checking starts only in

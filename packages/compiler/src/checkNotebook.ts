@@ -9,6 +9,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {CellLanguage, Notebook, Problem as FileProblem} from '@typerionlabs/format';
 
 import {buildNotebook} from '#/buildNotebook.ts';
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {checkFragmentLinks} from '#/fragmentLinks.ts';
 import type {BuildResult, CompileProblem, DependencyResolution, ProblemSeverity} from '#/types/compile.ts';
@@ -202,7 +203,7 @@ async function checkRCells(
   notebook: Notebook,
   loadRParser: () => Promise<RParserOutcome>
 ): Promise<{readonly problems: readonly Problem[]; readonly notices: readonly string[]}> {
-  const rCells = notebook.cells.filter(cell => cell.language === 'r');
+  const rCells = notebook.cells.filter(cell => CHECKING_LANGUAGES[cell.language].checker === 'r-parser');
   if (rCells.length === 0) {
     return {problems: [], notices: []};
   }

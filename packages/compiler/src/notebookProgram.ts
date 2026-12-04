@@ -1,10 +1,11 @@
-import type {Cell, RCell} from '@typerionlabs/format';
+import type {Cell} from '@typerionlabs/format';
 import {LANGUAGE_SYNTAX, R_ONLY} from '@typerionlabs/format/cells';
+import {LANGUAGES, isCodeCell} from '@typerionlabs/format/languages';
 
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {compileDataCell} from '#/dataCells.ts';
 import type {DataCellOrigins} from '#/dataCells.ts';
-import {narrowPythonChoiceTypes} from '#/pythonChecker/pythonChoiceTypes.ts';
 import {computePythonValueDefinitions} from '#/pythonChecker/pythonProject.ts';
 import {compileSqlCell} from '#/sqlCells.ts';
 import {compileTextCell} from '#/textCells.ts';
@@ -153,8 +154,6 @@ const RESERVED_WORDS: ReadonlySet<string> = new Set([
   'yield'
 ]);
 
-export const LANGUAGE_NAMES = {py: 'Python', r: 'R'} as const;
-
 const UNTYPED_PACKAGES_FILE = 'untyped-packages.d.ts';
 
 const EMPTY_SHARED_TYPES: ReadonlyMap<string, string> = new Map();
@@ -170,7 +169,7 @@ export function computeNotebookProgram(
 ): NotebookProgram {
   const built = cells.flatMap((cell, index) => computeProgramCell(cell, cells.slice(0, index)) ?? []);
   const programCells = built.map(({programCell}) => programCell);
-  const pythonDefinitions = cells.some(cell => cell.language === 'py')
+  const pythonDefinitions = cells.some(cell => CHECKING_LANGUAGES[cell.language].checker === 'python')
     ? computePythonValueDefinitions(cells)
     : undefined;
   const shared = cells.flatMap(
@@ -211,7 +210,7 @@ export function computeNotebookQueryProgram(
   const namesAbove: string[] = [];
   for (const cell of cells) {
     const execution = byName.get(cell.name);
-    if (cell.language !== 'md') {
+    if (isCodeCell(cell)) {
       if (execution !== undefined) {
         queryCells.push(execution);
       }
@@ -399,7 +398,7 @@ function computeProgramCell(
     }
   | undefined {
   const fields = computeCellFields(cell);
-  const namesAbove = cellsAbove.filter(above => above.language !== 'md').map(above => above.name);
+  const namesAbove = cellsAbove.filter(isCodeCell).map(above => above.name);
   switch (cell.language) {
     case 'ts':
       return {
@@ -432,8 +431,11 @@ function computeProgramCell(
         problems: []
       };
     }
-    default:
+    case 'py':
+    case 'r':
       return undefined;
+    default:
+      throw new Error(`Unknown cell: ${String(cell satisfies never)}`);
   }
 }
 
@@ -451,14 +453,16 @@ function computeSharedModule(
   pythonTypes: PythonSharedTypes | undefined,
   definitions: ReadonlyMap<string, PythonValueDefinition> | undefined
 ): {readonly module: SharedModule; readonly problems: readonly SourceProblem[]} | undefined {
-  if (cell.language !== 'py' && cell.language !== 'r') {
+  const declarations = CHECKING_LANGUAGES[cell.language].declarations;
+  if (declarations === undefined) {
     return undefined;
   }
-  const typeByName =
-    cell.language === 'r'
-      ? readRTypes(cell)
-      : narrowPythonChoiceTypes(cell.source, pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
-  const exports = LANGUAGE_SYNTAX[cell.language].readSharedExports(cell.source);
+  const typeByName = declarations.readTypes(
+    cell.source,
+    pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES,
+    'shares' in cell ? cell.shares : undefined
+  );
+  const exports = LANGUAGE_SYNTAX[declarations.language].readSharedExports(cell.source);
   const exported = exports.names;
   const readIsCode = (name: string): boolean =>
     typeByName.get(name) === R_ONLY || definitions?.get(name)?.isCode === true;
@@ -469,7 +473,7 @@ function computeSharedModule(
   );
   const module: SharedModule = {
     cell: cell.name,
-    language: cell.language,
+    language: declarations.language,
     path: `${CELLS_DIR}/${cell.name}.ts`,
     text: lines.join('\n'),
     names,
@@ -478,7 +482,7 @@ function computeSharedModule(
     typeByName,
     codeNames: [...new Set(exported.filter(readIsCode))]
   };
-  const language = LANGUAGE_NAMES[cell.language];
+  const language = LANGUAGES[declarations.language].name;
   const problems = shared.flatMap((name): readonly SourceProblem[] => {
     const reason = describeUnimportable(name);
     if (reason === undefined) {
@@ -496,8 +500,4 @@ function computeSharedModule(
     ];
   });
   return {module, problems};
-}
-
-function readRTypes(cell: RCell): ReadonlyMap<string, string> {
-  return new Map((cell.shares ?? []).map(share => [share.name, share.type]));
 }
