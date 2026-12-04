@@ -2,6 +2,17 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Language lanes
+
+`LANE_LANGUAGES` is complete over `format/languages`' worker-language type. Each entry owns worker
+startup, module paths, import discovery, error wording and request inputs. Unsupported pin and
+package-store hooks are explicitly `undefined`.
+
+`LaneRunRequest.languageInput` carries the language-specific request: Python's package environment
+or R's imported namespace origins. Host messages and saved recordings retain their existing
+`python`, `r`, `sql` and `typescript` identities. Captured notebook cells use the complete
+`CAPTURED_LANGUAGES` table to restore the same run inputs as root cells.
+
 ## Sandbox origins and credentials
 
 Sandbox and shared runtime-files responses send `Origin-Agent-Cluster: ?1`. This opts browsers such
