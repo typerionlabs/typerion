@@ -1,5 +1,5 @@
 import {formatControlValue} from '@typerionlabs/format/numbers';
-import {useRef, useState} from 'react';
+import {useLayoutEffect, useRef} from 'react';
 import type {CSSProperties} from 'react';
 import {Input, useLocale} from 'react-aria-components';
 
@@ -35,19 +35,47 @@ export function ValueBox({
   max: number;
   className: string;
 } & ControlInteraction<(value: number) => void, 'onCommit'>) {
-  const [draft, setDraft] = useState<string | undefined>(undefined);
-  if (isDisabled && draft !== undefined) {
-    setDraft(undefined);
-  }
   const {locale} = useLocale();
   const shown = formatControlValue(value, locale);
   const typing = formatControlInput(value, locale);
   const inputRef = useRef<HTMLInputElement>(null);
+  const phase = useRef<'initial' | 'editing' | 'committed'>('initial');
+  // Native text survives a synchronous parent render before the input handler has read it.
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (input === null) {
+      return;
+    }
+    if (isDisabled) {
+      phase.current = 'committed';
+    } else if (phase.current === 'initial') {
+      phase.current = document.activeElement === input ? 'editing' : 'committed';
+    }
+    if (phase.current === 'committed' && input.value !== shown) {
+      input.value = shown;
+    }
+  }, [shown, isDisabled]);
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (input === null) {
+      return;
+    }
+    const beginEditing = (): void => {
+      if (!input.disabled) {
+        phase.current = 'editing';
+      }
+    };
+    input.addEventListener('beforeinput', beginEditing);
+    return () => input.removeEventListener('beforeinput', beginEditing);
+  }, []);
   const commit = (text: string, textLocale: string): void => {
     if (isDisabled) {
       return;
     }
-    setDraft(undefined);
+    phase.current = 'committed';
+    if (inputRef.current !== null) {
+      inputRef.current.value = shown;
+    }
     const typed = parseLocaleNumber(text, textLocale);
     if (typed !== undefined) {
       onCommit?.(Math.min(max, Math.max(min, typed)));
@@ -58,8 +86,10 @@ export function ValueBox({
   useEarlyInput(
     id,
     early => {
-      if (document.activeElement === inputRef.current) {
-        setDraft(early);
+      const input = inputRef.current;
+      if (input !== null && document.activeElement === input) {
+        phase.current = 'editing';
+        input.value = early;
         return;
       }
       commit(early, readReaderLocale());
@@ -87,24 +117,24 @@ export function ValueBox({
       aria-label={`${name}, typed`}
       size={widest + 1}
       style={sizeVars as CSSProperties}
-      value={draft ?? shown}
+      defaultValue={shown}
       onFocus={event => {
         if (isDisabled) {
           return;
         }
         // React replays a focus that came while the page woke, after the typing it hydrated in time to
         // hear. That typing stays, and isn't selected.
-        const typed = event.currentTarget.value;
-        if (typed !== shown) {
-          setDraft(current => current ?? typed);
+        const isEditing = phase.current === 'editing';
+        phase.current = 'editing';
+        if (isEditing || event.currentTarget.value !== shown) {
           return;
         }
-        setDraft(current => current ?? typing);
+        event.currentTarget.value = typing;
         event.currentTarget.select();
       }}
-      onChange={event => {
+      onChange={() => {
         if (!isDisabled) {
-          setDraft(event.currentTarget.value);
+          phase.current = 'editing';
         }
       }}
       onBlur={event => commit(event.currentTarget.value, locale)}
@@ -117,7 +147,8 @@ export function ValueBox({
           commit(event.currentTarget.value, locale);
         }
         if (event.key === 'Escape') {
-          setDraft(typing);
+          phase.current = 'editing';
+          event.currentTarget.value = typing;
         }
       }}
     />

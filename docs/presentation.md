@@ -345,6 +345,14 @@ The head script also records whether an adopted button press came from a pointer
 key. `EarlyButton` restores that mode through React Aria's `setInteractionModality` during replay,
 after document capture identifies the synthetic click. Unmarked assistive clicks retain virtual input.
 
+`ValueBox`, shared by numeric fields and slider value boxes, keeps unfinished text in the native
+input. A synchronous render during runtime startup cannot restore the previous number before the
+input handler reads the edit. Enter and blur commit within the field's bounds. Escape and disabling
+restore the provided value. Focused text entered before hydration remains a draft.
+The reader retains non-file control moves until the first live checkpoint, not just frame readiness.
+Only the latest move reaches that control, so interpreter startup queues one rerun rather than extra
+default-value runs.
+
 `ChoicePills` uses native radios and a string value for one pick. `MultiChoicePills` uses independent
 native checkboxes and a `readonly string[]` value, returning picks in option order. Both take `label`,
 `options`, and `onChange`, share the same pill layout, and adopt early input. Neither takes a selection
