@@ -24,7 +24,7 @@ import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
 import {checkCellProblemStopsRun, checkProblemsStopRun, listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
-import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
+import {checkShouldShowRunHint, ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {computeChangeMarkName} from '#/changeMarks.ts';
@@ -761,11 +761,7 @@ function CellOutput({
   emptyOutput: EmptyOutput;
 }) {
   if (run.status === 'idle' && run.error === undefined) {
-    return (
-      <OutputBody emptyOutput={emptyOutput}>
-        <EmptyOutputHint visibility={emptyOutput} text={<RunHint />} />
-      </OutputBody>
-    );
+    return <IdleOutput run={run} emptyOutput={emptyOutput} />;
   }
   if (fileWait !== undefined) {
     return (
@@ -794,6 +790,14 @@ function CellOutput({
       />
       {run.leakedGlobals.length > 0 && <LeakedGlobalsNotice names={run.leakedGlobals} />}
       {run.logs.length > 0 && <ConsoleLog run={run} />}
+    </OutputBody>
+  );
+}
+
+function IdleOutput({run, emptyOutput}: {run: CellRun; emptyOutput: EmptyOutput}) {
+  return (
+    <OutputBody emptyOutput={emptyOutput}>
+      {checkShouldShowRunHint(run) && <EmptyOutputHint visibility={emptyOutput} text={<RunHint />} />}
     </OutputBody>
   );
 }

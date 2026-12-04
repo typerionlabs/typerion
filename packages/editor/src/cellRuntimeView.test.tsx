@@ -89,3 +89,23 @@ test('a lost view stops claiming to load while its body is held idle', async () 
   await screen.rerender(draw({...IDLE_RUN, error: 'The frame stopped answering.'}));
   await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).not.toBeInTheDocument();
 });
+
+test.each([
+  {logs: [{level: 'log' as const, text: 'A console result'}]},
+  {caption: 'A caption'},
+  {readout: 'A readout'},
+  {legend: [{ink: 'blue' as const, label: 'A legend'}]},
+  {exports: [{name: 'answer', preview: '42'}]},
+  {completedRevision: 1}
+])('a view with committed output never overlays the run hint: %j', async output => {
+  const screen = await render(
+    computeViewFrame(
+      {name: 'drawn', language: 'ts', source: '', shell: {html: '', css: ''}},
+      {...IDLE_RUN, status: 'finished', ...output},
+      `http://views.localhost:${SANDBOX_PORT}`,
+      0,
+      'run-hint'
+    )
+  );
+  await expect.element(screen.getByText(/^Run or /)).not.toBeInTheDocument();
+});

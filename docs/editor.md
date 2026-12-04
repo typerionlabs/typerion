@@ -126,6 +126,8 @@ through runtime idle, not just checker completion.
 An empty code output keeps room for its wrapped run hint and one exported value, including the value
 row's touch target. The first scalar export replaces that space without moving later cells or their
 fragment targets. This reservation stays out of view cells, which own their output dimensions.
+The run hint disappears when a view commits or any output arrives, including a caption, legend,
+readout, console entry, figure or control. A late frame-size report cannot leave it over a drawing.
 
 Vim bindings load without a loading line or announcement. Editors expose `aria-busy` while waiting
 and reject typing until the requested bindings arrive, so normal-mode commands cannot become source.
