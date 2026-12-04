@@ -13,6 +13,8 @@ const PACKAGE = 'd3-format';
 const VERSION = '3.1.0';
 const CHECK_MS = 60_000;
 const CONTEXT_PARAGRAPHS = 30;
+const PHONE_WIDTHS_PX = [360, 390];
+const PHONE_HEIGHT_PX = 844;
 
 /*
  * Tests.
@@ -60,6 +62,43 @@ test('pins an imported package, flags it once unused, and removes it only by han
   await page.reload();
   await openDependencies(page, 'Dependencies');
   await expect(panel.getByRole('listitem')).toHaveCount(0);
+});
+
+test.describe('pending notebook tools', () => {
+  test.use({hasTouch: true});
+  for (const width of PHONE_WIDTHS_PX) {
+    test(`the pending header waits for its tools before accepting a tap at ${width}px`, async ({page}) => {
+      await page.setViewportSize({width, height: PHONE_HEIGHT_PX});
+      await openNotebookText(page, 'pending-tools.typerion.md', NOTEBOOK);
+      await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toBeVisible();
+      await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+      const held = Promise.withResolvers<void>();
+      const requested = Promise.withResolvers<void>();
+      await page.route(/\/DraftPage(?:\.tsx|-[^/]+\.js)(?:\?|$)/, async route => {
+        requested.resolve();
+        await held.promise;
+        await route.fallback();
+      });
+      try {
+        await page.reload({waitUntil: 'commit'});
+        await requested.promise;
+        await expect(page.locator('[data-pending-cells]')).toBeAttached();
+        const opener = page.getByRole('button', {name: 'More actions', exact: true});
+        expect(await opener.isEnabled()).toBe(false);
+        held.resolve();
+        await expect(opener).toBeEnabled();
+        await opener.tap();
+        await page.getByRole('menuitem', {name: 'Dependencies', exact: true}).click();
+        await expect(readPanel(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await opener.tap();
+        await page.getByRole('menuitem', {name: 'History', exact: true}).click();
+        await expect(page.getByRole('dialog', {name: 'History', exact: true})).toBeVisible();
+      } finally {
+        held.resolve();
+      }
+    });
+  }
 });
 
 test('lists imported notebooks and constants with where each comes from, and opens a library notebook', async ({

@@ -29,6 +29,8 @@ the same collapse threshold across that change, so persistent controls and the p
 stay in place. Keyboard order follows the visible order.
 Tools, mode and the primary action use `pageBar.groupGap` between groups, twice `pageBar.gap` within
 groups. Pending and loaded headers share that geometry and the existing narrow overflow menu.
+The pending header's overflow stays disabled until its tools are ready, so a press cannot open a menu
+that disappears when the real header replaces it.
 
 ## Keyboard shortcuts
 
