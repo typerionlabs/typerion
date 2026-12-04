@@ -15,6 +15,7 @@ const SETTLED_FRAMES = 12;
 test('reduced motion keeps the complete mark, while the slider and keyboard redraw it', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'});
   await page.goto('/examples/epicycles');
+  await page.getByRole('slider', {name: 'Circles', exact: true}).focus();
   const frame = page.frameLocator(CANVAS);
   const canvas = frame.getByRole('slider', {name: 'Drawing progress'});
   await page.locator(CANVAS).scrollIntoViewIfNeeded();
@@ -50,6 +51,7 @@ test('reduced motion keeps the complete mark, while the slider and keyboard redr
 
 test('click and Space pause the drawing, and leaving the screen suspends it', async ({page}) => {
   await page.goto('/examples/epicycles');
+  await page.getByRole('slider', {name: 'Circles', exact: true}).focus();
   await page.locator(CANVAS).scrollIntoViewIfNeeded();
   const canvas = page.frameLocator(CANVAS).getByRole('slider', {name: 'Drawing progress'});
   await expect(canvas).toHaveAttribute('aria-valuetext', /drawn with 12 circles/, {timeout: READY_MS});

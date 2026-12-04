@@ -98,6 +98,7 @@ test("an article's old editor address moves to it for good, and an address the l
 test('a reader runtime receives live motion preferences without intercepting the page', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'});
   await gotoHydrated(page, '/examples/typescript-imports');
+  await page.getByRole('slider', {name: 'amount', exact: true}).focus();
   const runtime = page.getByTitle('Notebook runtime', {exact: true});
   await expect(runtime).toHaveAttribute('src', /\/runtime\.html/u);
   const frame = await (await runtime.elementHandle())?.contentFrame();

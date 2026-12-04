@@ -18,9 +18,6 @@ const SCREEN = {width: 1280, height: 400};
 const START_MS = 120_000;
 const PYTHON_URL = /\/pyodide\//;
 const R_URL = /^https:\/\/webr\.r-wasm\.org\//;
-const PRELOAD_DISTANCE = 2;
-const FAR_DISTANCE = 4;
-const REACH_DISTANCE = 0.5;
 const GIANTS_OUTPUT = 'The gas giants have 408 known moons between them.';
 const R_OUTPUT = '4 planets have rings, with 453 known moons between them.';
 const PROSE_PARAGRAPHS = 100;
@@ -29,65 +26,33 @@ const PROSE_PARAGRAPHS = 100;
  * Tests.
  */
 
-test('a library reader preloads only Python within three screen heights without running its cell', async ({
-  page
-}) => {
-  test.setTimeout(START_MS);
-  await page.setViewportSize(SCREEN);
-  await emulateConnection(page, '4g');
-  const requests = watchEngines(page);
-  await watchStartedCells(page);
-  await gotoHydrated(page, ARTICLE);
-  await expect(
-    page.getByRole('listitem', {name: 'Cell planets', exact: true}).getByRole('table')
-  ).toBeVisible();
-  await positionPython(page, FAR_DISTANCE);
-  await expect(page.locator('[data-python-prestart]')).toHaveAttribute('data-python-prestart', 'outside');
-  expect(requests).toEqual({python: 0, r: 0});
+for (const connection of ['4g', '3g'] as const) {
+  test(`a ${connection} recorded reader shows reached Python and R results without starting either engine`, async ({
+    page
+  }) => {
+    await page.setViewportSize(SCREEN);
+    await emulateConnection(page, connection);
+    const requests = watchEngines(page);
+    await watchStartedCells(page);
+    await gotoHydrated(page, ARTICLE);
+    await expect(
+      page.getByRole('listitem', {name: 'Cell planets', exact: true}).getByRole('table')
+    ).toBeVisible();
 
-  await positionPython(page, PRELOAD_DISTANCE);
-  await expect.poll(() => requests.python, {timeout: START_MS}).toBeGreaterThan(0);
-  expect(requests.r).toBe(0);
-  // The article's record shows the cell's output from the start, so only the runtime can say it ran.
-  expect(await readStartedCells(page)).not.toContain('giants');
-});
-
-test('a slow reader holds root Python and R while their upstream table runs, then starts each on reach', async ({
-  page
-}) => {
-  test.setTimeout(START_MS * 3);
-  await page.setViewportSize(SCREEN);
-  await emulateConnection(page, '3g');
-  const requests = watchEngines(page);
-  await watchStartedCells(page);
-  await gotoHydrated(page, ARTICLE);
-  await page.getByRole('listitem', {name: 'Cell lookups', exact: true}).scrollIntoViewIfNeeded();
-  await expect(readValues(page, 'lookups')).toContainText('293', {
-    timeout: START_MS
+    for (const [name, output] of [
+      ['giants', GIANTS_OUTPUT],
+      ['ringed', R_OUTPUT]
+    ]) {
+      const cell = page.getByRole('listitem', {name: `Cell ${name}`, exact: true});
+      await cell.scrollIntoViewIfNeeded();
+      await expect(cell.getByRole('list', {name: 'Console output'})).toContainText(output);
+    }
+    await waitForStillPage(page);
+    await expect(page.getByTitle('Notebook runtime', {exact: true})).not.toHaveAttribute('src');
+    expect(requests).toEqual({python: 0, r: 0});
+    expect(await readStartedCells(page)).toEqual([]);
   });
-  await positionPython(page, PRELOAD_DISTANCE);
-  await expect(page.locator('[data-python-prestart]')).toHaveAttribute('data-python-prestart', 'held');
-  expect(requests).toEqual({python: 0, r: 0});
-
-  // The article's record shows each cell's output from the start, so only the runtime can say it ran.
-  await positionPython(page, REACH_DISTANCE);
-  await expect.poll(() => readStartedCells(page), {timeout: START_MS}).toContain('giants');
-  await expect(
-    page.getByRole('listitem', {name: 'Cell giants', exact: true}).getByRole('list', {name: 'Console output'})
-  ).toContainText(GIANTS_OUTPUT, {timeout: START_MS});
-  // A cell starts before its interpreter's first request, which a loaded machine can hold back.
-  await expect.poll(() => requests.python, {timeout: START_MS}).toBeGreaterThan(0);
-  expect(requests.r).toBe(0);
-  expect(await readStartedCells(page)).not.toContain('ringed');
-
-  const ringed = page.getByRole('listitem', {name: 'Cell ringed', exact: true});
-  await ringed.scrollIntoViewIfNeeded();
-  await expect.poll(() => readStartedCells(page), {timeout: START_MS}).toContain('ringed');
-  await expect(ringed.getByRole('list', {name: 'Console output'})).toContainText(R_OUTPUT, {
-    timeout: START_MS
-  });
-  await expect.poll(() => requests.r, {timeout: START_MS}).toBeGreaterThan(0);
-});
+}
 
 test('opening a slow-connection draft runs offscreen Python and R and Preview retains both results', async ({
   page
@@ -184,15 +149,4 @@ async function watchStartedCells(page: Page): Promise<void> {
 
 function readStartedCells(page: Page): Promise<readonly string[]> {
   return page.evaluate(() => [...((window as unknown as {startedCells?: string[]}).startedCells ?? [])]);
-}
-
-/** @sideEffect Leaves the Python section below the viewport by the requested number of screen heights. */
-async function positionPython(page: Page, screens: number): Promise<void> {
-  await page.getByRole('listitem', {name: 'Cell giants', exact: true}).evaluate((section, distance) => {
-    window.scrollBy({
-      top: section.getBoundingClientRect().top - innerHeight * (distance + 1),
-      behavior: 'instant'
-    });
-  }, screens);
-  await waitForStillPage(page);
 }
