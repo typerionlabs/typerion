@@ -6,6 +6,7 @@ import {userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {Popover, PopoverTrigger} from '#/Popover.tsx';
+import {Sheet} from '#/Sheet.tsx';
 
 /*
  * Tests.
@@ -104,6 +105,34 @@ test('a non-modal form keeps the page reachable and closes back to its trigger o
   const next = screen.getByRole('button', {name: 'Notebook actions', exact: true});
   await next.click();
   await new Promise(requestAnimationFrame);
+  await expect.element(next).toHaveFocus();
+});
+
+test('a non-modal form inside a sheet restores its trigger without taking focus from another control', async () => {
+  const screen = await render(
+    <Sheet isOpen onOpenChange={vi.fn()} side="end" label={{text: 'Notebook tools'}}>
+      <h2>Packages</h2>
+      <Button>Notebook actions</Button>
+      <PopoverTrigger>
+        <Button>Add</Button>
+        <Popover label="Add a package" isNonModal>
+          <input aria-label="Name" />
+        </Popover>
+      </PopoverTrigger>
+    </Sheet>
+  );
+  const sheet = screen.getByRole('dialog', {name: 'Notebook tools'});
+  await expect.poll(() => sheet.element().closest('[data-entering]')).toBeNull();
+  const trigger = screen.getByRole('button', {name: 'Add', exact: true});
+  await trigger.click();
+  await screen.getByRole('textbox', {name: 'Name'}).click();
+  await screen.getByRole('heading', {name: 'Packages'}).click();
+  await expect.element(screen.getByRole('dialog', {name: 'Add a package'})).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+  await trigger.click();
+  await screen.getByRole('textbox', {name: 'Name'}).click();
+  const next = screen.getByRole('button', {name: 'Notebook actions', exact: true});
+  await next.click();
   await expect.element(next).toHaveFocus();
 });
 

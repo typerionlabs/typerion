@@ -10,6 +10,7 @@ import {
 } from 'react-aria-components';
 import type {DialogTriggerProps, PopoverProps as AriaPopoverProps} from 'react-aria-components';
 
+import {INITIAL_OVERLAY_FOCUS} from '#/overlayFocusMarker.ts';
 import {useSheetTriggerState} from '#/sheetEntry.ts';
 import {POPOVER_EDGE_PX} from '#/theme/popoverEdge.ts';
 import {popover} from '#styled-system/recipes/index.js';
@@ -78,7 +79,8 @@ export function Popover({
         onOpenChange(false);
       }
       requestAnimationFrame(() => {
-        if (document.activeElement !== null && document.activeElement !== document.body) {
+        const active = document.activeElement;
+        if (active !== null && active !== document.body && !active.hasAttribute(INITIAL_OVERLAY_FOCUS)) {
           return;
         }
         const trigger = overlay.triggerRef?.current;

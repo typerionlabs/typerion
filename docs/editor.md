@@ -603,8 +603,10 @@ notebook snapshot is still current can commit. If another choice or edit lands f
 restores its previous version and shows its reason in the metadata line, as other failed previews do.
 
 Add opens the existing package form in a non-modal popover without moving package rows. Escape
-and outside press close it. Menu and popover triggers share the sheet-entry guard: opening a child
-overlay while a phone sheet enters would let the sheet make that child inert.
+and outside press close it. A press on plain text returns focus to Add, including inside a phone sheet.
+A press on another control leaves focus on that control. Menu and popover triggers share the
+sheet-entry guard: opening a child overlay while a phone sheet enters would let the sheet make that
+child inert.
 
 ## History
 
