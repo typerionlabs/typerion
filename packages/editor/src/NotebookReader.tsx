@@ -2,7 +2,7 @@ import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {AlertNotice, useIntentPreparation, useIsHydrated, useMediaQuery} from '@typerionlabs/ui';
+import {AlertNotice, useIsHydrated, useMediaQuery} from '@typerionlabs/ui';
 import {startTransition, useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {SyntheticEvent} from 'react';
 
@@ -437,7 +437,6 @@ function useReaderActivation(
   const [requestedCell, setRequestedCell] = useState<{readonly name: string}>();
   // Engine preparation must not interrupt the control's first focus and input.
   const prepare = (): void => startTransition(() => setHasIntent(true));
-  const preparation = useIntentPreparation(prepare, 'intent');
   useVisibleAutoplay(container, source, prepare);
   useEffect(() => {
     const focusedControl = container.current?.querySelector('[data-cell-controls]:focus-within');
@@ -461,7 +460,7 @@ function useReaderActivation(
     },
     prepareControl: (event: SyntheticEvent): void => {
       if (event.target instanceof Element && event.target.closest('[data-cell-controls]') !== null) {
-        preparation.onFocus?.();
+        prepare();
       }
     }
   };
