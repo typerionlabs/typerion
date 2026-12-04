@@ -125,9 +125,15 @@ only their visual boxes. Drafts with data cells prepare the grid module before r
 so reloads never swap it for CSV.
 
 Live and cached check-status rows reserve a small action's height, including its touch target on coarse
-pointers. Their text shares the title and cell column's left edge. **Check again** and **Try again** can
-appear without moving the notebook below it, in Edit or Preview. A restored data-grid layout is watched
-through runtime idle, not just checker completion.
+pointers. Their text shares the title and cell column's left edge. **Check again** and **Try again** fit
+that reservation. Longer messages wrap beside the action and expand the row, moving later cells down
+without overlapping them. The resting row keeps its existing height.
+The slot carries runtime errors and rejected requests, runtime loading and startup failure, checker
+loading and progress, checker crashes and unanswered checks, notebook-level compiler problems, error
+and notice counts with check timing, and Run all refusals (type errors, invalid data, import order,
+missing runtime, and invalid local or imported CRAN locks). Error details and names can be arbitrary
+text, so even an unbroken URL wraps within the column.
+A restored data-grid layout is watched through runtime idle, not just checker completion.
 
 An empty code output keeps room for its wrapped run hint and one exported value, including the value
 row's touch target. The first scalar export replaces that space without moving later cells or their

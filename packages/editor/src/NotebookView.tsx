@@ -1645,9 +1645,7 @@ const checkLine = cva({
     color: 'text.muted',
     // The check's timing changes with each check, so its digits keep one width.
     fontVariantNumeric: 'tabular-nums',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis'
+    overflowWrap: 'anywhere'
   },
   variants: {tone: {muted: {color: 'text.muted'}, ok: {color: 'success'}, error: {color: 'danger'}}}
 });
