@@ -29,8 +29,6 @@ export async function prepareCacheRoot(root: string): Promise<void> {
   try {
     await mkdir(root, {recursive: true});
     await writeFile(probe, '', {flag: 'wx'});
-  } catch (error) {
-    throw new Error(`Couldn't write cache folder ${root}: ${String(error)}`);
   } finally {
     await rm(probe, {force: true}).catch(() => {});
   }

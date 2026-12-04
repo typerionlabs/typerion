@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /*
- * `npx @typerionlabs/check <notebook>.typerion.md [--json]`: checks one notebook file on this machine and
- * prints its problems. It runs no cell and sends nothing to Typerion. It does fetch the types of the npm
- * packages the notebook imports from esm.sh, as the editor does, and, for a notebook with R cells,
- * webR's Node build once, to parse them with R's own parser.
+ * Checks one notebook file on this machine and prints its problems. It runs no cell and sends nothing
+ * to Typerion. It fetches the types of the notebook's npm imports from esm.sh, as the editor does,
+ * and webR's Node build once to parse R cells.
  *
  * Exit codes: 0 when the notebook has no errors, 1 when it has some, 2 when the file can't be read or
  * checked, or the arguments are wrong.
@@ -29,8 +28,9 @@ import {computeWebRCacheDir, loadRParser} from '#/rParser.ts';
  */
 
 const USAGE =
-  'Usage: npx @typerionlabs/check <notebook>.typerion.md [--json] [--cache-dir <path>]\n' +
-  '       npx @typerionlabs/check --version\n' +
+  'Usage: npx --yes @typerionlabs/check@latest <notebook>.typerion.md [--json] [--cache-dir <path>]\n' +
+  '       npx --yes @typerionlabs/check@latest --version\n' +
+  '       npx --yes @typerionlabs/check@latest --help\n' +
   '--cache-dir <path>  Cache folder (relative to the working directory).';
 
 const JSON_FLAG = '--json';
@@ -148,5 +148,11 @@ function checkHasDiagram(notebook: Notebook | undefined): boolean {
 }
 
 function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (!(error instanceof Error)) {
+    return String(error);
+  }
+  if ('syscall' in error && typeof error.syscall === 'string') {
+    return error.message.split(`, ${error.syscall} `, 1)[0] ?? error.message;
+  }
+  return error.message;
 }

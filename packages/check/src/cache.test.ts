@@ -37,7 +37,7 @@ it('creates a writable cache, but names a root it cannot create', async () => {
   expect(await readdir(root)).toEqual([]);
   const file = join(directory, 'file');
   await writeFile(file, 'occupied');
-  await expect(prepareCacheRoot(join(file, 'cache'))).rejects.toThrow(join(file, 'cache'));
+  await expect(prepareCacheRoot(join(file, 'cache'))).rejects.toMatchObject({code: 'ENOTDIR'});
 });
 
 it('removes only other webR directories, preserving files, links and unrelated folders', async () => {

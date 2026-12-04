@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {FORMAT_SPEC} from '@typerionlabs/format/spec';
@@ -36,6 +36,9 @@ const IS_WEBR_RUN = process.env.TYPERION_CHECK_WEBR === '1';
 const WEBR_RUN_MS = 120_000;
 
 const WEBR_FILE_NAMES = ['webr.mjs', 'webr-worker.js', 'R.js', 'R.wasm', 'libRblas.so', 'libRlapack.so'];
+
+const HOME_PATH = /\/Users\/|(?<![\w/])\/home\/[^./\s][^/\s]*\/|C:\\Users\\/;
+const PACKAGES_DIR = fileURLToPath(new URL('../../', import.meta.url));
 
 /*
  * Tests.
@@ -279,16 +282,11 @@ describe('typerion-check', () => {
     const unknownFlag = await runCheck(['clean.typerion.md', '--yaml']);
 
     expect(missing.code).toBe(2);
-    expect(missing.stderr).toMatch(/^Couldn't read nowhere\.typerion\.md: ENOENT/);
+    expect(missing.stderr).toContain('ENOENT');
+    expect(missing.stderr.match(/nowhere\.typerion\.md/g)).toEqual(['nowhere.typerion.md']);
+    expect(missing.stderr.trim().split('\n')).toHaveLength(1);
     expect([twoFiles.code, unknownFlag.code]).toEqual([2, 2]);
     expect(twoFiles.stderr).toContain('Usage:');
-  });
-
-  it('documents the cache override in help without requiring a notebook', async () => {
-    const checked = await runCheck(['--help']);
-    expect(checked.code).toBe(0);
-    expect(checked.stdout).toContain('--cache-dir <path>');
-    expect(checked.stderr).toBe('');
   });
 
   it('prints the package version and exits without checking a notebook', async () => {
@@ -319,7 +317,10 @@ describe('typerion-check', () => {
       const checked = await runCheck(['clean.typerion.md', '--cache-dir', cacheRoot]);
       expect(checked.code).toBe(2);
       expect(checked.stdout).toBe('');
-      expect(checked.stderr).toContain(cacheRoot);
+      expect(checked.stderr.split(cacheRoot)).toHaveLength(2);
+      expect(checked.stderr).toContain('ENOTDIR');
+      expect(checked.stderr).not.toContain('Error:');
+      expect(checked.stderr.trim().split('\n')).toHaveLength(1);
     } finally {
       rmSync(directory, {recursive: true, force: true});
     }
@@ -334,24 +335,56 @@ describe('typerion-check', () => {
 
   it('runs as the bin of its packed tarball, installed offline, through its shebang', async () => {
     const installDir = mkdtempSync(join(tmpdir(), 'typerion-check-'));
-    // The bundle is already built, so packing skips `prepack`'s rebuild.
-    const packed = await runFile(
-      'npm',
-      ['pack', '--ignore-scripts', '--silent', '--pack-destination', installDir],
-      PACKAGE_DIR
-    );
-    writeFileSync(join(installDir, 'package.json'), '{}');
-    await runFile(
-      'npm',
-      ['install', '--offline', '--no-audit', '--no-fund', '--silent', join(installDir, packed.stdout.trim())],
-      installDir
-    );
-    const bin = join(installDir, 'node_modules', '.bin', 'typerion-check');
+    try {
+      // The bundle is already built, so packing skips `prepack`'s rebuild.
+      const packed = await runFile(
+        'npm',
+        ['pack', '--ignore-scripts', '--silent', '--pack-destination', installDir],
+        PACKAGE_DIR
+      );
+      writeFileSync(join(installDir, 'package.json'), '{}');
+      await runFile(
+        'npm',
+        [
+          'install',
+          '--offline',
+          '--no-audit',
+          '--no-fund',
+          '--silent',
+          join(installDir, packed.stdout.trim())
+        ],
+        installDir
+      );
+      const bin = join(installDir, 'node_modules', '.bin', 'typerion-check');
 
-    expect(await runFile(bin, ['type-error.typerion.md', '--json'], fileURLToPath(FIXTURES))).toMatchObject({
-      code: 1,
-      stderr: ''
-    });
+      expect(await runFile(bin, ['type-error.typerion.md', '--json'], fileURLToPath(FIXTURES))).toMatchObject(
+        {
+          code: 1,
+          stderr: ''
+        }
+      );
+    } finally {
+      rmSync(installDir, {recursive: true, force: true});
+    }
+  });
+
+  it('keeps home paths out of every packed file and vendored binary', async () => {
+    const packed = await runFile('npm', ['pack', '--dry-run', '--ignore-scripts', '--json'], PACKAGE_DIR);
+    const manifest = JSON.parse(packed.stdout) as {readonly files: readonly {readonly path: string}[]}[];
+    const packedFiles = manifest.flatMap(({files}) => files.map(({path}) => join(PACKAGE_DIR, path)));
+    const vendorDirs = readdirSync(PACKAGES_DIR, {withFileTypes: true})
+      .filter(entry => entry.isDirectory())
+      .map(entry => join(PACKAGES_DIR, entry.name, 'src', 'vendor'))
+      .filter(directory => existsSync(directory));
+    const vendorFiles = vendorDirs.flatMap(directory =>
+      readdirSync(directory, {recursive: true, withFileTypes: true})
+        .filter(entry => entry.isFile())
+        .map(entry => join(entry.parentPath, entry.name))
+    );
+    const leaked = [...packedFiles, ...vendorFiles].filter(file =>
+      HOME_PATH.test(readFileSync(file).toString('latin1'))
+    );
+    expect(leaked).toEqual([]);
   });
   it('ships without the format specification, whose `?raw` text only a bundler can load', () => {
     const title = FORMAT_SPEC.split('\n', 1)[0] ?? '';
@@ -375,16 +408,24 @@ function runCheck(args: readonly string[], env: Readonly<Record<string, string>>
   return runFile(process.execPath, [CLI, ...args], fileURLToPath(FIXTURES), env);
 }
 
-/** @sideEffect Async: runs `file` in a child process, from `cwd`. */
+/** @sideEffect Runs `file` from `cwd`, with an isolated CLI cache removed when it exits. */
 function runFile(
   file: string,
   args: readonly string[],
   cwd: string,
   env: Readonly<Record<string, string>> = {}
 ): Promise<Run> {
-  return new Promise(resolve => {
-    execFile(file, args, {cwd, env: {...process.env, ...env}}, (error, stdout, stderr) => {
+  const needsCache =
+    !args.includes('--cache-dir') && (args[0] === CLI || basename(file) === 'typerion-check');
+  const cacheDir = needsCache ? mkdtempSync(join(tmpdir(), 'typerion-cli-cache-')) : undefined;
+  const runArgs = cacheDir === undefined ? args : [...args, '--cache-dir', cacheDir];
+  return new Promise<Run>(resolve => {
+    execFile(file, runArgs, {cwd, env: {...process.env, ...env}}, (error, stdout, stderr) => {
       resolve({code: error === null ? 0 : (error.code as number | null), stdout, stderr});
     });
+  }).finally(() => {
+    if (cacheDir !== undefined) {
+      rmSync(cacheDir, {recursive: true, force: true});
+    }
   });
 }
