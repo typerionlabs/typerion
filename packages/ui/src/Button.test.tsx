@@ -130,7 +130,9 @@ test.each(READER_MODES)(
     for (const button of buttons) {
       expect(getComputedStyle(button).color).toBe(getComputedStyle(neutral).color);
       expect(getComputedStyle(button).backgroundColor).toBe(getComputedStyle(neutral).backgroundColor);
-      if (mode !== 'forced colors') {
+      if (mode === 'forced colors') {
+        expect(getComputedStyle(button.querySelector('svg')!).color).toBe(getComputedStyle(button).color);
+      } else {
         expect(getComputedStyle(button.querySelector('svg')!).color).not.toBe(getComputedStyle(button).color);
       }
     }
