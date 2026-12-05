@@ -8,13 +8,13 @@ import type {
   TablePage,
   TableQuery
 } from '@typerionlabs/runtime';
+import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {ChartData} from '#/ChartData.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
-import {readCopiedCellSizing} from '#/lib/frameHeights.ts';
 import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import type {CellRun} from '#/runStates.ts';
 import type {ReaderCell} from '#/types/reader.ts';
@@ -26,16 +26,14 @@ const STILL_RUNNING_MS = 10_000;
 /** The copy's own locale, so a count reads the same on the server and in every reader's browser. */
 const COUNT_LOCALE = 'en-US';
 
-/**
- * A view cell's frame, or none for any other cell.
- * @sideEffect Reads retained sizing from `localStorage`.
- */
+/** A view cell's frame, or none for any other cell. */
 export function computeViewFrame(
   cell: ReaderCell,
   run: CellRun,
   sandboxOrigin: string,
   runtimeKey: number,
-  placeholder: 'run-hint' | 'loading'
+  placeholder: 'run-hint' | 'loading',
+  copiedSizing: RecordedCellSizing | undefined
 ): ReactNode {
   if (cell.shell === undefined) {
     return undefined;
@@ -56,16 +54,13 @@ export function computeViewFrame(
       completedRevision={run.completedRevision}
       mode={placeholder === 'run-hint' ? 'edit' : 'read'}
       placeholder={shown}
-      sizing={run.sizing?.view ?? readCopiedCellSizing(sandboxOrigin, cell)?.view}
+      sizing={run.sizing?.view ?? copiedSizing?.view}
       image={run.viewImage}
     />
   );
 }
 
-/**
- * The table on the page, or the sandbox frame for a figure.
- * @sideEffect Reads retained sizing from `localStorage`.
- */
+/** The table on the page, or the sandbox frame for a figure. */
 export function computeFigure(
   cell: Pick<ReaderCell, 'name' | 'language' | 'source'>,
   run: CellRun,
@@ -78,7 +73,8 @@ export function computeFigure(
     readonly onMatchRows: (match: TableMatch) => PickOutcome;
     readonly onControlChange: (controlId: number, value: ControlValue) => void;
     readonly onLoadFigure?: LoadRecordedFigure | undefined;
-  }
+  },
+  copiedSizing: RecordedCellSizing | undefined
 ): ReactNode {
   const queryPhase = run.status === 'running' ? 'running' : 'ready';
   if (run.display?.kind === 'table') {
@@ -113,7 +109,7 @@ export function computeFigure(
       cellName={cell.name}
       sandboxOrigin={sandboxOrigin}
       figure={figure}
-      sizing={run.sizing?.display ?? readCopiedCellSizing(sandboxOrigin, cell)?.display}
+      sizing={run.sizing?.display ?? copiedSizing?.display}
       recordedInputs={run.hasRecordedResult && run.outdated !== undefined ? 'changed' : 'matching'}
       control={chartControl}
       queryPhase={queryPhase}

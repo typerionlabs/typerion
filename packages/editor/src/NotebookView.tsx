@@ -59,6 +59,7 @@ import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
 import {CHECK_STATUS_ROW_SIZE} from '#/lib/checkStatusRow.ts';
+import {readPendingCopiedSizing} from '#/lib/copiedSizing.ts';
 import {useDraftHeadingSnapshot} from '#/lib/draftHeading.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {forgetFreshNotebook, useIsFreshNotebook} from '#/lib/freshNotebooks.ts';
@@ -1533,6 +1534,7 @@ function NotebookCell({
   const {cell, checked, onTypingLineChange} = useCellCheck(cellName);
   const {run, turn, fileWait} = useCellRunWithFileWait(runs, cellName);
   const figure = readFigure(run.display);
+  const copiedSizing = readPendingCopiedSizing(sandboxOrigin, row.cell, run);
   const problems = computeNotebookCellProblems(checked, [
     addedProblems.prose,
     addedProblems.query,
@@ -1578,8 +1580,8 @@ function NotebookCell({
       onStop={runtimeActions.onStop}
       onControlChange={runtimeActions.onControlChange}
       onInspectValue={runtimeActions.onInspectValue}
-      view={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint')}
-      figure={computeFigure(row.cell, run, sandboxOrigin, figure, runtimeActions)}
+      view={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint', copiedSizing)}
+      figure={computeFigure(row.cell, run, sandboxOrigin, figure, runtimeActions, copiedSizing)}
       packageCost={readShownPackageCost(mode, row.cell.source, run.packageCost)}
     />
   );
