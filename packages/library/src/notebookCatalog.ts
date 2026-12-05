@@ -126,7 +126,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   {
     kind: 'notebook',
     ...CATALOG_ADDRESSES.luaPackages,
-    section: 'packages',
+    section: 'start',
     title: 'Lua packages',
     summary: 'Read and write JSON with a pinned Lua package.',
     load: () => import('#/notebooks/lua-packages.typerion.md?raw')
