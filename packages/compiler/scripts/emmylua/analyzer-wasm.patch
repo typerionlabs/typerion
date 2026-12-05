@@ -127,3 +127,27 @@
          Some(first_func.get_generic_params().to_vec()),
      )))
  }
+--- a/emmylua_code_analysis-0.25.1/src/compilation/analyzer/lua/metatable.rs
++++ b/emmylua_code_analysis-0.25.1/src/compilation/analyzer/lua/metatable.rs
+@@ -1,7 +1,7 @@
+ use emmylua_parser::{LuaAstNode, LuaCallExpr, LuaExpr, LuaIndexKey, LuaTableField};
+ 
+ use crate::{
+-    InFiled, LuaOperator, LuaOperatorMetaMethod, LuaOperatorOwner, LuaSignatureId, OperatorFunction,
++    InFiled, LuaOperator, LuaOperatorMetaMethod, LuaOperatorOwner, LuaSignatureId, LuaType, OperatorFunction,
+ };
+ 
+ use super::LuaAnalyzer;
+@@ -20,6 +20,12 @@
+         return Some(());
+     };
+ 
+     let file_id = analyzer.file_id;
++    if let Ok(LuaType::TableConst(owner)) = analyzer.infer_expr(&table) {
++        analyzer.db.get_metatable_index_mut().add(
++            owner,
++            InFiled::new(file_id, metatable.get_range()),
++        );
++    }
+     analyzer.db.get_metatable_index_mut().add(
+         InFiled::new(file_id, table.get_range()),

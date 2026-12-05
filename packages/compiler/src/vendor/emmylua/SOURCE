@@ -13,7 +13,8 @@ it, so either LF or CRLF checkouts produce the same sources.
 The checked-in LuaCATS files under packages/compiler/scripts/emmylua/src define
 the trusted input and view modules supplied to the analyzer.
 
-The analyzer-wasm.patch adapts file URLs and the clock for wasm32. The build
+The analyzer-wasm.patch adapts file URLs and the clock for wasm32, preserves unknown callable
+union alternatives, and indexes metatables against inferred table owners as well as call-site syntax. The build
 uses Rust 1.98.0 (commit 88d9e12ae178fab0fb5cc050a94da85685d449ea),
 wasm32-unknown-unknown, and wasm-bindgen-cli 0.2.130, without wasm-opt.
 The release profile strips debug information, and the recipe remaps build,

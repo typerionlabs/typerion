@@ -38,7 +38,7 @@ fetch_crate emmy_lsp_types 0.1.0 26665b92804455ec49a563cf85f2f631c1d7a9e1aa6bc57
 fetch_crate emmylua_code_analysis 0.25.1 9eb1712458e4cbf7b2e102e24cf451d129503c53c61280d8a772984c123f41ea
 # The crate archives and checked-out patch can use different line endings.
 # Normalize both before applying the patch so Git's text conversion is harmless.
-for file in emmy_lsp_types-0.1.0/src/uri.rs emmylua_code_analysis-0.25.1/src/vfs/file_uri_handler.rs emmylua_code_analysis-0.25.1/src/profile/mod.rs emmylua_code_analysis-0.25.1/src/semantic/infer/infer_call/mod.rs emmylua_code_analysis-0.25.1/Cargo.toml; do
+for file in emmy_lsp_types-0.1.0/src/uri.rs emmylua_code_analysis-0.25.1/src/vfs/file_uri_handler.rs emmylua_code_analysis-0.25.1/src/profile/mod.rs emmylua_code_analysis-0.25.1/src/semantic/infer/infer_call/mod.rs emmylua_code_analysis-0.25.1/src/compilation/analyzer/lua/metatable.rs emmylua_code_analysis-0.25.1/Cargo.toml; do
   tr -d '\r' < "$work/$file" > "$work/normalized"
   mv "$work/normalized" "$work/$file"
 done
