@@ -1,4 +1,4 @@
-import {formatUnit, formatValue} from '#/formatting.ts';
+import {formatConstantSource, formatUnit, formatValue} from '#/formatting.ts';
 import type {ConstantDefinition, ConstantsSet, SourceRecord} from '#/types/constants.ts';
 
 /** Renders catalog values, language import examples and cited sources as Markdown. */
@@ -48,7 +48,8 @@ export function writeConstantsMarkdown(
  */
 
 function writeConstantRow(constant: ConstantDefinition): string {
-  const source = constant.cites === undefined ? constant.source : `${constant.source} [${constant.cites}]`;
+  const provenance = formatConstantSource(constant);
+  const source = constant.cites === undefined ? provenance : `${provenance} [${constant.cites}]`;
   const cells = [
     `\`${constant.name}\``,
     formatValue(constant.value),

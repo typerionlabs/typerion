@@ -12,7 +12,12 @@ export type SourceRecord = Readonly<
   readonly authors: readonly string[];
 };
 
-export type ConstantDefinition = Readonly<v.InferOutput<typeof ConstantsSetSchema>['constants'][number]>;
+export type ConstantDefinition = Readonly<
+  Omit<v.InferOutput<typeof ConstantsSetSchema>['constants'][number], 'status' | 'provenance'>
+> & {
+  readonly status: Readonly<v.InferOutput<typeof ConstantsSetSchema>['constants'][number]['status']>;
+  readonly provenance: Readonly<v.InferOutput<typeof ConstantsSetSchema>['constants'][number]['provenance']>;
+};
 
 export type ConstantsSet = Readonly<
   Omit<v.InferOutput<typeof ConstantsSetSchema>, 'constants' | 'sources'>

@@ -66,6 +66,8 @@ function readBundledSet(
   }
   const set = parsed.output;
   for (const constant of set.constants) {
+    Object.freeze(constant.status);
+    Object.freeze(constant.provenance);
     Object.freeze(constant);
   }
   for (const source of set.sources) {

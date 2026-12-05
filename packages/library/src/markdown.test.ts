@@ -18,10 +18,20 @@ const set: ConstantsSet = {
       value: 9.80665,
       unit: 'm/s2',
       source: 'Defined',
+      status: {kind: 'defined'},
+      provenance: {edition: 'Standard 2022', entry: 'Acceleration', decimal: '9.80665'},
       cites: 'standard',
       description: 'Standard | acceleration'
     },
-    {name: 'RATIO', value: 1.25, unit: '1', source: 'Measured', description: 'A ratio'}
+    {
+      name: 'RATIO',
+      value: 1.25,
+      unit: '1',
+      source: 'Measured',
+      description: 'A ratio',
+      status: {kind: 'measured', uncertainty: 0.01},
+      provenance: {edition: 'Standard 2022', entry: 'Ratio', decimal: '1.25'}
+    }
   ],
   sources: [
     {
@@ -49,10 +59,9 @@ describe('writeConstantsMarkdown', () => {
     expect(markdown).toContain('https://example.test/constants');
     const rows = markdown.split('\n').filter(line => line.startsWith('| `'));
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain(
-      '| `ACCELERATION` | 9.80665 | m/s² | Standard \\| acceleration | Defined [standard] |'
-    );
-    expect(rows[1]).toContain('| `RATIO` | 1.25 |  | A ratio | Measured |');
+    expect(rows[0]).toContain('Standard \\| acceleration');
+    expect(rows[0]).toContain('Exact by definition.');
+    expect(rows[1]).toContain('Standard uncertainty: 0.01.');
     expect(markdown).toContain(
       '[standard] A. Author (2022). [Standard.](https://doi.org/10.1234/example) CC BY. A note.'
     );

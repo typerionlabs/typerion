@@ -5,6 +5,15 @@
     {
       "name": "SPEED_OF_LIGHT",
       "value": 299792458,
+      "status": {
+        "kind": "defined"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "speed of light in vacuum",
+        "decimal": "299 792 458",
+        "retrieved": "2026-12-05"
+      },
       "unit": "m/s",
       "source": "CODATA 2022, exact by the SI's definition",
       "description": "The speed of light in vacuum.",
@@ -13,6 +22,15 @@
     {
       "name": "PLANCK_CONSTANT",
       "value": 6.62607015e-34,
+      "status": {
+        "kind": "defined"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Planck constant",
+        "decimal": "6.626 070 15 e-34",
+        "retrieved": "2026-12-05"
+      },
       "unit": "J.s",
       "source": "CODATA 2022, exact by the SI's definition",
       "description": "The energy of a photon divided by its frequency.",
@@ -21,6 +39,15 @@
     {
       "name": "BOLTZMANN_CONSTANT",
       "value": 1.380649e-23,
+      "status": {
+        "kind": "defined"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Boltzmann constant",
+        "decimal": "1.380 649 e-23",
+        "retrieved": "2026-12-05"
+      },
       "unit": "J/K",
       "source": "CODATA 2022, exact by the SI's definition",
       "description": "The energy per kelvin of temperature, per particle.",
@@ -29,6 +56,16 @@
     {
       "name": "STEFAN_BOLTZMANN_CONSTANT",
       "value": 5.670374419e-8,
+      "status": {
+        "kind": "derived",
+        "expression": "2 * pi^5 * k_B^4 / (15 * h^3 * c^2)"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Stefan-Boltzmann constant",
+        "decimal": "5.670 374 419... e-8",
+        "retrieved": "2026-12-05"
+      },
       "unit": "W/(m2.K4)",
       "source": "CODATA 2022, exact, truncated to 10 digits",
       "description": "The power a black body radiates per square meter, divided by its temperature to the fourth power.",
@@ -37,6 +74,16 @@
     {
       "name": "WIEN_WAVELENGTH_CONSTANT",
       "value": 0.002897771955,
+      "status": {
+        "kind": "derived",
+        "expression": "h * c / (k_B * x), where x is the positive root of 5 * (1 - exp(-x)) = x"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Wien wavelength displacement law constant",
+        "decimal": "2.897 771 955... e-3",
+        "retrieved": "2026-12-05"
+      },
       "unit": "m.K",
       "source": "CODATA 2022, exact, truncated to 10 digits",
       "description": "A black body's brightest wavelength times its temperature. Divide it by a temperature for the wavelength where that body glows brightest.",
@@ -45,6 +92,16 @@
     {
       "name": "SECOND_RADIATION_CONSTANT",
       "value": 0.01438776877,
+      "status": {
+        "kind": "derived",
+        "expression": "h * c / k_B"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "second radiation constant",
+        "decimal": "1.438 776 877... e-2",
+        "retrieved": "2026-12-05"
+      },
       "unit": "m.K",
       "source": "CODATA 2022, exact, truncated to 10 digits",
       "description": "Planck's constant times the speed of light, divided by Boltzmann's constant: the scale of wavelength times temperature in Planck's law.",
@@ -53,14 +110,300 @@
     {
       "name": "GRAVITATIONAL_CONSTANT",
       "value": 6.6743e-11,
+      "status": {
+        "kind": "measured",
+        "uncertainty": 1.5e-15
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Newtonian constant of gravitation",
+        "decimal": "6.674 30 e-11",
+        "retrieved": "2026-12-05"
+      },
       "unit": "m3/(kg.s2)",
       "source": "CODATA 2022, uncertain by 22 parts per million",
       "description": "Newton's constant of gravitation. Measured, not defined, and the least precisely known constant here.",
       "cites": "codata2022"
     },
     {
+      "name": "ELEMENTARY_CHARGE",
+      "value": 1.602176634e-19,
+      "unit": "C",
+      "source": "CODATA 2022",
+      "description": "The positive elementary electric charge.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "defined"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "elementary charge",
+        "decimal": "1.602 176 634 e-19",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "AVOGADRO_CONSTANT",
+      "value": 6.02214076e23,
+      "unit": "mol-1",
+      "source": "CODATA 2022",
+      "description": "The number of particles in one mole.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "defined"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Avogadro constant",
+        "decimal": "6.022 140 76 e23",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "MOLAR_GAS_CONSTANT",
+      "value": 8.31446261815324,
+      "unit": "J/(mol.K)",
+      "source": "CODATA 2022",
+      "description": "Avogadro’s constant times Boltzmann’s constant, relating molar temperature to energy.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "derived",
+        "expression": "AVOGADRO_CONSTANT * BOLTZMANN_CONSTANT"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "molar gas constant",
+        "decimal": "8.314 462 618...",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "REDUCED_PLANCK_CONSTANT",
+      "value": 1.0545718176461565e-34,
+      "unit": "J.s",
+      "source": "CODATA 2022",
+      "description": "Planck’s constant divided by 2π.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "derived",
+        "expression": "PLANCK_CONSTANT / (2 * pi)"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "reduced Planck constant",
+        "decimal": "1.054 571 817... e-34",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "FARADAY_CONSTANT",
+      "value": 96485.33212331001,
+      "unit": "C/mol",
+      "source": "CODATA 2022",
+      "description": "The electric charge per mole of elementary charges.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "derived",
+        "expression": "AVOGADRO_CONSTANT * ELEMENTARY_CHARGE"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Faraday constant",
+        "decimal": "96 485.332 12...",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "ELECTRON_MASS",
+      "value": 9.1093837139e-31,
+      "unit": "kg",
+      "source": "CODATA 2022",
+      "description": "The rest mass of an electron.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 2.8e-40
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "electron mass",
+        "decimal": "9.109 383 7139 e-31",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "PROTON_MASS",
+      "value": 1.67262192595e-27,
+      "unit": "kg",
+      "source": "CODATA 2022",
+      "description": "The rest mass of a proton.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 5.2e-37
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "proton mass",
+        "decimal": "1.672 621 925 95 e-27",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "NEUTRON_MASS",
+      "value": 1.67492750056e-27,
+      "unit": "kg",
+      "source": "CODATA 2022",
+      "description": "The rest mass of a neutron.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 8.5e-37
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "neutron mass",
+        "decimal": "1.674 927 500 56 e-27",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "ATOMIC_MASS_CONSTANT",
+      "value": 1.66053906892e-27,
+      "unit": "kg",
+      "source": "CODATA 2022",
+      "description": "One twelfth of the mass of a free carbon-12 atom at rest in its ground state.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 5.2e-37
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "atomic mass constant",
+        "decimal": "1.660 539 068 92 e-27",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "FINE_STRUCTURE_CONSTANT",
+      "value": 0.0072973525643,
+      "unit": "1",
+      "source": "CODATA 2022",
+      "description": "The dimensionless strength of the electromagnetic interaction.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 1.1e-12
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "fine-structure constant",
+        "decimal": "7.297 352 5643 e-3",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "VACUUM_ELECTRIC_PERMITTIVITY",
+      "value": 8.8541878188e-12,
+      "unit": "F/m",
+      "source": "CODATA 2022",
+      "description": "The electric permittivity of vacuum.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 1.4e-21
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "vacuum electric permittivity",
+        "decimal": "8.854 187 8188 e-12",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "VACUUM_MAGNETIC_PERMEABILITY",
+      "value": 0.00000125663706127,
+      "unit": "N/A2",
+      "source": "CODATA 2022",
+      "description": "The magnetic permeability of vacuum.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 2e-16
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "vacuum mag. permeability",
+        "decimal": "1.256 637 061 27 e-6",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "RYDBERG_CONSTANT",
+      "value": 10973731.568157,
+      "unit": "m-1",
+      "source": "CODATA 2022",
+      "description": "The Rydberg wavenumber for an infinitely heavy nucleus.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 0.000012
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Rydberg constant",
+        "decimal": "10 973 731.568 157",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "BOHR_RADIUS",
+      "value": 5.29177210544e-11,
+      "unit": "m",
+      "source": "CODATA 2022",
+      "description": "The characteristic length of the hydrogen atom in the Bohr model.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "measured",
+        "uncertainty": 8.2e-21
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "Bohr radius",
+        "decimal": "5.291 772 105 44 e-11",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "STANDARD_ATMOSPHERE",
+      "value": 101325,
+      "unit": "Pa",
+      "source": "CODATA 2022",
+      "description": "The standard atmosphere, a defined reference pressure.",
+      "cites": "codata2022",
+      "status": {
+        "kind": "defined"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "standard atmosphere",
+        "decimal": "101 325",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
       "name": "STANDARD_GRAVITY",
       "value": 9.80665,
+      "status": {
+        "kind": "defined"
+      },
+      "provenance": {
+        "edition": "CODATA 2022",
+        "entry": "standard acceleration of gravity",
+        "decimal": "9.806 65",
+        "retrieved": "2026-12-05"
+      },
       "unit": "m/s2",
       "source": "CODATA 2022, exact by definition",
       "description": "The Earth's surface gravity, fixed as a standard. Actual gravity at sea level runs from about 9.78 m/s² at the equator to 9.83 m/s² at the poles.",

@@ -6,7 +6,7 @@
  */
 
 import {readConstantsSet} from '#/catalog.ts';
-import {formatUnit, formatValue, joinUnit} from '#/formatting.ts';
+import {formatConstantSource, formatUnit, formatValue, joinUnit} from '#/formatting.ts';
 import {computeNodeSpecifier} from '#/libraryIndex.ts';
 import {LIBRARY_NODES, readLibraryNotebook} from '#/notebookCatalog.ts';
 import type {ConstantsSet, SourceRecord} from '#/types/constants.ts';
@@ -133,7 +133,7 @@ function computeConstantEntries(set: ConstantsSet): readonly ConstantArticleEntr
     name: constant.name,
     value: joinUnit(formatValue(constant.value), formatUnit(constant.unit)),
     description: constant.description,
-    source: constant.source,
+    source: formatConstantSource(constant),
     cites: constant.cites
   }));
 }

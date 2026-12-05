@@ -10,13 +10,34 @@ const SourceRecordSchema = v.strictObject({
   key: v.pipe(v.string(), v.nonEmpty())
 });
 
+const ValueStatusSchema = v.variant('kind', [
+  v.strictObject({kind: v.literal('mathematical')}),
+  v.strictObject({kind: v.literal('defined')}),
+  v.strictObject({kind: v.literal('nominal')}),
+  v.strictObject({
+    kind: v.literal('derived'),
+    expression: v.pipe(v.string(), v.nonEmpty())
+  }),
+  v.strictObject({
+    kind: v.literal('measured'),
+    uncertainty: v.pipe(v.number(), v.finite(), v.minValue(0))
+  })
+]);
+
 const ConstantDefinitionSchema = v.strictObject({
   name: v.pipe(v.string(), v.check(checkIsConstantName, 'Expected an uppercase constant name.')),
   value: v.pipe(v.number(), v.finite()),
   unit: v.string(),
   source: v.string(),
   cites: v.optional(v.string()),
-  description: v.string()
+  description: v.string(),
+  status: ValueStatusSchema,
+  provenance: v.strictObject({
+    edition: v.pipe(v.string(), v.nonEmpty()),
+    entry: v.pipe(v.string(), v.nonEmpty()),
+    decimal: v.pipe(v.string(), v.nonEmpty()),
+    retrieved: v.optional(v.pipe(v.string(), v.isoDate()))
+  })
 });
 
 export const ConstantsSetSchema = v.pipe(

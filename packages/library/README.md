@@ -5,8 +5,19 @@ The built-in notebook catalog, constants and author guide. See [compiler contrac
 ## Standard-library catalog
 
 `@typerionlabs/library` owns the math, physics and astronomy constants catalog, its sources, search,
-numeric TypeScript bindings, Python stubs and Markdown rendering. Published constant names and values
-are append-only. The physics set includes `STANDARD_GRAVITY`, exactly `9.80665` m/s².
+numeric TypeScript bindings, Python stubs and Markdown rendering. A published constant keeps its
+address, name, meaning and unit. Its value may follow an official revision, with updated provenance.
+The catalog holds 47 constants: 14 mathematical, 23 physical and 10 astronomical.
+
+Each entry records `status.kind`: `mathematical`, `defined`, `nominal`, `derived` or `measured`.
+Measured entries require `status.uncertainty` in the entry's unit. Derived entries require
+`status.expression`. Exact entries cannot carry an uncertainty. `provenance` records the source edition,
+entry and decimal text, including any printed ellipsis. A dated source fetch also records `retrieved`.
+Exactness describes the quantity, not its binary64 encoding. Imports remain plain numbers in every language.
+
+The article and its Markdown view show the status beside the source. Offline source checks use the
+dated CODATA and OEIS excerpts in `src/data/constants/sources/`. Exact derived additions use the full
+defining expressions, not the truncated decimals in CODATA's printed table.
 
 The local app and check CLI resolve these three constants modules when checking TypeScript imports,
 such as `typerion:constants/physics`. Number presentation shares `@typerionlabs/format/numbers` with

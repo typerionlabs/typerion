@@ -5,6 +5,14 @@
     {
       "name": "RADIANS_PER_DEGREE",
       "value": 0.017453292519943295,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "Angle definitions",
+        "entry": "π / 180",
+        "decimal": "0.017453292519943295"
+      },
       "unit": "rad/deg",
       "source": "definition, π / 180",
       "description": "The radians in one degree. Multiply an angle in degrees by it for the radians that sin, cos and tan take."
@@ -12,6 +20,14 @@
     {
       "name": "DEGREES_PER_RADIAN",
       "value": 57.29577951308232,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "Angle definitions",
+        "entry": "180 / π",
+        "decimal": "57.29577951308232"
+      },
       "unit": "deg/rad",
       "source": "definition, 180 / π",
       "description": "The degrees in one radian. Multiply an angle from acos or atan2 by it for degrees."
@@ -19,6 +35,14 @@
     {
       "name": "GOLDEN_RATIO",
       "value": 1.618033988749895,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS (2026)",
+        "entry": "A001622",
+        "decimal": "1.618033988749895"
+      },
       "unit": "1",
       "source": "OEIS A001622",
       "description": "The golden ratio, (1 + √5) / 2. A rectangle with sides in this ratio keeps the ratio when a square is cut from it.",
@@ -27,6 +51,14 @@
     {
       "name": "GOLDEN_ANGLE",
       "value": 2.399963229728653,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS (2026)",
+        "entry": "A131988",
+        "decimal": "2.399963229728653"
+      },
       "unit": "rad",
       "source": "OEIS A131988",
       "description": "The golden angle, 2π / φ², about 137.5°. The turn between successive seeds in a sunflower head and leaves on many stems.",
@@ -35,6 +67,14 @@
     {
       "name": "EULER_MASCHERONI_CONSTANT",
       "value": 0.5772156649015329,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS (2026)",
+        "entry": "A001620",
+        "decimal": "0.5772156649015329"
+      },
       "unit": "1",
       "source": "OEIS A001620",
       "description": "The Euler–Mascheroni constant, the limit of 1 + 1/2 + … + 1/n minus ln n as n grows.",
@@ -43,6 +83,14 @@
     {
       "name": "CATALAN_CONSTANT",
       "value": 0.915965594177219,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS (2026)",
+        "entry": "A006752",
+        "decimal": "0.915965594177219"
+      },
       "unit": "1",
       "source": "OEIS A006752",
       "description": "Catalan's constant, the alternating sum of the inverse odd squares. It appears in combinatorics and lattice problems.",
@@ -51,6 +99,14 @@
     {
       "name": "APERY_CONSTANT",
       "value": 1.2020569031595942,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS (2026)",
+        "entry": "A002117",
+        "decimal": "1.2020569031595942"
+      },
       "unit": "1",
       "source": "OEIS A002117",
       "description": "Apéry's constant, ζ(3), the sum of the inverse cubes.",
@@ -59,6 +115,14 @@
     {
       "name": "FEIGENBAUM_DELTA",
       "value": 4.66920160910299,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS (2026)",
+        "entry": "A006890",
+        "decimal": "4.66920160910299"
+      },
       "unit": "1",
       "source": "OEIS A006890",
       "description": "The first Feigenbaum constant: the ratio between successive bifurcation intervals as a system on its way to chaos doubles its period.",
@@ -67,10 +131,101 @@
     {
       "name": "FEIGENBAUM_ALPHA",
       "value": 2.502907875095892,
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS (2026)",
+        "entry": "A006891",
+        "decimal": "2.502907875095892"
+      },
       "unit": "1",
       "source": "OEIS A006891",
       "description": "The second Feigenbaum constant: the ratio between the widths of successive tines of a bifurcation diagram.",
       "cites": "oeis"
+    },
+    {
+      "name": "TAU",
+      "value": 6.283185307179586,
+      "unit": "rad",
+      "source": "definition, 2π",
+      "description": "The angle of one full turn, 2π radians.",
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "Angle definitions",
+        "entry": "2π",
+        "decimal": "6.28318530717958647692528676655900576839433879875021164194988918461563281257241799725606960"
+      }
+    },
+    {
+      "name": "SILVER_RATIO",
+      "value": 2.414213562373095,
+      "unit": "1",
+      "source": "OEIS A014176",
+      "description": "The silver ratio, 1 + √2.",
+      "cites": "oeis",
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS, snapshot 2026-12-05",
+        "entry": "A014176",
+        "decimal": "2.41421356237309504880168872420969807856967187537694807317667973799073247846210703885038753432764157",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "GLAISHER_KINKELIN_CONSTANT",
+      "value": 1.2824271291006226,
+      "unit": "1",
+      "source": "OEIS A074962",
+      "description": "The Glaisher–Kinkelin constant, exp(1/12 − ζ′(−1)).",
+      "cites": "oeis",
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS, snapshot 2026-12-05",
+        "entry": "A074962",
+        "decimal": "1.28242712910062263687534256886979172776768892732500119206374002174040630885882646112973649195820237439420646120",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "KHINCHIN_CONSTANT",
+      "value": 2.6854520010653062,
+      "unit": "1",
+      "source": "OEIS A002210",
+      "description": "The limiting geometric mean of continued-fraction coefficients for almost every real number.",
+      "cites": "oeis",
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS, snapshot 2026-12-05",
+        "entry": "A002210",
+        "decimal": "2.68545200106530644530971483548179569382038229399446295305115234555721885953715200280114117493184769799515",
+        "retrieved": "2026-12-05"
+      }
+    },
+    {
+      "name": "PLASTIC_CONSTANT",
+      "value": 1.324717957244746,
+      "unit": "1",
+      "source": "OEIS A060006",
+      "description": "The real root of x³ − x − 1 = 0.",
+      "cites": "oeis",
+      "status": {
+        "kind": "mathematical"
+      },
+      "provenance": {
+        "edition": "OEIS, snapshot 2026-12-05",
+        "entry": "A060006",
+        "decimal": "1.32471795724474602596090885447809734073440405690173336453401505030282785124554759405469934798178728032991",
+        "retrieved": "2026-12-05"
+      }
     }
   ],
   "sources": [

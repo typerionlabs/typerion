@@ -59,6 +59,7 @@ describe('library bindings', () => {
 
   it('keeps documentation from injecting exports into an executed module', async () => {
     const constant = {
+      ...physics.constants[0],
       name: 'SAFE',
       value: 1.25,
       unit: '1',
@@ -72,13 +73,27 @@ describe('library bindings', () => {
 
   it('preserves negative zero when the emitted module executes', async () => {
     const values = await runConstantsModule([
-      {name: 'ZERO', value: -0, unit: '1', source: 'source', description: 'A signed zero.'}
+      {
+        ...physics.constants[0]!,
+        name: 'ZERO',
+        value: -0,
+        unit: '1',
+        source: 'source',
+        description: 'A signed zero.'
+      }
     ]);
     expect(Object.is(values.ZERO, -0)).toBe(true);
   });
 
   it('rejects unsafe identifiers and non-finite values in both writers', () => {
-    const constant = {name: 'SAFE', value: 1, unit: '1', source: 'source', description: 'Value.'};
+    const constant = {
+      ...physics.constants[0]!,
+      name: 'SAFE',
+      value: 1,
+      unit: '1',
+      source: 'source',
+      description: 'Value.'
+    };
     for (const invalid of [
       {...constant, name: 'SAFE\nINJECTED: str'},
       {...constant, value: Number.POSITIVE_INFINITY},
