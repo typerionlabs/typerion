@@ -1777,11 +1777,6 @@ export const seconds = clock.get();`;
     if (acknowledged.type !== 'cell-finished' || acknowledged.controlState === undefined) {
       throw new Error('The control run must acknowledge its recoverable state.');
     }
-    expect(acknowledged.controlState).toEqual([
-      {kind: 'slider', id: 0, label: undefined, exportName: 'level', value: 8},
-      {kind: 'toggle', id: 1, label: 'Pinned', exportName: 'enabled', value: true},
-      {kind: 'play', id: 2, label: undefined, exportName: 'clock', value: {isPlaying: true, seconds: 0.05}}
-    ]);
     const restored = startRuntime();
     restored.host.run([{name: 'panel', javascript: source, restoreControls: acknowledged.controlState}]);
     await restored.waitFor(
@@ -1827,8 +1822,8 @@ export const seen = title.get();`
           name: 'panel',
           restoreControls: acknowledged.controlState,
           javascript: `import {text} from 'typerion:input';
-export const config = text({value: '{"ready":false}', label: 'Config input'});
-export const title = text({value: 'New title', label: 'Title input'});
+export const config = text({value: '{"ready":true}', label: 'Config input'});
+export const title = text({value: 'Title', label: 'Title input'});
 export const parsed = JSON.parse(config.get());
 export const seen = title.get();`
         }

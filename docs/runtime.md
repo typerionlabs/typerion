@@ -27,6 +27,9 @@ Lua failures keep the original error message. Tracebacks retain cell and pinned-
 but omit interpreter, codec and generated runner frames. The runner has a separate chunk name so
 an author cell named `probe` remains visible.
 
+Table paging, JSON export, value inspection and last-run column requests share validation and
+request dispatch. Keep these authoring queries within the published reader's first-load budget.
+
 ## Declared control defaults
 
 Author runs keep reader moves while a control's declared default stays unchanged and its kept value

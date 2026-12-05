@@ -648,6 +648,23 @@ export function createRuntimeHost(
     }
     return admitPickMessage(data);
   };
+  const askTable = <Answer>(
+    pending: {
+      readonly ask: (cellName: string) => {
+        readonly requestId: number;
+        readonly answer: Promise<Answer | undefined>;
+      };
+    },
+    message: Extract<HostMessage, {type: 'query-table' | 'export-table' | 'inspect-value' | 'export-columns'}>
+  ): Promise<Answer | undefined> => {
+    // The runtime refuses a question past its caps, which would never be answered.
+    if (!state.isReady || !v.is(hostMessageSchema, message)) {
+      return Promise.resolve(undefined);
+    }
+    const {requestId, answer} = pending.ask(message.cellName);
+    send({...message, requestId});
+    return answer;
+  };
   const takeValueAnswer = (message: EnvelopeEvent): boolean => {
     if (message.type === 'value-inspected') {
       valueInspections.answer(message.requestId, message.level);
@@ -1054,67 +1071,27 @@ export function createRuntimeHost(
         }
       }
     },
-    queryTable: (cellName, query) => {
-      // The runtime refuses a question past its caps, which would never be answered.
-      const isAskable = v.is(hostMessageSchema, {
-        channel: RUNTIME_CHANNEL,
-        type: 'query-table',
-        requestId: 0,
-        cellName,
-        query
-      });
-      if (!state.isReady || !isAskable) {
-        return Promise.resolve(undefined);
-      }
-      const {requestId, answer} = queries.ask(cellName);
-      send({channel: RUNTIME_CHANNEL, type: 'query-table', requestId, cellName, query});
-      return answer;
-    },
-    exportTable: cellName => {
-      const isAskable = v.is(hostMessageSchema, {
-        channel: RUNTIME_CHANNEL,
-        type: 'export-table',
-        requestId: 0,
-        cellName
-      });
-      if (!state.isReady || !isAskable) {
-        return Promise.resolve(undefined);
-      }
-      const {requestId, answer} = tableExports.ask(cellName);
-      send({channel: RUNTIME_CHANNEL, type: 'export-table', requestId, cellName});
-      return answer;
-    },
-    inspectValue: (cellName, exportName, path) => {
-      const isAskable = v.is(hostMessageSchema, {
+    queryTable: (cellName, query) =>
+      askTable(queries, {channel: RUNTIME_CHANNEL, type: 'query-table', requestId: 0, cellName, query}),
+    exportTable: cellName =>
+      askTable(tableExports, {channel: RUNTIME_CHANNEL, type: 'export-table', requestId: 0, cellName}),
+    inspectValue: (cellName, exportName, path) =>
+      askTable(valueInspections, {
         channel: RUNTIME_CHANNEL,
         type: 'inspect-value',
         requestId: 0,
         cellName,
         exportName,
         path
-      });
-      if (!state.isReady || !isAskable) {
-        return Promise.resolve(undefined);
-      }
-      const {requestId, answer} = valueInspections.ask(cellName);
-      send({channel: RUNTIME_CHANNEL, type: 'inspect-value', requestId, cellName, exportName, path});
-      return answer;
-    },
-    readExportColumns: (cellName, exportName) => {
-      const isAskable = v.is(hostMessageSchema, {
+      }),
+    readExportColumns: (cellName, exportName) =>
+      askTable(exportColumns, {
         channel: RUNTIME_CHANNEL,
         type: 'export-columns',
         requestId: 0,
         cellName,
         exportName
-      });
-      if (!state.isReady || !isAskable) {
-        return Promise.resolve(undefined);
-      }
-      const {requestId, answer} = exportColumns.ask(cellName);
-      send({channel: RUNTIME_CHANNEL, type: 'export-columns', requestId, cellName, exportName});
-      return answer;
-    },
+      }),
     checkSql: (source, tables) => {
       const isAskable = v.is(hostMessageSchema, {
         channel: RUNTIME_CHANNEL,
