@@ -17,6 +17,13 @@ const BREAKPOINT_SIZING: FrameSizing = [
   {fromWidth: 0, height: 100, slope: 0},
   {fromWidth: 480, height: 200, slope: 0.5}
 ];
+const STEPPED_SIZING: FrameSizing = [
+  {fromWidth: 200, height: 304, slope: 0},
+  {fromWidth: 456, height: 304, slope: 0.07031},
+  {fromWidth: 460, height: 304.281, slope: 0.64287},
+  {fromWidth: 724, height: 474, slope: 0},
+  {fromWidth: 1000, height: 474, slope: 0}
+];
 
 /*
  * Tests.
@@ -40,6 +47,10 @@ test.each([
     expect(await measureReservation(width, BREAKPOINT_SIZING)).toEqual({viewportWidth, height});
   }
 );
+
+test('a flat segment keeps its integer height after several sloped segments', async () => {
+  expect(await measureReservation(926, STEPPED_SIZING)).toEqual({viewportWidth: 926, height: 474});
+});
 
 /*
  * Helpers.

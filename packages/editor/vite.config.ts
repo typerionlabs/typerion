@@ -33,6 +33,7 @@ const WEBKIT_SUITES = [
   'src/DisplayFrame.test.tsx',
   'src/cellRuntimeView.test.tsx',
   'src/ChartData.test.tsx',
+  'src/RecordedHeight.test.tsx',
   // Phone table geometry depends on each engine's intrinsic sizing and footer wrapping.
   'src/DataTable.test.tsx',
   'src/RowSelection.test.tsx',
@@ -224,7 +225,11 @@ export default defineConfig({
                 provider: playwright({contextOptions: {hasTouch: true}})
               },
               {browser: 'webkit', name: 'webkit', include: WEBKIT_SUITES},
-              {browser: 'firefox', name: 'firefox', include: ['src/DependenciesPanel.browser.test.tsx']}
+              {
+                browser: 'firefox',
+                name: 'firefox',
+                include: ['src/DependenciesPanel.browser.test.tsx', 'src/RecordedHeight.test.tsx']
+              }
             ]
           }
         }
