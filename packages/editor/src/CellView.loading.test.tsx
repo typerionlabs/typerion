@@ -96,6 +96,7 @@ test.each([DESKTOP_PX, {width: 390, height: 844}])(
       'Cell empty. Downloading pint…'
     ]);
     expect(speech.read().some(words => /of 5/.test(words))).toBe(false);
+    expect(speech.read().some(words => words === 'Cell empty. Installing pint…')).toBe(false);
     await screen.rerender(view({...IDLE_RUN, status: 'finished'}));
     await settleRender();
     expect(readBoxes()).toEqual(before);

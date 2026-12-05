@@ -45,8 +45,8 @@ Lua reports its engine boundaries and uncached package batches.
 
 The editor uses the empty output's muted hint and existing reservation. Two-line clipping keeps
 long names inside that box. The accessible output description retains full package names and
-counts. Phase and package-name changes use the shared polite announcer; counter changes stay
-quiet. Existing results and recorded pictures keep their place.
+counts. Only engine-phase or package-name changes use the shared polite announcer. Counter and
+package-phase changes stay quiet. Existing results and recorded pictures keep their place.
 
 ## Declared control defaults
 

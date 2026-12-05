@@ -144,19 +144,20 @@ const sweepPlace = css({insetBlockStart: 'none', insetInline: 'output', zIndex: 
  * Hooks.
  */
 
-/** @sideEffect Announces phase and package-name changes through the shared polite region. */
+/** @sideEffect Announces engine-phase and package-name changes through the shared polite region. */
 function useLoadingDescription(cellName: string, run: CellRun, resultDescription: string | undefined) {
   const loading = run.status === 'running' && run.stop === 'none' ? run.loading : undefined;
   const detail = describeRunLoading(loading, 'description');
   const description = [resultDescription, detail].filter(part => part !== undefined).join(' ') || undefined;
   const speech = describeRunLoading(loading, 'speech');
+  const identity = readLoadingIdentity(loading);
   const heard = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (speech !== undefined && speech !== heard.current) {
+    if (speech !== undefined && identity !== heard.current) {
       announce(`Cell ${cellName}. ${speech}`);
     }
-    heard.current = speech;
-  }, [cellName, speech]);
+    heard.current = identity;
+  }, [cellName, identity, speech]);
   return description;
 }
 
@@ -177,6 +178,16 @@ function useSpokenFreshness(cellName: string, freshness: string | undefined): vo
 /*
  * Helpers.
  */
+
+function readLoadingIdentity(loading: CellRun['loading']): string | undefined {
+  if (loading === undefined || loading.phase === 'executing') {
+    return undefined;
+  }
+  if ('language' in loading) {
+    return `${loading.language}:${loading.phase}`;
+  }
+  return JSON.stringify('names' in loading ? loading.names : [loading.name]);
+}
 
 /**
  * What the output shows of its state: a flag in words, and on a reader's card, a sweep that runs while
