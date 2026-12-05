@@ -7,6 +7,7 @@
 import {PALETTE} from '@typerionlabs/ui/palette';
 import * as v from 'valibot';
 
+import {checkHasChartRedrawMap} from '#/lib/chartRedrawMap.ts';
 import {CHART_FONT_FACE_CSS, loadChartFont} from '#/sandbox/display/chartFont.ts';
 import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {showPlotly, type PlotlyDrawing} from '#/sandbox/display/plotlyDisplay.ts';
@@ -22,7 +23,6 @@ import {readParentOrigin} from '#/sandboxConfig.ts';
 import type {ChartBins, ChartPickPart} from '#/schemas/chartPicks.ts';
 import {displayFrameMessageSchema} from '#/schemas/displayMessages.ts';
 import type {DisplayFrameMessage} from '#/schemas/displayMessages.ts';
-import {checkHasChartRedrawMap} from '#/schemas/displays.ts';
 import type {
   ChartLimits,
   ChartMark,

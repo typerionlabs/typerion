@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 
+import {checkHasChartRedrawMap} from '#/lib/chartRedrawMap.ts';
 import {bindingIdSchema, chartPickPartsSchema} from '#/schemas/chartPicks.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 import {
@@ -9,7 +10,7 @@ import {
   controlIdSchema
 } from '#/schemas/controls.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
-import {chartRedrawSchema, checkHasChartRedrawMap} from '#/schemas/displays.ts';
+import {chartRedrawSchema} from '#/schemas/displays.ts';
 import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 
