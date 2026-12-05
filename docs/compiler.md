@@ -23,6 +23,14 @@ guard in the public factory. Vite shares worker output between environments and 
 module. If the constructor lives in a module SSR includes, its worker and checker WebAssembly can
 enter the server output even though the server never starts that worker.
 
+## npm declarations
+
+Runtime module resolution and declaration downloads have separate outcomes. Once the registry
+resolves a module, a failed declaration download leaves its runtime URL available for runs and
+publication. The editor reports the failed download as a warning through the existing package
+diagnostic. It retries the declarations on the next check. A module the registry cannot resolve
+still blocks its importing cell.
+
 ## Node scientific package types
 
 `loadCompileTools({pythonPackageTypes: 'scientific'})` from `@typerionlabs/compiler/node` adds the

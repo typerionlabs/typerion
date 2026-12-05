@@ -22,6 +22,10 @@ Before measuring a restored notebook's reload paints, wait for both the saved dr
 initial type check. Saving alone does not settle the checker worker's imports. WebKit can report
 navigation-cancelled worker downloads as access-control errors. Keep the console guard strict.
 
+Firefox's routed dependency cache replays a redirected response's final body, as WebKit's does.
+Following a synthetic redirect bypasses Firefox's route and can send a suite's client-address
+header to the real CDN. Chromium's dependency proxy retains native redirects and caching.
+
 Pending-shell box comparisons start once optional fonts settle, so they compare the pending and live
 shells in the same font. Layout-shift observation still starts at navigation. Keep prose preparation
 held until the pending font-ready baseline has painted.

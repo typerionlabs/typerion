@@ -24,6 +24,8 @@ export type ResolvedPackage = {
   readonly typesPath: string | undefined;
   /** True when the package's declarations passed their ceiling, so some went unread. */
   readonly isTypesTruncated: boolean;
+  /** A failed declaration download, retried on the next acquisition without blocking runtime imports. */
+  readonly typesFailure?: string | undefined;
 };
 
 /** What a TypeScript program needs of the packages acquired so far. */
@@ -129,7 +131,7 @@ const TYPES_ROOT = '/esm.sh';
  * @mui/material and three together come to 11.8 million characters (measured 2026-11-06). A package
  * that passes one is marked, and its import warns.
  */
-export const MAX_PACKAGE_FILES = 5000;
+const MAX_PACKAGE_FILES = 5000;
 const MAX_PACKAGE_CHARS = 32_000_000;
 
 /**
@@ -415,17 +417,40 @@ export function createTypeAcquisition(
       isExceeded: false,
       isFull: false
     };
-    const typesUrl = readTypesUrl(response);
-    const typesFinalUrl =
-      typesUrl === undefined
-        ? await crawlSubpathTypes(name, version, subpath, budget)
-        : readFoundUrl(await crawl(typesUrl, budget));
+    const types = await acquireTypes(response, name, version, subpath, budget);
     return {
       specifier,
       moduleUrl: `${CDN_ORIGIN}/${name}@${version}${subpath}${computeModuleQuery(name)}`,
-      typesPath: typesFinalUrl === undefined ? undefined : computeTypesPath(typesFinalUrl),
+      ...types,
       budget
     };
+  };
+
+  const acquireTypes = async (
+    response: Response,
+    name: string,
+    version: string,
+    subpath: string,
+    budget: Budget
+  ): Promise<Pick<ResolvedPackage, 'typesPath' | 'typesFailure'>> => {
+    try {
+      const typesUrl = readTypesUrl(response);
+      if (typesUrl === undefined) {
+        const finalUrl = await crawlSubpathTypes(name, version, subpath, budget);
+        if (finalUrl === undefined) {
+          return {typesPath: undefined};
+        }
+        return {typesPath: computeTypesPath(finalUrl)};
+      }
+      const finalUrl = readFoundUrl(await crawl(typesUrl, budget));
+      if (finalUrl === undefined) {
+        return {typesPath: undefined};
+      }
+      return {typesPath: computeTypesPath(finalUrl)};
+    } catch (error) {
+      const typesFailure = error instanceof Error ? error.message : String(error);
+      return {typesPath: undefined, typesFailure};
+    }
   };
 
   /**
@@ -454,7 +479,10 @@ export function createTypeAcquisition(
     return {
       resolved: flat.filter(outcome => typeof outcome === 'object').map(settleResolved),
       unreachable,
-      isComplete: unreachable.length === 0 && failedWalkCount === failedWalksBefore
+      isComplete:
+        unreachable.length === 0 &&
+        failedWalkCount === failedWalksBefore &&
+        flat.every(outcome => typeof outcome !== 'object' || outcome.typesFailure === undefined)
     };
   };
 
@@ -468,6 +496,7 @@ export function createTypeAcquisition(
       specifier: pending.specifier,
       moduleUrl: pending.moduleUrl,
       typesPath: isRootWritten ? pending.typesPath : undefined,
+      typesFailure: pending.typesFailure,
       isTypesTruncated:
         pending.budget.isExceeded ||
         !isRootWritten ||
@@ -478,7 +507,9 @@ export function createTypeAcquisition(
   return {
     acquire: async specifiers => {
       const fresh = [...new Set(specifiers)].filter(
-        specifier => !packages.has(specifier) && failures.get(specifier)?.kind !== 'missing'
+        specifier =>
+          (!packages.has(specifier) || packages.get(specifier)?.typesFailure !== undefined) &&
+          failures.get(specifier)?.kind !== 'missing'
       );
       if (fresh.length === 0) {
         return;
@@ -507,9 +538,14 @@ export function createTypeAcquisition(
     getRevision: () => `${acquisitionId}.${fileRevision}`,
     getFailures: () => new Map([...failures].map(([specifier, failure]) => [specifier, failure.reason])),
     getUnreachable: () =>
-      new Set(
-        [...failures].flatMap(([specifier, failure]) => (failure.kind === 'unreachable' ? [specifier] : []))
-      ),
+      new Set([
+        ...[...failures].flatMap(([specifier, failure]) =>
+          failure.kind === 'unreachable' ? [specifier] : []
+        ),
+        ...[...packages].flatMap(([specifier, resolved]) =>
+          resolved.typesFailure === undefined ? [] : [specifier]
+        )
+      ]),
     getVersions: () => versionByName,
     checkIsFullFor: specifiers => hasReachedCeiling && specifiers.some(specifier => !packages.has(specifier)),
     checkFitsLock: lockedVersions => {

@@ -7,7 +7,6 @@ import {
   checkIsPackageSpecifier,
   createTypeAcquisition,
   listDeclarationReferences,
-  MAX_PACKAGE_FILES,
   parsePackageSpecifier,
   rewriteDeclarationReferences
 } from '#/typeAcquisition.ts';
@@ -246,12 +245,13 @@ describe('createTypeAcquisition', () => {
     };
 
     await acquireOnce();
-    expect(acquisition.getFailures().get('lib')).toMatch(/Could not reach/);
+    expect(acquisition.getPackages().get('lib')?.moduleUrl).toBe('https://esm.sh/lib@1.0.0?target=es2022');
+    expect(acquisition.getUnreachable()).toEqual(new Set(['lib']));
 
     isFlakyDown = false;
     await acquireOnce();
 
-    expect(acquisition.getFailures().get('lib')).toBeUndefined();
+    expect(acquisition.getUnreachable()).toEqual(new Set());
     expect([...acquisition.getFiles().keys()].toSorted()).toEqual([
       '/esm.sh/lib@1.0.0/b.d.ts',
       '/esm.sh/lib@1.0.0/index.d.ts'
@@ -537,10 +537,6 @@ describe('createTypeAcquisition', () => {
     expect(requests).toEqual(['HEAD https://esm.sh/JSONStream?target=es2022']);
   });
 
-  it('reads the product a ceiling of 5000 files a package', () => {
-    expect(MAX_PACKAGE_FILES).toBe(5000);
-  });
-
   it("keeps one package's ceiling of 8 files to itself, and doesn't mark a package read in full", async () => {
     const acquisition = createAcquisition(
       createFakeFetch({
@@ -629,7 +625,8 @@ describe('createTypeAcquisition', () => {
     const acquisition = createAcquisition(flaky);
 
     await acquisition.acquire(['lib']);
-    expect(acquisition.getFailures().get('lib')).toMatch(/Could not reach/);
+    expect(acquisition.getPackages().get('lib')?.typesPath).toBeUndefined();
+    expect(acquisition.getUnreachable()).toEqual(new Set(['lib']));
 
     isUp.value = true;
     await acquisition.acquire(['lib']);

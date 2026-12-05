@@ -3,9 +3,10 @@ import {mkdtemp, readdir, readFile, rm, utimes, writeFile} from 'node:fs/promise
 import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 
+import {firefox} from 'playwright';
 import {afterEach, beforeEach, expect, test, vi} from 'vite-plus/test';
 
-import {createTestAssetCache, installTestAssetFetch, readAssetsRoot} from '#/testAssets.ts';
+import {cacheTestAssets, createTestAssetCache, installTestAssetFetch, readAssetsRoot} from '#/testAssets.ts';
 
 /*
  * Constants.
@@ -29,6 +30,28 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await Promise.all([...roots].map(root => rm(root, {recursive: true, force: true})));
   roots.clear();
+});
+
+test('Firefox reads a redirected dependency offline without sending the suite address to its CDN', async () => {
+  const root = await createRoot();
+  const url = 'https://esm.sh/cache-fixture@~1.0.0/index.d.ts';
+  const finalUrl = 'https://esm.sh/cache-fixture@1.0.0/index.d.ts';
+  const response = new Response(CONTENT, {headers: {'access-control-allow-origin': '*'}});
+  Object.defineProperties(response, {url: {value: finalUrl}, redirected: {value: true}});
+  await createTestAssetCache({root, fetchFile: async () => response}).read(url);
+  vi.stubEnv('TYPERION_TEST_ASSETS', root);
+  vi.stubEnv('TYPERION_TEST_ASSETS_MODE', 'strict');
+  const browser = await firefox.launch({headless: true});
+  try {
+    const context = await browser.newContext({extraHTTPHeaders: {'cf-connecting-ip': '2001:db8::1'}});
+    await cacheTestAssets({context});
+    await context.route(finalUrl, route => route.abort('blockedbyclient'));
+    const page = await context.newPage();
+    const body = await page.evaluate(async url => (await fetch(url)).text(), url);
+    expect(body).toBe(CONTENT);
+  } finally {
+    await browser.close();
+  }
 });
 
 test('another checkout reads verified bytes with no network and reports zero downloads', async () => {
