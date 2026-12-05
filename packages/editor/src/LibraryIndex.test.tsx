@@ -2,6 +2,7 @@ import '#/index.css';
 import axe from 'axe-core';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {page} from 'vitest/browser';
 
 import {INDEX_SECTIONS} from '#/libraryIndex.fixture.ts';
 import {LibraryIndex} from '#/LibraryIndex.tsx';
@@ -73,6 +74,19 @@ test("the first row's previews preload at high priority in the shown theme only,
     preloads.map(link => ({srcSet: link.imageSrcset, sizes: link.imageSizes, priority: link.fetchPriority}))
   ).toEqual([{srcSet: darkPicture?.srcset, sizes: darkPicture?.sizes, priority: 'high'}]);
   expect(lightPicture?.loading).toBe('lazy');
+});
+test.each([360, 390, 412, 1440])('section headings bind to their own cards at %i px', async width => {
+  await page.viewport(width, 900);
+  const screen = await render(<LibraryIndex sections={INDEX_SECTIONS} Script={NoScript} />);
+  const sections = screen.getByRole('region').elements();
+  const previous = sections[0]!.getBoundingClientRect();
+  const next = sections[1]!;
+  const heading = next.querySelector('h2')!.getBoundingClientRect();
+  const cards = next.querySelector('h2')!.nextElementSibling!.getBoundingClientRect();
+  const before = heading.top - previous.bottom;
+  const after = cards.top - heading.bottom;
+  expect(before).toBeGreaterThanOrEqual(after * 2);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
 });
 
 /*

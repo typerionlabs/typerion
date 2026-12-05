@@ -61,12 +61,12 @@ export function LibraryIndex({
 }) {
   const shown = sections.filter(section => section.cards.length > 0);
   return (
-    <>
+    <div className={sectionsStyle}>
       <Script>{computeCardPreloadScript(shown)}</Script>
       {shown.map(section => (
         <IndexSectionView key={section.heading} section={section} />
       ))}
-    </>
+    </div>
   );
 }
 
@@ -136,6 +136,7 @@ const darkPreview = css({
   _dark: {display: 'block'},
   _osDark: {':root:not(.light) &': {display: 'block'}}
 });
+const sectionsStyle = css({display: 'flex', flexDirection: 'column', gap: 'page.gap'});
 
 const sectionStyle = css({
   display: 'flex',
