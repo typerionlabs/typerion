@@ -241,6 +241,7 @@ test('button and shortcut sidebar choices survive a fresh shell', async () => {
   await expect.poll(() => sidebar.element().checkVisibility({visibilityProperty: true})).toBe(true);
   await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
   await expect.element(sidebar).not.toBeVisible();
+  await moveMouse(AWAY_FROM_TOGGLE);
   delete document.documentElement.dataset.sidebar;
   await screen.rerender(<ShellPage key="reclosed" currentId={undefined} />);
   await expect.poll(() => sidebar.element().checkVisibility({visibilityProperty: true})).toBe(false);
