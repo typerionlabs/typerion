@@ -156,6 +156,42 @@ test('a shared pick whose data is no pick keeps the type no reader can misuse', 
 });
 
 describe('readRValue', () => {
+  test('retains raw bytes and their type independently of vector length', () => {
+    for (const bytes of [[], [0, 128, 255]]) {
+      const node = tag({t: 'bytes', v: bytes});
+      expect(readRValue(node)).toEqual({value: Uint8Array.from(bytes)});
+      expect(computeRSharedType(node)).toBe('Uint8Array');
+    }
+  });
+
+  test('distinguishes NaN positions from missing numeric values in values and declarations', () => {
+    const values = tag({t: 'num', v: [null, null, 1], nan: [1]});
+    expect(readRValue(values)).toEqual({value: [Number.NaN, null, 1]});
+    expect(computeRSharedType(values)).toBe('(number|null)[]');
+    const scalar = tag({t: 'num', v: [null], nan: [1]});
+    expect(readRValue(scalar)).toEqual({value: Number.NaN});
+    expect(computeRSharedType(scalar)).toBe('number');
+  });
+
+  test('keeps a singleton matrix row as an array in its value and declaration', () => {
+    const row = tag({t: 'num', v: [42], shape: 'array'});
+    expect(readRValue(row)).toEqual({value: [42]});
+    expect(computeRSharedType(row)).toBe('(number)[]');
+  });
+
+  test('refuses repeated frame names before overwriting a row member', () => {
+    const frame = tag({
+      t: 'table',
+      count: 1,
+      names: ['x', 'x'],
+      columns: [
+        {t: 'num', v: [1]},
+        {t: 'num', v: [2]}
+      ]
+    });
+    expect(() => readRValue(frame)).toThrow('`x`');
+  });
+
   test('decodes an aliased native pick only through its checked tagged data', () => {
     const node = tag({
       t: 'pick',

@@ -59,9 +59,10 @@ components per outline with SQL, and draws them in sequence on a TypeScript canv
 cell holds polygonal outlines derived from `ui/src/markShapes.ts`, including holes and satellites.
 The slider sets the number of circles in each active chain. The live percentage is the retained
 Fourier energy across all outlines, excluding their centers. There is no separate chart.
-The canvas starts complete, animates only on screen, and remains still with reduced motion.
-Click or Space pauses and resumes. Drag or arrow keys scrub. Home and End select the beginning and
-the finished drawing. The notebook is an article in Examples.
+The canvas starts complete and waits for the imports notebooks' `play` clock in Edit and Preview,
+including with reduced motion. Play and Pause control playback, which advances only on screen.
+Drag or arrow keys pause and scrub. Home and End select the beginning and the finished drawing.
+The notebook is an article in Examples.
 
 `@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
 for every library notebook and constants set. This entry loads only address data, without constants

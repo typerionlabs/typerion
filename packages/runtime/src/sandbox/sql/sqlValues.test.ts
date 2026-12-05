@@ -16,6 +16,25 @@ import {
  */
 
 describe('SQL values', () => {
+  test('decodes only declared nested BLOB values, preserving escaped backslashes as bytes', () => {
+    const plans = [
+      planSqlColumn('data', 'STRUCT(value BLOB[], label VARCHAR)'),
+      planSqlColumn('plain', 'VARCHAR')
+    ];
+    const escaped = '\\x00\\x80\\xFF\\x5Cx20';
+    const row = convertSqlRow(
+      {data: JSON.stringify({value: [escaped, '', null], label: escaped}), plain: escaped},
+      plans
+    );
+    expect(row).toEqual({
+      data: {
+        value: [Uint8Array.from([0, 128, 255, 92, 120, 50, 48]), new Uint8Array(), null],
+        label: escaped
+      },
+      plain: escaped
+    });
+  });
+
   test('retains temporal kinds inside SQL lists and structs without interpreting ordinary strings', () => {
     const plans = [
       planSqlColumn('days', 'DATE[]'),

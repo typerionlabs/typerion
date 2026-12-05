@@ -202,7 +202,7 @@ goal = ui.number(value=20, min=0, unit='%', label='Daily goal')
 title = ui.text(value='The week', placeholder='Name the week', label='Title')
 notes = ui.text(value='', lines=3, placeholder='A caption for the chart', label='Notes')
 
-# A calendar day is a `datetime` at midnight UTC.
+# A calendar day is a `datetime.date`.
 start = ui.date(value='2026-10-26', label='Week of')
 
 # The date range includes both endpoints, ordered from start to end.

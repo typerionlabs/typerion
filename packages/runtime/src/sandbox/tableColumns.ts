@@ -12,7 +12,7 @@ import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 export type TableCloneTransport = {
   readonly value: unknown;
   readonly columns: ReadonlyMap<unknown[], readonly ResultColumn[]>;
-  readonly days: ReadonlySet<number>;
+  readonly dates: ReadonlyMap<Date, {readonly isDay: boolean; readonly positions: ReadonlySet<number>}>;
 };
 
 type ColumnSource = {readonly kind: 'typed' | 'parser'; readonly value: readonly unknown[]};
@@ -23,13 +23,18 @@ type ColumnSource = {readonly kind: 'typed' | 'parser'; readonly value: readonly
 
 const TABLE_COLUMN_KEYS = ['columnTypes', 'columns'] as const;
 
+const EMPTY_DATE_RESTORE = {
+  aliases: new Map<number, Date>(),
+  calendar: new Set<Date>()
+};
+
 /*
  * Schemas.
  */
 
 const columnSchema = v.strictObject({
   name: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
-  type: v.picklist(['number', 'text', 'boolean', 'date', 'datetime', 'time', 'other']),
+  type: v.picklist(['number', 'text', 'boolean', 'date', 'datetime', 'time', 'bytes', 'other']),
   hasBlank: v.boolean()
 });
 
@@ -43,9 +48,30 @@ const parserColumnsSchema = v.pipe(
   v.array(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
 );
 
+const dateAliasesSchema = v.map(
+  v.instance(Date),
+  v.strictObject({
+    isDay: v.boolean(),
+    positions: v.set(v.pipe(v.number(), v.integer(), v.minValue(0)))
+  })
+);
+
 /*
  * Helpers.
  */
+
+/** Refuses names that would overwrite a table's columns when its rows become objects. */
+export function checkTableColumnNames(names: readonly string[]): void {
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (seen.has(name)) {
+      throw new TypeError(
+        `This table has two columns named \`${name}\`. Give each column a different name before sharing it between languages.`
+      );
+    }
+    seen.add(name);
+  }
+}
 
 /**
  * Attaches schema to a newly owned result array without making it part of its public values.
@@ -114,15 +140,13 @@ export function listTableColumnNames(rows: readonly Readonly<Record<string, unkn
 export function prepareTableClone(value: unknown): TableCloneTransport {
   const sources = new Map<unknown[], ColumnSource>();
   const columns = new Map<unknown[], readonly ResultColumn[]>();
-  // Date aliases need occurrence IDs because native cloning need not retain their object identity.
-  const days = new Set<number>();
-  const dateIndex = {next: 0};
+  const dates = new Map<Date, {isDay: boolean; positions: Set<number>}>();
+  const cursor = {position: 0};
   const isDataGraph = visitTableArrays(value, new WeakSet(), rows => {
     if (rows instanceof Date) {
-      if (isCalendarDate(rows)) {
-        days.add(dateIndex.next);
-      }
-      dateIndex.next += 1;
+      const group = dates.get(rows) ?? {isDay: isCalendarDate(rows), positions: new Set<number>()};
+      group.positions.add(cursor.position++);
+      dates.set(rows, group);
       return;
     }
     const source = readColumnSource(rows);
@@ -131,17 +155,17 @@ export function prepareTableClone(value: unknown): TableCloneTransport {
     }
   });
   if (!isDataGraph) {
-    return {value, columns, days: new Set()};
+    return {value, columns, dates: new Map()};
   }
   for (const source of sources.values()) {
     if (!checkColumnSourceData(source)) {
-      return {value, columns, days: new Set()};
+      return {value, columns, dates: new Map()};
     }
   }
   for (const [rows, source] of sources) {
     columns.set(rows, parseColumnSource(source));
   }
-  return {value, columns, days};
+  return {value, columns, dates};
 }
 
 /**
@@ -157,27 +181,24 @@ export function restoreTableColumns(transport: unknown): unknown {
     !('columns' in transport) ||
     !Object.hasOwn(transport, 'columns') ||
     !(transport.columns instanceof Map) ||
-    !('days' in transport) ||
-    !Object.hasOwn(transport, 'days') ||
-    !(transport.days instanceof Set) ||
+    !('dates' in transport) ||
+    !Object.hasOwn(transport, 'dates') ||
+    !(transport.dates instanceof Map) ||
     Object.keys(transport).length !== 3
   ) {
     throw new TypeError("This table's private transport envelope isn't valid.");
   }
   const arrays = new Set<unknown[]>();
-  const dates = new Map<number, Date>();
+  const dates: Date[] = [];
   visitTableArrays(transport.value, new WeakSet(), value => {
     if (value instanceof Date) {
-      dates.set(dates.size, value);
+      dates.push(value);
     } else {
       arrays.add(value);
     }
   });
-  for (const day of transport.days) {
-    if (typeof day !== 'number' || !Number.isSafeInteger(day) || !dates.has(day)) {
-      throw new TypeError("This calendar date's private metadata must name a date in its value.");
-    }
-  }
+  const {aliases, calendar} =
+    transport.dates.size === 0 ? EMPTY_DATE_RESTORE : checkDateAliases(transport.dates, dates);
   if (transport.columns.size > arrays.size) {
     throw new TypeError("This table's private transport metadata names too many arrays.");
   }
@@ -190,12 +211,120 @@ export function restoreTableColumns(transport: unknown): unknown {
   for (const {rows, columns} of checked) {
     attachTableColumns(rows, columns);
   }
-  for (const [index, day] of dates) {
-    if (transport.days.has(index)) {
-      markCalendarDate(day);
+  for (const date of calendar) {
+    markCalendarDate(date);
+  }
+  return aliases.size === 0
+    ? transport.value
+    : restoreDateGraph(transport.value, aliases, {position: 0, seen: new WeakSet()});
+}
+
+/** Checks occurrence positions before any received array or date is changed. */
+function checkDateAliases(metadata: unknown, dates: readonly Date[]) {
+  const parsed = v.safeParse(dateAliasesSchema, metadata);
+  if (!parsed.success) {
+    throw new TypeError("This calendar date's private metadata must name a date in its value.");
+  }
+  const aliases = new Map<number, Date>();
+  const calendar = new Set<Date>();
+  for (const [date, group] of parsed.output) {
+    if (group.positions.size === 0) {
+      throw new TypeError("This calendar date's private metadata must name a date in its value.");
+    }
+    for (const position of group.positions) {
+      if (aliases.has(position) || !Object.is(dates[position]?.getTime(), date.getTime())) {
+        throw new TypeError("This calendar date's private metadata must name a date in its value.");
+      }
+      aliases.set(position, date);
     }
   }
-  return transport.value;
+  for (const [date, group] of parsed.output) {
+    if (group.isDay) {
+      calendar.add(date);
+    }
+  }
+  return {aliases, calendar};
+}
+
+/**
+ * WebKit clones each Date reference separately. Occurrence positions restore the original aliases
+ * without relying on cloned Date identity or changing unmarked timestamps into calendar days.
+ * @sideEffect Replaces date references in the received graph and advances `cursor`.
+ */
+function restoreDateGraph(
+  value: unknown,
+  aliases: ReadonlyMap<number, Date>,
+  cursor: {position: number; readonly seen: WeakSet<object>}
+): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  if (value instanceof Date) {
+    return aliases.get(cursor.position++) ?? value;
+  }
+  if (cursor.seen.has(value)) {
+    return value;
+  }
+  cursor.seen.add(value);
+  if (value instanceof Map) {
+    return restoreDateMap(value, aliases, cursor);
+  }
+  if (value instanceof Set) {
+    return restoreDateSet(value, aliases, cursor);
+  }
+  if (!checkIsNativeLeaf(value)) {
+    restoreDateProperties(value, aliases, cursor);
+  }
+  return value;
+}
+
+/** @sideEffect Restores map keys and values while preserving their insertion order. */
+function restoreDateMap(
+  value: Map<unknown, unknown>,
+  aliases: ReadonlyMap<number, Date>,
+  cursor: {position: number; readonly seen: WeakSet<object>}
+): Map<unknown, unknown> {
+  const entries = [...value].map(
+    ([key, member]) =>
+      [restoreDateGraph(key, aliases, cursor), restoreDateGraph(member, aliases, cursor)] as const
+  );
+  value.clear();
+  for (const [key, member] of entries) {
+    value.set(key, member);
+  }
+  return value;
+}
+
+/** @sideEffect Restores set members while preserving their insertion order. */
+function restoreDateSet(
+  value: Set<unknown>,
+  aliases: ReadonlyMap<number, Date>,
+  cursor: {position: number; readonly seen: WeakSet<object>}
+): Set<unknown> {
+  const members = [...value].map(member => restoreDateGraph(member, aliases, cursor));
+  value.clear();
+  for (const member of members) {
+    value.add(member);
+  }
+  return value;
+}
+
+/** @sideEffect Restores data-property date references and advances `cursor`. */
+function restoreDateProperties(
+  value: object,
+  aliases: ReadonlyMap<number, Date>,
+  cursor: {position: number; readonly seen: WeakSet<object>}
+): void {
+  for (const name of Object.keys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, name);
+    if (descriptor === undefined || !Object.hasOwn(descriptor, 'value')) {
+      continue;
+    }
+    const restored = restoreDateGraph(descriptor.value, aliases, cursor);
+    if (restored !== descriptor.value) {
+      Object.defineProperty(value, name, {...descriptor, value: restored});
+    }
+  }
 }
 
 function checkTableColumns(columns: unknown): readonly ResultColumn[] {
@@ -417,6 +546,9 @@ function readKind(value: unknown): ResultColumn['type'] {
   }
   if (isClockTime(value)) {
     return 'time';
+  }
+  if (value instanceof Uint8Array) {
+    return 'bytes';
   }
   switch (typeof value) {
     case 'number':

@@ -31,6 +31,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@duckdb/duckdb-wasm": "1.32.0",
     "@typerionlabs/compiler": "workspace:*",
     "@typerionlabs/format": "workspace:*",
     "@typerionlabs/library": "workspace:*",

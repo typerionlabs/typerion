@@ -28,9 +28,22 @@ computes in its own language before the result is checked.
 The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.
 Closing tags are case-sensitive.
 
-SQL failures keep DuckDB's message with one error-name prefix. The runner removes JavaScript stack
-frames because they locate the generated wrapper, not the authored query. SQL line mapping remains
-separate from this message cleanup.
+The SQL pass marks extension commands, Parquet scans and literal URL reads in the authored source.
+The checker, check CLI and runtime use the same URL advice. A URL assembled during execution gets
+that advice when the loader refuses it. Unregistered local paths keep DuckDB's existing message.
+Registered notebook files such as `data/stars.csv` and `data/stars.json` remain readable.
+DuckDB's pre-run binding check and runtime errors identify unavailable extensions from DuckDB's own
+catalog message, preserving the author's function spelling. An unknown function with no named extension
+keeps DuckDB's message.
+
+Other SQL failures keep DuckDB's message with one error-name prefix. The runner removes JavaScript
+stack frames because they locate the generated wrapper, not the authored query. SQL line mapping
+remains separate from this message cleanup.
+
+Parquet can be read in Python with pandas and Pyodide's pyarrow, including a file chosen with `ui.file`
+or a CORS-enabled URL. SQL can query the exported DataFrame. Python's `pyfetch` and TypeScript's `fetch`
+can read CORS-enabled URLs and export rows for SQL. The cell sandbox adds no origin allowlist or
+content-type restriction. Browser CORS and mixed-content rules still apply.
 
 ## Python shared types
 
@@ -235,10 +248,47 @@ loading any package code.
 R preserves authored export names such as `__proto__`, whether the value can be shared between
 languages or is available only in R.
 
+R numeric `NaN` remains `NaN` in TypeScript, Python and SQL, including vectors and table columns.
+R `NA` remains missing (`null` in TypeScript, `None` in Python and `NULL` in SQL).
+
+Worker messages retain calendar identity and repeated Date references, including nested SQL dates.
+Their private metadata records occurrence positions because WebKit's native clone duplicates Date
+references. Equal timestamps alone never turn an instant into a calendar day.
+
+R matrices cross as arrays of row arrays, including one-row and one-column matrices. Higher-rank
+arrays nest in dimension order within the existing depth limit. Dimension names are omitted.
+A length-one atomic vector remains a scalar. SQL keeps its existing refusal of nested-list
+parameters rather than flattening a matrix.
+
+## Table column names
+
+Exported pandas and R data frames and SQL results need distinct column names. Repeated names fail the
+producing cell instead of dropping or renaming a column. SQL compares ASCII letters without regard to
+case, matching DuckDB. Polars already refuses repeated names when constructing a frame.
+
+When a pandas frame crosses to another language, each named or non-default index level becomes a
+leading column. Only an unnamed default `RangeIndex` is omitted. Names follow `reset_index`.
+A named level keeps its name. An unnamed single index uses `index`, or `level_0` if `index` is
+already a column. Unnamed MultiIndex levels use `level_0`, `level_1`, and so on.
+R row names other than the default `1..n` become a leading `rowname` column, matching
+`tibble::rownames_to_column`. A collision with another label or data column gets the same refusal
+as repeated column names.
+
+Native Python and R readers keep their original frames and labels. Native table displays still show
+authored columns. A pandas Series still crosses as its values, without an index column. R's saved
+shared declarations describe the added label columns and nested matrix shape in both the check CLI
+and editor. Python frames remain `unknown` to TypeScript's source-only checker.
+
 ## SQL queries
 
 SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary
 JavaScript arrays with private column types. Table display pages those arrays in memory.
+
+SQL `BLOB`, Python bytes and R raw vectors share bytes, not escaped text: `Uint8Array` in TypeScript,
+`bytes` in Python and a raw vector in R. SQL lists and structs retain nested binary values too.
+Result columns declare `bytes`, so TypeScript consumers can use byte operations after checking for
+missing values. Binary table columns become R list-columns, retaining empty bytes separately from
+missing values.
 
 Queries bind earlier cells and controls as data. A script's first `SELECT` reads the state after its
 remaining setup statements. Use table aliases if DuckDB reports ambiguous references.
@@ -261,6 +311,7 @@ them.
 
 Before a query runs, DuckDB checks it against empty tables of the columns each table declares, so an
 unknown column shows on its name as you type. Only a single `SELECT` whose every table is a data cell,
-or a SQL cell with stored columns, is checked. Anything else, such as a file, a URL, a table function
-or a TypeScript table, waits for its run. DuckDB loads for a check only once you edit a SQL cell, or
-focus one on a fast connection that isn't saving data, never when a notebook only opens or in Preview.
+or a SQL cell with stored columns, is bound against stand-ins. Other relations wait for their run,
+apart from the source-only capability diagnostics above. Binding never reads a file or URL.
+DuckDB loads for a check only once you edit a SQL cell, or focus one on a fast connection that isn't
+saving data, never when a notebook only opens or in Preview.

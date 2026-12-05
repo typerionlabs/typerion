@@ -105,7 +105,7 @@ const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
 const UNANSWERED = 'The checker stopped unexpectedly.';
 
 const NOTEBOOK_MESSAGES = [
-  "This run couldn't start. Reload the page. If it happens again, tell us.",
+  "This run couldn't start. Try again. If it still won't start, reload the page.",
   'The notebook couldn’t start.',
   'Loading the type checker…',
   'Loading the runtime…',
@@ -216,6 +216,19 @@ export const other = 1;
 \`\`\`
 `;
 
+const PREVIEW_NOTEBOOK = `---
+typerion: 1
+title: Other
+---
+
+<!-- cell intro -->
+An opening paragraph.
+
+\`\`\`ts {#other read="code"}
+export const other = 1;
+\`\`\`
+`;
+
 const PIN = {version: '2.2.0', sha256: undefined};
 
 /** A problem of cell `other` with an edit fix, which holds only while the cell is the text it read. */
@@ -283,6 +296,70 @@ test.each(
     expect(status.parentElement!.getBoundingClientRect().height).toBeGreaterThanOrEqual(height);
   }
 );
+
+test.each([1280, 390].flatMap(width => (['clean', 'errors'] as const).map(outcome => ({width, outcome}))))(
+  'Preview removes the $outcome check row at $width px and Edit restores its settled state',
+  async ({width, outcome}) => {
+    await page.viewport(width, 900);
+    const screen = await render(
+      <Page
+        host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[OTHER_ID]: PREVIEW_NOTEBOOK}})}
+        queryClient={new QueryClient()}
+        id={OTHER_ID}
+      />
+    );
+    await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+    const pending = state.checks[0]!;
+    pending.resolve({
+      kind: 'checked',
+      result: {...successfulResult(pending.notebook), problems: outcome === 'errors' ? [FIXABLE_PROBLEM] : []}
+    });
+    const statusSelector = '[data-draft-cells] p[role="status"]';
+    await vi.waitFor(() =>
+      expect(screen.container.querySelector(statusSelector)?.textContent).toContain(
+        outcome === 'clean' ? 'No type errors' : '1 error'
+      )
+    );
+    const settled = screen.container.querySelector(statusSelector)?.textContent;
+    const checks = state.checks.length;
+    await changeNotebookMode('Preview');
+    await expect.element(screen.getByRole('list', {name: 'Notebook cells', exact: true})).toBeVisible();
+    expect(screen.container.querySelector(statusSelector)).toBeNull();
+    expect(screen.container.querySelector('h1 + p')).toBeNull();
+    await changeNotebookMode('Edit');
+    await expect
+      .element(page.getByRole('radio', {name: 'Edit', exact: true, includeHidden: true}))
+      .toBeChecked();
+    expect(screen.container.querySelector(statusSelector)?.textContent).toBe(settled);
+    expect(state.checks.length).toBe(checks);
+    if (outcome === 'errors') {
+      await expect.element(screen.getByText(FIXABLE_PROBLEM.message, {exact: true})).toBeVisible();
+    }
+  }
+);
+
+test('Preview preparation keeps the visible Edit cells still', async () => {
+  await page.viewport(1280, 900);
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {[OTHER_ID]: PREVIEW_NOTEBOOK}})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const cell = screen.getByRole('article', {name: 'Cell other', exact: true});
+  await document.fonts.ready;
+  const before = cell.element().getBoundingClientRect().toJSON();
+  await changeNotebookMode('Preview');
+  await expect
+    .element(screen.getByRole('status').filter({hasText: 'Preparing preview…'}))
+    .toBeInTheDocument();
+  expect(cell.element().getBoundingClientRect().toJSON()).toEqual(before);
+  const pending = state.checks[0]!;
+  pending.resolve(successfulCheck(pending.notebook));
+  await expect.element(screen.getByRole('list', {name: 'Notebook cells', exact: true})).toBeVisible();
+});
 
 test.each([390, 360, 320])('notebook messages wrap inside their row at $0 px', async width => {
   await resizeViewport(width);
@@ -552,7 +629,6 @@ test('Preview keeps its captured author draft when the pending check fills its P
     }
   });
 
-  await expect.element(screen.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
   await expect.element(mode.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
 });
 
@@ -1628,6 +1704,17 @@ function finishedQuery(
     controls: [],
     columns
   };
+}
+
+/** @sideEffect Changes the notebook's mode. */
+async function changeNotebookMode(mode: 'Edit' | 'Preview'): Promise<void> {
+  const direct = page.getByRole('radio', {name: mode, exact: true});
+  if (direct.query() !== null) {
+    await direct.click();
+    return;
+  }
+  await page.getByRole('button', {name: 'More actions', exact: true}).click();
+  await page.getByRole('menuitemradio', {name: mode, exact: true}).click();
 }
 
 async function readEditor(cellName: string): Promise<HTMLElement> {

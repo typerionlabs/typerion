@@ -9,6 +9,10 @@ import {
 import type {SceneItem, VegaPickView} from '#/sandbox/display/chartPicking.ts';
 import {readVegaEncoding} from '#/sandbox/display/vegaEncoding.ts';
 
+/*
+ * Tests.
+ */
+
 describe('chart picking geometry', () => {
   test('discovers color and bins in nested compositions', () => {
     const spec = {
@@ -16,7 +20,7 @@ describe('chart picking geometry', () => {
       spec: {hconcat: [{layer: [{encoding: {color: {field: 'kind'}, x: {field: 'value', bin: true}}}]}]}
     };
     expect(findColorField(spec)).toBe('kind');
-    expect(readVegaEncoding(spec, 'x')).toEqual({field: 'value', bin: true});
+    expect(readVegaEncoding(spec, 'x')?.definition).toEqual({field: 'value', bin: true});
   });
 
   test('redraws a retained range after the SVG changes', async () => {
@@ -130,7 +134,7 @@ describe('chart picking geometry', () => {
       const clips = layer.querySelectorAll('clipPath');
       const covers = (clip: Element, x: number, y: number): boolean =>
         [...clip.querySelectorAll('rect')].some(rect => {
-          const box = rect.getBBox();
+          const box = readClipBox(rect);
           return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
         });
       expect([...clips].every(clip => covers(clip, 0.2, 0.2))).toBe(true);
@@ -150,11 +154,11 @@ describe('chart picking geometry', () => {
         expect(rects).toHaveLength(chosen.length);
         expect(
           rects.every(rect => {
-            const box = rect.getBBox();
+            const box = readClipBox(rect);
             return box.x >= 0 && box.y >= 0 && box.x + box.width <= 2000 && box.y + box.height <= 2000;
           })
         ).toBe(true);
-        const first = rects[0]!.getBBox();
+        const first = readClipBox(rects[0]!);
         expect(Math.min(first.width, first.height)).toBe(0.75);
       }
       state.offset = -2001;
@@ -417,3 +421,17 @@ describe('chart picking geometry', () => {
     });
   });
 });
+
+/*
+ * Helpers.
+ */
+
+/** Clip definitions are unpainted, so their SVG lengths supply the geometry in every browser. */
+function readClipBox(rect: SVGRectElement): DOMRectReadOnly {
+  return new DOMRectReadOnly(
+    rect.x.baseVal.value,
+    rect.y.baseVal.value,
+    rect.width.baseVal.value,
+    rect.height.baseVal.value
+  );
+}

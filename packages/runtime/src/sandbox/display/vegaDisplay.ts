@@ -14,6 +14,7 @@ import type {ChartPicking, VegaPickView} from '#/sandbox/display/chartPicking.ts
 import {attachPointPicking} from '#/sandbox/display/pointPicking.ts';
 import {computeRowField, markSpecRows} from '#/sandbox/display/specRows.ts';
 import {clipSetDomains} from '#/sandbox/display/vegaClip.ts';
+import {checkVegaFieldHoldsDays, readVegaDataRows} from '#/sandbox/display/vegaEncoding.ts';
 import {holdPlotFrame} from '#/sandbox/display/vegaFrame.ts';
 import {HOVER_NUMBER_FORMAT, loadVegaEmbed} from '#/sandbox/display/vegaLibrary.ts';
 import type {VegaEmbedOptions, VegaView} from '#/sandbox/display/vegaLibrary.ts';
@@ -74,9 +75,6 @@ const DARK_INK_COLOR = '#fff';
 
 /** Gridlines and the plot's frame on a dark page recede behind the marks, as the page's borders do. */
 const DARK_GRID_COLOR = PALETTE.dark.border;
-
-/** A plain day, as a data cell or an ISO date writes it. */
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const VIEW_KEYS = ['layer', 'hconcat', 'vconcat', 'concat'] as const;
 
@@ -279,7 +277,7 @@ function rewriteUtcDays(
     return node;
   }
   const datasets = node.datasets ?? inheritedDatasets;
-  const rows = Object.hasOwn(node, 'data') ? readSpecRows(node, datasets) : inheritedRows;
+  const rows = Object.hasOwn(node, 'data') ? readVegaDataRows(node, datasets) : inheritedRows;
   const views: Spec = Object.fromEntries(
     VIEW_KEYS.flatMap(key =>
       Array.isArray(node[key]) ? [[key, node[key].map(view => rewriteUtcDays(view, rows, datasets))]] : []
@@ -304,7 +302,7 @@ function rewriteDayEncoding(entry: unknown, channel: string, rows: readonly unkn
   if (Array.isArray(entry)) {
     return entry.map(field => rewriteDayEncoding(field, channel, rows));
   }
-  if (!isTemporalEntry(entry) || !checkHoldsDays(entry.field, rows)) {
+  if (!isTemporalEntry(entry) || !checkVegaFieldHoldsDays(entry.field, rows)) {
     return entry;
   }
   if (channel === 'tooltip' || channel === 'text') {
@@ -314,24 +312,6 @@ function rewriteDayEncoding(entry: unknown, channel: string, rows: readonly unkn
   return checkIsRecord(entry.scale) && entry.scale.type !== undefined
     ? day
     : {...day, scale: {...readRecord(entry.scale), type: 'utc'}};
-}
-
-function checkHoldsDays(field: unknown, rows: readonly unknown[] | undefined): boolean {
-  if (typeof field !== 'string' || rows === undefined) {
-    return false;
-  }
-  let hasDay = false;
-  for (const row of rows) {
-    const value: unknown = checkIsRecord(row) ? row[field] : undefined;
-    if (value === null || value === undefined) {
-      continue;
-    }
-    if (typeof value !== 'string' || !DAY_PATTERN.test(value)) {
-      return false;
-    }
-    hasDay = true;
-  }
-  return hasDay;
 }
 
 /** Only a mouse pans natively. Plain drags on pickable charts remain available for brushing. */
@@ -620,13 +600,6 @@ function checkShouldRetryLegend(root: HTMLElement, attempt: number, attemptCount
     return false;
   }
   return legend.getBoundingClientRect().right > chart.getBoundingClientRect().right;
-}
-
-/** The rows the spec draws from: its own values, or the dataset its data names. */
-function readSpecRows(spec: Spec, datasets: unknown = spec.datasets): readonly unknown[] | undefined {
-  const data = readRecord(spec.data);
-  const rows = data.values ?? (typeof data.name === 'string' ? readRecord(datasets)[data.name] : undefined);
-  return Array.isArray(rows) ? rows : undefined;
 }
 
 /** A channel's name as its axis titles it, or its field, at the top or in the first layer with one. */

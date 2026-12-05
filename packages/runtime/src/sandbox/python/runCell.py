@@ -259,6 +259,9 @@ def _between(value, low, high, open_end):
     closed = {'start': 'right', 'end': 'left'}.get(open_end, 'both')
     library = _library(value)
     if library == 'polars':
+        if type(value).__name__ == 'Expr' and isinstance(low, datetime.datetime):
+            # An expression has no sample dtype, so normalize its timestamp column to UTC.
+            value = value.dt.convert_time_zone('UTC')
         return value.is_between(low, high, closed=closed)
     if library == 'pandas':
         import pandas as pd
@@ -293,10 +296,12 @@ def _sample(value):
 
 
 def _like(sample, bound):
+    """Keeps public UTC bounds intact while matching the sample's comparison type."""
     if not isinstance(bound, (datetime.date, datetime.datetime)):
         return bound
     if isinstance(sample, str):
-        return bound.isoformat()
+        moment = bound.replace(tzinfo=None) if isinstance(bound, datetime.datetime) else bound
+        return moment.isoformat()
     if isinstance(sample, datetime.datetime):
         moment = bound if isinstance(bound, datetime.datetime) else datetime.datetime(bound.year, bound.month, bound.day)
         if sample.tzinfo is not None and sample.utcoffset() is not None:
@@ -306,7 +311,8 @@ def _like(sample, bound):
         return moment.replace(tzinfo=None)
     if type(sample).__name__ == 'datetime64':
         import numpy as np
-        return np.datetime64(bound)
+        moment = bound.replace(tzinfo=None) if isinstance(bound, datetime.datetime) else bound
+        return np.datetime64(moment)
     return bound
 
 
@@ -357,7 +363,7 @@ class _AxisPick(_ChartPick):
             moments = [_python_moment(end) for end in ends]
             if axis.get('isDays'):
                 return tuple(moment.date() if moment is not None else None for moment in moments)
-            return tuple(moment.replace(tzinfo=None) if moment is not None else None for moment in moments)
+            return tuple(moments)
         return tuple(ends)
 
     @property
@@ -1329,6 +1335,9 @@ def _shared_of(namespace, module_path):
 def _plain_or_none(value, picks):
     # A value that holds itself stays in Python, as code does, since only Python can hold it.
     try:
+        pandas = sys.modules.get('pandas')
+        if pandas is not None and isinstance(value, pandas.DataFrame):
+            value = _add_index_columns(value)
         rows = _plain(value)
         return (_for_js(rows, set(), _frame_columns(value, rows), picks),)
     except _HoldsItself:
@@ -1394,11 +1403,34 @@ def _python_moment(milliseconds):
         return None
 
 
+def _add_index_columns(frame):
+    import pandas as pd
+    index = frame.index
+    if isinstance(index, pd.RangeIndex) and index.name is None and index.equals(pd.RangeIndex(len(frame))):
+        return frame
+    fallback = 'index' if 'index' not in frame.columns else 'level_0'
+    names = list(index.names)
+    for level, name in enumerate(names):
+        if name is None:
+            names[level] = f'level_{level}' if isinstance(index, pd.MultiIndex) else fallback
+    _check_frame_column_names([*names, *frame.columns])
+    return frame.reset_index(names=names)
+
+
+def _check_frame_column_names(names):
+    seen = set()
+    for name in names:
+        name = str(js.String(to_js(name, create_pyproxies=False)))
+        if name in seen:
+            raise ValueError(f"This table has two columns named `{name}`. Give each column a different name before sharing it between languages.")
+        seen.add(name)
+
+
 def _plain(value):
-    # A data frame crosses as its rows, each a dict of its columns, and an array as a list.
     if hasattr(value, 'to_dicts'):
         return value.to_dicts()
     if hasattr(value, 'to_dict') and hasattr(value, 'columns'):
+        _check_frame_column_names(value.columns)
         rows = value.to_dict(orient='records')
         for name, column in value.items():
             for row, missing in zip(rows, column.isna()):

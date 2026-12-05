@@ -20,7 +20,7 @@ test('reads a nested composed channel without replacing an authored outer channe
     encoding: {color: {field: 'region'}},
     spec: {hconcat: [{mark: 'point'}, {encoding: {x: {field: 'distance'}}}]}
   };
-  expect(readVegaEncoding(spec, 'x')).toEqual({field: 'distance'});
-  expect(readVegaEncoding(spec, 'color')).toEqual({field: 'region'});
+  expect(readVegaEncoding(spec, 'x')?.definition).toEqual({field: 'distance'});
+  expect(readVegaEncoding(spec, 'color')?.definition).toEqual({field: 'region'});
   expect(readVegaEncoding(spec, 'y')).toBeUndefined();
 });

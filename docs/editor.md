@@ -32,6 +32,11 @@ groups. Pending and loaded headers share that geometry and the existing narrow o
 The pending header's overflow stays disabled until its tools are ready, so a press cannot open a menu
 that disappears when the real header replaces it.
 
+Notebook references in Dependencies share the package rows' name, action and cell-link alignment.
+Open names its full destination for assistive technology. Long paths truncate with their full name
+in the tooltip. A differing notebook title, missing or unused-pin status and import failures stay
+below the usage line in secondary text. Constants do not repeat their path or origin.
+
 ## Language capabilities
 
 `EDITING_LANGUAGES` is complete over cell languages and the embedded BibTeX, HTML and CSS editors.
@@ -139,10 +144,13 @@ so attempted typing cannot change a field before the live grid replaces it. Othe
 only their visual boxes. Drafts with data cells prepare the grid module before replacing that snapshot,
 so reloads never swap it for CSV.
 
-Live and cached check-status rows reserve a small action's height, including its touch target on coarse
-pointers. Their text shares the title and cell column's left edge. **Check again** and **Try again** fit
-that reservation. Longer messages wrap beside the action and expand the row, moving later cells down
-without overlapping them. The resting row keeps its existing height.
+In Edit, live and cached check-status rows reserve a small action's height, including its touch target
+on coarse pointers. Their text shares the title and cell column's left edge. **Check again** and
+**Try again** fit that reservation. Longer messages wrap beside the action and expand the row, moving
+later cells down without overlapping them. The resting row keeps its existing height.
+Preview omits the check row and its live region, uses the published reader's heading-to-cell spacing,
+and reserves no check-row space. Returning to Edit shows the current check state without checking
+again. Preview preparation is announced without adding a visible row.
 The slot carries runtime errors and rejected requests, runtime loading and startup failure, checker
 loading and progress, checker crashes and unanswered checks, notebook-level compiler problems, error
 and notice counts with check timing, and Run all refusals (type errors, invalid data, import order,
@@ -316,8 +324,9 @@ mounted, an editor keeps its document and undo history when scrolled away.
 
 Drafts prepare Markdown before the notebook first appears, so raw source never changes its opening
 height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
-geometry as Preview. Empty outputs reserve the run hint's wrapped height through idle, running and
-finished states, so replacing it with “No exports.” never pulls the following cell upward.
+geometry as Preview when the description is populated. Empty outputs reserve the run hint's wrapped
+height through idle, running and finished states, so replacing it with “No exports.” never pulls the
+following cell upward.
 Empty export states stay in the named Exports group, separate from console output.
 
 `TextProse` owns editing's last-good formulas and diagrams. `ArticleProse` shows current reader
@@ -483,7 +492,7 @@ move, so an untouched page loads none of it. Moving a control reaches its own ce
 Published readers admit prose once all of its code inputs have been reached, even when the prose is
 below the fold. A slider's live chart and its dependent sentence therefore share live values without
 starting unrelated offscreen code. Prose with an unreached code input still waits for that input.
-Published headings omit the empty description's editable line box when the notebook has no summary.
+Preview and published headings omit the empty description's editable line box when the notebook has no summary.
 Failed, stopped, skipped and held replacements say “Previous result”. Their reason stays in the header
 and the output message. In Edit, a first run says “Not ready”, and an idle cell says “Not run”. Empty
 and failed first results keep plain “Output”, because the area below already explains them.
@@ -634,9 +643,9 @@ the cell body begins, so a cell's own `await` can wait longer without replacing 
 ## Dependencies
 
 Each language lists the packages cells use, with sub-dependencies collapsed beneath them. Nested
-names take one tree-indent step while their versions keep the main rows' right edge. Cell names use
-the code face and link to their existing anchors. Following a cell closes the panel first; on a phone,
-the jump waits until the sheet has left.
+names and secondary lines take one tree-indent step while versions keep the main rows' right edge.
+Cell names use the code face and link to their existing anchors. Following a cell closes the panel first.
+On a phone, the jump waits until the sheet has left.
 
 Version menus open with the pinned row and a fixed-height pending viewport. Registry lists load
 only after a 200 ms hover dwell or a press, never on panel open or keyboard focus. TanStack Query

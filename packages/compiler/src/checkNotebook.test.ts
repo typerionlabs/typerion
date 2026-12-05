@@ -86,6 +86,26 @@ const fetchNotFound: typeof fetch = () => Promise.resolve(new Response(undefined
  */
 
 describe('checkNotebook', () => {
+  it('checks SQL binary columns as bytes rather than text or an unknown value', async () => {
+    const source = `---
+typerion: 1
+---
+\`\`\`sql {#binary columns="value:bytes?"}
+select null::blob as value
+\`\`\`
+\`\`\`ts {#read}
+import {rows} from 'cell:binary';
+export const count = rows[0]?.value?.byteLength;
+export const copied = rows[0]?.value?.slice();
+\`\`\`
+\`\`\`ts {#wrong}
+import {rows} from 'cell:binary';
+export const text = rows[0]?.value?.toUpperCase();
+\`\`\``;
+    const {problems} = await checkNotebook(await loadCompileTools(), source, resolveImports, loadNoRParser);
+    expect(problems.map(problem => problem.cell)).toEqual(['wrong']);
+  });
+
   it('checks key notation alongside live values without interpreting keys as code or HTML', async () => {
     const source = [
       '---',

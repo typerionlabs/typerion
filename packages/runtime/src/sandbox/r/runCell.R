@@ -230,7 +230,7 @@
     }
     class(self) <- "typerion_pick"
     address <- pick_address(self)
-    assign(address, list(id = id, data = to_js(data)), envir = pick_registry)
+    assign(address, list(id = id, data = to_js(data, purpose = "shared")), envir = pick_registry)
     reg.finalizer(self, pick_finalizer(address))
     if (!is.null(key)) assign(as.character(key), self, envir = pick_cache)
     self
@@ -586,15 +586,15 @@
       return(list(t = "time", v = values))
     }
     if (is.logical(x)) return(list(t = "lgl", v = as.vector(x)))
-    if (is.numeric(x)) return(list(t = "num", v = as.double(x)))
+    if (is.raw(x)) return(list(t = "bytes", v = as.integer(x)))
+    # webR converts both NA and NaN to null, so keep NaN's positions before that conversion.
+    if (is.numeric(x)) return(list(t = "num", v = as.double(x), nan = which(is.nan(x))))
     if (is.character(x)) return(list(t = "chr", v = as.vector(x)))
     list(t = "r")
   }
 
-  # A value as the value model gives it to the other languages, tagged with its kind, so a factor keeps
-  # its levels, a date its day, and anything R alone can use, such as a function or an `lm` model, says
-  # so.
-  to_js <- function(x, depth = 0) {
+  # Native displays keep their authored columns. Shared data also carries labels and dimensions.
+  to_js <- function(x, depth = 0, purpose = "display") {
     if (inherits(x, "typerion_pick")) {
       picked <- read_pick(x)
       if (is.null(picked)) return(list(t = "r"))
@@ -619,14 +619,49 @@
     if (is.null(x)) return(list(t = "null"))
     if (depth > max_depth || is.function(x) || is.environment(x)) return(list(t = "r"))
     if (is.data.frame(x)) {
-      return(list(t = "table", count = nrow(x), names = names(x), columns = unname(lapply(x, function(column) {
-        if (!is.null(dim(column))) return(list(t = "r"))
+      columns <- unname(lapply(x, function(column) {
+        if (!is.null(dim(column))) {
+          if (identical(purpose, "display")) return(list(t = "r"))
+          return(to_js(column, depth = depth + 1, purpose = purpose))
+        }
         if (is.list(column) && (is.null(attr(column, "class")) || identical(class(column), "AsIs"))) {
-          return(list(t = "array", values = unname(lapply(column, to_js, depth = depth + 1))))
+          return(list(t = "array", values = unname(lapply(column, to_js, depth = depth + 1, purpose = purpose))))
         }
         if (is.atomic(column) || is.factor(column)) vec(column) else list(t = "r")
-      }))))
+      }))
+      column_names <- names(x)
+      labels <- row.names(x)
+      if (identical(purpose, "shared") && !identical(labels, as.character(seq_len(nrow(x))))) {
+        column_names <- c("rowname", column_names)
+        columns <- c(list(vec(labels)), columns)
+      }
+      return(list(t = "table", count = nrow(x), names = column_names, columns = columns))
     }
+    dimensions <- dim(x)
+    if (identical(purpose, "shared") && !is.null(dimensions)) {
+      if (depth + length(dimensions) > max_depth) return(list(t = "r"))
+      encode_axis <- function(axis, offset, stride) {
+        # Keep atomic rows packed, rather than allocating a tagged list for every matrix element.
+        if (axis == length(dimensions) && is.atomic(x) && !is.raw(x)) {
+          values <- x[offset + 1L + (seq_len(dimensions[[axis]]) - 1L) * stride]
+          encoded <- vec(values)
+          encoded$shape <- "array"
+          return(encoded)
+        }
+        values <- lapply(seq_len(dimensions[[axis]]), function(position) {
+          index <- offset + (position - 1L) * stride
+          if (axis < length(dimensions)) {
+            return(encode_axis(axis + 1L, index, stride * dimensions[[axis]]))
+          }
+          value <- if (is.list(x)) x[[index + 1L]] else x[index + 1L]
+          if (is.atomic(x)) return(vec(value))
+          to_js(value, depth = depth + length(dimensions), purpose = purpose)
+        })
+        list(t = "array", values = unname(values))
+      }
+      return(encode_axis(1L, 0L, 1L))
+    }
+    if (is.raw(x)) return(vec(x))
     if (is.factor(x) || (is.atomic(x) && is.null(attr(x, "class")))) {
       if (!is.null(names(x)) && !is.factor(x)) {
         return(list(t = "named", names = names(x), value = vec(unname(x))))
@@ -636,10 +671,10 @@
     if (inherits(x, c("Date", "POSIXct"))) return(vec(x))
     # A vector a package classes as text or numbers, as glue's strings are, crosses as what it holds.
     if (is.atomic(x) && inherits(x, c("character", "numeric", "integer", "logical"))) {
-      return(to_js(unclass(x), depth))
+      return(to_js(unclass(x), depth, purpose))
     }
     if (is.list(x) && is.null(attr(x, "class"))) {
-      values <- unname(lapply(x, to_js, depth = depth + 1))
+      values <- unname(lapply(x, to_js, depth = depth + 1, purpose = purpose))
       named <- names(x)
       if (!is.null(named) && !anyDuplicated(named)) return(list(t = "object", names = named, values = values))
       return(list(t = "array", values = values))
@@ -2526,7 +2561,7 @@
     values <- mget(exports, envir = env)
     register(namespace, values)
     file_outcome(list(
-      shared = lapply(values, to_js),
+      shared = lapply(values, to_js, purpose = "shared"),
       classes = lapply(values, function(value) class(value)[1])
     ))
   }

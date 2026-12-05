@@ -50,7 +50,7 @@ const REPORTING_WORKER = `
 self.addEventListener('message', event => {
   const id = event.data.value.id;
   const installed = {glue: {version: '1.8.1', sha256: '${SHA_256}', needs: []}};
-  const post = value => self.postMessage({value, columns: new Map(), days: new Set()});
+  const post = value => self.postMessage({value, columns: new Map(), dates: new Map()});
   post({type: 'packages', cellName: 'other', installed});
   post({type: 'packages', id: id + 1, installed});
   post({type: 'packages', id, installed, bytes: 5120});
@@ -70,7 +70,7 @@ self.addEventListener('message', event => {
   if (request.source === 'invalid-code') {
     code.__proto__ = 42;
   }
-  self.postMessage({value: {type: 'finished', id: request.id, exports, code}, columns: new Map(), days: new Set()});
+  self.postMessage({value: {type: 'finished', id: request.id, exports, code}, columns: new Map(), dates: new Map()});
 });
 `;
 
@@ -92,7 +92,7 @@ self.addEventListener('message', event => {
       })
     };
   }
-  self.postMessage({value: reply, columns: new Map(), days: new Set()});
+  self.postMessage({value: reply, columns: new Map(), dates: new Map()});
 });
 `;
 
@@ -120,7 +120,7 @@ self.addEventListener('message', event => {
     controlId: 0, bindingId: 'worker-owned', channels: ['point'],
     axes: [{kind: 'point', channel: 'point', title: 'Point'}]
   };
-  self.postMessage({value: reply, columns: new Map(), days: new Set()});
+  self.postMessage({value: reply, columns: new Map(), dates: new Map()});
 });
 `;
 
@@ -491,14 +491,14 @@ describe('createWorkerLane', () => {
         const request = event.data.value;
         if (request.source === 'bad-pick') {
           const reply = {type: 'finished', id: request.id, exports: {}, code: {}};
-          self.postMessage({value: {reply, picks: [{target: {}, data: {kind: 'invalid'}}]}, columns: new Map(), days: new Set()});
+          self.postMessage({value: {reply, picks: [{target: {}, data: {kind: 'invalid'}}]}, columns: new Map(), dates: new Map()});
           return;
         }
         const columns = new Map();
         if (request.source === 'bad') {
           columns.set([], [{name: 'orphan', type: 'text', hasBlank: false}]);
         }
-        self.postMessage({value: {type: 'finished', id: request.id, exports: {answer: 1}, code: {}}, columns, days: new Set()});
+        self.postMessage({value: {type: 'finished', id: request.id, exports: {answer: 1}, code: {}}, columns, dates: new Map()});
       });
     `
         ],
@@ -556,7 +556,7 @@ describe('createWorkerLane', () => {
         received.add(request.id);
         self.postMessage({
           value: {type: 'finished', id: request.id, exports: {received: received.size}, code: {}},
-          columns: new Map(), days: new Set()
+          columns: new Map(), dates: new Map()
         });
       });
     `

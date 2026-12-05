@@ -4384,7 +4384,7 @@ export const real = true;`
     expect(told).toEqual([
       expect.objectContaining({
         cause: 'unreadable-host-message',
-        error: "This run couldn't start. Reload the page. If it happens again, tell us."
+        error: "This run couldn't start. Try again. If it still won't start, reload the page."
       })
     ]);
     expect(told[0]?.error).not.toContain('Invalid key');

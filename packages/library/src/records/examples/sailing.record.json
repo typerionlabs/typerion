@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "310e15086aa908ed864e0d34c69bb906375c15437fd318ccb8a8a0d5bb7725b9",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
   "cells": [
     [
       "vectors",
@@ -613,7 +613,7 @@
           }
         ],
         "viewImage": {
-          "hash": "e2f681cdc2038aac14a11602e63e437be14cad8bba38e4594593f9b1137af5ce",
+          "hash": "b24ed7460043498b32d9521c56ecad69d1f37d09f7c4ed0b797e57541f71c92a",
           "description": "View of cell helm"
         }
       }

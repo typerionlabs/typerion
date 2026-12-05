@@ -1,6 +1,6 @@
 ---
 typerion: 1
-title: "Draw a logo with spinning circles"
+title: "Drawing with spinning circles"
 summary: "How a Fourier sum turns a logo's outline into a chain of spinning circles."
 preview: "drawing"
 ---
@@ -26,7 +26,7 @@ M17.883 19.000L17.883 24.999L22.872 24.002L22.883 18.012L17.883 19.000Z
 <!-- cell python-heading -->
 ## The outline as circles
 
-The logo has ten separate outlines, sampled from its SVG paths at 256 points each. A Fourier
+The Typerion logo has ten separate outlines, sampled from its SVG paths at 256 points each. A Fourier
 transform splits each outline into circles with different radii, starting angles and speeds.
 **Circles** sets how many to keep in each chain. Move it from 3 toward 50 to sharpen the drawing below.
 
@@ -77,17 +77,22 @@ $z(t)=c_0+\sum_{k=1}^{${cell.fourier.circles}} a_k e^{i(2\pi f_k t+\phi_k)}$ · 
 ## The tip draws the line
 
 The end of each circle carries the next, and the last tip draws the line. The pen lifts between
-outlines. Click the drawing to pause, or drag across it to scrub.
+outlines.
 
 ```ts {#drawing read="code output"}
 import {rows} from 'cell:largest';
 import {circles} from 'cell:fourier'; // F12: Python definition.
 // F2 renames it across languages. Shift+F12 finds every use.
-import {canvas, view, visible, reducedMotion} from 'typerion:view';
-import {effect, signal} from 'typerion:signal';
+import {play} from 'typerion:input';
+import {canvas, view} from 'typerion:view';
+import {computed, untrack} from 'typerion:signal';
 
-const SAMPLES = 256, LAP_MS = 12000, SCALE = 3, TAU = 2 * Math.PI, DRAG_PX = 3;
-const progress = signal(1), isPaused = signal(false);
+const SAMPLES = 256, LAP_SECONDS = 12, SCALE = 3, TAU = 2 * Math.PI, DRAG_PX = 3;
+const clock = play({label: 'clock', duration: LAP_SECONDS, loop: true});
+if (untrack(() => clock.get()) === 0) {
+  clock.set(LAP_SECONDS);
+}
+const progress = computed(() => clock.get() / LAP_SECONDS);
 const strokes = Array.from(
   {length: Math.max(...rows.map(r => r.stroke)) + 1},
   (_, n) => rows.filter(r => r.stroke === n)
@@ -138,23 +143,6 @@ canvas(({context: c, color}) => {
   view.setAttribute('aria-valuenow', String(percent));
   view.setAttribute('aria-valuetext', `${percent}% drawn with ${circles} circles`);
 });
-effect(() => {
-  if (reducedMotion.get()) {
-    progress.set(1);
-    return;
-  }
-  if (!visible.get() || isPaused.get()) {
-    return;
-  }
-  let last = performance.now(), frame = 0;
-  const tick = (now: number) => {
-    progress.set((progress.get() + (now - last) / LAP_MS) % 1);
-    last = now;
-    frame = requestAnimationFrame(tick);
-  };
-  frame = requestAnimationFrame(tick);
-  return () => cancelAnimationFrame(frame);
-});
 let startX = 0, startTime = 1;
 view.onpointerdown = event => {
   startX = event.clientX;
@@ -166,34 +154,25 @@ view.onpointermove = event => {
   if (!view.hasPointerCapture(event.pointerId) || Math.abs(distance) < DRAG_PX) {
     return;
   }
-  isPaused.set(true);
-  progress.set(Math.max(0, Math.min(1, startTime + distance / view.clientWidth)));
-};
-view.onpointerup = event => {
-  if (Math.abs(event.clientX - startX) < DRAG_PX) {
-    isPaused.set(!isPaused.get());
-  }
+  clock.pause();
+  clock.set(Math.max(0, Math.min(1, startTime + distance / view.clientWidth)) * LAP_SECONDS);
 };
 view.onkeydown = event => {
-  if (event.key === ' ') {
-    event.preventDefault();
-    isPaused.set(!isPaused.get());
-  }
   const next: Record<string, number> = {
     Home: 0, End: 1,
     ArrowLeft: progress.get() - 0.02, ArrowRight: progress.get() + 0.02
   };
   if (event.key in next) {
     event.preventDefault();
-    isPaused.set(true);
-    progress.set(Math.max(0, Math.min(1, next[event.key]!)));
+    clock.pause();
+    clock.set(Math.max(0, Math.min(1, next[event.key]!)) * LAP_SECONDS);
   }
 };
 ```
 
 ```html {for=drawing}
 <canvas data-view width="640" height="360" tabindex="0" role="slider" aria-label="Drawing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-describedby="drawing-help"></canvas>
-<span id="drawing-help" class="sr-only">Click to pause or play. Drag or use the arrow keys to scrub. Home and End jump to the start and finish. Space pauses or plays.</span>
+<span id="drawing-help" class="sr-only">Drag or use the arrow keys to scrub. Home and End jump to the start and finish.</span>
 ```
 
 ```css {for=drawing}

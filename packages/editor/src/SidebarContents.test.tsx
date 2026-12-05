@@ -112,6 +112,36 @@ test('pointer dismissal hides an idle row menu even when its trigger regains foc
   await expect.poll(() => getComputedStyle(trigger.element()).opacity).toBe('0');
 });
 
+test('copying from a row menu restores pointer focus without holding the row or trigger active', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [
+      {key: 'browser', label: 'Browser', ownerKey: 'browser', edit: base.paths.edit, store: base.store}
+    ],
+    slots: {notebookMenuActions: () => [{id: 'copy', label: 'Copy link', onAction: () => 'Link copied'}]}
+  };
+  const screen = await render(<Route host={host} />);
+  const link = screen.getByRole('link', {name: SAMPLE_ID, exact: true});
+  const trigger = screen.getByRole('button', {name: `More for ${SAMPLE_ID}`});
+  await expect.poll(() => trigger.element().hasAttribute('data-rac')).toBe(true);
+  const outside = computePointAlong(screen.container.querySelector('main')!, 1 / 2);
+  await moveMouse(outside);
+  const restingColor = getComputedStyle(trigger.element()).color;
+  const restingRow = getComputedStyle(link.element().parentElement!).backgroundImage;
+  await userEvent.hover(link);
+  await trigger.click();
+  await screen.getByRole('menuitem', {name: 'Copy link'}).click();
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+  await moveMouse(outside);
+  expect(getComputedStyle(trigger.element()).outlineStyle).toBe('none');
+  expect(getComputedStyle(trigger.element()).backgroundImage).toBe('none');
+  expect(getComputedStyle(trigger.element()).color).toBe(restingColor);
+  expect(getComputedStyle(link.element().parentElement!).backgroundImage).toBe(restingRow);
+});
+
 test('a known empty local list stays empty while storage is still being read', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});

@@ -25,7 +25,7 @@ import type {
   ReaderFileResolver,
   ReaderFileValue
 } from '#/sandbox/readerFiles.ts';
-import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
+import {attachTableColumns, checkTableColumnNames, readTableColumns} from '#/sandbox/tableColumns.ts';
 import type {LaneInput} from '#/sandbox/workerLane.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
@@ -90,6 +90,12 @@ const R_STRING_ESCAPES: Readonly<Record<string, string>> = {
 
 const NUL = '\u0000';
 
+const R_SCALAR_TYPES: Readonly<Record<string, string>> = {
+  null: 'null',
+  file: 'File',
+  bytes: 'Uint8Array'
+};
+
 const COLUMN_TYPE_BY_R_KIND: Readonly<Record<string, ResultColumnType>> = {
   num: 'number',
   lgl: 'boolean',
@@ -106,6 +112,7 @@ const EMPTY_R_COLUMN: Readonly<Record<ResultColumnType, string>> = {
   date: 'as.Date(character(0))',
   datetime: 'as.POSIXct(character(0), tz = "UTC")',
   time: 'character(0)',
+  bytes: 'list()',
   other: 'list()'
 };
 
@@ -116,6 +123,7 @@ const MISSING_R_COLUMN: Readonly<Record<ResultColumnType, string>> = {
   date: 'as.Date(NA_real_, origin = "1970-01-01")',
   datetime: 'as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")',
   time: 'NA_character_',
+  bytes: 'list(NULL)',
   other: 'list(NULL)'
 };
 
@@ -250,6 +258,9 @@ function writeRCollection(
   files: ReaderFileResolver | undefined,
   owner: ReaderFileOwner | undefined
 ): string | undefined {
+  if (value instanceof Uint8Array) {
+    return value.length === 0 ? 'raw(0)' : `as.raw(c(${Array.from(value).join(', ')}))`;
+  }
   if (Array.isArray(value)) {
     return writeRArray(value, depth, readTableColumns(value), files, owner);
   }
@@ -334,6 +345,8 @@ export function readRValue(
       return readRPick(members, depth, files, picks);
     case 'file':
       return {value: readRFileValue(members, files)};
+    case 'bytes':
+      return {value: Uint8Array.from((members.get('v')?.values ?? []) as readonly number[])};
     case 'null':
       return {value: null};
     case 'table':
@@ -517,11 +530,10 @@ function readRType(node: RJsNode, shape: 'value' | 'column', depth: number): str
   }
   const fields = readMembers(node);
   const kind = readText(fields.get('t'));
+  if (kind !== undefined && Object.hasOwn(R_SCALAR_TYPES, kind)) {
+    return R_SCALAR_TYPES[kind];
+  }
   switch (kind) {
-    case 'null':
-      return 'null';
-    case 'file':
-      return 'File';
     case 'pick':
       return describeRPickType(node, depth);
     case 'table':
@@ -607,9 +619,9 @@ function readRVectorType(
   if (scalar === undefined) {
     return undefined;
   }
-  const values = fields.get('v')?.values ?? [];
+  const values = (readVector(fields, 'column')?.value ?? []) as readonly unknown[];
   const type = values.includes(null) ? `${scalar}|null` : scalar;
-  return shape === 'column' || values.length === 1 ? type : `(${type})[]`;
+  return shape === 'column' || checkIsScalarVector(fields, values.length) ? type : `(${type})[]`;
 }
 
 function computeRScalarType(
@@ -643,7 +655,7 @@ function writeRObjectType(entries: readonly (readonly [string, string])[]): stri
   return `{${entries.map(([name, type]) => `${JSON.stringify(name)}:${type}`).join(';')}}`;
 }
 
-/** A vector: one value when it holds one and `shape` is `scalar`, else an array. */
+/** A vector stays an array when its dimensions require one, even with a single value. */
 function readVector(
   members: ReadonlyMap<string, RJsNode>,
   shape: 'scalar' | 'column'
@@ -652,8 +664,17 @@ function readVector(
   if (kind === undefined || !['num', 'lgl', 'chr', 'date', 'time', 'factor'].includes(kind)) {
     return undefined;
   }
-  const values = (members.get('v')?.values ?? []).map(item => convertVectorValue(kind, item));
-  return shape === 'scalar' && values.length === 1 ? {value: values[0]} : {value: values};
+  const nan = new Set(kind === 'num' ? members.get('nan')?.values : []);
+  const values = (members.get('v')?.values ?? []).map((item, index) =>
+    nan.has(index + 1) ? Number.NaN : convertVectorValue(kind, item)
+  );
+  return shape === 'scalar' && checkIsScalarVector(members, values.length)
+    ? {value: values[0]}
+    : {value: values};
+}
+
+function checkIsScalarVector(fields: ReadonlyMap<string, RJsNode>, length: number): boolean {
+  return length === 1 && readText(fields.get('shape')) !== 'array';
 }
 
 function convertVectorValue(kind: string, item: unknown): unknown {
@@ -713,6 +734,7 @@ function readFrameColumns(
     throw new RangeError(`A table shows at most ${MAX_TABLE_COLUMNS} columns, and this R frame has more.`);
   }
   const names = readStrings(members.get('names'));
+  checkTableColumnNames(names);
   const columns = (members.get('columns')?.values ?? []).map(column => {
     const fields = readMembers(column as RJsNode);
     const kind = readText(fields.get('t'));
@@ -724,9 +746,7 @@ function readFrameColumns(
         ? undefined
         : {value: values.map(value => value?.value), type: 'other' as const};
     }
-    const vector = readVector(fields, 'column');
-    const type = COLUMN_TYPE_BY_R_KIND[kind ?? ''];
-    return vector === undefined || type === undefined ? undefined : {...vector, type};
+    return readFrameVector(fields, kind);
   });
   return names.flatMap((name, index) => {
     const column = columns[index];
@@ -734,6 +754,18 @@ function readFrameColumns(
       ? []
       : [{name, values: column.value as readonly unknown[], type: column.type}];
   });
+}
+
+function readFrameVector(fields: ReadonlyMap<string, RJsNode>, kind: string | undefined) {
+  if (kind === 'bytes') {
+    return {
+      value: (fields.get('v')?.values ?? []).map(byte => Uint8Array.of(byte as number)),
+      type: 'bytes' as const
+    };
+  }
+  const vector = readVector(fields, 'column');
+  const type = COLUMN_TYPE_BY_R_KIND[kind ?? ''];
+  return vector === undefined || type === undefined ? undefined : {...vector, type};
 }
 
 /** A named vector, `c(a = 1, b = 2)`, as an object of its names. */

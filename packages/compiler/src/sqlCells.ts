@@ -2,6 +2,7 @@ import type {ResultColumn, ResultColumnType} from '@typerionlabs/format';
 import {
   blankSqlStringsAndComments,
   computeSqlTableName,
+  findSqlCapabilityProblem,
   listSqlParameterMentions,
   listSqlTableMentions,
   SQL_CELL_CATALOG
@@ -70,6 +71,7 @@ const TS_TYPE_BY_COLUMN_TYPE: Readonly<Record<ResultColumnType, string>> = {
   date: CALENDAR_DATE_TYPE,
   datetime: 'Date',
   time: CLOCK_TIME_TYPE,
+  bytes: 'Uint8Array',
   other: 'unknown'
 };
 
@@ -320,7 +322,10 @@ export function computeSqlTableProblems(
     };
     return [describe(spans[message.at], message.text)];
   });
-  return [...tables, ...parameters];
+  const capability = findSqlCapabilityProblem(source);
+  const capabilities =
+    capability === undefined ? [] : [{...describe(capability, capability.message), code: 'sql-capability'}];
+  return [...capabilities, ...tables, ...parameters];
 }
 
 /*

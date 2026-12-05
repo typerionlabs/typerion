@@ -27,7 +27,7 @@ import {ShellContext} from '#/shellContext.ts';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {NotebookMode, PageAction, PageFrameProps, PageModes} from '#/types/chrome.ts';
-import {css, cva} from '#styled-system/css/index.js';
+import {css, cva, cx} from '#styled-system/css/index.js';
 import {pageBody} from '#styled-system/recipes/index.js';
 
 const WIDE_ACTION_COUNT = 4;
@@ -65,6 +65,7 @@ function FrameLayout({
   actions = NO_ACTIONS,
   primary,
   beside,
+  footer,
   children,
   homeHref,
   headerLinks,
@@ -76,7 +77,7 @@ function FrameLayout({
   const controls = primary === undefined ? actions : [...actions, primary];
   const fold = computeFold(controls.length, modes);
   return (
-    <main className={frame}>
+    <main className={frame} data-has-footer={footer !== undefined}>
       <header ref={barRef} className={bar} data-page-bar>
         <BarStart
           title={title}
@@ -94,12 +95,26 @@ function FrameLayout({
         )}
       </header>
       <BesidePage beside={beside}>
-        <div className={pageBody()}>
-          {heading !== undefined && <div className={opening}>{heading}</div>}
+        <FrameBody heading={heading} footer={footer} modes={modes}>
           {children}
-        </div>
+        </FrameBody>
       </BesidePage>
     </main>
+  );
+}
+
+function FrameBody({
+  heading,
+  footer,
+  children,
+  modes
+}: Pick<PageFrameProps, 'heading' | 'footer' | 'children' | 'modes'>) {
+  return (
+    <div className={cx(pageBody(), body)} data-mode={modes?.mode}>
+      {heading !== undefined && <div className={opening}>{heading}</div>}
+      {children}
+      {footer}
+    </div>
   );
 }
 
@@ -377,7 +392,20 @@ function readAnchor(control: Element | null | undefined): HTMLElement {
   return control;
 }
 
-const frame = css({minWidth: 'none'});
+const frame = css({
+  minWidth: 'none',
+  '&[data-has-footer="true"]': {
+    minHeight: 'fullHeight',
+    display: 'flex',
+    flexDirection: 'column',
+    '& > .ty-page-body': {
+      flex: '1',
+      paddingBlockEnd: 'page',
+      '& > footer': {marginBlockStart: 'auto', flexShrink: '0'}
+    }
+  }
+});
+const body = css({'&[data-mode=read]': {gap: 'notebook'}});
 const besideRow = css({display: 'flex', alignItems: 'flex-start'});
 const besideColumn = css({flex: '1', minWidth: 'none'});
 const bar = css({

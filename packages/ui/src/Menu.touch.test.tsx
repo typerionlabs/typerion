@@ -62,4 +62,10 @@ test('an early touch keeps pointer modality when hydration replays the menu trig
   const item = page.getByRole('menuitem', {name: 'View published'}).element();
   expect(item.hasAttribute('data-focus-visible')).toBe(false);
   expect(getComputedStyle(item).outlineStyle).toBe('none');
+  await tapFinger(item);
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+  const trigger = page.getByRole('button', {name: 'Notebook'});
+  await expect.element(trigger).toHaveFocus();
+  expect(trigger.element().hasAttribute('data-focus-visible')).toBe(false);
+  expect(getComputedStyle(trigger.element()).outlineStyle).toBe('none');
 });

@@ -66,7 +66,8 @@ prints the sequence and exact `--path` replay command. Keep the thin transport s
 ## Sidebar row menus
 
 On pointer devices, row menus appear on hover, keyboard-visible focus, or while open. Restoring
-pointer focus after an outside click does not keep the idle control visible. Touch controls stay visible.
+pointer focus after an outside click or item selection does not hold the row's active appearance.
+Touch controls stay visible.
 
 ## History host slots
 

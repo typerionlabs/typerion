@@ -5,7 +5,12 @@ import type {
   TokenType
 } from '@duckdb/duckdb-wasm';
 import type {ResultColumn} from '@typerionlabs/format';
-import {listSqlTableMentions, SQL_CELL_CATALOG} from '@typerionlabs/format/cells';
+import {
+  describeSqlCapabilityError,
+  findSqlCapabilityProblem,
+  listSqlTableMentions,
+  SQL_CELL_CATALOG
+} from '@typerionlabs/format/cells';
 import type {SqlTableMention} from '@typerionlabs/format/cells';
 import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 import * as v from 'valibot';
@@ -34,7 +39,7 @@ import {
   toInputRows
 } from '#/sandbox/sql/sqlValues.ts';
 import type {ColumnPlan, InputColumn} from '#/sandbox/sql/sqlValues.ts';
-import {attachTableColumns} from '#/sandbox/tableColumns.ts';
+import {attachTableColumns, checkTableColumnNames} from '#/sandbox/tableColumns.ts';
 import type {TableRow} from '#/sandbox/tables.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
 import type {SqlCheckAnswer} from '#/schemas/messages.ts';
@@ -93,6 +98,7 @@ const OPERATOR_TOKEN: TokenType.OPERATOR = 3;
 const COMMENT_TOKEN: TokenType.COMMENT = 5;
 const MAX_PICK_SCRIPT_SIZE = 16 * 1024 * 1024;
 const DEFAULT_SQL_SCHEMA = 'main';
+const SQL_IDENTIFIER_ASCII_CASE_PATTERN = /[A-Z]/g;
 // Colons distinguish root data from every valid cell name without changing authored SQL paths.
 const PRIVATE_ROOT_SCHEMA = 'typerion:rows';
 const NON_SELECT_SERIALIZATION = {
@@ -205,6 +211,10 @@ export function createSqlRunner(): SqlRunner {
   };
   return {
     run: (source, tables, parameters, signal, files) => {
+      const capability = findSqlCapabilityProblem(source);
+      if (capability !== undefined) {
+        return Promise.reject(createSqlFailure(capability.message));
+      }
       const values = readValues(parameters);
       const inputs = readValues(tables);
       return enqueue(signal, (opened, generation) => {
@@ -228,14 +238,7 @@ export function createSqlRunner(): SqlRunner {
           })
         ]);
       }).catch((error: unknown) => {
-        const failure = new Error(describeSqlError(error));
-        // SQL owns the location. The asynchronous caller's JavaScript frame points into generated code.
-        Object.defineProperty(failure, 'stack', {
-          value: `${failure.name}: ${failure.message}`,
-          writable: true,
-          configurable: true
-        });
-        throw failure;
+        throw createSqlFailure(describeSqlError(source, error));
       });
     },
     check: (source, tables, signal) =>
@@ -391,10 +394,19 @@ async function materializeInputTable(
   resources.files.add(file);
   await database.registerFileText(file, JSON.stringify(toInputRows(rows, columns)));
   const typed = columns
-    .map(column => `${quoteSqlText(column.name)}: ${quoteSqlText(column.type)}`)
+    .map(
+      column =>
+        `${quoteSqlText(column.name)}: ${quoteSqlText(column.type === 'BLOB' ? 'VARCHAR' : column.type)}`
+    )
+    .join(', ');
+  const selected = columns
+    .map(column => {
+      const name = quoteSql(column.name);
+      return column.type === 'BLOB' ? `from_hex(${name}) as ${name}` : name;
+    })
     .join(', ');
   await connection.query(
-    `create table ${table.qualified} as select * from read_json(${quoteSqlText(file)}, format='array', columns={${typed}})`
+    `create table ${table.qualified} as select ${selected} from read_json(${quoteSqlText(file)}, format='array', columns={${typed}})`
   );
   await database.dropFile(file);
   resources.files.delete(file);
@@ -680,9 +692,25 @@ async function prepareSourceStatements(
     if (hasPickPredicates && size.value > MAX_PICK_SCRIPT_SIZE) {
       throw new Error('This query is too large to filter with chart picks. Shorten it.');
     }
-    prepared.push(index === 0 ? `create or replace temp view __typerion_result as ${sql}` : sql);
+    prepared.push(index === 0 ? await prepareResultStatement(connection, sql, signal) : sql);
   }
   return prepared;
+}
+
+/** @sideEffect Binds the query before DuckDB disambiguates its view's column names. */
+async function prepareResultStatement(
+  connection: AsyncDuckDBConnection,
+  source: string,
+  signal: AbortSignal
+): Promise<string> {
+  const names: string[] = [];
+  await sendStatement(connection, `describe ${source}`, signal, row => {
+    names.push(
+      String(row.column_name).replace(SQL_IDENTIFIER_ASCII_CASE_PATTERN, character => character.toLowerCase())
+    );
+  });
+  checkTableColumnNames(names);
+  return `create or replace temp view __typerion_result as ${source}`;
 }
 
 /** @sideEffect Drains a statement's stream before releasing its place in the query queue. */
@@ -889,9 +917,23 @@ function untilAborted<Value>(operation: Promise<Value>, signals: readonly AbortS
   });
 }
 
-function describeSqlError(error: unknown): string {
+/** SQL owns the location. The asynchronous caller's JavaScript frame points into generated code. */
+function createSqlFailure(message: string): Error {
+  const failure = new Error(message);
+  Object.defineProperty(failure, 'stack', {
+    value: `${failure.name}: ${failure.message}`,
+    writable: true,
+    configurable: true
+  });
+  return failure;
+}
+
+function describeSqlError(source: string, error: unknown): string {
   const cleaned = cleanSqlError(error);
-  return OUT_OF_MEMORY_PATTERN.test(cleaned) ? OUT_OF_MEMORY_SENTENCE : cleaned;
+  if (OUT_OF_MEMORY_PATTERN.test(cleaned)) {
+    return OUT_OF_MEMORY_SENTENCE;
+  }
+  return describeSqlCapabilityError(source, cleaned) ?? cleaned;
 }
 
 function cleanSqlError(error: unknown): string {

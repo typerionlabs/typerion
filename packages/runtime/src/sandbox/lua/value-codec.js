@@ -1,5 +1,7 @@
 import {isCalendarDate, markCalendarDate} from '@typerionlabs/format/temporal';
 
+import {checkTableColumnNames} from '#/sandbox/tableColumns.ts';
+
 /*
  * Constants.
  */
@@ -245,6 +247,7 @@ export function decode(wire) {
     if (!Array.isArray(rows.columnTypes)) {
       return rows;
     }
+    checkTableColumnNames(rows.columnTypes.map(column => column.name));
     for (const row of rows) {
       restoreMissingColumns(row, rows.columnTypes);
     }

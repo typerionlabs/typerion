@@ -67,7 +67,8 @@ export default defineConfig({
         'dependencies.spec.ts',
         'executionAnnouncements.spec.ts',
         'epicycles.spec.ts',
-        'libraryNotebooks.spec.ts'
+        'libraryNotebooks.spec.ts',
+        'heroGeometry.spec.ts'
       ],
       use: {...devices['Desktop Firefox']}
     },

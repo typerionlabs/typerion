@@ -54,9 +54,17 @@ timestamp column metadata rather than calendar-day metadata.
 Calendar days and timestamps in one data column are an error. Separate them into columns so a native
 table cannot silently promote a calendar day to a timestamp.
 
+Vega picks use the source field's calendar kind, not whether the scale ends happen to fall at midnight.
+Clock components in an authored time unit remain times. Python pick ranges expose calendar days as
+`date` and timestamps as aware UTC `datetime`, including midnight timestamps.
+
 Clock times retain their textual precision in `{__typerionTime: string}`, Python `datetime.time` and
 SQL `TIME`. R receives text because base R has no time-of-day value. Clock-only values have no date
 attached.
+
+Aware Python clocks keep their numeric offset through TypeScript and back into Python. R keeps the
+same text. SQL `TIME WITH TIME ZONE` currently returns text with its offset, while binding an aware
+clock as SQL `TIME` drops the offset. These are separate limitations, not a timezone conversion.
 
 Old chart records retain their captured JSON, including midnight ISO timestamps without calendar
 identity. A reader cannot infer whether those represented days or instants, or restore omitted keys.
@@ -75,8 +83,8 @@ eligible cookies. The local sandbox servers neither inspect cookies nor set them
 
 ## Rejected run requests
 
-A rejected parent message says “This run couldn't start. Reload the page. If it happens again, tell
-us.” The editor shows this in its notebook status line above the cells. The reader shows its existing
+A rejected parent message says “This run couldn't start. Try again. If it still won't start, reload
+the page.” The editor shows this in its notebook status line above the cells. The reader shows its existing
 notebook notice before Sources. Cells awaiting that request become Failed and keep their previous
 results. Changed recorded results stop showing a pending cue too. The schema's rejection reason stays
 in the developer console, not in the reader-facing message. CLI events retain the runtime's error.
@@ -87,7 +95,8 @@ that they are different versions.
 The editor's **Try again** replaces the sandbox frame, restores current controls and table picks,
 and runs the current notebook without reloading the page. This can recover from a one-off malformed
 message or a frame-local failure. It cannot repair a deterministic invalid host request or replace
-page JavaScript from an older build.
+page JavaScript from an older build. The old notice clears as soon as retry starts. A rejected retry
+shows it again.
 
 ## View browser globals
 
@@ -171,6 +180,8 @@ its axes can hold.
 
 A complete recorded Python or SQL reader keeps its engines stopped until control intent.
 TypeScript-only readers retain their existing demand-driven startup.
+Clock ticking also observes admission: a recorded Play press can precede runtime creation, so admission
+must start its ticks even when the control already says it is playing.
 
 Recorded exports are bounded inspector previews, not runtime inputs. Arrays and objects can be
 truncated, and table records retain formatted display values rather than the original export types.

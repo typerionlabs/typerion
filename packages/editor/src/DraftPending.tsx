@@ -236,7 +236,7 @@ const contents = css({
 });
 const pendingCells = css({
   display: 'block',
-  '& [data-pending-cells] > div > div:first-child': CHECK_STATUS_ROW_SIZE
+  '& [data-check-status-row]': CHECK_STATUS_ROW_SIZE
 });
 const unknownCells = css({
   display: 'flex',

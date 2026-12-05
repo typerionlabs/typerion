@@ -765,7 +765,7 @@ function computeSeriesDragPart(
 
 /** The legend's field, which the chart colors its marks by. */
 export function findColorField(spec: Readonly<Record<string, unknown>>): string | undefined {
-  const field = readVegaEncoding(spec, 'color')?.field;
+  const field = readVegaEncoding(spec, 'color')?.definition.field;
   return typeof field === 'string' ? field : undefined;
 }
 

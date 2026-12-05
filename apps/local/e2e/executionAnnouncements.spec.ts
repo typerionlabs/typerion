@@ -72,60 +72,86 @@ test('amount announces its changed readout after each committed edit', async ({p
   }
 });
 
-test('a rejected run keeps its previous output and Try again recovers with a new sandbox without reloading', async ({
-  page
-}) => {
-  const reasons = new Set<string>();
-  page.on('console', message => {
-    if (message.type() === 'error') {
-      reasons.add(message.text());
-    }
-  });
-  await page.addInitScript(() => {
-    window.addEventListener('message', event => {
-      if (
-        Reflect.get(window, 'shouldRejectNextRun') === true &&
-        event.data?.channel === 'typerion-runtime' &&
-        event.data.type === 'run'
-      ) {
-        event.data.unexpected = 'deliberately invalid run';
-        Reflect.set(window, 'shouldRejectNextRun', false);
+for (const retry of ['recovers', 'is rejected again'] as const) {
+  test(`a rejected run keeps its output and retry ${retry} in a new sandbox without reloading`, async ({
+    page
+  }) => {
+    const reasons = new Set<string>();
+    page.on('console', message => {
+      if (message.type() === 'error') {
+        reasons.add(message.text());
       }
     });
-  });
-  await gotoHydrated(page, '/');
-  await page.getByRole('main').getByRole('button', {name: 'New notebook', exact: true}).click();
-  const source = page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
-  const run = page.getByRole('button', {name: 'Run cell cell-1', exact: true});
-  await source.fill('console.log(6 * 7);');
-  await run.click();
-  const output = page.getByRole('list', {name: 'Console output'});
-  await expect(output).toHaveText('42');
-  await page
-    .frameLocator('iframe[title="Notebook runtime"]')
-    .locator('html')
-    .evaluate(() => {
-      Reflect.set(window, 'shouldRejectNextRun', true);
+    await page.addInitScript(() => {
+      window.addEventListener('message', event => {
+        if (
+          (Reflect.get(window, 'shouldRejectNextRun') === true ||
+            sessionStorage.getItem('rejectRetry') === 'yes') &&
+          event.data?.channel === 'typerion-runtime' &&
+          event.data.type === 'run'
+        ) {
+          event.data.unexpected = 'deliberately invalid run';
+          Reflect.set(window, 'shouldRejectNextRun', false);
+          sessionStorage.removeItem('rejectRetry');
+        }
+      });
     });
-  await source.fill('console.log(7 * 7);');
-  await run.click();
-  const notice = page.getByRole('status').filter({
-    hasText: "This run couldn't start. Reload the page. If it happens again, tell us."
+    await gotoHydrated(page, '/');
+    await page.getByRole('main').getByRole('button', {name: 'New notebook', exact: true}).click();
+    const source = page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+    const run = page.getByRole('button', {name: 'Run cell cell-1', exact: true});
+    await source.fill('console.log(6 * 7);');
+    await run.click();
+    const output = page.getByRole('list', {name: 'Console output'});
+    await expect(output).toHaveText('42');
+    await page
+      .frameLocator('iframe[title="Notebook runtime"]')
+      .locator('html')
+      .evaluate(() => {
+        Reflect.set(window, 'shouldRejectNextRun', true);
+      });
+    await source.fill('console.log(7 * 7);');
+    await run.click();
+    const notice = page.getByRole('status').filter({
+      hasText: "This run couldn't start. Try again. If it still won't start, reload the page."
+    });
+    await expect(notice).toBeVisible();
+    await expect(output).toHaveText('42');
+    await expect(page.getByText('Output · Previous result', {exact: true}).first()).toBeVisible();
+    await expect(page.getByText(/^(Running…|Updating…)$/)).toHaveCount(0);
+    await expect.poll(() => [...reasons].some(reason => reason.includes('unexpected'))).toBe(true);
+    await page.evaluate(() => {
+      document.documentElement.dataset.recoveryProof = 'kept';
+    });
+    const rejectedFrame = await page.locator('iframe[title="Notebook runtime"]').elementHandle();
+    if (retry === 'is rejected again') {
+      await page
+        .frameLocator('iframe[title="Notebook runtime"]')
+        .locator('html')
+        .evaluate(() => sessionStorage.setItem('rejectRetry', 'yes'));
+    }
+    const replacement = Promise.withResolvers<void>();
+    await page.route(
+      url => url.pathname.endsWith('/runtime.html'),
+      async route => {
+        await replacement.promise;
+        await route.continue();
+      }
+    );
+    await page.getByRole('button', {name: 'Try again', exact: true}).click();
+    await expect(notice).toHaveCount(0);
+    replacement.resolve();
+    if (retry === 'is rejected again') {
+      await expect(notice).toBeVisible();
+      await expect(output).toHaveText('42');
+      await page.getByRole('button', {name: 'Try again', exact: true}).click();
+    }
+    await expect(output).toHaveText('49');
+    await expect(notice).toHaveCount(0);
+    expect(await rejectedFrame?.evaluate(element => element.isConnected)).toBe(false);
+    await expect(page.locator('html')).toHaveAttribute('data-recovery-proof', 'kept');
   });
-  await expect(notice).toBeVisible();
-  await expect(output).toHaveText('42');
-  await expect(page.getByText('Output · Previous result', {exact: true}).first()).toBeVisible();
-  await expect(page.getByText(/^(Running…|Updating…)$/)).toHaveCount(0);
-  await expect.poll(() => [...reasons].some(reason => reason.includes('unexpected'))).toBe(true);
-  await page.evaluate(() => {
-    document.documentElement.dataset.recoveryProof = 'kept';
-  });
-  const rejectedFrame = await page.locator('iframe[title="Notebook runtime"]').elementHandle();
-  await page.getByRole('button', {name: 'Try again', exact: true}).click();
-  await expect(output).toHaveText('49');
-  expect(await rejectedFrame?.evaluate(element => element.isConnected)).toBe(false);
-  await expect(page.locator('html')).toHaveAttribute('data-recovery-proof', 'kept');
-});
+}
 
 /*
  * Helpers.

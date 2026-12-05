@@ -94,6 +94,7 @@ const TYPE_NAMES: Readonly<Record<ResultColumnType, string>> = {
   date: 'date',
   datetime: 'timestamp',
   time: 'time',
+  bytes: 'bytes',
   other: 'nested value'
 };
 

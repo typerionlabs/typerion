@@ -11,6 +11,8 @@ import {page, userEvent} from 'vitest/browser';
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import {DependenciesPanel} from '#/DependenciesPanel.tsx';
+import type {Dependencies} from '#/dependencyRows.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import type {DraftPanelProps} from '#/types/draftActions.ts';
@@ -102,7 +104,7 @@ test('a host without slots gets the panel, Escape returns focus, and only Remove
   await expect.element(screen.getByRole('button', {name: 'Dependencies', exact: true})).toHaveFocus();
 });
 
-test('lists an imported notebook with where it comes from, who uses it and a way to open it, and one that is not there', async () => {
+test('keeps an imported notebook’s title, cell links and destination, and explains a missing notebook', async () => {
   await resizeViewport(1700);
   const snapshot = {
     source: STARS_TEXT,
@@ -133,16 +135,16 @@ test('lists an imported notebook with where it comes from, who uses it and a way
     .getByRole('region', {name: 'Dependencies', exact: true})
     .getByRole('list', {name: 'Notebooks and constants'});
   const stars = notebooks.getByRole('listitem').filter({hasText: /^examples\/stars/});
-  await expect.element(stars.getByText('From the library', {exact: true})).toBeVisible();
+  await expect.element(stars.getByText('The colors of stars', {exact: true})).toBeVisible();
   await expect
-    .element(stars.getByText('Notebook, The colors of stars · Used in star-colors', {exact: true}))
-    .toBeVisible();
+    .element(stars.getByRole('link', {name: 'star-colors', exact: true}))
+    .toHaveAttribute('href', '#cell-star-colors');
   await expect
     .element(stars.getByRole('link', {name: 'Open examples/stars'}))
     .toHaveAttribute('href', '/examples/stars');
 
   const missing = notebooks.getByRole('listitem').filter({hasText: /^examples\/no-such-notebook/});
-  await expect.element(missing.getByText('Not found · Used in star-colors', {exact: true})).toBeVisible();
+  await expect.element(missing.getByText('Not found', {exact: true})).toBeVisible();
   await expect
     .element(
       missing.getByText('There’s nothing to import at examples/no-such-notebook.', {
@@ -152,6 +154,117 @@ test('lists an imported notebook with where it comes from, who uses it and a way
     .toBeVisible();
   await expect.element(missing.getByRole('link', {name: /^Open /})).not.toBeInTheDocument();
 });
+
+test.each([1700, 390])(
+  'notebook references share package geometry and keep cell navigation at %s px',
+  async width => {
+    await resizeViewport(width);
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: TEXT}});
+    const cellNames = ['forecast-client', 'system', 'kepler'];
+    const dependencies: Dependencies = {
+      label: 'Dependencies',
+      rows: [
+        {
+          source: 'npm',
+          name: 'three',
+          version: '0.186.1',
+          cellNames,
+          failure: undefined,
+          from: undefined,
+          origin: 'resolved',
+          isUnused: false,
+          neededBy: undefined
+        }
+      ],
+      nodes: [
+        {
+          specifier: 'typerion:constants/astronomy',
+          kind: 'constants',
+          title: undefined,
+          failure: undefined,
+          cellNames
+        },
+        {
+          specifier: 'typerion:@milo/a-notebook-with-a-name-that-does-not-fit-the-panel',
+          kind: 'notebook',
+          title: 'Planetary systems',
+          failure: undefined,
+          cellNames
+        },
+        {
+          specifier: 'typerion:@milo/unreadable',
+          kind: undefined,
+          title: undefined,
+          failure: 'The notebook source is invalid.',
+          cellNames
+        }
+      ]
+    };
+    const host: EditorHost = {
+      ...base,
+      slots: {
+        draftAction: (_api, open) => ({id: 'tools', label: 'Tools', onAction: open}),
+        draftPanel: props => (
+          <DependenciesPanel
+            {...props}
+            dependencies={dependencies}
+            store={base.store}
+            readNodePath={specifier =>
+              specifier === 'typerion:@milo/unreadable'
+                ? undefined
+                : `/${specifier.slice('typerion:'.length)}`
+            }
+          />
+        )
+      }
+    };
+    const screen = await renderDraft(host, ID);
+    const direct = screen.getByRole('button', {name: 'Tools', exact: true});
+    if (direct.query() === null) {
+      await screen.getByRole('button', {name: 'More actions', exact: true}).click();
+      await page.getByRole('menuitem', {name: 'Tools', exact: true}).click();
+    } else {
+      await direct.click();
+    }
+    const packages = page.getByRole('list', {name: 'TypeScript packages'});
+    await expect.element(packages).toBeVisible();
+    const packageBox = packages.getByRole('listitem').element().getBoundingClientRect();
+    const versionBox = packages.getByText('0.186.1', {exact: true}).element().getBoundingClientRect();
+    const notebooks = page.getByRole('list', {name: 'Notebooks and constants'});
+    for (const node of dependencies.nodes) {
+      if (node.kind === undefined) {
+        continue;
+      }
+      const name = node.specifier.slice('typerion:'.length);
+      const row = notebooks.getByRole('listitem').filter({hasText: name});
+      const open = row.getByRole('link', {name: `Open ${name}`, exact: true});
+      const rowBox = row.element().getBoundingClientRect();
+      const openBox = open.element().getBoundingClientRect();
+      const nameBox = row.getByText(name, {exact: true}).element().getBoundingClientRect();
+      expect(openBox.top + openBox.height / 2 - rowBox.top).toBeCloseTo(
+        versionBox.top + versionBox.height / 2 - packageBox.top,
+        1
+      );
+      expect(openBox.right).toBeCloseTo(versionBox.right, 1);
+      expect(nameBox.right).toBeLessThanOrEqual(openBox.left);
+      for (const cellName of cellNames) {
+        await expect
+          .element(row.getByRole('link', {name: cellName, exact: true}))
+          .toHaveAttribute('href', `#cell-${cellName}`);
+      }
+    }
+    const constants = notebooks.getByRole('listitem').filter({hasText: 'constants/astronomy'});
+    const unreadable = notebooks.getByRole('listitem').filter({hasText: '@milo/unreadable'});
+    await expect
+      .element(unreadable.getByText('The notebook source is invalid.', {exact: true}))
+      .toBeVisible();
+    await expect.element(unreadable.getByRole('link', {name: /^Open /})).not.toBeInTheDocument();
+    expect(constants.element().getBoundingClientRect().height).toBeCloseTo(packageBox.height, 1);
+    await constants.getByRole('link', {name: 'kepler', exact: true}).click();
+    await expect.element(notebooks).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('#cell-kepler');
+  }
+);
 
 test('a pinned notebook no cell imports reads as pinned, never as missing, and Remove drops its pin', async () => {
   await resizeViewport(1700);
@@ -172,7 +285,8 @@ test('a pinned notebook no cell imports reads as pinned, never as missing, and R
     .getByRole('listitem')
     .filter({hasText: /^examples\/stars/});
 
-  await expect.element(stars.getByText('Pinned · Not imported by any cell', {exact: true})).toBeVisible();
+  await expect.element(stars.getByText('Pinned', {exact: true})).toBeVisible();
+  await expect.element(stars.getByText('Not imported by any cell', {exact: true})).toBeVisible();
   await expect.element(stars.getByText(/There’s nothing to import at/)).not.toBeInTheDocument();
   // A second press while the first removal saves does nothing, rather than refusing a second replacement.
   await userEvent.dblClick(stars.getByRole('button', {name: 'Remove examples/stars'}));
@@ -231,6 +345,52 @@ test('a TypeScript notebook shows only its section, names what a resolved pin is
     },
     {timeout: CHECK_MS}
   );
+});
+
+test('each nested Python package aligns its Needed by line with its name', async () => {
+  await resizeViewport(1700);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: TEXT}});
+  const dependencies: Dependencies = {
+    label: 'Dependencies',
+    nodes: [],
+    rows: ['narwhals', 'packaging'].map(name => ({
+      source: 'pypi',
+      name,
+      version: '1.0.0',
+      cellNames: [],
+      failure: undefined,
+      from: undefined,
+      origin: 'resolved',
+      isUnused: false,
+      neededBy: ['plotly']
+    }))
+  };
+  const host: EditorHost = {
+    ...base,
+    slots: {
+      draftAction: (_api, open) => ({id: 'tools', label: 'Tools', onAction: open}),
+      draftPanel: props => (
+        <DependenciesPanel
+          {...props}
+          dependencies={dependencies}
+          store={base.store}
+          readNodePath={() => undefined}
+        />
+      )
+    }
+  };
+  const screen = await renderDraft(host, ID);
+  await screen.getByRole('button', {name: 'Tools', exact: true}).click();
+  await screen.getByRole('button', {name: '2 sub-dependencies', exact: true}).click();
+  const list = screen.getByRole('list', {name: 'Python sub-dependencies'});
+  for (const packageName of ['narwhals', 'packaging']) {
+    const name = list.getByText(packageName, {exact: true}).element();
+    const row = name.parentElement!;
+    const meta = row.querySelector('p')!;
+    expect(meta.textContent).toBe('Needed by plotly');
+    expect(meta.getBoundingClientRect().left).toBe(name.getBoundingClientRect().left);
+  }
+  await page.screenshot();
 });
 
 test('the core and host panels open one at a time and keep the active opener', async () => {
