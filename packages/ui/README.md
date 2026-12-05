@@ -31,7 +31,8 @@ control chooses the variant at runtime.
 
 Menu triggers regain focus on close. React Aria's `data-focus-visible` controls their ring after
 hydration, so pointer selection stays quiet while keyboard selection and Escape retain the ring.
-Native early controls keep their keyboard ring before hydration.
+Native early controls keep their keyboard ring before hydration. Other focused controls retain native
+`:focus-visible`, including focus adopted during lazy loading.
 
 ## Tab bars
 
