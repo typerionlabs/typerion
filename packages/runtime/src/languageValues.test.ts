@@ -394,12 +394,13 @@ labels = pd.DataFrame({'x': [1, 2]}, index=['a', 'b'])
 multi = pd.DataFrame({'x': [1, 2]}, index=pd.MultiIndex.from_tuples([('a', 3), ('b', 4)], names=['group', None]))
 fallback = pd.DataFrame({'index': [1, 2]}, index=['a', 'b'])
 empty = pd.DataFrame({'x': pd.Series([], dtype='int64')}).rename_axis('key')
+empty_offset = pd.DataFrame({'x': pd.Series([], dtype='int64')}, index=pd.RangeIndex(5, 5))
 series = pd.Series([1, 2], index=['a', 'b'], name='x')
-__all__ = ['default', 'named', 'offset', 'labels', 'multi', 'fallback', 'empty', 'series']`
+__all__ = ['default', 'named', 'offset', 'labels', 'multi', 'fallback', 'empty', 'empty_offset', 'series']`
       },
       {
         name: 'reader',
-        javascript: `import {default as plain, named, offset, labels, multi, fallback, empty, series} from 'cell:origin';
+        javascript: `import {default as plain, named, offset, labels, multi, fallback, empty, empty_offset, series} from 'cell:origin';
 const expected = [
   [{x: 1}, {x: 2}],
   [{key: 0, x: 1}, {key: 1, x: 2}],
@@ -410,7 +411,8 @@ const expected = [
   [], [1, 2]
 ];
 export const passed = JSON.stringify([plain, named, offset, labels, multi, fallback, empty, series]) === JSON.stringify(expected) &&
-  empty.columnTypes.map(column => column.name).join(',') === 'key,x';`
+  empty.columnTypes.map(column => column.name).join(',') === 'key,x' &&
+  empty_offset.columnTypes.map(column => column.name).join(',') === 'index,x';`
       },
       {
         name: 'native',

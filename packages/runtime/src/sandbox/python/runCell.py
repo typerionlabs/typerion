@@ -1406,7 +1406,8 @@ def _python_moment(milliseconds):
 def _add_index_columns(frame):
     import pandas as pd
     index = frame.index
-    if isinstance(index, pd.RangeIndex) and index.name is None and index.equals(pd.RangeIndex(len(frame))):
+    if (isinstance(index, pd.RangeIndex) and index.name is None
+            and index.start == 0 and index.step == 1 and index.stop == len(frame)):
         return frame
     fallback = 'index' if 'index' not in frame.columns else 'level_0'
     names = list(index.names)

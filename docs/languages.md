@@ -205,6 +205,7 @@ When a pandas frame crosses to another language, each named or non-default index
 leading column. Only an unnamed default `RangeIndex` is omitted. Names follow `reset_index`.
 A named level keeps its name. An unnamed single index uses `index`, or `level_0` if `index` is
 already a column. Unnamed MultiIndex levels use `level_0`, `level_1`, and so on.
+Empty frames retain these label columns.
 R row names other than the default `1..n` become a leading `rowname` column, matching
 `tibble::rownames_to_column`. A collision with another label or data column gets the same refusal
 as repeated column names.
