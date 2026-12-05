@@ -52,6 +52,14 @@ test('a flat segment keeps its integer height after several sloped segments', as
   expect(await measureReservation(926, STEPPED_SIZING)).toEqual({viewportWidth: 926, height: 474});
 });
 
+test('a fractional segment boundary waits for a viewport that reaches it', async () => {
+  const sizing: FrameSizing = [
+    {fromWidth: 0, height: 100, slope: 0},
+    {fromWidth: 480.25, height: 200, slope: 0}
+  ];
+  expect(await measureReservation(480.49, sizing)).toEqual({viewportWidth: 480, height: 100});
+});
+
 /*
  * Helpers.
  */

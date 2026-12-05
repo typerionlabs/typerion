@@ -95,7 +95,8 @@ function computeSizingCss(sizing: FrameSizing, selector: string): string {
       return currentHeight;
     }
     // Container queries can round a fractional threshold before comparing it with the column.
-    const hasReachedPiece = `max(0, sign(${FRAME_VIEWPORT_WIDTH_CSS} - ${piece.fromWidth - VIEWPORT_ROUNDING_OFFSET_PX}px))`;
+    const firstViewportWidth = Math.ceil(piece.fromWidth);
+    const hasReachedPiece = `max(0, sign(${FRAME_VIEWPORT_WIDTH_CSS} - ${firstViewportWidth - VIEWPORT_ROUNDING_OFFSET_PX}px))`;
     // Zeroing the inactive piece avoids cancellation that rounds a flat segment up another pixel.
     return `((1 - ${hasReachedPiece}) * ${previousHeight} + ${hasReachedPiece} * ${currentHeight})`;
   }, '0px');
