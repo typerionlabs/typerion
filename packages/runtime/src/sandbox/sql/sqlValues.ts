@@ -17,15 +17,16 @@ export type ColumnPlan = {
   readonly name: string;
   readonly type: ResultColumnType;
   readonly select: string;
-  readonly temporal?:
+  readonly nested?:
     | 'date'
     | 'datetime'
     | 'time'
-    | {readonly array: NonNullable<ColumnPlan['temporal']>}
-    | {readonly fields: Readonly<Record<string, NonNullable<ColumnPlan['temporal']>>>};
+    | 'bytes'
+    | {readonly array: NonNullable<ColumnPlan['nested']>}
+    | {readonly fields: Readonly<Record<string, NonNullable<ColumnPlan['nested']>>>};
 };
 
-type SqlTemporalShape = NonNullable<ColumnPlan['temporal']>;
+type SqlValueShape = NonNullable<ColumnPlan['nested']>;
 
 type NumericTypeState = {
   hasValue: boolean;
@@ -45,6 +46,7 @@ export const TYPE_BY_KIND: Readonly<Record<ResultColumnType, string>> = {
   date: 'DATE',
   datetime: 'TIMESTAMP',
   time: 'TIME',
+  bytes: 'BLOB',
   other: 'JSON'
 };
 
@@ -141,6 +143,9 @@ export function computeBinding(
   if (typeof value === 'bigint') {
     return {expression: `?::${readNumericType([value]).toLowerCase()}`, values: [String(value)]};
   }
+  if (value instanceof Uint8Array) {
+    return {expression: 'from_hex(?)', values: [readBoundValue(value)]};
+  }
   if (typeof value === 'number' && Number.isNaN(value)) {
     return {expression: '?::double', values: ['NaN']};
   }
@@ -198,9 +203,12 @@ export function planSqlColumn(name: string, sqlType: string): ColumnPlan {
   if (sqlType === 'VARCHAR' || sqlType === 'UUID') {
     return {name, type: 'text', select: `${column}::varchar as ${column}`};
   }
-  const temporal = parseSqlTemporalShape(sqlType);
+  if (sqlType === 'BLOB') {
+    return {name, type: 'bytes', select: column};
+  }
+  const nested = parseSqlValueShape(sqlType);
   const select = `to_json(${column})::varchar as ${column}`;
-  return temporal === undefined ? {name, type: 'other', select} : {name, type: 'other', select, temporal};
+  return nested === undefined ? {name, type: 'other', select} : {name, type: 'other', select, nested};
 }
 
 export function convertSqlRow(row: TableRow, plans: readonly ColumnPlan[]): TableRow {
@@ -220,7 +228,7 @@ export function convertSqlRow(row: TableRow, plans: readonly ColumnPlan[]): Tabl
         return [plan.name, {__typerionTime: readTemporalText(value, plan.name)}];
       }
       const parsed: unknown = plan.type === 'other' && typeof value === 'string' ? JSON.parse(value) : value;
-      return [plan.name, convertSqlTemporal(parsed, plan.temporal)];
+      return [plan.name, convertSqlNestedValue(parsed, plan.nested)];
     })
   );
 }
@@ -230,6 +238,12 @@ function computeArrayBinding(name: string, values: readonly unknown[]) {
   const kind = kinds.values().next().value ?? 'text';
   if (kinds.size > 1 || kind === 'other' || values.some(item => item === null || item === undefined)) {
     throw invalidParameter(name);
+  }
+  if (kind === 'bytes') {
+    return {
+      expression: `list_transform(from_json(?, '["VARCHAR"]'), value -> from_hex(value))`,
+      values: [JSON.stringify(values.map(readBoundValue))]
+    };
   }
   const type = kind === 'number' ? readNumericType(values) : TYPE_BY_KIND[kind];
   return {expression: `from_json(?, '["${type}"]')`, values: [JSON.stringify(values.map(readBoundValue))]};
@@ -241,14 +255,14 @@ function readTemporalText(value: unknown, name: string): string {
   return value;
 }
 
-function parseSqlTemporalShape(type: string): SqlTemporalShape | undefined {
-  const scalar = readSqlTemporalKind(type);
+function parseSqlValueShape(type: string): SqlValueShape | undefined {
+  const scalar = readSqlValueKind(type);
   if (scalar !== undefined) {
     return scalar;
   }
   const array = /^(.*)\[\d*\]$/.exec(type);
   if (array !== null) {
-    const element = parseSqlTemporalShape(array[1] ?? '');
+    const element = parseSqlValueShape(array[1] ?? '');
     return element === undefined ? undefined : {array: element};
   }
   if (!type.startsWith('STRUCT(') || !type.endsWith(')')) {
@@ -262,19 +276,22 @@ function parseSqlTemporalShape(type: string): SqlTemporalShape | undefined {
       }
       const raw = member[1] ?? '';
       const name = raw.startsWith('"') ? raw.slice(1, -1).replaceAll('""', '"') : raw;
-      const shape = parseSqlTemporalShape(member[2] ?? '');
+      const shape = parseSqlValueShape(member[2] ?? '');
       return shape === undefined ? [] : [[name, shape]];
     })
   );
   return Object.keys(fields).length === 0 ? undefined : {fields};
 }
 
-function readSqlTemporalKind(type: string): Extract<SqlTemporalShape, string> | undefined {
+function readSqlValueKind(type: string): Extract<SqlValueShape, string> | undefined {
   if (type === 'DATE') {
     return 'date';
   }
   if (type === 'TIME') {
     return 'time';
+  }
+  if (type === 'BLOB') {
+    return 'bytes';
   }
   return TIMESTAMP_TYPE_PATTERN.test(type) ? 'datetime' : undefined;
 }
@@ -299,28 +316,34 @@ function splitSqlTypeFields(source: string): readonly string[] {
   return [...fields, source.slice(first)];
 }
 
-function convertSqlTemporal(value: unknown, shape: SqlTemporalShape | undefined): unknown {
+function convertSqlNestedValue(value: unknown, shape: SqlValueShape | undefined): unknown {
   if (value === null || shape === undefined) {
     return value;
   }
   if (typeof shape === 'string') {
-    return readSqlTemporalValue(readTemporalText(value, 'nested temporal value'), shape);
+    return readSqlNestedValue(readTemporalText(value, 'nested temporal value'), shape);
   }
   if ('array' in shape && Array.isArray(value)) {
-    return value.map(member => convertSqlTemporal(member, shape.array));
+    return value.map(member => convertSqlNestedValue(member, shape.array));
   }
   if ('fields' in shape && typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value).map(([name, member]) => [
         name,
-        convertSqlTemporal(member, Object.hasOwn(shape.fields, name) ? shape.fields[name] : undefined)
+        convertSqlNestedValue(member, Object.hasOwn(shape.fields, name) ? shape.fields[name] : undefined)
       ])
     );
   }
   throw new TypeError('SQL returned a temporal container that does not match its declared type.');
 }
 
-function readSqlTemporalValue(text: string, kind: Extract<SqlTemporalShape, string>): unknown {
+function readSqlNestedValue(text: string, kind: Extract<SqlValueShape, string>): unknown {
+  if (kind === 'bytes') {
+    const decoded = text.replace(/\\x([0-9a-f]{2})/gi, (_escape, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16))
+    );
+    return Uint8Array.from(decoded, character => character.charCodeAt(0));
+  }
   if (kind === 'date') {
     return markCalendarDate(new Date(`${text}T00:00:00.000Z`));
   }
@@ -490,6 +513,9 @@ function readTemporalKind(value: unknown): ResultColumnType {
   if (value instanceof Date && Number.isFinite(value.getTime())) {
     return isCalendarDate(value) ? 'date' : 'datetime';
   }
+  if (value instanceof Uint8Array) {
+    return 'bytes';
+  }
   return isClockTime(value) ? 'time' : 'other';
 }
 
@@ -500,6 +526,9 @@ function readBoundValue(value: unknown): unknown {
   }
   if (isClockTime(value)) {
     return value.__typerionTime;
+  }
+  if (value instanceof Uint8Array) {
+    return Array.from(value, byte => byte.toString(16).padStart(2, '0')).join('');
   }
   if (typeof value === 'number' && Number.isNaN(value)) {
     return 'NaN';

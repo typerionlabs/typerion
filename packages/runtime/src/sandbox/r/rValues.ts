@@ -90,6 +90,12 @@ const R_STRING_ESCAPES: Readonly<Record<string, string>> = {
 
 const NUL = '\u0000';
 
+const R_SCALAR_TYPES: Readonly<Record<string, string>> = {
+  null: 'null',
+  file: 'File',
+  bytes: 'Uint8Array'
+};
+
 const COLUMN_TYPE_BY_R_KIND: Readonly<Record<string, ResultColumnType>> = {
   num: 'number',
   lgl: 'boolean',
@@ -106,6 +112,7 @@ const EMPTY_R_COLUMN: Readonly<Record<ResultColumnType, string>> = {
   date: 'as.Date(character(0))',
   datetime: 'as.POSIXct(character(0), tz = "UTC")',
   time: 'character(0)',
+  bytes: 'list()',
   other: 'list()'
 };
 
@@ -116,6 +123,7 @@ const MISSING_R_COLUMN: Readonly<Record<ResultColumnType, string>> = {
   date: 'as.Date(NA_real_, origin = "1970-01-01")',
   datetime: 'as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")',
   time: 'NA_character_',
+  bytes: 'list(NULL)',
   other: 'list(NULL)'
 };
 
@@ -250,6 +258,9 @@ function writeRCollection(
   files: ReaderFileResolver | undefined,
   owner: ReaderFileOwner | undefined
 ): string | undefined {
+  if (value instanceof Uint8Array) {
+    return value.length === 0 ? 'raw(0)' : `as.raw(c(${Array.from(value).join(', ')}))`;
+  }
   if (Array.isArray(value)) {
     return writeRArray(value, depth, readTableColumns(value), files, owner);
   }
@@ -334,6 +345,8 @@ export function readRValue(
       return readRPick(members, depth, files, picks);
     case 'file':
       return {value: readRFileValue(members, files)};
+    case 'bytes':
+      return {value: Uint8Array.from((members.get('v')?.values ?? []) as readonly number[])};
     case 'null':
       return {value: null};
     case 'table':
@@ -517,11 +530,10 @@ function readRType(node: RJsNode, shape: 'value' | 'column', depth: number): str
   }
   const fields = readMembers(node);
   const kind = readText(fields.get('t'));
+  if (kind !== undefined && Object.hasOwn(R_SCALAR_TYPES, kind)) {
+    return R_SCALAR_TYPES[kind];
+  }
   switch (kind) {
-    case 'null':
-      return 'null';
-    case 'file':
-      return 'File';
     case 'pick':
       return describeRPickType(node, depth);
     case 'table':
@@ -727,9 +739,7 @@ function readFrameColumns(
         ? undefined
         : {value: values.map(value => value?.value), type: 'other' as const};
     }
-    const vector = readVector(fields, 'column');
-    const type = COLUMN_TYPE_BY_R_KIND[kind ?? ''];
-    return vector === undefined || type === undefined ? undefined : {...vector, type};
+    return readFrameVector(fields, kind);
   });
   return names.flatMap((name, index) => {
     const column = columns[index];
@@ -737,6 +747,18 @@ function readFrameColumns(
       ? []
       : [{name, values: column.value as readonly unknown[], type: column.type}];
   });
+}
+
+function readFrameVector(fields: ReadonlyMap<string, RJsNode>, kind: string | undefined) {
+  if (kind === 'bytes') {
+    return {
+      value: (fields.get('v')?.values ?? []).map(byte => Uint8Array.of(byte as number)),
+      type: 'bytes' as const
+    };
+  }
+  const vector = readVector(fields, 'column');
+  const type = COLUMN_TYPE_BY_R_KIND[kind ?? ''];
+  return vector === undefined || type === undefined ? undefined : {...vector, type};
 }
 
 /** A named vector, `c(a = 1, b = 2)`, as an object of its names. */

@@ -170,6 +170,12 @@ R `NA` remains missing (`null` in TypeScript, `None` in Python and `NULL` in SQL
 SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary
 JavaScript arrays with private column types. Table display pages those arrays in memory.
 
+SQL `BLOB`, Python bytes and R raw vectors share bytes, not escaped text: `Uint8Array` in TypeScript,
+`bytes` in Python and a raw vector in R. SQL lists and structs retain nested binary values too.
+Result columns declare `bytes`, so TypeScript consumers can use byte operations after checking for
+missing values. Binary table columns become R list-columns, retaining empty bytes separately from
+missing values.
+
 Queries bind earlier cells and controls as data. A script's first `SELECT` reads the state after its
 remaining setup statements. Use table aliases if DuckDB reports ambiguous references.
 

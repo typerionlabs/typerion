@@ -192,6 +192,7 @@ const CHECKED_COLUMN_TYPES = [
   'date',
   'datetime',
   'time',
+  'bytes',
   'other'
 ] as const satisfies readonly ResultColumnType[];
 

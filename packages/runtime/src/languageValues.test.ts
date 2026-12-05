@@ -157,6 +157,61 @@ export const passed = scalar[0].passed && column[0].passed;`
   NATIVE_TIMEOUT_MS
 );
 
+test.each(['typescript', 'python', 'r'] as const)(
+  'SQL BLOB reaches %s as exact bytes, including empty and missing values',
+  async receiver => {
+    const runtime = startRuntime();
+    const readers = {
+      typescript: {
+        name: 'reader',
+        javascript: `import {value, rows} from 'cell:origin';
+export const passed = value instanceof Uint8Array && [...value].join(',') === '0,128,255,92,65' &&
+  rows[0].empty instanceof Uint8Array && rows[0].empty.length === 0 && rows[0].missing === null &&
+  rows[0].nested[0].value instanceof Uint8Array && [...rows[0].nested[0].value].join(',') === '0,128,255,92,65';`
+      },
+      python: {
+        name: 'reader',
+        language: 'python' as const,
+        source: `from cell.origin import value, rows
+assert type(value) is bytes and value == bytes([0, 128, 255, 92, 65])
+assert rows[0]['empty'] == b'' and type(rows[0]['empty']) is bytes
+assert rows[0]['missing'] is None
+assert rows[0]['nested'][0]['value'] == value and type(rows[0]['nested'][0]['value']) is bytes
+passed = True
+__all__ = ['passed']`
+      },
+      r: {
+        name: 'reader',
+        language: 'r' as const,
+        source: `value <- cell.origin::value
+rows <- cell.origin::rows
+stopifnot(is.raw(value), identical(as.integer(value), c(0L, 128L, 255L, 92L, 65L)))
+stopifnot(is.raw(rows$empty[[1]]), length(rows$empty[[1]]) == 0, is.null(rows$missing[[1]]))
+stopifnot(identical(rows$nested[[1]][[1]]$value, value))
+#' @export
+passed <- TRUE`
+      }
+    };
+    await runAndWait(runtime, [
+      {
+        name: 'origin',
+        language: 'sql',
+        javascript: `import {query} from 'typerion:sql';
+export const rows = await query("select from_hex('0080FF5C41') as value, ''::blob as empty, null::blob as missing, [{'value': from_hex('0080FF5C41')}] as nested");
+export const value = rows[0].value;`
+      },
+      readers[receiver]
+    ]);
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-failed' || message.type === 'cell-skipped')
+    ).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'passed') ?? [])).toEqual([
+      'true'
+    ]);
+  },
+  NATIVE_TIMEOUT_MS
+);
+
 test.each([
   {
     kind: 'calendar days',

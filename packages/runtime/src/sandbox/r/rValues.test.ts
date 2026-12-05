@@ -140,6 +140,14 @@ test('a shared pick whose data is no pick keeps the type no reader can misuse', 
 });
 
 describe('readRValue', () => {
+  test('retains raw bytes and their type independently of vector length', () => {
+    for (const bytes of [[], [0, 128, 255]]) {
+      const node = tag({t: 'bytes', v: bytes});
+      expect(readRValue(node)).toEqual({value: Uint8Array.from(bytes)});
+      expect(computeRSharedType(node)).toBe('Uint8Array');
+    }
+  });
+
   test('distinguishes NaN positions from missing numeric values in values and declarations', () => {
     const values = tag({t: 'num', v: [null, null, 1], nan: [1]});
     expect(readRValue(values)).toEqual({value: [Number.NaN, null, 1]});

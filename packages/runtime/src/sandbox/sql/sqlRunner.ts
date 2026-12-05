@@ -393,10 +393,19 @@ async function materializeInputTable(
   resources.files.add(file);
   await database.registerFileText(file, JSON.stringify(toInputRows(rows, columns)));
   const typed = columns
-    .map(column => `${quoteSqlText(column.name)}: ${quoteSqlText(column.type)}`)
+    .map(
+      column =>
+        `${quoteSqlText(column.name)}: ${quoteSqlText(column.type === 'BLOB' ? 'VARCHAR' : column.type)}`
+    )
+    .join(', ');
+  const selected = columns
+    .map(column => {
+      const name = quoteSql(column.name);
+      return column.type === 'BLOB' ? `from_hex(${name}) as ${name}` : name;
+    })
     .join(', ');
   await connection.query(
-    `create table ${table.qualified} as select * from read_json(${quoteSqlText(file)}, format='array', columns={${typed}})`
+    `create table ${table.qualified} as select ${selected} from read_json(${quoteSqlText(file)}, format='array', columns={${typed}})`
   );
   await database.dropFile(file);
   resources.files.delete(file);

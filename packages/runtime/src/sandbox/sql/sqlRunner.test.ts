@@ -41,6 +41,29 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('SQL with the checked DuckDB engine', () => {
   test(
+    'preserves every byte through BLOB parameters, lists, table columns and nested results',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const bytes = Uint8Array.from({length: 256}, (_, index) => index);
+      const rows = await runner.run(
+        'select value, $cell.input.value as parameter, $cell.input.values[1] as item, [value] as nested from cell.input',
+        {'cell.input': [{value: bytes}]},
+        {'cell.input.value': bytes, 'cell.input.values': [bytes]},
+        signal
+      );
+      expect([...rows]).toEqual([{value: bytes, parameter: bytes, item: bytes, nested: [bytes]}]);
+      expect(readTableColumns(rows)).toEqual([
+        {name: 'value', type: 'bytes', hasBlank: false},
+        {name: 'parameter', type: 'bytes', hasBlank: false},
+        {name: 'item', type: 'bytes', hasBlank: false},
+        {name: 'nested', type: 'other', hasBlank: false}
+      ]);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
     'rejects extension commands even after a valid leading query',
     async () => {
       await expect(

@@ -29,7 +29,7 @@ const TABLE_COLUMN_KEYS = ['columnTypes', 'columns'] as const;
 
 const columnSchema = v.strictObject({
   name: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
-  type: v.picklist(['number', 'text', 'boolean', 'date', 'datetime', 'time', 'other']),
+  type: v.picklist(['number', 'text', 'boolean', 'date', 'datetime', 'time', 'bytes', 'other']),
   hasBlank: v.boolean()
 });
 
@@ -409,6 +409,9 @@ function readKind(value: unknown): ResultColumn['type'] {
   }
   if (isClockTime(value)) {
     return 'time';
+  }
+  if (value instanceof Uint8Array) {
+    return 'bytes';
   }
   switch (typeof value) {
     case 'number':

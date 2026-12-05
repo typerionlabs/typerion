@@ -29,6 +29,7 @@ export const RESULT_COLUMN_TYPES: readonly ResultColumnType[] = [
   ...DATA_COLUMN_TYPES,
   'datetime',
   'time',
+  'bytes',
   'other'
 ];
 

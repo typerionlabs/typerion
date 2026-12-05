@@ -70,6 +70,7 @@ const TS_TYPE_BY_COLUMN_TYPE: Readonly<Record<ResultColumnType, string>> = {
   date: CALENDAR_DATE_TYPE,
   datetime: 'Date',
   time: CLOCK_TIME_TYPE,
+  bytes: 'Uint8Array',
   other: 'unknown'
 };
 
