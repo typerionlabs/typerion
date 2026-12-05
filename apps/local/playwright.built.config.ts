@@ -1,4 +1,4 @@
-import {defineConfig} from '@playwright/test';
+import {defineConfig, devices} from '@playwright/test';
 
 import type {ListingOptions} from './e2e/test.fixture.ts';
 import base, {BASE_URL, BUILT_APP_SPECS, DESKTOP, E2E_PORT} from './playwright.config.ts';
@@ -15,6 +15,7 @@ export default defineConfig<ListingOptions>({
   testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts', '**/layoutStability.spec.ts'],
   projects: [
     DESKTOP,
+    {name: 'firefox', testMatch: '**/saveStatus.spec.ts', use: devices['Desktop Firefox']},
     {
       name: 'phone',
       testMatch: ['**/about.spec.ts', '**/dialogPreparation.spec.ts', '**/partLoading.spec.ts'],

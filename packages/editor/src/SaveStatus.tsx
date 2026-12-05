@@ -83,7 +83,7 @@ export function SaveStatus({
   store: NotebookStore;
   /** When this page's last save landed, newer than a list's row until the list hears of it. */
   confirmedAt: number | undefined;
-  /** Reserves the save line without displaying a save claim while the notebook opens. */
+  /** Reserves the unchecked save claim while keeping a known edited time visible. */
   isPending?: boolean;
 }) {
   const editedAt = computeNewer(useListedEditedAt(store, notebookId), confirmedAt);
@@ -108,8 +108,8 @@ export function SaveStatus({
       className={status({tone: 'quiet'})}
       data-save-state={saveState.kind}
       data-save-pending={isPending ? '' : undefined}
-      aria-hidden={isPending ? true : undefined}
-      inert={isPending}
+      data-save-known-time={editedAt === undefined ? undefined : ''}
+      suppressHydrationWarning={isPending}
     >
       <span className={wordsRoom}>
         <span className={shownWords}>
@@ -165,7 +165,7 @@ function EditedTime({editedAt, isPending}: {editedAt: number | undefined; isPend
   const line = ` · ${computeEditedLine(editedAt ?? now, now)}`;
   return (
     <>
-      <span className={timeRoom}>
+      <span className={timeRoom} data-save-time-room>
         <span className={shownTime} data-save-time="shown" suppressHydrationWarning={isPending}>
           {line}
         </span>
@@ -197,7 +197,8 @@ const status = cva({
     color: 'text.muted',
     whiteSpace: 'nowrap',
     anchorName: '--save-status-start',
-    '&[data-save-pending]': {visibility: 'hidden'}
+    '&[data-save-pending] > :not([data-save-time-room])': {visibility: 'hidden'},
+    '&[data-save-pending]:not([data-save-known-time]) > [data-save-time-room]': {visibility: 'hidden'}
   },
   variants: {tone: {quiet: {}, failure: {color: 'danger'}}}
 });
@@ -404,6 +405,7 @@ function createSaveTimePainter(computeLine: typeof computeEditedLine, units: rea
     if (root === null || editedAt === undefined) {
       return;
     }
+    root.querySelector('[data-save-pending]')?.setAttribute('data-save-known-time', '');
     const line = ` · ${computeLine(editedAt, Date.now(), units, format)}`;
     for (const element of root.querySelectorAll<HTMLElement>('[data-save-time]')) {
       if (element.dataset.saveTime === 'measure') {

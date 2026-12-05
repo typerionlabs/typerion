@@ -97,6 +97,37 @@ test('a notebook no list has a row for, and that this page hasn’t saved, says 
 
   expect(readShownText(screen.container)).toBe('Saved');
 });
+test.each(['known', 'unknown'] as const)(
+  'a pending save claim shows only its %s edited time and keeps it still when checked',
+  async known => {
+    const editedAt = known === 'known' ? Date.now() - 5 * MINUTE_MS : undefined;
+    const renderLine = (phase: 'pending' | 'checked') => (
+      <QueryClientProvider client={fallbackClient}>
+        <div style={{display: 'flex', width: WIDE_BAR_PX}}>
+          <SaveStatus
+            saveState={{kind: 'saved'}}
+            notebookId={OTHER_ID}
+            store={fallbackStore}
+            confirmedAt={editedAt}
+            isPending={phase === 'pending'}
+          />
+        </div>
+      </QueryClientProvider>
+    );
+    const screen = await render(renderLine('pending'));
+    const time = screen.container.querySelector('[data-save-time="shown"]');
+    expect(time?.checkVisibility({visibilityProperty: true})).toBe(known === 'known');
+    await expect.element(screen.getByText('Saved', {exact: true})).not.toBeVisible();
+    const box = time?.getBoundingClientRect().toJSON();
+    await screen.rerender(renderLine('checked'));
+    await expect.element(screen.getByText('Saved', {exact: true})).toBeVisible();
+    if (known === 'known') {
+      expect(
+        screen.container.querySelector('[data-save-time="shown"]')!.getBoundingClientRect().toJSON()
+      ).toEqual(box);
+    }
+  }
+);
 
 test('a settled status keeps its word and edited time while both fit, then drops the time, then itself', async () => {
   const measured = await renderStatus({saveState: {kind: 'saved'}, confirmedAt: Date.now()});
