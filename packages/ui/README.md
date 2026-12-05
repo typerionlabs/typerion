@@ -29,6 +29,10 @@ with a visible caption for every sample. Each component has one alphabetically s
 Stories render each overflow variant explicitly so Panda extracts both, including when a Storybook
 control chooses the variant at runtime.
 
+Menu triggers regain focus on close. React Aria's `data-focus-visible` controls their ring after
+hydration, so pointer selection stays quiet while keyboard selection and Escape retain the ring.
+Native early controls keep their keyboard ring before hydration.
+
 ## Tab bars
 
 `TabBar` keeps native radio selection and CSS-switched panels working before hydration. Unselected
