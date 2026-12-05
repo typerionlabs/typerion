@@ -42,12 +42,7 @@ const SOURCE_LABELS = {
   pypi: 'PyPI',
   cran: 'CRAN, built for webR'
 };
-/** What stands where a package's version would, for a node the library holds. */
-const NODE_ORIGIN_LABELS = {notebook: 'From the library', constants: 'Comes with Typerion'} as const;
-const NODE_KIND_LABELS = {notebook: 'Notebook', constants: 'Constants'} as const;
 const NODE_SCHEME = 'typerion:';
-/** A published notebook's workspace, such as `@milo`, which belongs to a person, not the library. */
-const PERSONAL_WORKSPACE_PREFIX = '@';
 const NEW_TAB = '_blank';
 /**
  * Every notebook can hold TypeScript, so its section always shows. Python's and R's show once a cell
@@ -213,10 +208,6 @@ export function DependenciesPanel({
   );
 }
 
-/**
- * One imported notebook or constants set, laid out as a package is: its name, where it comes from in
- * the version's place, what it is and who imports it, and a way to open it.
- */
 function NodeItem({
   row,
   path,
@@ -231,32 +222,28 @@ function NodeItem({
   readonly onFollowCell: (name: string) => void;
 }) {
   const name = readNodeName(row.specifier);
-  const origin = readNodeOrigin(row, name);
+  const detail = describeNode(row, name);
   const nodeFailure = readNodeFailure(row, name);
   return (
-    <li className={packageItem}>
-      <div className={packageHeading}>
-        <code>{name}</code>
-        {origin !== undefined && <span>{origin}</span>}
-      </div>
-      <p className={meta}>
-        {describeNode(row, name)} · <CellUse names={row.cellNames} onFollow={onFollowCell} />
-      </p>
-      {(path !== undefined || checkIsNodeUnimported(row)) && (
-        <div className={nodeActions}>
-          {path !== undefined && (
-            <ButtonLink href={path} target={NEW_TAB} size="sm" aria-label={`Open ${name}`}>
-              Open
-            </ButtonLink>
-          )}
-          {checkIsNodeUnimported(row) && (
-            <Button size="sm" aria-label={`Remove ${name}`} isPending={isRemoving} onPress={onRemove}>
-              Remove
-            </Button>
-          )}
-        </div>
+    <li className={packageRow}>
+      <code className={packageName} title={name}>
+        {name}
+      </code>
+      {path !== undefined && (
+        <ButtonLink href={path} target={NEW_TAB} size="sm" aria-label={`Open ${name}`}>
+          Open
+        </ButtonLink>
       )}
-      {nodeFailure !== undefined && <p className={failure}>{nodeFailure}</p>}
+      <p className={packageMeta} title={row.cellNames.join(', ')}>
+        <CellUse names={row.cellNames} onFollow={onFollowCell} />
+      </p>
+      {checkIsNodeUnimported(row) && (
+        <Button size="sm" aria-label={`Remove ${name}`} isPending={isRemoving} onPress={onRemove}>
+          Remove
+        </Button>
+      )}
+      {detail !== undefined && <p className={`${nodeDetail} ${meta}`}>{detail}</p>}
+      {nodeFailure !== undefined && <p className={`${nodeDetail} ${failure}`}>{nodeFailure}</p>}
     </li>
   );
 }
@@ -517,15 +504,10 @@ const packageList = css({
   listStyle: 'none'
 });
 const nestedPackages = css({'& > li > :is(code, p)': {marginInlineStart: 'valueTree.indent'}});
-const packageItem = css({
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'flex-start',
-  gap: 'field.gap',
+const nodeDetail = css({
+  gridColumn: '1 / -1',
   overflowWrap: 'anywhere'
 });
-const nodeActions = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap'});
-const packageHeading = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap', fontSize: 'note'});
 const sectionHeading = css({fontSize: 'note', fontWeight: 'sectionHeading'});
 const meta = css({fontSize: 'hint', color: 'text.muted'});
 const failure = css({fontSize: 'hint', color: 'danger'});
@@ -580,13 +562,6 @@ function readNodeName(specifier: string): string {
   return specifier.slice(NODE_SCHEME.length);
 }
 
-function readNodeOrigin(row: NodeRow, name: string): string | undefined {
-  if (row.kind === undefined || name.startsWith(PERSONAL_WORKSPACE_PREFIX)) {
-    return undefined;
-  }
-  return NODE_ORIGIN_LABELS[row.kind];
-}
-
 /**
  * Why a notebook can't be imported. One the resolver never found fails nothing here, since the checker
  * names it at its import, but the row still says why.
@@ -603,11 +578,11 @@ function checkIsNodeUnimported(row: NodeRow): boolean {
   return row.cellNames.length === 0;
 }
 
-function describeNode(row: NodeRow, name: string): string {
+function describeNode(row: NodeRow, name: string): string | undefined {
   if (row.kind === undefined) {
     return checkIsNodeUnimported(row) ? 'Pinned' : 'Not found';
   }
-  return `${NODE_KIND_LABELS[row.kind]}, ${row.title ?? name}`;
+  return row.title !== name ? row.title : undefined;
 }
 
 function describeUse(row: PackageRow): string | undefined {

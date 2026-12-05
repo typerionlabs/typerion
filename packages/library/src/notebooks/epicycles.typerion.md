@@ -1,6 +1,6 @@
 ---
 typerion: 1
-title: "Draw a logo with spinning circles"
+title: "Drawing with spinning circles"
 summary: "How a Fourier sum turns a logo's outline into a chain of spinning circles."
 preview: "drawing"
 ---
@@ -26,7 +26,7 @@ M17.883 19.000L17.883 24.999L22.872 24.002L22.883 18.012L17.883 19.000Z
 <!-- cell python-heading -->
 ## The outline as circles
 
-The logo has ten separate outlines, sampled from its SVG paths at 256 points each. A Fourier
+The Typerion logo has ten separate outlines, sampled from its SVG paths at 256 points each. A Fourier
 transform splits each outline into circles with different radii, starting angles and speeds.
 **Circles** sets how many to keep in each chain. Move it from 3 toward 50 to sharpen the drawing below.
 

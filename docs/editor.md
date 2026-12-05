@@ -32,6 +32,11 @@ groups. Pending and loaded headers share that geometry and the existing narrow o
 The pending header's overflow stays disabled until its tools are ready, so a press cannot open a menu
 that disappears when the real header replaces it.
 
+Notebook references in Dependencies share the package rows' name, action and cell-link alignment.
+Open names its full destination for assistive technology. Long paths truncate with their full name
+in the tooltip. A differing notebook title, missing or unused-pin status and import failures stay
+below the usage line in secondary text. Constants do not repeat their path or origin.
+
 ## Language capabilities
 
 `EDITING_LANGUAGES` is complete over cell languages and the embedded BibTeX, HTML and CSS editors.

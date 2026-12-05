@@ -204,7 +204,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     kind: 'notebook',
     ...CATALOG_ADDRESSES.epicycles,
     section: 'articles',
-    title: 'Draw a logo with spinning circles',
+    title: 'Drawing with spinning circles',
     summary: "How a Fourier sum turns a logo's outline into a chain of spinning circles.",
     load: () => import('#/notebooks/epicycles.typerion.md?raw')
   },
