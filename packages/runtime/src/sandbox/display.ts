@@ -20,6 +20,8 @@ import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
 import {readParentOrigin} from '#/sandboxConfig.ts';
 import type {ChartBins, ChartPickPart} from '#/schemas/chartPicks.ts';
+import {displayFrameMessageSchema} from '#/schemas/displayMessages.ts';
+import type {DisplayFrameMessage} from '#/schemas/displayMessages.ts';
 import {checkHasChartRedrawMap} from '#/schemas/displays.ts';
 import type {
   ChartLimits,
@@ -31,8 +33,8 @@ import type {
   SvgPickMap
 } from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
-import {displayFrameMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
-import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
+import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
+import type {FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_STACK} from '#/theme.ts';
 
 /*

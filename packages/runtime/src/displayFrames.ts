@@ -11,6 +11,7 @@ import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
 import {checkIsWithinFrameRate} from '#/lib/frameMessages.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
+import type {DisplayFrameMessage} from '#/schemas/displayMessages.ts';
 import {chartRedrawSchema, checkHasChartRedrawMap} from '#/schemas/displays.ts';
 import type {ChartLimits, ChartRedraw, DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import {
@@ -20,7 +21,7 @@ import {
   MAX_ERROR_LENGTH,
   RUNTIME_CHANNEL
 } from '#/schemas/messages.ts';
-import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
+import type {FrameTheme} from '#/schemas/messages.ts';
 
 /*
  * Schemas.

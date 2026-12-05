@@ -1,10 +1,10 @@
 import * as v from 'valibot';
 import {describe, expect, test, vi} from 'vite-plus/test';
 
+import {displayFrameMessageSchema} from '#/schemas/displayMessages.ts';
 import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   chartLimitsMessageSchema,
-  displayFrameMessageSchema,
   hostMessageSchema,
   MAX_CHECKED_R_PACKAGES,
   MAX_DROP_CELLS,

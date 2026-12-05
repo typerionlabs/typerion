@@ -1,9 +1,39 @@
 import * as v from 'valibot';
 
+import {bindingIdSchema, chartPickPartsSchema} from '#/schemas/chartPicks.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
-import {checkIsControlValue, checkIsDrawableControl, controlDescriptorSchema} from '#/schemas/controls.ts';
+import {
+  checkIsControlValue,
+  checkIsDrawableControl,
+  controlDescriptorSchema,
+  controlIdSchema
+} from '#/schemas/controls.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
-import {chartPickMessageSchema, recordedLegendPickMessageSchema} from '#/schemas/messages.ts';
+import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
+
+/*
+ * Schemas.
+ */
+
+const chartPickMessageSchema = v.strictObject({
+  channel: v.literal(RUNTIME_CHANNEL),
+  type: v.literal('chart-pick'),
+  bindingId: bindingIdSchema,
+  revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  pick: chartPickPartsSchema
+});
+
+const recordedLegendPickMessageSchema = v.strictObject({
+  channel: v.literal(RUNTIME_CHANNEL),
+  type: v.literal('recorded-legend-pick'),
+  controlId: controlIdSchema,
+  revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  pick: chartPickPartsSchema
+});
+
+/*
+ * Helpers.
+ */
 
 /** @sideEffect Tracks ordered selections after the frame's first admitted interaction. */
 export function createChartPickReceiver(

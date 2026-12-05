@@ -12,7 +12,6 @@ import * as v from 'valibot';
 import {FRAME_SHORTCUTS} from '#/frameShortcuts.ts';
 import {createCapturedGraphSchema} from '#/schemas/capturedGraph.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
-import {bindingIdSchema, chartPickPartsSchema} from '#/schemas/chartPicks.ts';
 import {codeCellMetadataSchema, readerCellSchema} from '#/schemas/codeCells.ts';
 import type {viewShellSchema} from '#/schemas/codeCells.ts';
 import {
@@ -26,8 +25,7 @@ import {
   chartLimitsSchema,
   chartRedrawSchema,
   displayFailureSchema,
-  displayValueSchema,
-  figureValueSchema
+  displayValueSchema
 } from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
@@ -964,7 +962,7 @@ export const runtimeMessageSchema = v.variant('type', [
   })
 ]);
 
-const chartRedrawAnswerEntries = {
+export const chartRedrawAnswerEntries = {
   requestId: requestIdSchema,
   chartId: chartIdSchema,
   redraw: v.optional(chartRedrawSchema),
@@ -1079,65 +1077,6 @@ export const chartLimitsMessageSchema = v.strictObject({
   limits: v.undefinedable(chartLimitsSchema)
 });
 
-const showChartRedrawMessageSchema = v.pipe(
-  v.strictObject({
-    channel: channelSchema,
-    type: v.literal('show-chart-redraw'),
-    ...chartRedrawAnswerEntries
-  }),
-  v.check(answer => checkChartRedrawAnswer(answer), 'A chart answer holds its figure or its failure.')
-);
-
-/**
- * What the host posts into a display frame: the figure to draw, in the page's theme. A frame on the
- * sandbox origin can be reached by cell code too, so the frame parses this before it draws.
- */
-export const displayFrameMessageSchema = v.variant('type', [
-  v.strictObject({
-    channel: channelSchema,
-    type: v.literal('show-display'),
-    display: figureValueSchema,
-    theme: frameThemeSchema
-  }),
-  v.strictObject({
-    channel: channelSchema,
-    type: v.literal('show-pick'),
-    bindingId: bindingIdSchema,
-    pick: chartPickPartsSchema
-  }),
-  v.strictObject({
-    channel: channelSchema,
-    type: v.literal('show-legend-pick'),
-    controlId: controlIdSchema,
-    pick: chartPickPartsSchema
-  }),
-  v.strictObject({
-    channel: channelSchema,
-    type: v.literal('reset-zoom')
-  }),
-  v.strictObject({
-    channel: channelSchema,
-    type: v.literal('leave-display')
-  }),
-  showChartRedrawMessageSchema
-]);
-
-export const chartPickMessageSchema = v.strictObject({
-  channel: channelSchema,
-  type: v.literal('chart-pick'),
-  bindingId: bindingIdSchema,
-  revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
-  pick: chartPickPartsSchema
-});
-
-export const recordedLegendPickMessageSchema = v.strictObject({
-  channel: channelSchema,
-  type: v.literal('recorded-legend-pick'),
-  controlId: controlIdSchema,
-  revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
-  pick: chartPickPartsSchema
-});
-
 /** A display frame reports only whether its current chart has moved from its drawn zoom. */
 export const chartZoomMessageSchema = v.strictObject({
   channel: channelSchema,
@@ -1193,8 +1132,6 @@ export type LegendEntry = v.InferOutput<typeof legendEntrySchema>;
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
-export type DisplayFrameMessage = v.InferOutput<typeof displayFrameMessageSchema>;
-
 export type MissingPackage = v.InferOutput<typeof missingPackageSchema>;
 
 /**
@@ -1238,7 +1175,7 @@ export function computeTextLengthProblem(): string {
   return `Text output is limited to ${MAX_CELL_TEXT_LENGTH.toLocaleString('en-US')} characters per update.`;
 }
 
-function checkChartRedrawAnswer(answer: {
+export function checkChartRedrawAnswer(answer: {
   readonly chartId: v.InferOutput<typeof chartIdSchema>;
   readonly redraw?: v.InferOutput<typeof chartRedrawSchema> | undefined;
   readonly error?: v.InferOutput<typeof errorSchema> | undefined;
