@@ -74,6 +74,7 @@ const FIREFOX_SUITES = [
   'src/recordingCodec.test.ts',
   'src/frames.test.ts',
   'src/displayFrames.test.ts',
+  'src/sandbox/display/chartFont.test.ts',
   'src/sandbox/lua/*.test.ts',
   'src/languageValues.test.ts',
   'src/capturedGraphRuntime.test.ts'
