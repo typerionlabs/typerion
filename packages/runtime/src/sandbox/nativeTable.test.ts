@@ -1,3 +1,4 @@
+import {markCalendarDate} from '@typerionlabs/format/temporal';
 import {describe, expect, test} from 'vite-plus/test';
 
 import {createNativeTableScope} from '#/sandbox/nativeTable.ts';
@@ -16,8 +17,8 @@ describe('native table scope', () => {
     });
     try {
       const prepared = scope.prepare([
-        {day: new Date('2024-01-01T00:00:00Z'), value: 7},
-        {day: new Date('2024-01-02T00:00:00Z'), value: 8}
+        {day: markCalendarDate(new Date('2024-01-01T00:00:00Z')), value: 7},
+        {day: markCalendarDate(new Date('2024-01-02T00:00:00Z')), value: 8}
       ]);
       expect(prepared('many', 'day')).toEqual([0, 1]);
       expect(prepared('one', 'day')).toEqual([0]);
@@ -31,7 +32,7 @@ describe('native table scope', () => {
       picked: {kind: 'rows', rowIds: ['2024-01-01']},
       revision: 1
     });
-    const day = new Date('2024-01-01T00:00:00Z');
+    const day = markCalendarDate(new Date('2024-01-01T00:00:00Z'));
     try {
       const prepared = scope.prepare([{day}]);
       expect(prepared('many', 'day')).toEqual([0]);

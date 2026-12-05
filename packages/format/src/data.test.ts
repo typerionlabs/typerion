@@ -202,6 +202,13 @@ describe('data table validation', () => {
     expect(table.issues).toEqual([expect.objectContaining({code: 'data-misfit', row: 0, column: 0})]);
   });
 
+  it('refuses mixed calendar days and timestamps before a homogeneous native column can promote a day', () => {
+    const table = read('when\n2026-11-03\n2026-11-03T00:15Z');
+    expect(table.issues).toEqual([
+      expect.objectContaining({severity: 'error', code: 'data-temporal-kind', row: -1, column: 0})
+    ]);
+  });
+
   it.each(['2024-02-30', '2023-02-29', '2024-01-01T10:00'])(
     'does not accept %s as a real zoned date',
     value => {

@@ -108,6 +108,14 @@
     value
   }
 
+  native_column_kind <- function(column) {
+    if (inherits(column, "Date")) return("date")
+    if (inherits(column, "POSIXct")) return("datetime")
+    if (is.numeric(column)) return("number")
+    if (is.logical(column)) return("boolean")
+    "text"
+  }
+
   js_number <- function(x) {
     if (is.null(x)) return(0)
     if (is.logical(x) || is.numeric(x)) return(as.numeric(x))
@@ -578,7 +586,9 @@
       return(list(t = "time", v = values))
     }
     if (is.logical(x)) return(list(t = "lgl", v = as.vector(x)))
-    if (is.numeric(x)) return(list(t = "num", v = as.double(x)))
+    if (is.raw(x)) return(list(t = "bytes", v = as.integer(x)))
+    # webR converts both NA and NaN to null, so keep NaN's positions before that conversion.
+    if (is.numeric(x)) return(list(t = "num", v = as.double(x), nan = which(is.nan(x))))
     if (is.character(x)) return(list(t = "chr", v = as.vector(x)))
     list(t = "r")
   }
@@ -619,6 +629,7 @@
         if (is.atomic(column) || is.factor(column)) vec(column) else list(t = "r")
       }))))
     }
+    if (is.raw(x)) return(vec(x))
     if (is.factor(x) || (is.atomic(x) && is.null(attr(x, "class")))) {
       if (!is.null(names(x)) && !is.factor(x)) {
         return(list(t = "named", names = names(x), value = vec(unname(x))))
@@ -1373,8 +1384,7 @@
       lines = unname(as.list(paste0(names(data), ": ", vapply(rows[[index]], as.character, character(1)))))))
     columns <- lapply(names(data), function(name) {
       column <- data[[name]]
-      type <- if (inherits(column, c("Date", "POSIXct"))) "date" else if (is.numeric(column)) "number" else
-        if (is.logical(column)) "boolean" else "text"
+      type <- native_column_kind(column)
       list(name = name, type = type, hasBlank = anyNA(column))
     })
     list(data = data, rows = rows, columnTypes = columns, marks = marks)
@@ -1429,8 +1439,7 @@
       lines = unname(as.list(paste0(names(data), ": ", vapply(rows[[index]], as.character, character(1)))))))
     columns <- lapply(names(data), function(name) {
       column <- data[[name]]
-      type <- if (inherits(column, c("Date", "POSIXct"))) "date" else if (is.numeric(column)) "number" else
-        if (is.logical(column)) "boolean" else "text"
+      type <- native_column_kind(column)
       list(name = name, type = type, hasBlank = anyNA(column))
     })
     list(data = data, rows = rows, columnTypes = columns, marks = marks, xField = field)
@@ -1580,8 +1589,7 @@
     columns <- lapply(seq_along(titles), function(i) {
       if (!is.null(points$data)) {
         column <- points$data[[i]]
-        type <- if (inherits(column, c("Date", "POSIXct"))) "date" else if (is.numeric(column)) "number" else
-          if (is.logical(column)) "boolean" else "text"
+        type <- native_column_kind(column)
         return(list(name = titles[[i]], type = type, hasBlank = blanks[[i]]))
       }
       if (i > 1 + length(value_titles) || (i == 1 && !is.null(points$spans)) ||
@@ -1589,7 +1597,10 @@
         return(list(name = titles[[i]], type = "text", hasBlank = blanks[[i]]))
       }
       axis <- if (i == 1) read$axes$x else read$axes$y
-      type <- if (!is.null(axis$categories)) "text" else if (axis$unit != 1) "date" else "number"
+      type <- "number"
+      if (!is.null(axis$categories)) type <- "text"
+      else if (axis$unit == native_time_unit("Date")) type <- "date"
+      else if (axis$unit != 1) type <- "datetime"
       list(name = titles[[i]], type = type, hasBlank = blanks[[i]])
     })
     list(rows = unname(rows), columnTypes = unname(columns), marks = marks, marksError = marks_error)

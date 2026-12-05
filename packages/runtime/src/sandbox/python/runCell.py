@@ -259,6 +259,9 @@ def _between(value, low, high, open_end):
     closed = {'start': 'right', 'end': 'left'}.get(open_end, 'both')
     library = _library(value)
     if library == 'polars':
+        if type(value).__name__ == 'Expr' and isinstance(low, datetime.datetime):
+            # An expression has no sample dtype, so normalize its timestamp column to UTC.
+            value = value.dt.convert_time_zone('UTC')
         return value.is_between(low, high, closed=closed)
     if library == 'pandas':
         import pandas as pd
@@ -293,10 +296,12 @@ def _sample(value):
 
 
 def _like(sample, bound):
+    """Keeps public UTC bounds intact while matching the sample's comparison type."""
     if not isinstance(bound, (datetime.date, datetime.datetime)):
         return bound
     if isinstance(sample, str):
-        return bound.isoformat()
+        moment = bound.replace(tzinfo=None) if isinstance(bound, datetime.datetime) else bound
+        return moment.isoformat()
     if isinstance(sample, datetime.datetime):
         moment = bound if isinstance(bound, datetime.datetime) else datetime.datetime(bound.year, bound.month, bound.day)
         if sample.tzinfo is not None and sample.utcoffset() is not None:
@@ -306,7 +311,8 @@ def _like(sample, bound):
         return moment.replace(tzinfo=None)
     if type(sample).__name__ == 'datetime64':
         import numpy as np
-        return np.datetime64(bound)
+        moment = bound.replace(tzinfo=None) if isinstance(bound, datetime.datetime) else bound
+        return np.datetime64(moment)
     return bound
 
 
@@ -357,7 +363,7 @@ class _AxisPick(_ChartPick):
             moments = [_python_moment(end) for end in ends]
             if axis.get('isDays'):
                 return tuple(moment.date() if moment is not None else None for moment in moments)
-            return tuple(moment.replace(tzinfo=None) if moment is not None else None for moment in moments)
+            return tuple(moments)
         return tuple(ends)
 
     @property
@@ -1336,9 +1342,8 @@ def _plain_or_none(value, picks):
 
 
 def _from_js(value, made, column_types=None, picks=None):
-    # A value as the value model gives it to Python: null as None, a Date as a datetime in UTC, a big
-    # integer as an int, and binary as bytes. Pyodide leaves those as JavaScript objects. `made` holds
-    # each container already made, so one that holds itself does so in Python too.
+    # Calendar identity survives the Date transport, independently of a timestamp's hour.
+    # `made` preserves aliases while each container becomes native Python data.
     if value is None or value is jsnull:
         return None
     if type(value).__name__ == 'JsBigInt':
@@ -1347,7 +1352,10 @@ def _from_js(value, made, column_types=None, picks=None):
         return bytes(value)
     constructor = getattr(getattr(value, 'constructor', None), 'name', None) if isinstance(value, JsProxy) else None
     if constructor == 'Date':
-        return _python_moment(value.getTime())
+        moment = _python_moment(value.getTime())
+        if moment is not None and getattr(value, '__typerionCalendarDate', False):
+            return moment.date()
+        return moment
     if constructor == 'Uint8Array':
         return bytes(value.to_py())
     if constructor == 'File':
@@ -1362,6 +1370,8 @@ def _from_js(value, made, column_types=None, picks=None):
         data = _from_js(picks[id(value)], made, payload_columns, picks)
         result.__init__(data)
         return result
+    if isinstance(value, dict) and set(value) == {'__typerionTime'}:
+        return datetime.time.fromisoformat(value['__typerionTime'])
     if isinstance(value, dict):
         result = made[id(value)] = {}
         result.update((key, _from_js(item, made, column_types.get(key) if column_types else None, picks)) for key, item in value.items())
@@ -1430,8 +1440,10 @@ def _polars_kind(dtype):
         return 'boolean'
     if name in ('String', 'Categorical', 'Enum'):
         return 'text'
-    if name in ('Date', 'Datetime'):
+    if name == 'Date':
         return 'date'
+    if name == 'Datetime':
+        return 'datetime'
     return 'other'
 
 
@@ -1442,7 +1454,7 @@ def _pandas_kind(dtype):
     if kind == 'b':
         return 'boolean'
     if kind == 'M':
-        return 'date'
+        return 'datetime'
     name = str(dtype)
     if kind in ('U', 'S') or name == 'category' or name.startswith(('string', 'str')):
         return 'text'
@@ -1461,18 +1473,20 @@ def _column_kind(rows, name):
             kinds.add('number')
         elif isinstance(value, str):
             kinds.add('text')
-        elif isinstance(value, (datetime.date, datetime.datetime)):
+        elif isinstance(value, datetime.datetime):
+            kinds.add('datetime')
+        elif isinstance(value, datetime.date):
             kinds.add('date')
+        elif isinstance(value, datetime.time):
+            kinds.add('time')
         else:
             kinds.add('other')
     return next(iter(kinds)) if len(kinds) == 1 else 'text' if kinds else 'other'
 
 
 def _for_js(value, holding, column_types=None, picks=None):
-    # A value as the value model gives it to JavaScript. Pyodide turns None into undefined, which a
-    # type that says null doesn't hold, so None is null. A datetime is a Date, a naive one read as UTC,
-    # and a date is its midnight in UTC. `holding` is the containers being read, to find one that
-    # holds itself.
+    # Missing data is explicitly null. Naive datetimes use UTC, while dates retain their calendar kind.
+    # `holding` tracks containers being read, to refuse cycles.
     if isinstance(value, _ChartPick):
         if picks is not None and id(value) in picks:
             return picks[id(value)]
@@ -1491,7 +1505,11 @@ def _for_js(value, holding, column_types=None, picks=None):
     if isinstance(value, datetime.datetime):
         return _js_date(value)
     if isinstance(value, datetime.date):
-        return _js_date(datetime.datetime(value.year, value.month, value.day, tzinfo=datetime.timezone.utc))
+        moment = _js_date(datetime.datetime(value.year, value.month, value.day, tzinfo=datetime.timezone.utc))
+        descriptor = to_js({'value': True}, create_pyproxies=False, dict_converter=js.Object.fromEntries)
+        return js.Object.defineProperty(moment, '__typerionCalendarDate', descriptor)
+    if isinstance(value, datetime.time):
+        return {'__typerionTime': value.isoformat()}
     if not isinstance(value, (dict, list, tuple)):
         return value
     if id(value) in holding:

@@ -79,9 +79,9 @@ export default defineConfig({
       // device that can't hover from ever drawing it. A press shows past a hover.
       hover: {'@media (hover: hover)': {'&[data-hovered]:not([data-pressed])': '@slot'}},
       focus: '&[data-focused]',
-      // React Aria may load after a press. Native focus decides a focused control's ring, while
-      // wrappers around focused inputs keep React Aria's state.
-      focusVisible: '&:is(:focus-visible, [data-focus-visible]:not(:focus))',
+      // Restored popup-trigger focus follows React Aria's modality. Early controls keep native rings.
+      focusVisible:
+        '&:is([data-rac][aria-haspopup][data-focus-visible], :not([data-rac][aria-haspopup]):focus-visible, [data-focus-visible]:not(:focus), [data-early-press]:focus-visible)',
       // A native element's hover, for a control that must work before React Aria's code loads. Gated
       // the same way, so a tap never leaves it stuck on.
       nativeHover: {'@media (hover: hover)': {'&:hover': '@slot'}},

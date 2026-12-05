@@ -516,7 +516,7 @@ const packageList = css({
   gap: 'sidePanel',
   listStyle: 'none'
 });
-const nestedPackages = css({'& > li > code': {marginInlineStart: 'valueTree.indent'}});
+const nestedPackages = css({'& > li > :is(code, p)': {marginInlineStart: 'valueTree.indent'}});
 const packageItem = css({
   display: 'flex',
   flexDirection: 'column',

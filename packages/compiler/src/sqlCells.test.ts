@@ -57,6 +57,26 @@ describe('computeSqlExportRenameEdits', () => {
 });
 
 describe('computeSqlTableProblems', () => {
+  it.each([
+    [
+      '-- extensions\n  INSTALL spatial',
+      'INSTALL',
+      "SQL cells can't install or load DuckDB extensions. JSON and CSV reading are built in."
+    ],
+    [
+      "select *\nfrom read_parquet('rows.parquet')",
+      'read_parquet(',
+      "Parquet files can't be read in SQL cells. Put the table in a data cell, or read the file in a Python cell and query that cell."
+    ],
+    [
+      "select *\nfrom read_json('https://example.test/rows.json')",
+      "'https://example.test/rows.json'",
+      "SQL cells can't read from a URL. Put the table in a data cell, or, if the site allows browser access, fetch it in a Python or TypeScript cell and query that cell."
+    ]
+  ])('marks unsupported capabilities in the authored source: %s', (source, marked, message) => {
+    expect(describeProblems(source)).toEqual([[marked, message]]);
+  });
+
   it('reads a cell by its name with dashes as underscores, in any case, and suggests a near one', () => {
     const query = 'select * from CELL.Fetch_Users.users join cell.fetch_user.users on true';
     expect(describeProblems(query)).toEqual([

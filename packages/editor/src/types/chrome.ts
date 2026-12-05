@@ -57,6 +57,8 @@ export type PageFrameProps = {
   readonly primary?: PageAction;
   /** Docked beside the page under its bar, as a side panel is, so the bar keeps the window's width. */
   readonly beside?: ReactNode;
+  /** Introductory page information follows content, or rests at the viewport's padded bottom. */
+  readonly footer?: ReactNode;
   readonly children: ReactNode;
 };
 

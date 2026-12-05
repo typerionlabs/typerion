@@ -50,6 +50,7 @@ test(
 
     await expect.element(screen.getByRole('radio', {name: 'Select p02'})).toBeChecked();
     await expect.element(screen.getByRole('radiogroup')).toBeInTheDocument();
+    await expect.element(screen.getByText(/^1 selected\.?$/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('cell', {name: '2', exact: true}));
     await expect.element(screen.getByRole('radio', {name: 'Select p02'})).toBeChecked();
     await userEvent.click(screen.getByRole('cell', {name: '3', exact: true}));

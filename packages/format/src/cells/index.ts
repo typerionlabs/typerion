@@ -24,6 +24,12 @@ export {listRExportPositions, listRExports, R_ONLY, readRNameAt, SHARE_HINTS} fr
 export {checkIsRProvidedPackage, listRPackages, listRPackageUses} from '#/cells/rPackages.ts';
 export type {RPackageUse} from '#/cells/rPackages.ts';
 export {
+  describeSqlCapabilityError,
+  findSqlCapabilityProblem,
+  listSqlFunctionMentions,
+  readSqlExtensionProblem
+} from '#/cells/sqlCapabilities.ts';
+export {
   blankSqlStringsAndComments,
   computeSqlTableName,
   listSqlParameterMentions,

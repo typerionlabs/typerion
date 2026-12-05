@@ -140,9 +140,15 @@ only their visual boxes. Drafts with data cells prepare the grid module before r
 so reloads never swap it for CSV.
 
 Live and cached check-status rows reserve a small action's height, including its touch target on coarse
-pointers. Their text shares the title and cell column's left edge. **Check again** and **Try again** can
-appear without moving the notebook below it, in Edit or Preview. A restored data-grid layout is watched
-through runtime idle, not just checker completion.
+pointers. Their text shares the title and cell column's left edge. **Check again** and **Try again** fit
+that reservation. Longer messages wrap beside the action and expand the row, moving later cells down
+without overlapping them. The resting row keeps its existing height.
+The slot carries runtime errors and rejected requests, runtime loading and startup failure, checker
+loading and progress, checker crashes and unanswered checks, notebook-level compiler problems, error
+and notice counts with check timing, and Run all refusals (type errors, invalid data, import order,
+missing runtime, and invalid local or imported CRAN locks). Error details and names can be arbitrary
+text, so even an unbroken URL wraps within the column.
+A restored data-grid layout is watched through runtime idle, not just checker completion.
 
 An empty code output keeps room for its wrapped run hint and one exported value, including the value
 row's touch target. The first scalar export replaces that space without moving later cells or their
@@ -603,7 +609,18 @@ resumes requests held by that data, using the latest edits to their other inputs
 control values.
 
 In Edit, executable changes from a newer saved notebook run changed and added cells with their
-readers, without restarting unrelated bodies. In Preview, saved updates wait for Update preview.
+readers, without restarting unrelated bodies. An idle Preview follows saved updates in place through
+the same preparation path, running only renewed cells and their readers and holding its scroll until
+the reader moves. It adds no loading line or new success message.
+
+Idle means no pointer or keyboard gesture in Preview's cells, and no control or pick changed in this
+notebook opening, no selected page text, no focus inside the cell list, and no preparing, queued or
+running request, active playback or retained table pick. A reader gesture conservatively keeps this
+opening under manual control, even if the reader returns a control to its default. A non-idle Preview
+keeps the existing stale notice and Update preview button, including outputs of removed cells until
+the reader updates. The gate observes the store's existing notices when they arrive, before a busy
+run can postpone installation. It adds no polling or network subscription.
+
 Presentation-only changes keep existing output. Changes only to saved package and resolved pins
 recheck without running cells. A requested package-dependent run uses the updated pins.
 
@@ -617,9 +634,9 @@ the cell body begins, so a cell's own `await` can wait longer without replacing 
 ## Dependencies
 
 Each language lists the packages cells use, with sub-dependencies collapsed beneath them. Nested
-names take one tree-indent step while their versions keep the main rows' right edge. Cell names use
-the code face and link to their existing anchors. Following a cell closes the panel first; on a phone,
-the jump waits until the sheet has left.
+names and secondary lines take one tree-indent step while versions keep the main rows' right edge.
+Cell names use the code face and link to their existing anchors. Following a cell closes the panel first.
+On a phone, the jump waits until the sheet has left.
 
 Version menus open with the pinned row and a fixed-height pending viewport. Registry lists load
 only after a 200 ms hover dwell or a press, never on panel open or keyboard focus. TanStack Query

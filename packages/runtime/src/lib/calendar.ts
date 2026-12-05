@@ -4,6 +4,9 @@
  * reader's own calendar shows, which `toDay` turns into that midnight UTC.
  */
 
+import {markCalendarDate} from '@typerionlabs/format/temporal';
+import type {CalendarDate} from '@typerionlabs/format/temporal';
+
 /*
  * Constants.
  */
@@ -94,9 +97,9 @@ export function checkIsIsoDay(text: string): boolean {
   return ISO_DAY_PATTERN.test(text) && toDate(text).toISOString().slice(0, ISO_DAY_LENGTH) === text;
 }
 
-export function toDate(day: string): Date {
+export function toDate(day: string): CalendarDate {
   const [year, month, date] = day.split('-').map(Number);
-  return computeUtc([year ?? 0, (month ?? 1) - 1, date ?? 1, 0, 0, 0]);
+  return markCalendarDate(computeUtc([year ?? 0, (month ?? 1) - 1, date ?? 1, 0, 0, 0]));
 }
 
 /** The midnight UTC of the day `value` falls on, so a day reads and compares the same everywhere. */

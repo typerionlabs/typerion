@@ -1,12 +1,19 @@
 /*
  * Values crossing between R and the other languages, by the value model. Into R, a value is written as
  * R source that builds it, so R's own parser makes it and no conversion guesses at its shape: rows of
- * plain objects become a data frame, a list of numbers a numeric vector, a date a `POSIXct`. Out of R,
+ * plain objects become a data frame, a list of numbers a numeric vector, a calendar day a `Date` and an
+ * instant a `POSIXct`. Out of R,
  * `to_js` in `runCell.R` describes a value as a tagged list, which `readRValue` turns into its
  * JavaScript value.
  */
 
 import type {ResultColumn, ResultColumnType} from '@typerionlabs/format';
+import {
+  CALENDAR_DATE_TYPE,
+  isCalendarDate,
+  isClockTime,
+  markCalendarDate
+} from '@typerionlabs/format/temporal';
 
 import {makeTransportPick, readTransportPick} from '#/sandbox/pickTransport.ts';
 import {describePickType, PICK_PREFLIGHT_WORK_LIMIT} from '#/sandbox/pickValue.ts';
@@ -46,7 +53,7 @@ export type RFileReturnContext = {
   readonly read: ReaderFileResolver;
 };
 
-type ScalarKind = 'number' | 'boolean' | 'string' | 'date';
+type ScalarKind = 'number' | 'boolean' | 'string' | 'date' | 'datetime';
 
 type FrameColumn = {
   readonly name: string;
@@ -83,20 +90,29 @@ const R_STRING_ESCAPES: Readonly<Record<string, string>> = {
 
 const NUL = '\u0000';
 
+const R_SCALAR_TYPES: Readonly<Record<string, string>> = {
+  null: 'null',
+  file: 'File',
+  bytes: 'Uint8Array'
+};
+
 const COLUMN_TYPE_BY_R_KIND: Readonly<Record<string, ResultColumnType>> = {
   num: 'number',
   lgl: 'boolean',
   chr: 'text',
   factor: 'text',
   date: 'date',
-  time: 'date'
+  time: 'datetime'
 };
 
 const EMPTY_R_COLUMN: Readonly<Record<ResultColumnType, string>> = {
   number: 'numeric(0)',
   text: 'character(0)',
   boolean: 'logical(0)',
-  date: 'as.POSIXct(character(0), tz = "UTC")',
+  date: 'as.Date(character(0))',
+  datetime: 'as.POSIXct(character(0), tz = "UTC")',
+  time: 'character(0)',
+  bytes: 'list()',
   other: 'list()'
 };
 
@@ -104,7 +120,10 @@ const MISSING_R_COLUMN: Readonly<Record<ResultColumnType, string>> = {
   number: 'NA_real_',
   text: 'NA_character_',
   boolean: 'NA',
-  date: 'as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")',
+  date: 'as.Date(NA_real_, origin = "1970-01-01")',
+  datetime: 'as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")',
+  time: 'NA_character_',
+  bytes: 'list(NULL)',
   other: 'list(NULL)'
 };
 
@@ -239,6 +258,9 @@ function writeRCollection(
   files: ReaderFileResolver | undefined,
   owner: ReaderFileOwner | undefined
 ): string | undefined {
+  if (value instanceof Uint8Array) {
+    return value.length === 0 ? 'raw(0)' : `as.raw(c(${Array.from(value).join(', ')}))`;
+  }
   if (Array.isArray(value)) {
     return writeRArray(value, depth, readTableColumns(value), files, owner);
   }
@@ -323,6 +345,8 @@ export function readRValue(
       return readRPick(members, depth, files, picks);
     case 'file':
       return {value: readRFileValue(members, files)};
+    case 'bytes':
+      return {value: Uint8Array.from((members.get('v')?.values ?? []) as readonly number[])};
     case 'null':
       return {value: null};
     case 'table':
@@ -506,11 +530,10 @@ function readRType(node: RJsNode, shape: 'value' | 'column', depth: number): str
   }
   const fields = readMembers(node);
   const kind = readText(fields.get('t'));
+  if (kind !== undefined && Object.hasOwn(R_SCALAR_TYPES, kind)) {
+    return R_SCALAR_TYPES[kind];
+  }
   switch (kind) {
-    case 'null':
-      return 'null';
-    case 'file':
-      return 'File';
     case 'pick':
       return describeRPickType(node, depth);
     case 'table':
@@ -596,7 +619,7 @@ function readRVectorType(
   if (scalar === undefined) {
     return undefined;
   }
-  const values = fields.get('v')?.values ?? [];
+  const values = (readVector(fields, 'column')?.value ?? []) as readonly unknown[];
   const type = values.includes(null) ? `${scalar}|null` : scalar;
   return shape === 'column' || values.length === 1 ? type : `(${type})[]`;
 }
@@ -613,6 +636,7 @@ function computeRScalarType(
     case 'chr':
       return 'string';
     case 'date':
+      return CALENDAR_DATE_TYPE;
     case 'time':
       return 'Date';
     case 'factor': {
@@ -640,7 +664,10 @@ function readVector(
   if (kind === undefined || !['num', 'lgl', 'chr', 'date', 'time', 'factor'].includes(kind)) {
     return undefined;
   }
-  const values = (members.get('v')?.values ?? []).map(item => convertVectorValue(kind, item));
+  const nan = new Set(kind === 'num' ? members.get('nan')?.values : []);
+  const values = (members.get('v')?.values ?? []).map((item, index) =>
+    nan.has(index + 1) ? Number.NaN : convertVectorValue(kind, item)
+  );
   return shape === 'scalar' && values.length === 1 ? {value: values[0]} : {value: values};
 }
 
@@ -648,7 +675,10 @@ function convertVectorValue(kind: string, item: unknown): unknown {
   if (item === null || item === undefined) {
     return null;
   }
-  return (kind === 'date' || kind === 'time') && typeof item === 'string' ? new Date(item) : item;
+  if (kind === 'date' && typeof item === 'string') {
+    return markCalendarDate(new Date(`${item}T00:00:00.000Z`));
+  }
+  return kind === 'time' && typeof item === 'string' ? new Date(item) : item;
 }
 
 /** A data frame as rows. A column containing a value only R can read is left out. */
@@ -709,9 +739,7 @@ function readFrameColumns(
         ? undefined
         : {value: values.map(value => value?.value), type: 'other' as const};
     }
-    const vector = readVector(fields, 'column');
-    const type = COLUMN_TYPE_BY_R_KIND[kind ?? ''];
-    return vector === undefined || type === undefined ? undefined : {...vector, type};
+    return readFrameVector(fields, kind);
   });
   return names.flatMap((name, index) => {
     const column = columns[index];
@@ -719,6 +747,18 @@ function readFrameColumns(
       ? []
       : [{name, values: column.value as readonly unknown[], type: column.type}];
   });
+}
+
+function readFrameVector(fields: ReadonlyMap<string, RJsNode>, kind: string | undefined) {
+  if (kind === 'bytes') {
+    return {
+      value: (fields.get('v')?.values ?? []).map(byte => Uint8Array.of(byte as number)),
+      type: 'bytes' as const
+    };
+  }
+  const vector = readVector(fields, 'column');
+  const type = COLUMN_TYPE_BY_R_KIND[kind ?? ''];
+  return vector === undefined || type === undefined ? undefined : {...vector, type};
 }
 
 /** A named vector, `c(a = 1, b = 2)`, as an object of its names. */
@@ -804,10 +844,13 @@ function computeScalarKind(value: unknown): ScalarKind | undefined {
   if (typeof value === 'boolean') {
     return 'boolean';
   }
-  if (typeof value === 'string') {
+  if (typeof value === 'string' || isClockTime(value)) {
     return 'string';
   }
-  return value instanceof Date ? 'date' : undefined;
+  if (value instanceof Date) {
+    return isCalendarDate(value) ? 'date' : 'datetime';
+  }
+  return undefined;
 }
 
 function writeRFileValue({path, file, key, modulePath, generation}: ReaderFileValue): string {
@@ -847,6 +890,15 @@ function writeRArray(
 
 function writeRVector(kind: ScalarKind, values: readonly unknown[]): string {
   if (kind === 'date') {
+    const days = values.map(value => {
+      if (value === null || value === undefined || Number.isNaN((value as Date).getTime())) {
+        return 'NA_character_';
+      }
+      return writeRString((value as Date).toISOString().slice(0, 10));
+    });
+    return `as.Date(c(${days.join(', ')}))`;
+  }
+  if (kind === 'datetime') {
     const milliseconds = values.map(value =>
       value === null || value === undefined || Number.isNaN((value as Date).getTime())
         ? 'NA_real_'
@@ -860,14 +912,14 @@ function writeRVector(kind: ScalarKind, values: readonly unknown[]): string {
   return items.length === 1 ? (items[0] ?? 'NA') : `c(${items.join(', ')})`;
 }
 
-function writeRScalar(kind: Exclude<ScalarKind, 'date'>, value: unknown): string {
+function writeRScalar(kind: Exclude<ScalarKind, 'date' | 'datetime'>, value: unknown): string {
   switch (kind) {
     case 'number':
       return writeRNumber(Number(value));
     case 'boolean':
       return value === true ? 'TRUE' : 'FALSE';
     case 'string':
-      return writeRString(String(value));
+      return writeRString(isClockTime(value) ? value.__typerionTime : String(value));
   }
 }
 

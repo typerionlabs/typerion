@@ -7,7 +7,11 @@
 
 import type {AsyncDuckDBConnection} from '@duckdb/duckdb-wasm';
 import type {ResultColumn} from '@typerionlabs/format';
-import {listSqlParameterMentions, SQL_CELL_CATALOG} from '@typerionlabs/format/cells';
+import {
+  listSqlParameterMentions,
+  readSqlExtensionProblem,
+  SQL_CELL_CATALOG
+} from '@typerionlabs/format/cells';
 
 import {readSelectSyntax} from '#/sandbox/sql/pickPredicates.ts';
 import {quoteSql, quoteSqlText, TYPE_BY_KIND} from '#/sandbox/sql/sqlValues.ts';
@@ -114,7 +118,7 @@ export async function checkSqlQuery(
       () => true,
       () => false
     );
-    return isReady ? await bindQuery(connection, rewritten) : UNCHECKED;
+    return isReady ? await bindQuery(connection, rewritten, source) : UNCHECKED;
   } finally {
     await connection.query(`detach ${quoteSql(SQL_CELL_CATALOG)}`).catch((error: unknown) => {
       throw new SqlCheckCleanupError(error);
@@ -153,13 +157,18 @@ async function checkHasAuthoredReach(connection: AsyncDuckDBConnection): Promise
 }
 
 /** @sideEffect Prepares and closes the query, which binds it without running it. */
-async function bindQuery(connection: AsyncDuckDBConnection, sql: string): Promise<SqlCheckAnswer> {
+async function bindQuery(
+  connection: AsyncDuckDBConnection,
+  sql: string,
+  source: string
+): Promise<SqlCheckAnswer> {
   try {
     const prepared = await connection.prepare(sql);
     await prepared.close().catch(() => undefined);
     return BINDS;
   } catch (error) {
-    const problem = readProblem(error);
+    const message = error instanceof Error ? error.message : String(error);
+    const problem = readSqlExtensionProblem(source, message) ?? readProblem(error);
     return problem === undefined ? UNCHECKED : {outcome: 'problem', problem};
   }
 }

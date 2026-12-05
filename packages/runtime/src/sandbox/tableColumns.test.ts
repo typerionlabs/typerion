@@ -1,3 +1,4 @@
+import {isCalendarDate, markCalendarDate} from '@typerionlabs/format/temporal';
 import {expect, test} from 'vite-plus/test';
 
 import {
@@ -8,6 +9,39 @@ import {
   restoreTableColumns
 } from '#/sandbox/tableColumns.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
+
+test('preserves calendar identity through aliases, maps and sets without reclassifying midnight timestamps', () => {
+  const day = markCalendarDate(new Date('2026-11-03'));
+  const instant = new Date('2026-11-03');
+  const graph = {
+    day,
+    instant,
+    again: day,
+    againInstant: instant,
+    byDay: new Map([[day, instant]]),
+    nested: new Map([['days', new Set([day])]])
+  };
+  const received = restoreTableColumns(structuredClone(prepareTableClone(graph))) as typeof graph;
+  expect(isCalendarDate(received.day)).toBe(true);
+  expect(isCalendarDate(received.instant)).toBe(false);
+  expect(received.day).toBe(received.again);
+  expect(received.nested.get('days')?.has(received.day)).toBe(true);
+  expect(received.againInstant).toBe(received.instant);
+  expect(received.byDay.get(received.day)).toBe(received.instant);
+});
+
+test('rejects invalid date occurrence metadata before restoring any table schema', () => {
+  const day = markCalendarDate(new Date('2026-11-03'));
+  const rows = attachTableColumns([{day}], [{name: 'day', type: 'date', hasBlank: false}]);
+  const transport = structuredClone(prepareTableClone(rows));
+  const date = [...transport.dates.keys()][0]!;
+  const dates = new Map(transport.dates).set(date, {isDay: true, positions: new Set([99])});
+  expect(() => restoreTableColumns({...transport, dates})).toThrow(
+    'private metadata must name a date in its value'
+  );
+  expect(readTableColumns(transport.value as unknown[])).toBeUndefined();
+  expect(isCalendarDate(date)).toBe(false);
+});
 
 test('retains empty table column types through cloning and rejects malformed or oversized metadata', () => {
   const rows = Object.assign([], {columnTypes: [{name: 'when', type: 'date', hasBlank: true}]});
@@ -37,7 +71,7 @@ test('infers kinds and blanks without formatting objects or inheriting missing r
   };
   expect(
     describeTableColumns([
-      {n: 1, date: new Date(0), ok: false, object},
+      {n: 1, date: markCalendarDate(new Date(0)), ok: false, object},
       {n: null, date: undefined, ok: true, object}
     ])
   ).toEqual([
@@ -108,6 +142,7 @@ test('validates all private envelope metadata before attaching any schema', () =
   expect(() =>
     restoreTableColumns({
       value: {first, second},
+      dates: new Map(),
       columns: new Map([
         [first, columns],
         [second, oversized]
@@ -115,15 +150,15 @@ test('validates all private envelope metadata before attaching any schema', () =
     })
   ).toThrow("column metadata isn't valid");
   expect(readTableColumns(first)).toBeUndefined();
-  expect(() => restoreTableColumns({value: first, columns: new Map([[second, columns]])})).toThrow(
-    'must name an array in its value'
-  );
-  expect(() => restoreTableColumns({value: first, columns: new Map([[{}, columns]])})).toThrow(
-    'must name an array in its value'
-  );
-  expect(() => restoreTableColumns({value: null, columns: new Map([[first, columns]])})).toThrow(
-    'too many arrays'
-  );
+  expect(() =>
+    restoreTableColumns({value: first, columns: new Map([[second, columns]]), dates: new Map()})
+  ).toThrow('must name an array in its value');
+  expect(() =>
+    restoreTableColumns({value: first, columns: new Map([[{}, columns]]), dates: new Map()})
+  ).toThrow('must name an array in its value');
+  expect(() =>
+    restoreTableColumns({value: null, columns: new Map([[first, columns]]), dates: new Map()})
+  ).toThrow('too many arrays');
   expect(() => restoreTableColumns({value: first, columns: []})).toThrow("envelope isn't valid");
   const wire = Object.assign([{id: null}], {columnTypes: columns});
   expect(restoreTableColumns(prepareTableClone(wire))).toBe(wire);

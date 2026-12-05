@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "3b5acadc7623aa07005bf0e97dc0610ad35be58bb79283c61c7f0dea81f775d9",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "notebookHash": "bc3d0e2bec35c2c4c4f3743d84982399dbc5e089ad785ad855fdbfde3a5d6739",
+  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
   "cells": [
     [
       "gauge",
@@ -375,11 +375,11 @@
           },
           {
             "name": "start",
-            "preview": "2026-10-26T00:00:00.000Z"
+            "preview": "2026-10-26"
           },
           {
             "name": "away",
-            "preview": "[2026-10-27T00:00:00.000Z, 2026-10-28T00:00:00.000Z]",
+            "preview": "[2026-10-27, 2026-10-28]",
             "isExpandable": true
           },
           {
@@ -567,7 +567,7 @@
         "exports": [
           {
             "name": "span",
-            "preview": "{isPicked: false, range: [2026-10-26T00:00:00.000Z, 2026-11-01T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "preview": "{isPicked: false, range: [2026-10-26, 2026-11-01], categories: undefined, contains: [Function n]}",
             "isExpandable": true
           }
         ],
@@ -957,12 +957,12 @@
               }
             ],
             "appearances": {
-              "light": "6472e76f48ee61593bd0ff9250c28b1cce9cd125e69b319084e29c5dcdd284d9",
-              "dark": "b2904cd57e578174055b3c44bd781e91ca709030a36d9cac721032164bd7318f",
-              "more-light": "6472e76f48ee61593bd0ff9250c28b1cce9cd125e69b319084e29c5dcdd284d9",
-              "more-dark": "b2904cd57e578174055b3c44bd781e91ca709030a36d9cac721032164bd7318f",
-              "forced-light": "8108256d258e73328eb17d2c2d5b7fb66419909301ae3742939fa4d8c2df63e1",
-              "forced-dark": "8aba2b67d6f3b7201092a8f48419c6e65306731f0fa30525c7471d0f5136489c"
+              "light": "c66f7e01ed99c51c14aa98d79e9f5d32515b1267941c1fdd66e7500688cd2216",
+              "dark": "d62e6647273d2199c054a343278c1a4590140400f7ff0221c90ffe317853d431",
+              "more-light": "c66f7e01ed99c51c14aa98d79e9f5d32515b1267941c1fdd66e7500688cd2216",
+              "more-dark": "d62e6647273d2199c054a343278c1a4590140400f7ff0221c90ffe317853d431",
+              "forced-light": "763214e9d589e6ed98aa2a4433a915369aa711ba0257947fb9d97ced8b836baa",
+              "forced-dark": "abad4e6041a540a728f7c4384eeeea90c64cb2d9e69f1edde5cd08c86e5500ec"
             },
             "eligibility": {
               "isEligible": false,

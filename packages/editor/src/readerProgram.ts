@@ -34,12 +34,7 @@ const NO_TEXT_EXPRESSIONS: readonly string[] = [];
 const NO_CELL_NAMES: readonly string[] = [];
 const NO_SPELLINGS: ReadonlyMap<string, string> = new Map();
 
-/**
- * What the page says when the runtime refuses a run the editor built. Only a fault in Typerion makes
- * one, so it names no cell and asks only for what fixes a stuck runtime.
- */
-const REFUSED_RUN =
-  'This notebook couldn’t start running. That’s a bug in Typerion. Reload the page and run it again.';
+const REFUSED_RUN = "This run couldn't start. Try again. If it still won't start, reload the page.";
 
 /**
  * Admits a complete program and captures its text before any native result can arrive. A run the

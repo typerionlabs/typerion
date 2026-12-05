@@ -52,7 +52,13 @@ test('a menu opens from the keyboard, moves with the arrows and closes back to i
 
   await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
   await expect.element(button).toHaveFocus();
-  expect(onAction).not.toHaveBeenCalled();
+  expect(getComputedStyle(button.element()).outlineStyle).toBe('solid');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('menuitem', {name: 'Duplicate'})).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(button).toHaveFocus();
+  expect(getComputedStyle(button.element()).outlineStyle).toBe('solid');
+  expect(onAction.mock.calls.map(([key]) => key)).toEqual(['duplicate']);
 });
 
 test('a menu opens from an icon button, whose tooltip wraps it', async () => {
@@ -68,6 +74,28 @@ test('a menu opens from an icon button, whose tooltip wraps it', async () => {
   await screen.getByRole('button', {name: 'Settings'}).click();
 
   await expect.element(screen.getByRole('menuitem', {name: 'Theme'})).toBeVisible();
+});
+
+test('a mouse-selected menu item returns focus without a trigger ring or active background', async () => {
+  const screen = await render(
+    <MenuTrigger>
+      <IconButton glyph={settingsGlyph} label="Settings" />
+      <Menu>
+        <MenuItem>Copy link</MenuItem>
+      </Menu>
+    </MenuTrigger>
+  );
+  const trigger = screen.getByRole('button', {name: 'Settings'});
+  await userEvent.unhover(trigger);
+  const resting = getComputedStyle(trigger.element()).backgroundImage;
+  await trigger.click();
+  await screen.getByRole('menuitem', {name: 'Copy link'}).click();
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+  await userEvent.unhover(trigger);
+  expect(trigger.element().hasAttribute('data-focus-visible')).toBe(false);
+  expect(getComputedStyle(trigger.element()).outlineStyle).toBe('none');
+  expect(getComputedStyle(trigger.element()).backgroundImage).toBe(resting);
 });
 
 test.each(['wraps', 'truncates'] as const)(

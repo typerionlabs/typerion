@@ -60,7 +60,7 @@ export function computeSqlCheckRequest(
     return undefined;
   }
   const mentions = listSqlTableMentions(cell.source);
-  if (mentions.length === 0 || !checkHasOnlyListedRelations(blanked, mentions)) {
+  if (!checkHasOnlyListedRelations(blanked, mentions)) {
     return undefined;
   }
   const known = readKnownTables(cells.slice(0, index));
@@ -128,7 +128,7 @@ function readKnownColumns(cell: Cell): readonly ResultColumn[] | undefined {
   if (columns.some(column => !column.isValid)) {
     return undefined;
   }
-  const declared = columns.map(({name, type, hasBlank}) => ({name, type, hasBlank}));
+  const declared = columns.map(({name, valueType, hasBlank}) => ({name, type: valueType, hasBlank}));
   return checkIsKnown(declared) ? declared : undefined;
 }
 

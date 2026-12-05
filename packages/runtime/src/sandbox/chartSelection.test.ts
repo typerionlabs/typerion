@@ -279,3 +279,57 @@ test('independent color domains admit every view and keep the first swatch for s
     binding.dispose();
   }
 });
+
+test.each([
+  {
+    name: 'midnight timestamps',
+    isDays: false,
+    spec: {
+      data: {values: [{at: '2026-11-03T00:00:00Z'}, {at: '2026-11-04T00:00:00Z'}]},
+      mark: 'point',
+      encoding: {x: {field: 'at', type: 'temporal', scale: {type: 'utc', nice: false}}}
+    }
+  },
+  {
+    name: 'calendar rows inherited from a named dataset',
+    isDays: true,
+    spec: {
+      data: {name: 'days'},
+      datasets: {days: [{at: null}, {at: '2026-11-03'}, {at: '2026-11-04'}]},
+      layer: [
+        {
+          mark: 'point',
+          encoding: {x: {field: 'at', type: 'temporal', scale: {type: 'utc', nice: false}}}
+        }
+      ]
+    }
+  },
+  {
+    name: 'a layer replacing calendar rows with timestamps',
+    isDays: false,
+    spec: {
+      data: {values: [{at: '2026-11-03'}, {at: '2026-11-04'}]},
+      layer: [
+        {
+          data: {values: [{at: '2026-11-03T00:00:00Z'}, {at: '2026-11-04T00:00:00Z'}]},
+          mark: 'point',
+          encoding: {x: {field: 'at', type: 'temporal', scale: {type: 'utc', nice: false}}}
+        }
+      ]
+    }
+  },
+  {
+    name: 'clock units derived from calendar rows',
+    isDays: false,
+    spec: {
+      data: {values: [{at: '2026-11-03'}, {at: '2026-11-04'}]},
+      mark: 'point',
+      encoding: {
+        x: {field: 'at', type: 'temporal', timeUnit: 'utchours', scale: {type: 'utc', nice: false}}
+      }
+    }
+  }
+])('retains temporal kind for $name', async ({spec, isDays}) => {
+  const axes = await computeVegaAxes(JSON.stringify(spec), ['x']);
+  expect(axes).toMatchObject([{kind: 'time', isDays}]);
+});

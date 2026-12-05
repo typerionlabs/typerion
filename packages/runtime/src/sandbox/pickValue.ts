@@ -1,3 +1,4 @@
+import {markCalendarDate} from '@typerionlabs/format/temporal';
 import * as v from 'valibot';
 
 import {checkPartContains, computePointsValue, computePointValue} from '#/lib/chartPick.ts';
@@ -375,7 +376,11 @@ function makeRangePick(
 
 /** A number on an axis as the data hold it: a `Date` on a time axis. */
 function toAxisValue(axis: ChartPickAxis | undefined, at: number): unknown {
-  return axis?.kind === 'time' ? new Date(at) : at;
+  if (axis?.kind !== 'time') {
+    return at;
+  }
+  const date = new Date(at);
+  return axis.isDays ? markCalendarDate(date) : date;
 }
 
 function checkPickPayloadDates(value: unknown, state: PayloadPreflight): boolean {

@@ -1,4 +1,5 @@
 import {describeMissingHtmlView} from '@typerionlabs/format/cells';
+import {isCalendarDate, markCalendarDate} from '@typerionlabs/format/temporal';
 
 import type {CellFace} from '#/sandbox/cellFace.ts';
 import {captureSourceRows, readChartPickOptions} from '#/sandbox/chartSelection.ts';
@@ -54,6 +55,7 @@ export type ViewModuleParts = {
  */
 
 const INKS = Object.freeze([...INK_NAMES]);
+const ISO_DAY_LENGTH = 10;
 
 export function createViewModule(parts: ViewModuleParts): Readonly<Record<string, unknown>> {
   const api = createViewApi(parts.binding, parts.scope, parts.pageText);
@@ -293,7 +295,8 @@ function suppressRowSerializer(descriptors: PropertyDescriptorMap): void {
 
 function snapshotChartValue(value: unknown): unknown {
   if (checkIsNativeDate(value)) {
-    return new Date(Date.prototype.getTime.call(value));
+    const date = new Date(Date.prototype.getTime.call(value));
+    return isCalendarDate(value) ? markCalendarDate(date) : date;
   }
   return value;
 }
@@ -361,12 +364,13 @@ function restoreSerializedRow(row: object, snapshot: unknown): Record<string, un
 
 function restoreSerializedValue(value: unknown, snapshot: unknown, name: string): unknown {
   const original = readSnapshotValue(snapshot, name);
-  if (
-    checkIsNativeDate(original) &&
-    Number.isFinite(original.getTime()) &&
-    value === original.toISOString()
-  ) {
-    return new Date(original.getTime());
+  if (!checkIsNativeDate(original) || !Number.isFinite(original.getTime())) {
+    return value;
+  }
+  const iso = original.toISOString();
+  const serialized = isCalendarDate(original) ? iso.slice(0, ISO_DAY_LENGTH) : iso;
+  if (value === serialized) {
+    return snapshotChartValue(original);
   }
   return value;
 }

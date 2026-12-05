@@ -16,6 +16,67 @@ import {
  */
 
 describe('SQL values', () => {
+  test('decodes only declared nested BLOB values, preserving escaped backslashes as bytes', () => {
+    const plans = [
+      planSqlColumn('data', 'STRUCT(value BLOB[], label VARCHAR)'),
+      planSqlColumn('plain', 'VARCHAR')
+    ];
+    const escaped = '\\x00\\x80\\xFF\\x5Cx20';
+    const row = convertSqlRow(
+      {data: JSON.stringify({value: [escaped, '', null], label: escaped}), plain: escaped},
+      plans
+    );
+    expect(row).toEqual({
+      data: {
+        value: [Uint8Array.from([0, 128, 255, 92, 120, 50, 48]), new Uint8Array(), null],
+        label: escaped
+      },
+      plain: escaped
+    });
+  });
+
+  test('retains temporal kinds inside SQL lists and structs without interpreting ordinary strings', () => {
+    const plans = [
+      planSqlColumn('days', 'DATE[]'),
+      planSqlColumn('moments', 'TIMESTAMP[]'),
+      planSqlColumn(
+        'entry',
+        'STRUCT("a b" DATE, moment TIMESTAMP, clock TIME, label VARCHAR, constructor VARCHAR)'
+      )
+    ];
+    const row = convertSqlRow(
+      {
+        days: '["2026-11-03",null]',
+        moments: '["2026-11-03 00:00:00",null]',
+        entry:
+          '{"a b":"2026-11-03","moment":"2026-11-03 00:00:00","clock":"00:15:12.123456","label":"2026-11-03","constructor":"kept"}'
+      },
+      plans
+    );
+    expect(row).toEqual({
+      days: [new Date('2026-11-03'), null],
+      moments: [new Date('2026-11-03'), null],
+      entry: {
+        'a b': new Date('2026-11-03'),
+        moment: new Date('2026-11-03'),
+        clock: {__typerionTime: '00:15:12.123456'},
+        label: '2026-11-03',
+        constructor: 'kept'
+      }
+    });
+  });
+
+  test('retains every present SQL NULL key through JSON, including nested values', () => {
+    const plans = [
+      planSqlColumn('value', 'INTEGER'),
+      planSqlColumn('items', 'INTEGER[]'),
+      planSqlColumn('record', 'STRUCT(value INTEGER)')
+    ];
+    const row = convertSqlRow({value: null, items: '[1,null]', record: '{"value":null}'}, plans);
+    expect(row).toEqual({value: null, items: [1, null], record: {value: null}});
+    expect(JSON.parse(JSON.stringify(row))).toEqual(row);
+  });
+
   test('binds registered chart picks as parameters without trusting lookalikes', () => {
     const range = revivePickData({
       kind: 'axis',
@@ -132,7 +193,7 @@ describe('SQL values', () => {
       date: new Date('2024-01-01'),
       ok: false,
       data: {x: 1},
-      count: undefined
+      count: null
     });
   });
 

@@ -38,7 +38,7 @@
     {
       "name": "reading",
       "language": "md",
-      "source": "## Reading it\n\nA cell imports the table's `rows`, or one planet by its chosen key from `byKey`. Without a key column, the\ntable has no `byKey` export.\n\nIn TypeScript, `Row` describes one row, and `Row['kind']` gives its kind column's type. Column names\nstay exact, including spaces and punctuation. Each column keeps what it holds: moons are numbers,\nrings are checked or not, and a discovery is a date, or `undefined` when blank.",
+      "source": "## Reading it\n\nA cell imports the table's `rows`, or one planet by its chosen key from `byKey`. Without a key column, the\ntable has no `byKey` export.\n\nIn TypeScript, `Row` describes one row, and `Row['kind']` gives its kind column's type. Column names\nstay exact, including spaces and punctuation. Each column keeps what it holds: moons are numbers,\nrings are checked or not, and a discovery is a date, or `null` when blank.",
       "read": null,
       "classes": [],
       "attributes": [],

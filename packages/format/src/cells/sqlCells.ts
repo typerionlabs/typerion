@@ -36,6 +36,10 @@ const DOLLAR_DELIMITER_PATTERN = /\$(?:[A-Za-z_\u0080-\uFFFF][A-Za-z_0-9\u0080-\
 /** Keeps dollar signs inside identifiers from becoming string openers. */
 const SQL_LEXICAL_TOKEN_PATTERN = /--|\/\*|'|"|\$|[A-Za-z_\u0080-\uFFFF][A-Za-z_0-9$\u0080-\uFFFF]*/g;
 
+const BLOCK_COMMENT_MARKER = /(?:\/\*)|(?:\*\/)/g;
+const ESCAPED_STRING_TOKEN = /\\[\s\S]|''|'/g;
+const IDENTIFIER_CHARACTER = /[\w$\u0080-\uFFFF]/;
+
 const TABLE_NAME_PATTERN = /([A-Za-z_]\w*)(?:\s*\.\s*([A-Za-z_]\w*))?(?:\s*\.\s*([A-Za-z_]\w*))?/y;
 
 /** A `(` after a name makes it a function such as `read_csv(…)`, not a table. */
@@ -105,6 +109,24 @@ export function blankSqlStringsAndComments(source: string): string {
     index = end;
   }
   return parts.join('');
+}
+
+/** String values with their source spans, excluding comments and quoted identifiers. */
+export function listSqlStringMentions(
+  source: string
+): readonly {readonly text: string; readonly from: number; readonly to: number}[] {
+  const found: {text: string; from: number; to: number}[] = [];
+  let from = findNextStringOrComment(source, 0);
+  while (from < source.length) {
+    const to = findStringOrCommentEnd(source, from) ?? source.length;
+    const delimiter = source[from] === "'" ? "'" : readDollarDelimiter(source, from);
+    if (delimiter !== undefined && source.slice(from, to).endsWith(delimiter)) {
+      const text = source.slice(from + delimiter.length, to - delimiter.length);
+      found.push({text: delimiter === "'" ? text.replaceAll("''", "'") : text, from, to});
+    }
+    from = findNextStringOrComment(source, to);
+  }
+  return found;
 }
 
 export function listSqlTableMentions(source: string): readonly SqlTableMention[] {
@@ -181,7 +203,7 @@ function checkIsClauseWord(word: string | undefined): boolean {
 
 function findStringOrCommentEnd(source: string, index: number): number | undefined {
   if (source[index] === "'") {
-    return findStringEnd(source, index + 1, "'");
+    return findQuotedStringEnd(source, index);
   }
   if (source[index] === '$') {
     const delimiter = readDollarDelimiter(source, index);
@@ -195,10 +217,15 @@ function findStringOrCommentEnd(source: string, index: number): number | undefin
     return lineBreak === -1 ? source.length : lineBreak;
   }
   if (source.startsWith('/*', index)) {
-    const close = source.indexOf('*/', index + 2);
-    return close === -1 ? source.length : close + 2;
+    return findBlockCommentEnd(source, index + 2);
   }
   return undefined;
+}
+
+function findQuotedStringEnd(source: string, index: number): number {
+  const isEscaped =
+    /[Ee]/.test(source[index - 1] ?? '') && !IDENTIFIER_CHARACTER.test(source[index - 2] ?? '');
+  return isEscaped ? findEscapedStringEnd(source, index + 1) : findStringEnd(source, index + 1, "'");
 }
 
 function findStringEnd(source: string, from: number, quoteCharacter: "'" | '"'): number {
@@ -212,6 +239,34 @@ function findStringEnd(source: string, from: number, quoteCharacter: "'" | '"'):
       return quote + 1;
     }
     index = quote + 2;
+  }
+}
+
+function findBlockCommentEnd(source: string, from: number): number {
+  BLOCK_COMMENT_MARKER.lastIndex = from;
+  let depth = 1;
+  for (;;) {
+    const marker = BLOCK_COMMENT_MARKER.exec(source);
+    if (marker === null) {
+      return source.length;
+    }
+    depth += marker[0] === '/*' ? 1 : -1;
+    if (depth === 0) {
+      return marker.index + marker[0].length;
+    }
+  }
+}
+
+function findEscapedStringEnd(source: string, from: number): number {
+  ESCAPED_STRING_TOKEN.lastIndex = from;
+  for (;;) {
+    const token = ESCAPED_STRING_TOKEN.exec(source);
+    if (token === null) {
+      return source.length;
+    }
+    if (token[0] === "'") {
+      return token.index + token[0].length;
+    }
   }
 }
 

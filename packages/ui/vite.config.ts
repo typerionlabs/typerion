@@ -66,7 +66,8 @@ export default defineConfig({
           include: [
             'src/PendingControl.browser.test.tsx',
             'src/VersionSelect.test.tsx',
-            'src/Popover.test.tsx'
+            'src/Popover.test.tsx',
+            'src/Menu.test.tsx'
           ]
         }
       ]

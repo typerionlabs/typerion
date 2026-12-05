@@ -330,6 +330,10 @@ heading layout and theme control without creating notebook storage or an account
 owns document metadata. `headerLinks` accepts persistent link controls beside the page controls.
 Those links stay visible on narrow screens rather than folding into the actions menu.
 
+`PageFrame.footer` shares the page's content column and `spacing.page` bottom padding. Its frame
+includes the header in a `fullHeight` minimum, and flex layout places a short page's footer at the
+viewport bottom. Long content grows the frame without changing the bottom padding.
+
 `onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
 changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
 `useApp().readPreferences()` returns the page's chosen overrides. An omitted theme follows the

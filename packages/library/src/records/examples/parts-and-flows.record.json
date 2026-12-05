@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "016784a7b82a731573925c3835c20b7ceac3c12a249730e175779833d102578e",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
   "cells": [
     [
       "days",
@@ -201,12 +201,12 @@
               }
             ],
             "appearances": {
-              "light": "7933d618aa1dfcbe6ec25536e30e8b666f445b4db99681a0b18aaaefda0749d7",
-              "dark": "018059d493d78ccc2289ea1319dd6b487abf45ec03230d8e9cc4b4129dc430ec",
-              "more-light": "7933d618aa1dfcbe6ec25536e30e8b666f445b4db99681a0b18aaaefda0749d7",
-              "more-dark": "018059d493d78ccc2289ea1319dd6b487abf45ec03230d8e9cc4b4129dc430ec",
-              "forced-light": "b66885fd937889692e782101f152896c617d439f88baf336cb04f7ef870e09e3",
-              "forced-dark": "c96cf8b9251d29cf58a9fe76f1516e14cdbc7c6698997ef20525e160551e1b5a"
+              "light": "72b1c28ceff1f013f3c1ef9421b707f2b15991ebe7bb824f7479b5ccba1cb3c1",
+              "dark": "8611221524da136f3fd10b99a0988a809368b9b99090a131c665b5e733767b0a",
+              "more-light": "72b1c28ceff1f013f3c1ef9421b707f2b15991ebe7bb824f7479b5ccba1cb3c1",
+              "more-dark": "8611221524da136f3fd10b99a0988a809368b9b99090a131c665b5e733767b0a",
+              "forced-light": "7f67dba7aeb980d7faa8eac51a26e845ce38de3b4d12604ef70bade212ad69de",
+              "forced-dark": "d703fc169355b108e440911826124207a8dcc3ee91e47f403e7f07282b4c5f4e"
             },
             "eligibility": {
               "isEligible": false,
@@ -304,12 +304,12 @@
               }
             ],
             "appearances": {
-              "light": "7933d618aa1dfcbe6ec25536e30e8b666f445b4db99681a0b18aaaefda0749d7",
-              "dark": "018059d493d78ccc2289ea1319dd6b487abf45ec03230d8e9cc4b4129dc430ec",
-              "more-light": "7933d618aa1dfcbe6ec25536e30e8b666f445b4db99681a0b18aaaefda0749d7",
-              "more-dark": "018059d493d78ccc2289ea1319dd6b487abf45ec03230d8e9cc4b4129dc430ec",
-              "forced-light": "b66885fd937889692e782101f152896c617d439f88baf336cb04f7ef870e09e3",
-              "forced-dark": "c96cf8b9251d29cf58a9fe76f1516e14cdbc7c6698997ef20525e160551e1b5a"
+              "light": "72b1c28ceff1f013f3c1ef9421b707f2b15991ebe7bb824f7479b5ccba1cb3c1",
+              "dark": "8611221524da136f3fd10b99a0988a809368b9b99090a131c665b5e733767b0a",
+              "more-light": "72b1c28ceff1f013f3c1ef9421b707f2b15991ebe7bb824f7479b5ccba1cb3c1",
+              "more-dark": "8611221524da136f3fd10b99a0988a809368b9b99090a131c665b5e733767b0a",
+              "forced-light": "7f67dba7aeb980d7faa8eac51a26e845ce38de3b4d12604ef70bade212ad69de",
+              "forced-dark": "d703fc169355b108e440911826124207a8dcc3ee91e47f403e7f07282b4c5f4e"
             },
             "eligibility": {
               "isEligible": false,
@@ -490,7 +490,7 @@
           "kind": "figure",
           "hash": "bca256f2ba9176554ce67f7c977efaecfded1f5fed4c684cded6ad05a4a473fe",
           "image": {
-            "hash": "420673d0d263d0557d6fd177ebe8dec53d987287563046fe94062885761070d0",
+            "hash": "ace250d8e5a22d1dbfe90f1dcdb72e0e80ea40d0c8d382fb87a5866a5a41e1e0",
             "description": "Seattle's days of 2025 by kind, a square for every five days, drawn with Observable Plot"
           }
         }
@@ -552,7 +552,7 @@
           "kind": "figure",
           "hash": "74a2e717c7f2c50c5bf2f850c74fc868d7f383d51a0b1b0435f3d8e18d5b74e2",
           "image": {
-            "hash": "803b3b67b69021b475e503a33f755351bdaef2c5af9171e02bd1ed241f8c5be4",
+            "hash": "57e82e2918b9358ab6c4b46275ad5dcd1df635470b7806153f13a1f8bb43ab8c",
             "description": "Seattle's days of 2025 by season and kind. Treemap of Summer, Spring, Autumn, Winter"
           }
         }
@@ -675,7 +675,7 @@
           "kind": "figure",
           "hash": "be2705c81b32a2c55f47664bf553a9ef0229ec95d84959a923f5700231cc7221",
           "image": {
-            "hash": "8318e007ec25871613a91606d9943318179bda4de8252542b2de6a979864be2a",
+            "hash": "ead1bd950edc5e1fc0e1affa4b0c70aac672303d375e3413ae3b4bbdc7a51ee5",
             "description": "Seattle's days of 2025 by season and kind. Treemap of Autumn, Spring, Summer, Winter"
           }
         }
@@ -737,7 +737,7 @@
           "kind": "figure",
           "hash": "e07f3702b0cec07d088402281559e538cb1bbbfa1596b44a5ffc9977f15c303a",
           "image": {
-            "hash": "2c2308aad7d6f2b62af32a61f2ed3c0c1d514bd2d58f522f46d317c29da697af",
+            "hash": "61c057238baeb8320d39a4f7ed09918fb1b50466de7b6bde8a10aab2110aab16",
             "description": "Seattle's days of 2025 by season and kind. Sunburst of Summer, Spring, Autumn, Winter"
           }
         }
@@ -799,7 +799,7 @@
           "kind": "figure",
           "hash": "5bedbc98b7e4db77c4f87084734f853b58d2227bbcfc7cbaa976f78a707e554a",
           "image": {
-            "hash": "0ccb279769e958fd685852be04409b2692952e7179de2aa6a22c13b3e4de8fc1",
+            "hash": "95620990926ed8a0b13345f4800124f8659c5232b8d153b98c83d046b1979150",
             "description": "Seattle's days of 2025 by season and kind. Sunburst of Autumn, Spring, Summer, Winter"
           }
         }
@@ -860,7 +860,7 @@
           "kind": "figure",
           "hash": "ade8f2de477d09bd65c30ea07b2d15f0e2c56e107b9db3a91770d792809fb7de",
           "image": {
-            "hash": "e9243e352f63dae985d3e6966de2e0fef6678028cbbe7bae353bda22f3cc18a3",
+            "hash": "dd49eaf89124503aed5948e9be74a2d33a15cb0c4292d3c5cc29eff67a503d1b",
             "description": "Seattle's days of 2025 as a tree of seasons and kinds of day, drawn with Observable Plot"
           }
         }
@@ -982,12 +982,12 @@
               }
             ],
             "appearances": {
-              "light": "c462f15973e9f076d03b0d518daf04ab31ddeab74099173bda277325b68a47d2",
-              "dark": "3c13e4f355f462d884b60c44d40fce20e98a7e430dc4a304acdacb03ca1f9290",
-              "more-light": "c462f15973e9f076d03b0d518daf04ab31ddeab74099173bda277325b68a47d2",
-              "more-dark": "3c13e4f355f462d884b60c44d40fce20e98a7e430dc4a304acdacb03ca1f9290",
-              "forced-light": "65d95ae513ca32c41eaeb2fdcfb8805baeedd8efe0b52dc1446b6ff688d5dc17",
-              "forced-dark": "0b84a9f1c371a7216abdc24580058f4eb59e0ce7d5b465481abbf42cf8578051"
+              "light": "e3ba558b3efd6fa66cb8578ded85c0cd5702408ad209da44d1d84f8a13145e1f",
+              "dark": "56804bb2f7993013c1cce70362ffa85d55017d15d7444f6515f6fd4a404069d5",
+              "more-light": "e3ba558b3efd6fa66cb8578ded85c0cd5702408ad209da44d1d84f8a13145e1f",
+              "more-dark": "56804bb2f7993013c1cce70362ffa85d55017d15d7444f6515f6fd4a404069d5",
+              "forced-light": "850fb239ea941a6534eb923a70df967ab3a7f6f99e1363b71efac87b2220bcd0",
+              "forced-dark": "50905e3328b4a00ffa4dab1d87769bfa9cb3a4db3dbf8f8267489cc1de5b0611"
             },
             "eligibility": {
               "isEligible": false,
@@ -1077,7 +1077,7 @@
           "kind": "figure",
           "hash": "9df38373c32186a752a8fc1c980040e7a95c4a4042ccbf6420a68fd49a8e2052",
           "image": {
-            "hash": "0113c5779612409d0d533a4f489348c483dc42b5ecba024755dd8cdee5f9a1e4",
+            "hash": "3ea78fd6d0f535ee6fa2c5f34cc8b4a4c40725b9158b56991ce4c5dd5ed1081d",
             "description": "waterfall chart of Average high (°C) by Month"
           }
         }
@@ -1245,12 +1245,12 @@
               }
             ],
             "appearances": {
-              "light": "a8e41a54273200d24b777e4e99842e4353bfb11a1f45695f146f9f4d630c41e4",
-              "dark": "180d0f585c53f40527e4c8620957e01b16d0ff64fdd6edd17402b494296fd052",
-              "more-light": "a8e41a54273200d24b777e4e99842e4353bfb11a1f45695f146f9f4d630c41e4",
-              "more-dark": "180d0f585c53f40527e4c8620957e01b16d0ff64fdd6edd17402b494296fd052",
-              "forced-light": "c57fc8ae4cbe6f53ec47082bc0b4f08bba0d3cf4fa126632fa4ca5806515b83d",
-              "forced-dark": "b533a188dda3234199809a042d1f1ae662dd9e6e754bf87309e8e32e429f5dc2"
+              "light": "ae59208b9e3c52942dd03faaa945fd7e3b38376458d9c5f96c2db0d7b9f7d242",
+              "dark": "0503017c2440fad6e80ece683013a0b7d3288f0b5a7630a8e24f47c46f26e009",
+              "more-light": "ae59208b9e3c52942dd03faaa945fd7e3b38376458d9c5f96c2db0d7b9f7d242",
+              "more-dark": "0503017c2440fad6e80ece683013a0b7d3288f0b5a7630a8e24f47c46f26e009",
+              "forced-light": "bb61b08ccb8f0b7eceebf5abc073e61e01fdb289324c78a4b7a9ae973046399a",
+              "forced-dark": "f610f6820bc05492a7e08bcbcc2f003cd107b63a3aade5eeb4f121188337d9b9"
             },
             "eligibility": {
               "isEligible": false,
@@ -1332,7 +1332,7 @@
           "kind": "figure",
           "hash": "d8f1b2e6f1c84c6e39bed62745387d094dfe6c97a170e0dc2fc768731afe1e3d",
           "image": {
-            "hash": "fdac5f9c275ee71ee7a6a55352e00db77b2c78a177e897813454fb5847e33194",
+            "hash": "70b46117b24fe62894a5d8b0092f48bd893a36ed0d590fdeeba068d323e99a89",
             "description": "funnel chart of Step by Days"
           }
         }
@@ -1460,7 +1460,7 @@
           "kind": "figure",
           "hash": "b68fb9ddf87181ca798a2fd0c690463d05741b4fd02ea35d439084b0d86f26cb",
           "image": {
-            "hash": "7f8182a02edbbc5562d1c397fa32b1c58b78b3b1c0c5dadf1bf17fde53146bf0",
+            "hash": "7374821d902b8d7aec67756ad1a2ffdee42a6f8c9bc70c13eb0e00eb39d998a0",
             "description": "Sankey from Winter, Spring, Summer, Autumn to wet, cloudy, clear, snow"
           }
         }
@@ -1507,7 +1507,7 @@
           "kind": "figure",
           "hash": "535b375484a68a94f5b0c93b401cef138ffdb84ba9cf1b837e1a4dbc2d13eb1d",
           "image": {
-            "hash": "361840e4a6d2a249bfd27463daa4c3c0827f0895f265309208daa2f236817cde",
+            "hash": "1aa63d7015d0777b23b04654420694d951e684087af79ecd31b1f82a21ff4139",
             "description": "Sankey from Winter, Spring, Summer, Autumn to clear, cloudy, snow, wet"
           }
         }

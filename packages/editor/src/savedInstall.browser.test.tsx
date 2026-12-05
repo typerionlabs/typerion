@@ -10,6 +10,7 @@ import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import type * as CellAuthoringModule from '#/cellAuthoring.ts';
 import {createCellAuthoring} from '#/cellAuthoring.ts';
 import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
@@ -496,13 +497,153 @@ test("a rebuild's scroll hold outlasts an effect React closes and reopens, and e
 });
 
 test(
-  'Preview says once per stale turn that the notebook changed after it, and Update preview brings it up to date',
+  'an idle Preview follows saved edits in place without rerunning unrelated cells or reading unchanged saves',
   async () => {
-    const {store, saveAsAgent} = await renderFollowed([['first', 'export const first = 1;']]);
+    const initial = writeTypeScriptNotebook([
+      ['first', 'export const first = 1;'],
+      ['unrelated', 'export const identity = crypto.randomUUID();']
+    ]);
+    const {store, saveAsAgent} = await renderFollowedText(
+      `${initial}\n<!-- cell article -->\n\n${'A paragraph.\n\n'.repeat(TALL_LINES)}`
+    );
+    await waitForExport('first', 'first', '1');
+    await selectMode('Preview');
+    const values = page.getByLabelText('Values of cell first', {exact: true});
+    const unrelated = page.getByLabelText('Values of cell unrelated', {exact: true});
+    await expect.element(values.getByText('1', {exact: true})).toBeVisible();
+    const output = page.getByRole('region', {name: 'Output of cell unrelated', exact: true});
+    const kept = output.element();
+    const identity = unrelated.element().textContent;
+    const prose = page.getByText('A paragraph.', {exact: true}).nth(TALL_LINES - 1);
+    await expect.element(prose).toBeVisible();
+    prose.element().scrollIntoView({block: 'end'});
+    await document.fonts.ready;
+    const layout = createDeferred<void>();
+    requestAnimationFrame(() => layout.resolve());
+    await layout.promise;
+    window.scrollTo({top: document.body.scrollHeight, behavior: 'instant'});
+    const scrollY = window.scrollY;
+    expect(scrollY).toBeGreaterThan(0);
+    const reads = vi.spyOn(store, 'readSaved');
+    await saveAsAgent(notebook =>
+      withCellSource(notebook, 'first', 'export const first = 2; export const extra = 3;')
+    );
+    await expect.element(values.getByText('2', {exact: true}), {timeout: FOLLOW_TIMEOUT_MS}).toBeVisible();
+    expect(output.element()).toBe(kept);
+    expect(unrelated.element().textContent).toBe(identity);
+    await expect.poll(() => window.scrollY).toBe(scrollY);
+    await expect
+      .element(page.getByRole('button', {name: 'Update preview', exact: true}))
+      .not.toBeInTheDocument();
+    await expectPreviewMode();
+    const count = reads.mock.calls.length;
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS * 4);
+    expect(reads.mock.calls.length).toBe(count);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a selected Preview retains even a removed cell until the reader asks for the saved update',
+  async () => {
+    const {saveAsAgent} = await renderFollowedText(
+      `${writeTypeScriptNotebook([
+        ['first', 'export const first = 1;'],
+        ['second', 'export const second = 2;']
+      ])}\n<!-- cell article -->\n\nSelected prose.\n`
+    );
     await waitForExport('first', 'first', '1');
     await selectMode('Preview');
     const values = page.getByLabelText('Values of cell first', {exact: true});
     await expect.element(values.getByText('1', {exact: true})).toBeVisible();
+    const range = document.createRange();
+    const prose = page.getByText('Selected prose.', {exact: true});
+    await expect.element(prose).toBeVisible();
+    range.selectNodeContents(prose.element());
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    onTestFinished(() => {
+      window.getSelection()?.removeAllRanges();
+    });
+    const selected = window.getSelection()?.toString();
+    expect(selected).toBe('Selected prose.');
+    await saveAsAgent(notebook => ({
+      ...notebook,
+      cells: notebook.cells.filter(cell => cell.name !== 'first')
+    }));
+    const update = page.getByRole('button', {name: 'Update preview', exact: true});
+    await expect.element(update, {timeout: FOLLOW_TIMEOUT_MS}).toBeVisible();
+    await expect.element(values.getByText('1', {exact: true})).toBeVisible();
+    expect(window.getSelection()?.toString()).toBe(selected);
+    window.getSelection()?.removeAllRanges();
+    await userEvent.click(update);
+    await expect.element(values).not.toBeInTheDocument();
+    await expect.element(page.getByLabelText('Values of cell second', {exact: true})).toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a Preview with a run in progress waits for Update preview even after that run settles',
+  async () => {
+    const gate = {shouldHold: false};
+    const held = new Set<MessageEvent>();
+    const hold = (event: MessageEvent): void => {
+      if (!gate.shouldHold) {
+        return;
+      }
+      const kind = event.data?.event?.type;
+      if (kind === 'cell-finished' || kind === 'run-finished') {
+        held.add(event);
+        event.stopImmediatePropagation();
+      }
+    };
+    const release = (): void => {
+      window.removeEventListener('message', hold, true);
+      for (const event of held) {
+        window.dispatchEvent(event);
+      }
+      held.clear();
+    };
+    window.addEventListener('message', hold, true);
+    onTestFinished(release);
+    const {saveAsAgent} = await renderFollowed([['first', 'export const first = 1;']]);
+    await waitForExport('first', 'first', '1');
+    const values = page.getByLabelText('Values of cell first', {exact: true});
+    gate.shouldHold = true;
+    await pressRunAll();
+    await expect.poll(() => held.size, {timeout: LOAD_TIMEOUT_MS}).toBeGreaterThan(0);
+    await selectMode('Preview');
+    await saveAsAgent(notebook => withCellSource(notebook, 'first', 'export const first = 2;'));
+    await expect.element(values.getByText('1', {exact: true})).toBeVisible();
+    release();
+    const update = page.getByRole('button', {name: 'Update preview', exact: true});
+    await expect.element(update, {timeout: FOLLOW_TIMEOUT_MS}).toBeVisible();
+    await expect.element(values.getByText('1', {exact: true})).toBeVisible();
+    await expect.element(update).toBeVisible();
+    await userEvent.click(update);
+    await expect.element(values.getByText('2', {exact: true}), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Preview says once per stale turn that the notebook changed after it, and Update preview brings it up to date',
+  async () => {
+    const {store, saveAsAgent} = await renderFollowed([
+      ['first', 'export const first = 1;'],
+      ['controls', SLIDER_SOURCE]
+    ]);
+    await waitForExport('first', 'first', '1');
+    await selectMode('Preview');
+    const values = page.getByLabelText('Values of cell first', {exact: true});
+    await expect.element(values.getByText('1', {exact: true})).toBeVisible();
+    await nudgeAmount(2);
+    await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     // The live announcer speaks the same words, so the line is found by its button.
     const line = page.getByRole('button', {name: 'Update preview', exact: true});
     await expect.element(line).not.toBeInTheDocument();
@@ -527,6 +668,7 @@ test(
     await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
     expect(countLines()).toBe(1);
     await expect.element(values.getByText('1', {exact: true})).toBeVisible();
+    await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     vi.useRealTimers();
     await userEvent.click(line);
 
@@ -552,6 +694,11 @@ async function selectMode(mode: 'Edit' | 'Preview'): Promise<void> {
       .getByRole('menu', {name: 'More actions', exact: true})
       .getByRole('menuitemradio', {name: mode, exact: true})
   );
+  if (mode === 'Preview') {
+    await expect
+      .element(page.getByRole('list', {name: 'Notebook cells', exact: true}), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
+  }
 }
 
 /** @sideEffect Opens and closes the folded menu to inspect its actual selected mode. */

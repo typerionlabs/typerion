@@ -41,6 +41,41 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('SQL with the checked DuckDB engine', () => {
   test(
+    'preserves every byte through BLOB parameters, lists, table columns and nested results',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const bytes = Uint8Array.from({length: 256}, (_, index) => index);
+      const rows = await runner.run(
+        'select value, $cell.input.value as parameter, $cell.input.values[1] as item, [value] as nested from cell.input',
+        {'cell.input': [{value: bytes}]},
+        {'cell.input.value': bytes, 'cell.input.values': [bytes]},
+        signal
+      );
+      expect([...rows]).toEqual([{value: bytes, parameter: bytes, item: bytes, nested: [bytes]}]);
+      expect(readTableColumns(rows)).toEqual([
+        {name: 'value', type: 'bytes', hasBlank: false},
+        {name: 'parameter', type: 'bytes', hasBlank: false},
+        {name: 'item', type: 'bytes', hasBlank: false},
+        {name: 'nested', type: 'other', hasBlank: false}
+      ]);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
+    'rejects extension commands even after a valid leading query',
+    async () => {
+      await expect(
+        start().run('select 1 as ready; LOAD json', {}, {}, new AbortController().signal)
+      ).rejects.toThrow(
+        "SQL cells can't install or load DuckDB extensions. JSON and CSV reading are built in."
+      );
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
     "says SQL ran out of memory in place of DuckDB's settings, and keeps its other errors",
     async () => {
       const runner = start();
@@ -91,7 +126,7 @@ describe('SQL with the checked DuckDB engine', () => {
       expect(Object.keys(rows)).toEqual(['0']);
       expect(
         (await runner.run("select getvariable('cell.controls.name') as leftover", {}, {}, signal))[0]
-      ).toEqual({leftover: undefined});
+      ).toEqual({leftover: null});
       const next = await runner.run(
         'select count(*) as count from cell.data where count in $cell.controls.counts',
         tables,
@@ -281,7 +316,7 @@ describe('SQL with the checked DuckDB engine', () => {
         {},
         signal
       );
-      expect(retired[0]).toEqual({private_value: undefined});
+      expect(retired[0]).toEqual({private_value: null});
     },
     SQL_TIMEOUT_MS
   );
@@ -331,8 +366,8 @@ describe('SQL with the checked DuckDB engine', () => {
         integer: true,
         fractional: true,
         absent: true,
-        null_in: undefined,
-        null_not_in: undefined
+        null_in: null,
+        null_not_in: null
       });
       const minimum = '-170141183460469231731687303715884105728';
       const maximum = '170141183460469231731687303715884105727';
@@ -999,7 +1034,7 @@ describe('SQL with the checked DuckDB engine', () => {
   );
 
   test(
-    'returns precision-qualified timestamps as dates with schema retained by subsequent SQL',
+    'preserves timestamp instants and their schema through subsequent SQL',
     async () => {
       const runner = start();
       const signal = new AbortController().signal;
@@ -1017,13 +1052,13 @@ describe('SQL with the checked DuckDB engine', () => {
         seconds: new Date('2024-01-01T00:00:00.000Z'),
         millis: new Date('2024-01-01T00:00:00.123Z'),
         nanos: new Date('2024-01-01T00:00:00.123Z'),
-        blank: undefined
+        blank: null
       });
       expect(readTableColumns(rows)).toEqual([
-        {name: 'seconds', type: 'date', hasBlank: false},
-        {name: 'millis', type: 'date', hasBlank: false},
-        {name: 'nanos', type: 'date', hasBlank: false},
-        {name: 'blank', type: 'date', hasBlank: true}
+        {name: 'seconds', type: 'datetime', hasBlank: false},
+        {name: 'millis', type: 'datetime', hasBlank: false},
+        {name: 'nanos', type: 'datetime', hasBlank: false},
+        {name: 'blank', type: 'datetime', hasBlank: true}
       ]);
       expect(
         (
@@ -1304,6 +1339,21 @@ describe('SQL with the checked DuckDB engine', () => {
 
 describe("SQL reading the notebook's files", () => {
   test(
+    'reads JSON from a registered notebook file, without treating it as a URL',
+    async () => {
+      const rows = await start().run(
+        "select name from read_json('data/stars.json')",
+        {},
+        {},
+        new AbortController().signal,
+        createListedFiles()
+      );
+      expect([...rows]).toEqual([{name: 'Vega'}]);
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
     'reads a listed file by either spelling, in place of a table or through read_csv',
     async () => {
       const runner = start();
@@ -1423,6 +1473,7 @@ describe('SQL in a notebook with no files', () => {
 function createListedFiles(): DataFileReader {
   const texts: Readonly<Record<string, string>> = {
     'data/stars.csv': 'name\nVega\n',
+    'data/stars.json': '[{"name":"Vega"}]',
     'data/planets.csv': 'name\nMars\n',
     'data/notes.txt': 'not a table'
   };

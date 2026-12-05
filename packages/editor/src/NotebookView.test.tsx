@@ -5,6 +5,7 @@ import type * as CompilerModule from '@typerionlabs/compiler/browser';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Notebook} from '@typerionlabs/format';
 import type * as RuntimeModule from '@typerionlabs/runtime';
+import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -102,6 +103,33 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
 const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
 
 const UNANSWERED = 'The checker stopped unexpectedly.';
+
+const NOTEBOOK_MESSAGES = [
+  "This run couldn't start. Try again. If it still won't start, reload the page.",
+  'The notebook couldn’t start.',
+  'Loading the type checker…',
+  'Loading the runtime…',
+  'Type-checking…',
+  'No type errors · 12345 ms',
+  '123 type errors · 12345 ms',
+  '123 notices · 12345 ms',
+  '123 errors · 12345 ms',
+  'Fix type errors in 123 cells to run',
+  'Fix errors in 123 cells to run',
+  'Fix values that don’t fit in 123 cells to run',
+  '123 cells import a cell below',
+  'The notebook has type errors. Fix them to run it.',
+  'The notebook has errors. Fix them to run it.',
+  'This notebook stopped running. Reload the page to start it again.',
+  'The notebook couldn’t be checked, so it can’t run: The checker stopped unexpectedly.',
+  'The type checker crashed: The checker stopped unexpectedly while reading this notebook.',
+  'The checker made no progress for 60 seconds.',
+  'The checker stopped unexpectedly.',
+  'The checker was stopped.',
+  'The lock’s CRAN version for "example", "invalid", must be a valid package version.',
+  '`notebook:example`: The lock’s CRAN package "example" has an invalid archive hash.',
+  `The package could not load: https://example.test/${'dependency'.repeat(12)}`
+] as const;
 
 const QUERY_NOTEBOOK = `---
 typerion: 1
@@ -252,9 +280,62 @@ test.each(
       }
     }
     assertCheckRowEdge(status, title, cell);
-    expect(status.parentElement!.getBoundingClientRect().height).toBe(height);
+    expect(status.parentElement!.getBoundingClientRect().height).toBeGreaterThanOrEqual(height);
   }
 );
+
+test.each([390, 360, 320])('notebook messages wrap inside their row at $0 px', async width => {
+  await resizeViewport(width);
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const checked = state.checks[0]!;
+  checked.resolve(successfulCheck(checked.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+  runtime.report({
+    channel: 'typerion-runtime',
+    type: 'cell-failed',
+    runId: 1,
+    name: 'other',
+    durationMs: 1,
+    error: 'The package could not load.'
+  });
+  await expect.element(screen.getByRole('button', {name: 'Try again'})).toBeVisible();
+  const status = screen.container.querySelector<HTMLElement>('[data-draft-cells] p[role="status"]')!;
+  const row = status.parentElement!;
+  const cell = screen.getByRole('article', {name: 'Cell other'}).element();
+  await document.fonts.ready;
+  const before = {row: row.getBoundingClientRect(), cell: cell.getBoundingClientRect()};
+  for (const message of NOTEBOOK_MESSAGES) {
+    runtime.report({channel: 'typerion-runtime', type: 'uncaught', error: message});
+    await expect.element(screen.getByRole('status').filter({hasText: message})).toBeVisible();
+    const text = status.querySelector('[aria-hidden]')!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const box = status.getBoundingClientRect();
+    for (const line of range.getClientRects()) {
+      expect(line.left, message).toBeGreaterThanOrEqual(box.left);
+      expect(line.right, message).toBeLessThanOrEqual(box.right);
+      expect(line.top, message).toBeGreaterThanOrEqual(box.top);
+      expect(line.bottom, message).toBeLessThanOrEqual(box.bottom);
+    }
+    const after = row.getBoundingClientRect();
+    expect(box.bottom, message).toBeLessThanOrEqual(after.bottom);
+    expect(after.bottom, message).toBeLessThanOrEqual(cell.getBoundingClientRect().top);
+    expect(
+      Math.abs(cell.getBoundingClientRect().top - before.cell.top - (after.height - before.row.height)),
+      message
+    ).toBeLessThanOrEqual(1);
+    expect(document.documentElement.scrollWidth, message).toBeLessThanOrEqual(width);
+    expect((await axe.run(row)).violations, message).toEqual([]);
+  }
+});
 
 test("a closed notebook's late check says nothing about the notebook opened after it", async () => {
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});

@@ -4,6 +4,8 @@
  * table stays with the cell, and its display carries the first page.
  */
 
+import {isCalendarDate, isClockTime} from '@typerionlabs/format/temporal';
+
 import {computePageRow} from '#/lib/tableQuery.ts';
 import {computeKeyIndex, computeRowId} from '#/lib/tableRowIds.ts';
 import {
@@ -28,9 +30,6 @@ export type TableRow = Readonly<Record<string, unknown>>;
 
 /** Values whose text is their own. */
 const PLAIN_TYPES: ReadonlySet<string> = new Set(['string', 'number', 'boolean', 'bigint']);
-
-/** What an ISO moment ends with at midnight UTC. */
-const MIDNIGHT_UTC = 'T00:00:00.000Z';
 
 /** Counts every table the runtime makes, so each is told from the cell's earlier ones. */
 const tableCount = {next: 0};
@@ -144,6 +143,9 @@ function formatCell(value: unknown): string | undefined {
   if (value === undefined || value === null) {
     return undefined;
   }
+  if (isClockTime(value)) {
+    return value.__typerionTime;
+  }
   if (value instanceof Date) {
     return formatDate(value);
   }
@@ -163,14 +165,11 @@ function formatJson(value: unknown): string | undefined {
   }
 }
 
-/**
- * A date as its day when it falls at midnight UTC, as a typed date such as `1781-03-13` does, and
- * otherwise as the whole moment.
- */
+/** Calendar dates show their UTC day. Timestamps retain the whole instant, including midnight. */
 function formatDate(value: Date): string {
   if (Number.isNaN(value.getTime())) {
     return 'Invalid Date';
   }
   const moment = value.toISOString();
-  return moment.endsWith(MIDNIGHT_UTC) ? moment.slice(0, -MIDNIGHT_UTC.length) : moment;
+  return isCalendarDate(value) ? moment.slice(0, 10) : moment;
 }

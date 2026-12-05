@@ -8,10 +8,12 @@
 import {BUILTIN_DATA_FILES} from '#/sandbox/builtinData.ts';
 import {parseSpec, useUtcForDays} from '#/sandbox/display/vegaDisplay.ts';
 import {
+  checkVegaFieldHoldsDays,
   readVegaEncoding,
   toVegaCategory as toCategory,
   toVegaNumber as toNumber
 } from '#/sandbox/display/vegaEncoding.ts';
+import type {VegaEncoding} from '#/sandbox/display/vegaEncoding.ts';
 import {loadVegaEmbed, readVegaLite, readVegaViewClass} from '#/sandbox/display/vegaLibrary.ts';
 import type {VegaEmbed} from '#/sandbox/display/vegaLibrary.ts';
 import {CHART_LIBRARY_ORIGIN} from '#/sandboxConfig.ts';
@@ -42,7 +44,8 @@ type SceneNode = {
  * Constants.
  */
 
-const DAY_MS = 86_400_000;
+/** A clock component keeps a time-unit projection distinct from a calendar day. */
+const CLOCK_UNIT_PATTERN = /hours|minutes|seconds/;
 
 /** Vega's scale types that hold categories rather than a continuous extent. */
 const CATEGORY_SCALES: ReadonlySet<string> = new Set(['band', 'point', 'ordinal']);
@@ -218,14 +221,15 @@ function readAxis(
   if (scale === undefined) {
     throw new Error(computeMissingAxis(spec, channel));
   }
-  const encoding = readVegaEncoding(spec, channel);
+  const source = readVegaEncoding(spec, channel);
+  const encoding = source?.definition;
   const title = readAxisTitle(encoding, compiled, scaleName, channel);
   if (CATEGORY_SCALES.has(scale.type)) {
     return channel === 'color'
       ? readCategoryColorAxis(view, scaleNames, title, encoding)
       : readCategoryAxis(scale, channel, title, encoding);
   }
-  return readContinuousAxis(view, scale, channel, title, encoding);
+  return readContinuousAxis(view, scale, channel, title, source);
 }
 
 function readAxisTitle(
@@ -303,12 +307,17 @@ function readContinuousAxis(
   scale: VegaScale,
   channel: 'x' | 'y' | 'color',
   title: string,
-  encoding: Readonly<Record<string, unknown>> | undefined
+  source: VegaEncoding | undefined
 ): ChartPickAxis {
   const domain = scale.domain();
   const extent: readonly [number, number] = [toNumber(domain[0]), toNumber(domain.at(-1))];
+  const encoding = source?.definition;
   if (TIME_SCALES.has(scale.type)) {
-    return {channel, kind: 'time', title, extent, isDays: extent.every(at => at % DAY_MS === 0)};
+    const timeUnit = encoding?.timeUnit;
+    const unit = checkIsRecord(timeUnit) ? timeUnit.unit : timeUnit;
+    const hasClockUnit = typeof unit === 'string' && CLOCK_UNIT_PATTERN.test(unit);
+    const isDays = !hasClockUnit && checkVegaFieldHoldsDays(encoding?.field, source?.rows);
+    return {channel, kind: 'time', title, extent, isDays};
   }
   return readNumberAxis(view, channel, title, extent, encoding);
 }

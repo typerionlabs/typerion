@@ -5,7 +5,12 @@ import type {
   TokenType
 } from '@duckdb/duckdb-wasm';
 import type {ResultColumn} from '@typerionlabs/format';
-import {listSqlTableMentions, SQL_CELL_CATALOG} from '@typerionlabs/format/cells';
+import {
+  describeSqlCapabilityError,
+  findSqlCapabilityProblem,
+  listSqlTableMentions,
+  SQL_CELL_CATALOG
+} from '@typerionlabs/format/cells';
 import type {SqlTableMention} from '@typerionlabs/format/cells';
 import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 import * as v from 'valibot';
@@ -205,6 +210,10 @@ export function createSqlRunner(): SqlRunner {
   };
   return {
     run: (source, tables, parameters, signal, files) => {
+      const capability = findSqlCapabilityProblem(source);
+      if (capability !== undefined) {
+        return Promise.reject(createSqlFailure(capability.message));
+      }
       const values = readValues(parameters);
       const inputs = readValues(tables);
       return enqueue(signal, (opened, generation) => {
@@ -228,14 +237,7 @@ export function createSqlRunner(): SqlRunner {
           })
         ]);
       }).catch((error: unknown) => {
-        const failure = new Error(describeSqlError(error));
-        // SQL owns the location. The asynchronous caller's JavaScript frame points into generated code.
-        Object.defineProperty(failure, 'stack', {
-          value: `${failure.name}: ${failure.message}`,
-          writable: true,
-          configurable: true
-        });
-        throw failure;
+        throw createSqlFailure(describeSqlError(source, error));
       });
     },
     check: (source, tables, signal) =>
@@ -391,10 +393,19 @@ async function materializeInputTable(
   resources.files.add(file);
   await database.registerFileText(file, JSON.stringify(toInputRows(rows, columns)));
   const typed = columns
-    .map(column => `${quoteSqlText(column.name)}: ${quoteSqlText(column.type)}`)
+    .map(
+      column =>
+        `${quoteSqlText(column.name)}: ${quoteSqlText(column.type === 'BLOB' ? 'VARCHAR' : column.type)}`
+    )
+    .join(', ');
+  const selected = columns
+    .map(column => {
+      const name = quoteSql(column.name);
+      return column.type === 'BLOB' ? `from_hex(${name}) as ${name}` : name;
+    })
     .join(', ');
   await connection.query(
-    `create table ${table.qualified} as select * from read_json(${quoteSqlText(file)}, format='array', columns={${typed}})`
+    `create table ${table.qualified} as select ${selected} from read_json(${quoteSqlText(file)}, format='array', columns={${typed}})`
   );
   await database.dropFile(file);
   resources.files.delete(file);
@@ -465,7 +476,7 @@ async function readResult(
   const columnTypes: readonly ResultColumn[] = plans.map(plan => ({
     name: plan.name,
     type: plan.type,
-    hasBlank: rows.some(row => row[plan.name] === undefined)
+    hasBlank: rows.some(row => row[plan.name] === null)
   }));
   return attachTableColumns(rows, columnTypes);
 }
@@ -889,9 +900,23 @@ function untilAborted<Value>(operation: Promise<Value>, signals: readonly AbortS
   });
 }
 
-function describeSqlError(error: unknown): string {
+/** SQL owns the location. The asynchronous caller's JavaScript frame points into generated code. */
+function createSqlFailure(message: string): Error {
+  const failure = new Error(message);
+  Object.defineProperty(failure, 'stack', {
+    value: `${failure.name}: ${failure.message}`,
+    writable: true,
+    configurable: true
+  });
+  return failure;
+}
+
+function describeSqlError(source: string, error: unknown): string {
   const cleaned = cleanSqlError(error);
-  return OUT_OF_MEMORY_PATTERN.test(cleaned) ? OUT_OF_MEMORY_SENTENCE : cleaned;
+  if (OUT_OF_MEMORY_PATTERN.test(cleaned)) {
+    return OUT_OF_MEMORY_SENTENCE;
+  }
+  return describeSqlCapabilityError(source, cleaned) ?? cleaned;
 }
 
 function cleanSqlError(error: unknown): string {

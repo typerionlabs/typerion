@@ -3,6 +3,8 @@
  * `postMessage`.
  */
 
+import {isCalendarDate, isClockTime} from '@typerionlabs/format/temporal';
+
 import {describeOwnedDataError} from '#/sandbox/ownedData.ts';
 
 /*
@@ -110,11 +112,14 @@ function inspectObject(value: object, depth: number, seen: ReadonlySet<object>):
 }
 
 function formatWhole(value: object): string | undefined {
+  if (isClockTime(value)) {
+    return value.__typerionTime;
+  }
   if (value instanceof Error) {
     return `${value.name}: ${value.message}`;
   }
   if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString();
+    return formatDate(value);
   }
   if (value instanceof RegExp) {
     return String(value);
@@ -126,6 +131,14 @@ function formatWhole(value: object): string | undefined {
     return value instanceof Element ? `<${value.tagName.toLowerCase()}>` : `[${value.nodeName}]`;
   }
   return undefined;
+}
+
+function formatDate(value: Date): string {
+  if (Number.isNaN(value.getTime())) {
+    return 'Invalid Date';
+  }
+  const iso = value.toISOString();
+  return isCalendarDate(value) ? iso.slice(0, 10) : iso;
 }
 
 function inspectCollection(value: object, depth: number, seen: ReadonlySet<object>): string | undefined {

@@ -1,3 +1,4 @@
+import {markCalendarDate} from '@typerionlabs/format/temporal';
 import {describe, expect, test} from 'vite-plus/test';
 
 import {signal} from '#/sandbox/signals.ts';
@@ -8,6 +9,12 @@ import {formatTextValue} from '#/sandbox/textFormatting.ts';
  */
 
 describe('formatTextValue', () => {
+  test('interpolates calendar days and clocks without a local timezone', () => {
+    const day = markCalendarDate(new Date('2026-11-03'));
+    expect(formatTextValue(day, 'en-US')).toBe('11/3/2026');
+    expect(formatTextValue({__typerionTime: '23:45:12.123456'})).toBe('23:45:12.123456');
+  });
+
   test('keeps literal prose, empty values and boolean words', () => {
     expect([null, undefined, '', '<b>literal</b>', true, false].map(value => formatTextValue(value))).toEqual(
       ['', '', '', '<b>literal</b>', 'true', 'false']

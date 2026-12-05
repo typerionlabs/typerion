@@ -349,7 +349,7 @@ function readTable(value: unknown): NativeTable {
   }
   const {rows, columnTypes, selection} = parsed.output;
   try {
-    restoreTableColumns({value: rows, columns: new Map([[rows, columnTypes]])});
+    restoreTableColumns({value: rows, columns: new Map([[rows, columnTypes]]), dates: new Map()});
   } catch (error) {
     throw new Error(`R reported invalid table column metadata: ${String(error)}`);
   }

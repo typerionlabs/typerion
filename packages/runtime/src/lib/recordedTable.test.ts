@@ -36,6 +36,19 @@ const QUERY: TableQuery = {
  */
 
 describe('recorded whole tables', () => {
+  test('reads pre-cutover JSON null blanks with the same display and filtering semantics', async () => {
+    const json = JSON.stringify({
+      rowCount: 2,
+      columns: [{name: 'value', align: 'end', texts: [null, '3'], numbers: [null, 3]}]
+    });
+    const recorded = await readRecordedTable(await computeTextSha256(json), json);
+    expect(recorded.readCell(0, 0)).toBeUndefined();
+    expect(recorded.readNumber(0, 0)).toBeUndefined();
+    expect(
+      queryTableData(recorded, {...QUERY, search: '', filters: [], sorting: [], pageSize: 10}).rows
+    ).toEqual([[''], ['3']]);
+  });
+
   test.each<[string, TableQuery]>([
     ['a plain page', {...QUERY, search: '', filters: [], sorting: [], pageSize: 10}],
     ['a search, a range filter and a sort', QUERY],

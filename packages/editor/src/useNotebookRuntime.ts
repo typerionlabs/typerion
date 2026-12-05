@@ -94,12 +94,12 @@ export function useNotebookRuntime(
   const frameRef = useRef<HTMLIFrameElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const runtimeRef = useRef<RuntimeHost | undefined>(undefined);
-  const restart = useRuntimeRestart();
+  const runningRecord = useRunningRecord(initialRun);
+  const {runs} = runningRecord;
+  const restart = useRuntimeRestart(runs);
   const {frameKey, restartRuntime, restartingRef} = restart;
   // Read as a string, so a host that rebuilds its object each render doesn't restart the runtime.
   const packageStoreR = packageStores?.r;
-  const runningRecord = useRunningRecord(initialRun);
-  const {runs} = runningRecord;
   const {recoveryKey, loseFrame, recoverPackage} = useFrameLoss(runtimeRef, runningRecord, restart);
   // Stable, so a table or an inspector's open levels ask again only when their inputs change, including
   // after the runtime is replaced.
@@ -206,7 +206,7 @@ export function useNotebookRuntime(
     );
   }, [sandboxOrigin, separation, frameKey, presentation, activation]);
 
-  useRuntimeClock(runs, runtimeRef, cellsOnScreen, frameKey);
+  useRuntimeClock(runs, runtimeRef, cellsOnScreen, frameKey, activation);
 
   const onStopCell: ReaderRuntime['onStopCell'] = cellName => {
     runs.update(current => askToStop(current, cellName));
@@ -242,7 +242,7 @@ export function useNotebookRuntime(
  */
 
 /** @sideEffect Replaces frames and settles pending restarts on connection or unmount. */
-function useRuntimeRestart(): RuntimeRestart {
+function useRuntimeRestart(runs: RunStore): RuntimeRestart {
   const [frameKey, setFrameKey] = useState(0);
   const restartingRef = useRef<PendingRuntime | undefined>(undefined);
   useEffect(
@@ -265,6 +265,7 @@ function useRuntimeRestart(): RuntimeRestart {
       throw new Error('A runtime restart promise did not provide its resolver.');
     }
     restartingRef.current = {promise, resolve: completion.resolve};
+    runs.update(current => ({...current, uncaught: undefined}));
     setFrameKey(current => current + 1);
     return promise;
   };
@@ -317,16 +318,17 @@ function useRuntimeClock(
   runs: RunStore,
   runtimeRef: RefObject<RuntimeHost | undefined>,
   cellsOnScreen: ReadonlySet<string> | undefined,
-  frameKey: number
+  frameKey: number,
+  activation: 'automatic' | 'held'
 ): void {
   const isTicking = useRunValue(runs, run => checkIsClockPlaying(run, cellsOnScreen));
   useEffect(() => {
     const runtime = runtimeRef.current;
-    if (!isTicking || runtime === undefined) {
+    if (activation === 'held' || !isTicking || runtime === undefined) {
       return undefined;
     }
     return startTicking(runtime);
-  }, [isTicking, frameKey, runtimeRef]);
+  }, [activation, isTicking, frameKey, runtimeRef]);
 }
 
 /** @sideEffect Refuses redraws completed by a runtime that has since been replaced. */

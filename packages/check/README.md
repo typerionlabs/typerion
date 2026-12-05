@@ -77,6 +77,11 @@ The checker uses the editor's TypeScript and Python checkers, R's parser and KaT
 It runs no cell and sends nothing to Typerion. It cannot catch a runtime exception or prove that a
 chart draws correctly.
 
+SQL checks flag extension commands and Parquet scans before execution.
+The bundled DuckDB engine identifies unavailable extension functions using constant-only catalog
+probes, never authored expressions or file readers. JSON and CSV reading remain available, including
+registered notebook files. Other SQL syntax, binding and runtime errors still need the editor or a run.
+
 - Bundled constants and library notebook imports are checked. Imports outside the bundled library
   print a notice such as `Not checked: imports typerion:examples/missing.` Their imported values
   remain untyped.
@@ -144,23 +149,26 @@ Remove private data before sharing the file.
 Apache-2.0 for this package's own code. See `LICENSE` and `NOTICE` in the package.
 Bundled components retain their licenses:
 
-| Component                                       | License                                        | License and attribution shipped in the package                                                                                 |
-| ----------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| tsrs checker and SDK                            | Apache-2.0                                     | `dist/vendor/tsrs/LICENSE` and `dist/vendor/tsrs/NOTICE`                                                                       |
-| ty SDK and Wasm                                 | MIT                                            | `dist/vendor/ty/LICENSE`, including incorporated-source notices. `COMMIT` and `SOURCE` in the same folder identify the source. |
-| pandas-stubs and NumPy type/source declarations | BSD-3-Clause and permissive component licenses | `dist/vendor/python-types/LICENSES` and `dist/vendor/python-types/SOURCE`                                                      |
-| JavaScript dependencies listed below            | MIT, BSD-2-Clause, BSD-3-Clause, ISC           | Full license texts in `dist/THIRD_PARTY_NOTICES.md`                                                                            |
-| HYG 4.0 star data in `typerion:examples/stars`  | CC BY-SA 4.0                                   | Attribution and license link in `dist/THIRD_PARTY_NOTICES.md`                                                                  |
+| Component                                       | License                                                | License and attribution shipped in the package                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| tsrs checker and SDK                            | Apache-2.0                                             | `dist/vendor/tsrs/LICENSE` and `dist/vendor/tsrs/NOTICE`                                                                       |
+| ty SDK and Wasm                                 | MIT                                                    | `dist/vendor/ty/LICENSE`, including incorporated-source notices. `COMMIT` and `SOURCE` in the same folder identify the source. |
+| pandas-stubs and NumPy type/source declarations | BSD-3-Clause and permissive component licenses         | `dist/vendor/python-types/LICENSES` and `dist/vendor/python-types/SOURCE`                                                      |
+| DuckDB Wasm engine                              | MIT and permissive component licenses                  | Full engine and component notices in `dist/THIRD_PARTY_NOTICES.md`                                                             |
+| JavaScript dependencies listed below            | MIT, Apache-2.0, 0BSD, BSD-2-Clause, BSD-3-Clause, ISC | Full license texts in `dist/THIRD_PARTY_NOTICES.md`                                                                            |
+| HYG 4.0 star data in `typerion:examples/stars`  | CC BY-SA 4.0                                           | Attribution and license link in `dist/THIRD_PARTY_NOTICES.md`                                                                  |
 
 There are no external production package dependencies. The JavaScript bundle includes these npm
 packages, checked against their manifests and shipped license texts:
 
-| License      | Bundled npm packages                                                                                                                                                                                                                                                                                                         |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MIT          | `@lezer/common@1.5.5`, `@lezer/highlight@1.2.5`, `@lezer/javascript@1.5.6`, `@lezer/lr@1.4.12`, `@lezer/python@1.1.19`, `acorn@8.19.0`, `es-module-lexer@3.0.4`, `fflate@0.8.3`, `katex@0.19.1`, `ky@2.2.0`, `linkify-it@6.1.0`, `markdown-it@15.0.3`, `mdurl@2.1.0`, `punycode.js@2.3.1`, `uc.micro@3.0.0`, `valibot@1.5.0` |
-| BSD-2-Clause | `entities@8.1.0`                                                                                                                                                                                                                                                                                                             |
-| BSD-3-Clause | `smol-toml@1.9.1`                                                                                                                                                                                                                                                                                                            |
-| ISC          | `yaml@2.9.1`                                                                                                                                                                                                                                                                                                                 |
+| License      | Bundled npm packages                                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MIT          | `@duckdb/duckdb-wasm@1.32.0`, `@lezer/common@1.5.5`, `@lezer/highlight@1.2.5`, `@lezer/javascript@1.5.6`, `@lezer/lr@1.4.12`, `@lezer/python@1.1.19`, `acorn@8.19.0`, `es-module-lexer@3.0.4`, `fflate@0.8.3`, `katex@0.19.1`, `ky@2.2.0`, `linkify-it@6.1.0`, `markdown-it@15.0.3`, `mdurl@2.1.0`, `punycode.js@2.3.1`, `uc.micro@3.0.0`, `valibot@1.5.0` |
+| BSD-2-Clause | `entities@8.1.0`                                                                                                                                                                                                                                                                                                                                           |
+| BSD-3-Clause | `smol-toml@1.9.1`                                                                                                                                                                                                                                                                                                                                          |
+| ISC          | `yaml@2.9.1`                                                                                                                                                                                                                                                                                                                                               |
+| Apache-2.0   | `apache-arrow@17.0.0`, `flatbuffers@24.12.23`                                                                                                                                                                                                                                                                                                              |
+| 0BSD         | `tslib@2.9.1`                                                                                                                                                                                                                                                                                                                                              |
 
 No GPL code is bundled. webR, which parses R cells, is GPL-3. It downloads separately into your
 cache, as described under Network and cache.

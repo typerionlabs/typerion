@@ -366,8 +366,7 @@ const LIBRARY_GLOBAL_PREFIX = '__';
 const MAX_SELF_RERUNS = 100;
 
 /** What the page shows when the runtime can't read its host, which a schema's own words never reach. */
-const VERSION_MISMATCH =
-  "This page and its runtime are from different versions, so cells can't run. Reload the page.";
+const RUN_REJECTED = "This run couldn't start. Try again. If it still won't start, reload the page.";
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const NO_R_INPUT_ORIGINS: readonly string[] = [];
@@ -1480,7 +1479,7 @@ function reportUnreadable(data: unknown, reason: string): void {
     return;
   }
   unreadableHost.isReported = true;
-  postToHost({type: 'uncaught', error: VERSION_MISMATCH, cause: 'unreadable-host-message'});
+  postToHost({type: 'uncaught', error: RUN_REJECTED, cause: 'unreadable-host-message'});
 }
 
 /** @sideEffect Orders admission and reports failures without waiting for unrelated bodies. */

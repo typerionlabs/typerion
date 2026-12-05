@@ -2,12 +2,14 @@ import type {ResultColumn, ResultColumnType} from '@typerionlabs/format';
 import {
   blankSqlStringsAndComments,
   computeSqlTableName,
+  findSqlCapabilityProblem,
   listSqlParameterMentions,
   listSqlTableMentions,
   SQL_CELL_CATALOG
 } from '@typerionlabs/format/cells';
 import type {SqlParameterMention} from '@typerionlabs/format/cells';
 import {isDataCell, isQueryCell} from '@typerionlabs/format/languages';
+import {CALENDAR_DATE_TYPE, CLOCK_TIME_TYPE} from '@typerionlabs/format/temporal';
 
 import {describeUnsharedName} from '#/shareHints.ts';
 import type {SourceProblem} from '#/types/compile.ts';
@@ -66,7 +68,10 @@ const TS_TYPE_BY_COLUMN_TYPE: Readonly<Record<ResultColumnType, string>> = {
   number: 'number',
   text: 'string',
   boolean: 'boolean',
-  date: 'Date',
+  date: CALENDAR_DATE_TYPE,
+  datetime: 'Date',
+  time: CLOCK_TIME_TYPE,
+  bytes: 'Uint8Array',
   other: 'unknown'
 };
 
@@ -316,7 +321,10 @@ export function computeSqlTableProblems(
     };
     return [describe(spans[message.at], message.text)];
   });
-  return [...tables, ...parameters];
+  const capability = findSqlCapabilityProblem(source);
+  const capabilities =
+    capability === undefined ? [] : [{...describe(capability, capability.message), code: 'sql-capability'}];
+  return [...capabilities, ...tables, ...parameters];
 }
 
 /*
@@ -452,7 +460,7 @@ function computeRowType(columns: readonly ResultColumn[] | undefined): string {
   }
   const fields = columns.map(column => {
     const key = IDENTIFIER_PATTERN.test(column.name) ? column.name : JSON.stringify(column.name);
-    const blank = column.hasBlank ? ' | undefined' : '';
+    const blank = column.hasBlank ? ' | null' : '';
     return `readonly ${key}: ${TS_TYPE_BY_COLUMN_TYPE[column.type]}${blank}`;
   });
   return `{${fields.join('; ')}}`;

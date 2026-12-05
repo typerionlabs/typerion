@@ -63,6 +63,18 @@ describe('computeThirdPartyNotices', () => {
       "bare@0.1.0 ships no licence text, so the bundle can't credit it."
     );
   });
+
+  it('credits a supplied upstream licence only for its pinned version', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-notices-'));
+    const dir = writePackage(root, 'native', {name: 'native', version: '1.0.0', license: 'MIT'});
+    const modules = [`${dir}/index.js`];
+    expect(computeThirdPartyNotices(modules, {'native@1.0.0': 'Upstream MIT text.'})).toContain(
+      '## native@1.0.0 (MIT)\n\n```text\nUpstream MIT text.\n```'
+    );
+    expect(() => computeThirdPartyNotices(modules, {'native@2.0.0': 'Other text.'})).toThrow(
+      "native@1.0.0 ships no licence text, so the bundle can't credit it."
+    );
+  });
 });
 
 /*

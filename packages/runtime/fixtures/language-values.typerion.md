@@ -58,7 +58,7 @@ export const rows = input.map(row => ({
   label: row.label,
   amount: row.amount * 2,
   ok: !row.ok,
-  missing: row.missing === null || row.missing === undefined
+  missing: row.missing === null
 }));
 ```
 
@@ -83,7 +83,7 @@ export const rows = input.map(row => ({
   label: row.label,
   amount: row.amount * 2,
   ok: !row.ok,
-  missing: row.missing === null || row.missing === undefined
+  missing: row.missing === null
 }));
 ```
 
@@ -108,7 +108,7 @@ export const rows = input.map(row => ({
   label: row.label,
   amount: row.amount * 2,
   ok: !row.ok,
-  missing: row.missing === null || row.missing === undefined
+  missing: row.missing === null
 }));
 ```
 

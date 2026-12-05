@@ -24,10 +24,11 @@ empty <- frame$payload[[1]]
 filled <- frame$payload[[2]]
 stopifnot(is.data.frame(empty), nrow(empty) == 0,
           identical(names(empty), c('day', 'n')),
-          inherits(empty$day, 'POSIXct'), is.numeric(empty$n),
+          inherits(empty$day, 'Date'), is.numeric(empty$n),
           is.data.frame(filled), nrow(filled) == 1,
           identical(names(filled), c('day', 'n')), filled$n == 7,
-          format(filled$day, tz = 'UTC', format = '%Y-%m-%d') == '2026-11-06')
+          inherits(filled$day, 'Date'),
+          format(filled$day, format = '%Y-%m-%d') == '2026-11-06')
 #' @export
 answer <- 42
 ```

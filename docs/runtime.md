@@ -14,6 +14,58 @@ or R's imported namespace origins. Host messages and saved recordings retain the
 `python`, `r`, `sql` and `typescript` identities. Captured notebook cells use the complete
 `CAPTURED_LANGUAGES` table to restore the same run inputs as root cells.
 
+## Missing data
+
+Present-but-missing data crosses as `null`: SQL `NULL`, data-cell blanks, Python `None` and R `NA`.
+Generated nullable TypeScript columns use `T | null`. Optional values remain `undefined`.
+Blank checkboxes retain their unchecked (`false`) behavior.
+
+Whole-table records store missing display text as JSON `null`. Readers retain the internal
+`undefined` display sentinel, so old table records still read and filter correctly.
+Old chart JSON has already lost keys whose values were `undefined`. Readers show that captured
+spec unchanged. Rebuild records to capture the retained `null` keys.
+
+Existing notebooks must replace strict `undefined` checks for SQL or data fields with `null`.
+Destructuring defaults no longer replace those fields, and JSON retains their keys. `??` handles
+both missing data and absent optional values. Missing rows and unmade selections remain optional.
+
+## Calendar days, timestamps and clocks
+
+Calendar days from SQL, date-only data fields, Python `date`, R `Date` and date controls use a
+JavaScript `Date` at UTC midnight with a non-enumerable `__typerionCalendarDate` marker.
+Worker transfers carry that marker in the existing table-metadata sidecar. A midnight timestamp
+remains a timestamp. Python receives `datetime.date`, R receives `Date`, and SQL binds `DATE`.
+SQL lists and structs retain their nested temporal kinds without interpreting ordinary text.
+
+Tables, text interpolation and default chart day axes format calendar days in UTC. Explicitly authored
+local chart scales and JavaScript local getters still follow their requested timezone. Calendar-day
+chart data is serialized as `YYYY-MM-DD`; ordinary `JSON.stringify(date)` retains JavaScript's ISO
+timestamp behavior.
+
+Naive timestamps mean UTC at the boundary. Zoned timestamps retain their instant, not their source
+zone, and become aware UTC Python `datetime`, R UTC `POSIXct` and JavaScript `Date`. Crossings through
+JavaScript discard precision finer than a millisecond. Data fields containing a zoned date-time use
+timestamp column metadata rather than calendar-day metadata.
+Calendar days and timestamps in one data column are an error. Separate them into columns so a native
+table cannot silently promote a calendar day to a timestamp.
+
+Vega picks use the source field's calendar kind, not whether the scale ends happen to fall at midnight.
+Clock components in an authored time unit remain times. Python pick ranges expose calendar days as
+`date` and timestamps as aware UTC `datetime`, including midnight timestamps.
+
+Clock times retain their textual precision in `{__typerionTime: string}`, Python `datetime.time` and
+SQL `TIME`. R receives text because base R has no time-of-day value. Clock-only values have no date
+attached.
+
+Aware Python clocks keep their numeric offset through TypeScript and back into Python. R keeps the
+same text. SQL `TIME WITH TIME ZONE` currently returns text with its offset, while binding an aware
+clock as SQL `TIME` drops the offset. These are separate limitations, not a timezone conversion.
+
+Old chart records retain their captured JSON, including midnight ISO timestamps without calendar
+identity. A reader cannot infer whether those represented days or instants, or restore omitted keys.
+Rebuild affected library records with `bun run records:write <names>` against the current app.
+Old table records retain their already-formatted text and missing-display sentinels.
+
 ## Sandbox origins and credentials
 
 Sandbox and shared runtime-files responses send `Origin-Agent-Cluster: ?1`. This opts browsers such
@@ -23,6 +75,23 @@ separate process. It does not enable cross-origin isolation or change the conten
 Python chart-font fetches and the runtime's module-worker loads omit credentials. Author fetches
 keep their own credential options. Browser-managed frame, script and CSS-font loads can still carry
 eligible cookies. The local sandbox servers neither inspect cookies nor set them.
+
+## Rejected run requests
+
+A rejected parent message says “This run couldn't start. Try again. If it still won't start, reload
+the page.” The editor shows this in its notebook status line above the cells. The reader shows its existing
+notebook notice before Sources. Cells awaiting that request become Failed and keep their previous
+results. Changed recorded results stop showing a pending cue too. The schema's rejection reason stays
+in the developer console, not in the reader-facing message. CLI events retain the runtime's error.
+
+The page and runtime exchange no build or protocol identifier, so a schema rejection cannot establish
+that they are different versions.
+
+The editor's **Try again** replaces the sandbox frame, restores current controls and table picks,
+and runs the current notebook without reloading the page. This can recover from a one-off malformed
+message or a frame-local failure. It cannot repair a deterministic invalid host request or replace
+page JavaScript from an older build. The old notice clears as soon as retry starts. A rejected retry
+shows it again.
 
 ## View browser globals
 
@@ -104,12 +173,10 @@ A control change made while a record is showing stays visible and reaches the ce
 live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks
 its axes can hold.
 
-A complete recorded Python or SQL reader keeps its engines stopped until control intent. A
-self-updating custom view declares `data-autoplay` on its HTML element bearing `data-view`. When that
-view enters the viewport, the reader starts its live runtimes without waiting for a control. Reduced
-motion keeps the saved picture until intent. The marker starts no animation itself: the cell still
-owns its loop, reduced-motion response and visibility handling. Offscreen marked views do not trigger
-startup. TypeScript-only readers retain their existing demand-driven startup.
+A complete recorded Python or SQL reader keeps its engines stopped until control intent.
+TypeScript-only readers retain their existing demand-driven startup.
+Clock ticking also observes admission: a recorded Play press can precede runtime creation, so admission
+must start its ticks even when the control already says it is playing.
 
 Recorded exports are bounded inspector previews, not runtime inputs. Arrays and objects can be
 truncated, and table records retain formatted display values rather than the original export types.

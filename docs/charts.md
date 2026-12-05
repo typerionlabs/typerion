@@ -33,8 +33,10 @@ its legend from the same pick after each plot, including layout and theme change
 
 Vega-Lite charts with inline or top-level named data have **Show data** below the figure. The
 table uses the same search, filters, sorting and pages as other notebook tables, without fetching
-remote chart data. Point-pick charts also offer **Picked only**. Chart gestures turn that view on
-unless you turned it off. Unchecking a table row keeps it in the current view.
+remote chart data. Pick-many charts also offer a picked-row tally and **Picked only**. Chart gestures
+turn that view on unless you turned it off. Unchecking a table row keeps it in the current view.
+Pick-one tables show their selection through the row's radio and highlight, without a tally or
+**Picked only**.
 Table picks use the chart's existing control and re-run its consumers, while changing the table's
 view does not change the pick. Closing the table resets its search, filters, sorting and page.
 Row controls keep keyboard focus while the table refreshes their pick state.
