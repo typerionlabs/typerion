@@ -42,10 +42,21 @@ checks <- c(
 texts <- c(cell.given::point$label, paste(names(cell.given::odd), collapse = "|"))
 #' @export
 framed <- c(names(cell.given::table), nrow(cell.given::table), class(cell.given::table$mixed))
+stopifnot(
+  inherits(cell.given::when, "POSIXct"),
+  format(cell.given::when, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC") == "2026-11-06T12:00:00Z",
+  is.numeric(cell.given::big), cell.given::big == 2^64,
+  is.data.frame(cell.given::rows), all(checks),
+  identical(texts, c("say \"hi\"\n`there`", "if|...|a b|back`tick")),
+  identical(framed, c("row.names", "mixed", "", "2", "list")),
+  cell.given::deep$a$b$c$d$e == 1
+)
 #' @export
 deepest <- cell.given::deep$a$b$c$d$e
 #' @export
 frame <- data.frame(day = as.Date("2026-11-06"), level = factor("high"), n = 2L)
+#' @export
+moment <- as.POSIXct("2026-11-06 12:00:00", tz = "UTC")
 #' @export
 named <- c(a = 1, b = 2)
 #' @export
@@ -65,16 +76,43 @@ model <- lm(mpg ~ wt, mtcars)
 tripled <- cell.seen::triple(3)
 #' @export
 slope <- round(unname(coef(cell.seen::model))[2], 2)
+stopifnot(tripled == 9, slope == -5.34)
 ```
 
 ```ts {#back}
-import {frame, missing, named, nested, nothing} from 'cell:seen';
-
+import {frame, missing, moment, named, nested, nothing} from 'cell:seen';
 const [row] = frame as {day: Date; level: string; n: number}[];
-export const dayText = row.day.toISOString();
-export const level = row.level;
-export const sum = (named as {a: number; b: number}).a + (named as {a: number; b: number}).b;
-export const nestedText = JSON.stringify(nested);
-export const isNull = nothing === null;
-export const missingText = JSON.stringify(missing);
+const namedValues = named as {a: number; b: number};
+
+if (!(row.day instanceof Date) || row.day.toISOString() !== '2026-11-06T00:00:00.000Z') {
+  throw new Error('Wrong day');
+}
+if (!(moment instanceof Date) || moment.toISOString() !== '2026-11-06T12:00:00.000Z') {
+  throw new Error('Wrong instant');
+}
+if (
+  row.level !== 'high' ||
+  row.n !== 2 ||
+  namedValues.a !== 1 ||
+  namedValues.b !== 2 ||
+  Object.keys(namedValues).length !== 2 ||
+  JSON.stringify(nested) !== '[1,"two",{"three":3}]' ||
+  nothing !== null ||
+  JSON.stringify(missing) !== '[1,null]'
+) {
+  throw new Error('Wrong R values');
+}
+export {frame, missing, moment, nothing};
+```
+
+```r {#roundtrip}
+frame <- cell.back::frame
+stopifnot(
+  is.data.frame(frame), identical(class(frame$day), "Date"),
+  identical(as.character(frame$day), "2026-11-06"),
+  inherits(cell.back::moment, "POSIXct"),
+  format(cell.back::moment, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC") == "2026-11-06T12:00:00Z",
+  identical(frame$level, "high"), frame$n == 2,
+  is.null(cell.back::nothing), cell.back::missing[1] == 1, is.na(cell.back::missing[2])
+)
 ```

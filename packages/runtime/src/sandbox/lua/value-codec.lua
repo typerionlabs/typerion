@@ -50,8 +50,7 @@ function M.encode(value)
       return
     end
     if kind == 'string' then
-      if not utf8.len(v) then fail(path,'invalid UTF-8 text','use value.bytes(s) for binary data') end
-      sized('s',v); return
+      sized(utf8.len(v) and 's' or 'b',v); return
     end
     if kind ~= 'table' then fail(path,'Value cannot cross languages: ' .. kind,'keep it Lua-only; export plain data instead') end
     if holding[v] then fail(path,'Value cannot cross languages: cyclic table','export an acyclic snapshot') end

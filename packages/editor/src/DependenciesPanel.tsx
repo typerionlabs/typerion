@@ -40,7 +40,8 @@ const CHANGED_PIN_REFUSAL = "This notebook couldn't take the changed pin. Reopen
 const SOURCE_LABELS = {
   npm: 'npm',
   pypi: 'PyPI',
-  cran: 'CRAN, built for webR'
+  cran: 'CRAN, built for webR',
+  luarocks: 'LuaRocks'
 };
 /** What stands where a package's version would, for a node the library holds. */
 const NODE_ORIGIN_LABELS = {notebook: 'From the library', constants: 'Comes with Typerion'} as const;
@@ -56,7 +57,8 @@ const NEW_TAB = '_blank';
 const SECTIONS = [
   {title: 'TypeScript', source: 'npm', sources: ['npm'], language: undefined},
   {title: 'Python', source: 'pypi', sources: ['pypi', 'python'], language: 'py'},
-  {title: 'R', source: 'cran', sources: ['cran'], language: 'r'}
+  {title: 'R', source: 'cran', sources: ['cran'], language: 'r'},
+  {title: 'Lua', source: 'luarocks', sources: ['luarocks'], language: 'lua'}
 ] as const;
 
 /*
@@ -635,7 +637,7 @@ function readVersionChoice(row: PackageRow): Pick<VersionChooserProps, 'source' 
   if (row.origin !== 'authored' || row.version === undefined) {
     return undefined;
   }
-  if (row.source !== 'npm' && row.source !== 'pypi') {
+  if (row.source !== 'npm' && row.source !== 'pypi' && row.source !== 'luarocks') {
     return undefined;
   }
   return {source: row.source, pinned: row.version};

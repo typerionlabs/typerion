@@ -153,6 +153,22 @@ describe('Lua lane', () => {
     );
   });
 
+  test('preserves the control name and rejected value in an uncaught host refusal', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'invalid-clock',
+        language: 'lua',
+        source: 'require("typerion.input").datetime({value="not-a-clock",timeZone="UTC"})'
+      }
+    ]);
+    const failure = runtime.messages
+      .filter(message => message.type === 'cell-failed')
+      .find(message => message.name === 'invalid-clock');
+    expect(failure?.error).toContain('datetime');
+    expect(failure?.error).toContain('not-a-clock');
+  });
+
   test('keeps control IDs after a caught refusal and distinguishes absent and empty labels', async () => {
     const runtime = startRuntime();
     await runAndWait(runtime, [

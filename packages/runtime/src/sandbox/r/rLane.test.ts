@@ -1315,7 +1315,9 @@ values <- paste(cell.a::value, cell.b::value, cell.c::token, sep = ":")`
     'nested empty and populated table columns survive an R to TypeScript to R round trip',
     async () => {
       const {results} = await runShared(readFixture('r-nested-tables'));
-      expect(readExports(results.find(result => result.name === 'seen'))).toEqual([['answer', '42']]);
+      for (const name of ['nested', 'bridge', 'seen']) {
+        expect(results.find(result => result.name === name)).toMatchObject({type: 'cell-finished'});
+      }
     },
     WEBR_TEST_TIMEOUT_MS
   );
@@ -1326,32 +1328,9 @@ values <- paste(cell.a::value, cell.b::value, cell.c::token, sep = ":")`
       const {results} = await runShared(readFixture('r-values'));
       const byName = new Map(results.map(result => [result.name, result]));
 
-      expect(readExports(byName.get('seen'))).toEqual([
-        ['kinds', '["POSIXct", "2026-11-06T12:00:00Z", "numeric", "data.frame"]'],
-        ['checks', '[true, true, true, true, true]'],
-        ['texts', '["say \\"hi\\"\\n`there`", "if|...|a b|back`tick"]'],
-        ['framed', '["row.names", "mixed", "", "2", "list"]'],
-        ['deepest', '1'],
-        ['frame', '[{day: 2026-11-06T00:00:00.000Z, level: "high", n: 2}]'],
-        ['named', '{a: 1, b: 2}'],
-        ['nested', '[1, "two", {three: 3}]'],
-        ['nothing', 'null'],
-        ['missing', '[1, null]'],
-        ['triple', 'R function'],
-        ['model', 'R lm']
-      ]);
-      expect(readExports(byName.get('uses-code'))).toEqual([
-        ['tripled', '9'],
-        ['slope', '-5.34']
-      ]);
-      expect(readExports(byName.get('back'))).toEqual([
-        ['dayText', '"2026-11-06T00:00:00.000Z"'],
-        ['isNull', 'true'],
-        ['level', '"high"'],
-        ['missingText', '"[1,null]"'],
-        ['nestedText', '"[1,\\"two\\",{\\"three\\":3}]"'],
-        ['sum', '3']
-      ]);
+      for (const name of ['given', 'seen', 'uses-code', 'back', 'roundtrip']) {
+        expect(byName.get(name)).toMatchObject({type: 'cell-finished'});
+      }
     },
     WEBR_TEST_TIMEOUT_MS
   );

@@ -133,3 +133,75 @@ __all__ = ['passed']`
   },
   NATIVE_TIMEOUT_MS
 );
+
+test(
+  'exports declared missing columns and helper-free Lua rows to each other language',
+  async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'lua-origin',
+        language: 'lua',
+        source: `local value = require("typerion.value")
+return {
+  rows=value.rows({{x=1}, {x=2}}, {
+    {name="x", type="number", hasBlank=false},
+    {name="y", type="text", hasBlank=true}
+  }),
+  plain={{x=1, ok=true}, {ok=false, x=2}},
+  text="π",
+  binary=string.char(0, 255, 128)
+}`
+      },
+      {
+        name: 'ts-reader',
+        javascript: `import {rows, plain, text, binary} from 'cell:lua-origin';
+export const passed = rows.every(row => Object.hasOwn(row, 'y') && row.y === null)
+  && plain[0].ok === true && plain[1].ok === false && text === 'π'
+  && binary instanceof Uint8Array && binary[1] === 255;`
+      },
+      {
+        name: 'py-reader',
+        language: 'python',
+        source: `from cell.lua_origin import rows, plain, text, binary
+assert all('y' in row and row['y'] is None for row in rows)
+assert plain[0]['ok'] is True and plain[1]['ok'] is False
+assert text == 'π' and bytes(binary) == bytes([0, 255, 128])
+passed = True
+__all__ = ['passed']`
+      },
+      {
+        name: 'r-reader',
+        language: 'r',
+        source: `stopifnot(is.data.frame(cell.lua_origin::rows))
+stopifnot(all(is.na(cell.lua_origin::rows$y)))
+stopifnot(is.data.frame(cell.lua_origin::plain))
+stopifnot(identical(cell.lua_origin::plain$ok, c(TRUE, FALSE)))
+#' @export
+passed <- TRUE`
+      },
+      {
+        name: 'sql-reader',
+        language: 'sql',
+        javascript: `import {query} from 'typerion:sql';
+import {rows as input} from 'cell:lua-origin';
+export const rows = await query("select x, y is null as missing from cell.lua_origin.rows order by x", {'cell.lua_origin.rows': input});`
+      },
+      {
+        name: 'sql-verifier',
+        javascript: `import {rows} from 'cell:sql-reader';
+export const passed = rows.length === 2 && rows.every(row => row.missing === true);`
+      }
+    ]);
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-failed' || message.type === 'cell-skipped')
+    ).toEqual([]);
+    for (const cell of ['ts-reader', 'py-reader', 'r-reader', 'sql-verifier']) {
+      expect(
+        runtime.messages.flatMap(message => readExport(message, cell, 'passed') ?? []),
+        cell
+      ).toEqual(['true']);
+    }
+  },
+  NATIVE_TIMEOUT_MS
+);

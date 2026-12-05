@@ -64,22 +64,26 @@ Read cells with `require("cell.name")`, displays with `require("typerion.view")`
 `require("typerion.input")`, and exceptional value helpers with `require("typerion.value")`.
 The wasmoon 1.16.0 runtime and EmmyLua 0.25.1 checker load only for notebooks with Lua cells.
 Ordinary rows, numbers, strings and tables need no value helper.
+An array of records with the same keys is a table without a helper.
+Lua strings have a `string | Uint8Array` shared type because encoding selects text or bytes at run time.
+Lua's general `number` and `integer` types share as `number | bigint`; known floats and safe integer literals stay `number`.
+Dates and column schemas received from another language survive a return without a helper.
 
-| Value                 | Crossing rule                                                                                                                                                                            |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Empty table           | `{}` is a record; `value.array()` or `__jsontype = "array"` marks an empty array.                                                                                                        |
-| Missing record fields | Incoming missing values read as plain `nil`; a nil record field leaves as an absent key, whose TypeScript lookup is `undefined` like any absent optional property.                       |
-| Missing table cells   | A row lacking a declared column retains a missing cell on export: `null`, `None`, `NA` or `NULL` in the receiving language.                                                              |
-| Missing array slots   | Only array slots use `require("typerion.value").null`; the codec restores missing values without shifting or losing slots.                                                               |
-| Integers              | Native signed 64-bit integers become JavaScript numbers when safe and `bigint` otherwise; wider input integers fail with a decimal-text remedy.                                          |
-| Floats                | Binary64 preserves `-0`, NaN and infinities; unsafe integral JavaScript numbers remain floats rather than being cast to Lua integers.                                                    |
-| Array holes           | Internal `nil` slots become null; marked `table.pack` arrays retain trailing slots through `n`.                                                                                          |
-| Text and binary       | Valid UTF-8 stays exact, including NUL and non-BMP text; invalid UTF-8 or unpaired UTF-16 surrogates fail, and `value.bytes` explicitly carries binary.                                  |
-| Dates                 | `value.date` states epoch milliseconds; invalid or out-of-range dates become null, and JavaScript Date truncates sub-millisecond precision.                                              |
-| Schema-tagged rows    | `value.rows` retains column metadata, including empty rows, while rows remain ordinary iterable arrays.                                                                                  |
-| Other collections     | Numeric typed arrays project to arrays, sets to arrays, and maps to text-keyed records; constructor identity is not preserved and colliding projected keys fail.                         |
-| Owned files           | Uploaded files expose `name`, `size`, `type` and a worker-local `path` for `io.open`; returning the value restores the owned File, not a record that resembles one.                      |
-| Unsupported values    | Functions stay Lua-only; custom objects, cycles, symbol/non-enumerable record keys, extra array properties and mixed array/record keys fail with the value path and a plain-data remedy. |
+| Value                 | Crossing rule                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Empty table           | `{}` is a record; `setmetatable({}, {__jsontype = "array"})` marks an empty array without a value helper.                                                                                         |
+| Missing record fields | Incoming missing values read as plain `nil`; a nil record field leaves as an absent key, whose TypeScript lookup is `undefined` like any absent optional property.                                |
+| Missing table cells   | A row lacking a declared column retains a missing cell on export: `null`, `None`, `NA` or `NULL` in the receiving language.                                                                       |
+| Missing array slots   | Only array slots use `require("typerion.value").null`; the codec restores missing values without shifting or losing slots.                                                                        |
+| Integers              | Native signed 64-bit integers become JavaScript numbers when safe and `bigint` otherwise; wider input integers fail with a decimal-text remedy.                                                   |
+| Floats                | Binary64 preserves `-0`, NaN and infinities; unsafe integral JavaScript numbers remain floats rather than being cast to Lua integers.                                                             |
+| Array holes           | Internal `nil` slots become null; marked `table.pack` arrays retain trailing slots through `n`.                                                                                                   |
+| Text and binary       | Valid UTF-8 strings stay text, including NUL and non-BMP text; other Lua strings become bytes. Use `value.bytes` only to keep valid-UTF-8 bytes binary. Unpaired UTF-16 surrogates fail.          |
+| Dates                 | Imported calendar dates and timestamps retain their identity. Only constructing a timestamp needs `value.date(epochMilliseconds)` because Lua has no native date type. Invalid dates become null. |
+| Schema-tagged rows    | Ordinary arrays of records need no helper. `value.rows` declares otherwise unavailable column schema, such as an empty table or a column missing from every row.                                  |
+| Other collections     | Numeric typed arrays project to arrays, sets to arrays, and maps to text-keyed records; constructor identity is not preserved and colliding projected keys fail.                                  |
+| Owned files           | Uploaded files expose `name`, `size`, `type` and a worker-local `path` for `io.open`; returning the value restores the owned File, not a record that resembles one.                               |
+| Unsupported values    | Functions stay Lua-only; custom objects, cycles, symbol/non-enumerable record keys, extra array properties and mixed array/record keys fail with the value path and a plain-data remedy.          |
 
 Shared types come from ordinary code and LuaCATS annotations, with `unknown` for unrepresentable types,
 not a `shares` attribute.
@@ -110,7 +114,7 @@ Unused authored pins offer **Remove**. The opener counts unused pins and failed 
 Included, resolved and imported-notebook packages are read-only. CRAN and included Python versions
 are fixed by the runtime.
 
-An authored npm or PyPI version is a native select. Its version list loads only after a 200 ms mouse
+An authored npm, PyPI or LuaRocks version is a native select. Its version list loads only after a 200 ms mouse
 hover or a press, never on panel open or keyboard focus. Hover loading is silent. Pressing before the
 list is ready swaps the chevron for a spinner without moving the value. A polite announcement says
 when the next press can open the list. TanStack Query caches the sorted stable-version strings per
@@ -124,7 +128,7 @@ Hover an npm or PyPI import to see its authored pin and **Change version…**.
 On a phone, double-tap the import name. Keyboard users can place the cursor there and press
 `Mod-k Mod-i`. The action focuses that package's version select without fetching its list.
 
-Use **Add** under TypeScript, Python or R to find a package and choose **Pin &lt;name&gt;** before any
+Use **Add** under TypeScript, Python, R or Lua to find a package and choose **Pin &lt;name&gt;** before any
 cell imports it. Find and Cancel never edit the lock. Existing pins must use the version chooser.
 Python names use their normalized distribution identity, and bundled packages cannot be added as PyPI
 pins. R offers the one version in webR's catalog, read in a worker without starting R.
@@ -197,6 +201,30 @@ checked before inflation. These source limits are not a browser or process memor
 
 `@typerionlabs/python` owns the shared pinned loader, native resolver and wheel contract for the
 compiler and runtime.
+
+## Lua packages
+
+Choose **Add** under Lua in **Dependencies**, then import a provided module with ordinary
+`require("lunajson")`. The checker admits only modules supplied by a pinned rock. Checking uses
+the verified Lua sources without executing package code.
+
+`@typerionlabs/lua` resolves pure-Lua source rocks from LuaRocks' official
+`rocks-moonscript-org/moonrocks-mirror`, through jsDelivr and then raw GitHub on download failure.
+Changed roots resolve a complete compatible Lua 5.4 dependency set. An unchanged complete lock
+verifies the saved archives, installed files and module providers without reading the manifest.
+Every installed Lua file has a SHA-256, in addition to the source-rock archive hash.
+Imported published notebooks verify their saved closure and never resolve replacement versions.
+
+The browser supports static rockspec metadata and builtin Lua installation, including `?/init.lua`
+modules. Native code, Teal, executable metadata, external/build dependencies, platform-specific
+installers, patches, non-Lua installed files and unsupported archive entries fail when pinned,
+naming the unsupported requirement. A pure-Lua package with a custom build recipe can therefore
+still be unavailable.
+
+Each notebook owns its pinned module environment. `require` caches within that environment,
+while retained Lua closures keep their original modules across repins. Removing a provider does
+not expose its old module to a new cell. The runtime verifies the dependency versions before
+loading any package code.
 
 ## R exports
 

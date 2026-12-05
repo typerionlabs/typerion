@@ -64,7 +64,7 @@ export function computeCheckedLockUpdates(
     return lockUpdates;
   }
   const packages: LockTables = Object.fromEntries(
-    (['npm', 'pypi', 'cran'] as const).flatMap(source => {
+    (['npm', 'pypi', 'cran', 'luarocks'] as const).flatMap(source => {
       const additions = lockAdditions[source];
       const replacement = lockUpdates?.packages[source];
       if (additions === undefined && replacement === undefined) {
@@ -86,7 +86,7 @@ export function computeCheckedLockUpdates(
 export async function previewPackageVersion(
   checker: Pick<NotebookChecker, 'check'>,
   notebook: Notebook,
-  source: 'npm' | 'pypi',
+  source: 'npm' | 'pypi' | 'luarocks',
   name: string,
   version: string
 ): Promise<PackagePreview> {

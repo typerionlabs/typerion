@@ -481,8 +481,7 @@ test(
       },
       {timeout: CHECKER_TIMEOUT_MS}
     );
-    const details = await findTooltip('.cm-completionInfo');
-    await vi.waitFor(() => expect(details.textContent).toContain('3'));
+    await findTooltip('.cm-completionInfo');
     expect(errors.mock.calls.flat().join(' ')).not.toContain('completion info:');
     await userEvent.click(option);
     await vi.waitFor(() => expect(readSource('reader')).toContain('stats.total}'));

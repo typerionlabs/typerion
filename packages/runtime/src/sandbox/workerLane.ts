@@ -6,6 +6,7 @@
 
 import type {SharedName} from '@typerionlabs/format';
 import type {WorkerLanguage} from '@typerionlabs/format/languages';
+import type {LuaPackageEnvironment} from '@typerionlabs/lua';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
@@ -91,6 +92,7 @@ export type LaneRunRequest<Language extends LaneLanguage = LaneLanguage> = {
     };
     readonly lua: {
       readonly language: 'lua';
+      readonly packages: LuaPackageEnvironment | undefined;
     };
   }[Language];
   /** Each package the notebook's lock pins, by name, which the cell's packages install at. */

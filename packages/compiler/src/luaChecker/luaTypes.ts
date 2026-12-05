@@ -1,9 +1,42 @@
+/*
+ * Types.
+ */
+
+/** `numeric` may be an unsafe integer, while `number` is a known JavaScript number. */
 export type LuaType =
-  | {kind: 'nil' | 'boolean' | 'string' | 'number' | 'integer' | 'bigint' | 'unknown' | 'function'}
+  | {
+      kind:
+        | 'nil'
+        | 'boolean'
+        | 'string'
+        | 'number'
+        | 'numeric'
+        | 'integer'
+        | 'bigint'
+        | 'unknown'
+        | 'function';
+    }
   | {kind: 'union'; members: readonly LuaType[]}
   | {kind: 'array'; element: LuaType}
   | {kind: 'record'; fields: readonly {name: string; type: LuaType; optional?: boolean}[]}
   | {kind: 'codec'; name: 'null' | 'date' | 'calendar' | 'bytes' | 'rows' | 'file'};
+
+/*
+ * Constants.
+ */
+
+const SCALAR_TYPES = {
+  nil: 'null',
+  boolean: 'boolean',
+  // Text and binary share Lua's string type.
+  string: 'string | Uint8Array',
+  number: 'number',
+  numeric: 'number | bigint',
+  integer: 'number | bigint',
+  bigint: 'bigint',
+  unknown: 'unknown',
+  function: 'unknown'
+} as const;
 
 const CODEC_TYPES = {
   null: 'null',
@@ -19,6 +52,10 @@ export function formatLuaDataType(type: LuaType): string {
   return formatType(type, new Set<LuaType>());
 }
 
+/*
+ * Helpers.
+ */
+
 function formatType(type: LuaType, active: Set<LuaType>): string {
   if (active.has(type)) {
     return 'unknown';
@@ -30,15 +67,6 @@ function formatType(type: LuaType, active: Set<LuaType>): string {
 }
 
 function formatActiveType(type: LuaType, active: Set<LuaType>): string {
-  if (type.kind === 'nil') {
-    return 'null';
-  }
-  if (type.kind === 'integer') {
-    return 'number | bigint';
-  }
-  if (type.kind === 'function') {
-    return 'unknown';
-  }
   switch (type.kind) {
     case 'codec':
       return CODEC_TYPES[type.name];
@@ -49,7 +77,7 @@ function formatActiveType(type: LuaType, active: Set<LuaType>): string {
     case 'record':
       return `{${type.fields.map(field => formatField(field, active)).join('; ')}}`;
     default:
-      return type.kind;
+      return SCALAR_TYPES[type.kind];
   }
 }
 

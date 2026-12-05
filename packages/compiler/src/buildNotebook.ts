@@ -29,6 +29,8 @@ import {computeFormulaProblems} from '#/formulaProblems.ts';
 import {luaProblems, luaSharedTypes} from '#/luaChecker/luaChecker.ts';
 import type {LuaResult, LuaStub} from '#/luaChecker/luaChecker.ts';
 import {computeLuaCrossTypeStub} from '#/luaChecker/luaCrossTypes.ts';
+import {prepareLuaPackageCheck, readLuaAdmissionProblems} from '#/luaChecker/luaPackages.ts';
+import type {LuaPackageCheck} from '#/luaChecker/luaPackages.ts';
 import {
   checkIsCompiledModule,
   computeCodeExportProbes,
@@ -121,6 +123,7 @@ type CrossLanguageCheck = {
   readonly written: readonly string[];
   readonly codeProbes: CodeImportProbes | undefined;
   readonly luaResult: LuaResult | undefined;
+  readonly luaPackages: LuaPackageCheck;
 };
 
 /*
@@ -208,6 +211,7 @@ export async function buildNotebook(
   const dependencies = imported.dependencies;
   const failures = acquired.failures;
   const pythonPackages = await readCompilers(tools).preparePythonPackages(notebook);
+  const luaPackages = await prepareLuaPackageCheck(tools, notebook);
   const notebookSources = computePythonNotebookSources(acquired.nodes);
   const pythonTypes = await readCompilers(tools).checkPython(
     notebook,
@@ -219,7 +223,7 @@ export async function buildNotebook(
     pythonPackages.sources,
     notebookSources
   );
-  const luaResult = await readCompilers(tools).checkLua(notebook);
+  const luaResult = await readCompilers(tools).checkLua(notebook, luaPackages.resolution?.sources);
   const luaTypes = luaResult === undefined ? undefined : luaSharedTypes(luaResult);
   const initialLayout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes, luaTypes);
   const written = listPackageSpecifiers([
@@ -233,7 +237,17 @@ export async function buildNotebook(
     notebook,
     initialLayout,
     uncheckedPythonProblems,
-    {imported, acquired, pythonPackages, notebookSources, acquisition, written, codeProbes, luaResult}
+    {
+      imported,
+      acquired,
+      pythonPackages,
+      luaPackages,
+      notebookSources,
+      acquisition,
+      written,
+      codeProbes,
+      luaResult
+    }
   );
   const codeImports = describeCodeImports(codeProbes, typeScript.diagnostics);
   const {diagnostics} = codeImports;
@@ -268,9 +282,11 @@ export async function buildNotebook(
     {acquisition, written, moduleTypes: imported.moduleTypes}
   );
   const formulaProblems = await computeFormulaProblems(notebook.cells);
+  const luaAdmissionProblems = readLuaAdmissionProblems(notebook, luaPackages);
   const sourceProblems = [
     ...layout.problems,
     ...pythonPackages.problems,
+    ...luaAdmissionProblems,
     ...pythonProblems,
     ...(checkedLua === undefined ? [] : luaProblems(notebook, checkedLua)),
     ...codeImports.problems,
@@ -312,16 +328,24 @@ export async function buildNotebook(
       explainMissingName(notebook, problem)
     )
   );
-  const dependencyUsage = computeDependencyUsage(notebook, imports, pythonPackages, acquired);
+  const dependencyUsage = computeDependencyUsage(notebook, imports, pythonPackages, acquired, luaPackages);
   const packageResults = {
     lockAdditions: computeLockAdditions(notebook.lock, packages, acquisition),
-    packageFailures: [...listPackageFailures(packages, acquisition), ...pythonPackages.packageFailures],
-    lockUpdates: computePythonLockUpdates(notebook, pythonPackages),
+    packageFailures: [
+      ...listPackageFailures(packages, acquisition),
+      ...pythonPackages.packageFailures,
+      ...luaPackages.failures
+    ],
+    lockUpdates: computePackageLockUpdates(notebook, pythonPackages, luaPackages),
     dependencies: dependencyUsage,
-    unimportedPins: computeUnimportedPins(notebook, dependencyUsage, pythonPackages),
+    unimportedPins: computeUnimportedPins(notebook, dependencyUsage, pythonPackages, luaPackages),
     ...(notebook.lock.imports === undefined && acquired.nodes.length === 0 ? {} : {importPins: acquired.pins})
   };
-  if (checkStopsBuild(problems, packageResults.packageFailures.length + failures.size)) {
+  if (
+    luaPackages.failures.length > 0 ||
+    luaAdmissionProblems.length > 0 ||
+    checkStopsBuild(problems, packageResults.packageFailures.length + failures.size)
+  ) {
     return {problems, built: undefined, ...packageResults};
   }
   const javascriptByCell = new Map(
@@ -340,6 +364,7 @@ export async function buildNotebook(
       definitionPositionsByCell,
       valueExportsByCell: valueExports.cells,
       pythonPackages: pythonPackages.runEnvironment,
+      luaPackages: luaPackages.resolution?.environment,
       ...(acquired.imports.size === 0
         ? {}
         : {
@@ -395,7 +420,7 @@ async function checkCrossLanguageProgram(
   // `let` because the convergence loop replaces the checked program and its Python diagnostics.
   let typeScript = await checkWithPackages(
     tools,
-    codeProbes === undefined ? layout.files : new Map([...layout.files, [codeProbes.path, codeProbes.text]]),
+    computeCheckFiles(layout, codeProbes),
     acquisition,
     written,
     imported.moduleTypes
@@ -405,7 +430,10 @@ async function checkCrossLanguageProgram(
   // Each round advances at least one crossing in the ordered cell graph.
   for (let round = 0; round < notebook.cells.length; round += 1) {
     const typeScriptStubs = readPythonTypeScriptStubs(tools, notebook.cells, layout, acquired);
-    const luaStubs = readLuaTypeScriptStubs(tools, notebook.cells, layout);
+    const luaStubs = [
+      ...(context.luaPackages.resolution?.sources ?? []),
+      ...readLuaTypeScriptStubs(tools, notebook.cells, layout)
+    ];
     if (typeScriptStubs.size === 0 && checkedLua === undefined) {
       break;
     }
@@ -435,15 +463,20 @@ async function checkCrossLanguageProgram(
     layout = checkedLayout;
     typeScript = await checkWithPackages(
       tools,
-      codeProbes === undefined
-        ? layout.files
-        : new Map([...layout.files, [codeProbes.path, codeProbes.text]]),
+      computeCheckFiles(layout, codeProbes),
       acquisition,
       written,
       imported.moduleTypes
     );
   }
   return {layout, typeScript, pythonProblems, checkedLua};
+}
+
+function computeCheckFiles(layout: NotebookProgram, codeProbes: CodeImportProbes | undefined) {
+  if (codeProbes === undefined) {
+    return layout.files;
+  }
+  return new Map([...layout.files, [codeProbes.path, codeProbes.text]]);
 }
 
 /**
@@ -542,8 +575,8 @@ function readLuaTypeScriptStubs(
         modules.set(`${CELL_PREFIX}${name}`, `cell.${name}`);
       }
     }
-    for (const {specifier} of listLuaNotebookImports(cell.source)) {
-      modules.set(specifier, computeNativeNotebookPath(specifier));
+    for (const {specifier, path} of listLuaNotebookImports(cell.source)) {
+      modules.set(specifier, path);
     }
   }
   if (modules.size === 0) {
@@ -1282,6 +1315,28 @@ function computeMessage(diagnostic: TypeScriptDiagnostic, depth = 0): string {
   const line = `${MESSAGE_CHAIN_INDENT.repeat(depth)}${describeProgramPaths(diagnostic.text)}`;
   const chain = (diagnostic.messageChain ?? []).map(link => computeMessage(link, depth + 1));
   return [line, ...chain].join('\n');
+}
+
+function computePackageLockUpdates(
+  notebook: Notebook,
+  python: PythonPackageCheck,
+  lua: LuaPackageCheck
+): BuildResult['lockUpdates'] {
+  const pythonUpdates = computePythonLockUpdates(notebook, python);
+  const resolution = lua.resolution;
+  if (resolution === undefined) {
+    return pythonUpdates;
+  }
+  const unchanged =
+    JSON.stringify(notebook.lock.packages.luarocks ?? {}) === JSON.stringify(resolution.packages) &&
+    JSON.stringify(notebook.lock.resolved.luarocks ?? {}) === JSON.stringify(resolution.resolved);
+  if (unchanged) {
+    return pythonUpdates;
+  }
+  return {
+    packages: {...pythonUpdates?.packages, luarocks: resolution.packages},
+    resolved: {...pythonUpdates?.resolved, luarocks: resolution.resolved}
+  };
 }
 
 function computePythonLockUpdates(

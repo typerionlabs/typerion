@@ -12,6 +12,9 @@ import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
+import {luaSharedTypes} from '#/luaChecker/luaChecker.ts';
+import {prepareLuaPackageCheck, readLuaAdmissionProblems} from '#/luaChecker/luaPackages.ts';
+import type {LuaPackageCheck} from '#/luaChecker/luaPackages.ts';
 import {
   computeImportedCellSpecifier,
   pinImportedPackageSpecifier,
@@ -48,6 +51,7 @@ export type PreparedNotebookImports = {
     readonly program: NotebookProgram;
     readonly modules: readonly ScopedImportedModule[];
     readonly packages: PythonPackageCheck;
+    readonly luaPackages: LuaPackageCheck;
     readonly packageSpecifiers: readonly string[];
     readonly react: NotebookReactModule | undefined;
   }[];
@@ -137,7 +141,7 @@ export function captureNotebookImports(
     }
     javascriptByModule.set(specifier, module.javascript);
   }
-  const notebooks = prepared.nodes.map(({node, modules, packages, packageSpecifiers, react}) => {
+  const notebooks = prepared.nodes.map(({node, modules, packages, luaPackages, packageSpecifiers, react}) => {
     const moduleUrlByPackage = new Map<string, string>();
     const versions = readLockedVersions(node.notebook.lock);
     for (const specifier of packageSpecifiers) {
@@ -160,7 +164,8 @@ export function captureNotebookImports(
       imports: readNotebookImportTargets(node.imports),
       moduleUrlByPackage,
       ...(react === undefined ? {} : {moduleByBuiltIn: new Map([['typerion:react', react.specifier]])}),
-      ...(packages.environment === undefined ? {} : {pythonPackages: packages.environment})
+      ...(packages.environment === undefined ? {} : {pythonPackages: packages.environment}),
+      luaPackages: luaPackages.resolution?.environment
     };
   });
   return {imports: prepared.imports, javascriptByModule, valueExportsByModule, notebooks};
@@ -327,12 +332,15 @@ async function prepareImportedNotebook(
   problems: CompileProblem[]
 ): Promise<PreparedNotebookImports['nodes'][number]> {
   const packages = await readCompilers(tools).preparePythonPackages(node.notebook, 'locked');
+  const luaPackages = await prepareLuaPackageCheck(tools, node.notebook, 'locked');
   const pythonTypes = await readCompilers(tools).checkPython(
     node.notebook,
     packages.sources,
     notebookSources
   );
-  const program = computeNotebookProgram(node.notebook.cells, [], pythonTypes);
+  const luaResult = await readCompilers(tools).checkLua(node.notebook, luaPackages.resolution?.sources);
+  const luaTypes = luaResult === undefined ? undefined : luaSharedTypes(luaResult);
+  const program = computeNotebookProgram(node.notebook.cells, [], pythonTypes, luaTypes);
   const versions = readLockedVersions(node.notebook.lock);
   const react = readImportedReactModule(node, versions);
   const targets = readNotebookImportTargets(node.imports);
@@ -363,13 +371,22 @@ async function prepareImportedNotebook(
     }
   }
   appendImportedProblems(node.specifier, program.problems, problems);
+  appendImportedProblems(node.specifier, readLuaAdmissionProblems(node.notebook, luaPackages), problems);
+  for (const failure of luaPackages.failures) {
+    problems.push({
+      kind: 'notebook',
+      severity: 'error',
+      code: 'luarocks-package',
+      message: `${node.specifier}: ${failure.reason}`
+    });
+  }
   problems.push(...describeImportedPythonPins(node, packages.problems));
   appendImportedProblems(
     node.specifier,
     packages.problems.filter(problem => problem.code !== INVALID_PIN_CODE),
     problems
   );
-  return {node, program, modules, packages, packageSpecifiers: [...written], react};
+  return {node, program, modules, packages, luaPackages, packageSpecifiers: [...written], react};
 }
 
 /**

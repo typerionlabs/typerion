@@ -25,7 +25,7 @@ import {css} from '#styled-system/css/index.js';
 
 export type VersionChooserProps = {
   readonly api: DraftActionApi;
-  readonly source: 'npm' | 'pypi';
+  readonly source: 'npm' | 'pypi' | 'luarocks';
   readonly name: string;
   readonly pinned: string;
   readonly description: ReactNode;
@@ -100,7 +100,13 @@ function useVersionListing(source: VersionChooserProps['source'], name: string) 
   const [hasIntent, setHasIntent] = useState(false);
   const listing = useQuery({
     queryKey: ['package-versions', source, name],
-    queryFn: () => listPackageVersions(source, name),
+    queryFn: async () => {
+      if (source === 'luarocks') {
+        const {listLuaPackageVersions} = await import('@typerionlabs/lua');
+        return listLuaPackageVersions(name);
+      }
+      return listPackageVersions(source, name);
+    },
     enabled: hasIntent,
     staleTime: Infinity,
     retry: false

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "68052866dbfc371e32ccaf0df13353edc583650df13dc55de87bf3921bac4ac1",
-  "frameCssHash": "dd33118c44be84b957c811d30eb9ffb88a30918603493a985dc2860034ca055c",
+  "frameCssHash": "b2a116279ee07d35d7849683630f667e8b993f1f5d8a4c30c5a052b3447ae0e0",
   "cells": [
     [
       "days",
@@ -137,7 +137,7 @@
         "exports": [
           {
             "name": "vegaDays",
-            "preview": "signal {isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+            "preview": "signal {isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -228,7 +228,7 @@
         "exports": [
           {
             "name": "altair_days",
-            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "preview": "{isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}",
             "isExpandable": true
           }
         ],
@@ -325,7 +325,7 @@
         "exports": [
           {
             "name": "matplotlib_days",
-            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "preview": "{isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}",
             "isExpandable": true
           }
         ],
@@ -568,7 +568,7 @@
         "exports": [
           {
             "name": "ggplot_days",
-            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "preview": "{isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}",
             "isExpandable": true
           }
         ],
@@ -663,7 +663,7 @@
           },
           {
             "name": "warmest",
-            "preview": "{day: \"2025-07-16\", rain: 0, high: 33.2, kind: \"clear\"}",
+            "preview": "{rain: 0, high: 33.2, kind: \"clear\", day: \"2025-07-16\"}",
             "isExpandable": true
           }
         ],
@@ -1968,12 +1968,12 @@
               "slope": 0
             },
             {
-              "fromWidth": 216,
+              "fromWidth": 212,
               "height": 348,
               "slope": -9.5
             },
             {
-              "fromWidth": 220,
+              "fromWidth": 216,
               "height": 310,
               "slope": 0
             },

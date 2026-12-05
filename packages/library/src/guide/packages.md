@@ -1,9 +1,9 @@
 # Packages
 
-Import a package by name, with nothing to install. A package from npm, PyPI or CRAN is pinned in the
-notebook's lock, so the notebook runs the same code tomorrow. A pin is never dropped by itself. An R
-or PyPI pin keeps its file's SHA-256, and a file that changed since it was pinned stops the cell
-that installs it.
+Import a package by name, with nothing to install. A package from npm, PyPI, CRAN or LuaRocks is pinned
+in the notebook's lock, so the notebook runs the same code tomorrow. A pin is never dropped by itself.
+An R or PyPI pin keeps its file's SHA-256, and a file that changed since it was pinned stops the cell
+that installs it. A Lua pin also hashes every installed Lua file.
 
 - **TypeScript:** any npm package, fetched from esm.sh, with its types for the editor and the check.
   Write `'d3@7'` to choose a version, without an `npm:` prefix. JSR, Node built-ins and URL imports
@@ -19,6 +19,9 @@ that installs it.
   changed, a host may keep a store of the pinned version to install from instead. `install.packages` and
   `webr::install` are refused, since a package installs itself on first use. A package with no browser
   build stops the cell and says so. Base R needs nothing.
+- **Lua:** use **Dependencies** to pin a pure-Lua rock from LuaRocks before requiring a module it
+  provides, such as `require("lunajson")`. Pins keep the whole dependency set. Packages that need
+  compiled code or a custom installer cannot run. Lua's standard modules need no pin.
 
 Exporting a page element shares the value without drawing it. Import `view` from `typerion:view`
 and add the element to the cell's view to show it, such as `view.append(chart)`. The HTML tab

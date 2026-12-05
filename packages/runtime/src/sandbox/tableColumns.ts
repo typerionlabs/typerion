@@ -12,7 +12,7 @@ import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 export type TableCloneTransport = {
   readonly value: unknown;
   readonly columns: ReadonlyMap<unknown[], readonly ResultColumn[]>;
-  readonly days: ReadonlySet<Date>;
+  readonly days: ReadonlySet<number>;
 };
 
 type ColumnSource = {readonly kind: 'typed' | 'parser'; readonly value: readonly unknown[]};
@@ -114,12 +114,15 @@ export function listTableColumnNames(rows: readonly Readonly<Record<string, unkn
 export function prepareTableClone(value: unknown): TableCloneTransport {
   const sources = new Map<unknown[], ColumnSource>();
   const columns = new Map<unknown[], readonly ResultColumn[]>();
-  const days = new Set<Date>();
+  // Date aliases need occurrence IDs because native cloning need not retain their object identity.
+  const days = new Set<number>();
+  const dateIndex = {next: 0};
   const isDataGraph = visitTableArrays(value, new WeakSet(), rows => {
     if (rows instanceof Date) {
       if (isCalendarDate(rows)) {
-        days.add(rows);
+        days.add(dateIndex.next);
       }
+      dateIndex.next += 1;
       return;
     }
     const source = readColumnSource(rows);
@@ -162,16 +165,16 @@ export function restoreTableColumns(transport: unknown): unknown {
     throw new TypeError("This table's private transport envelope isn't valid.");
   }
   const arrays = new Set<unknown[]>();
-  const dates = new Set<Date>();
+  const dates = new Map<number, Date>();
   visitTableArrays(transport.value, new WeakSet(), value => {
     if (value instanceof Date) {
-      dates.add(value);
+      dates.set(dates.size, value);
     } else {
       arrays.add(value);
     }
   });
   for (const day of transport.days) {
-    if (!(day instanceof Date) || !dates.has(day)) {
+    if (typeof day !== 'number' || !Number.isSafeInteger(day) || !dates.has(day)) {
       throw new TypeError("This calendar date's private metadata must name a date in its value.");
     }
   }
@@ -187,8 +190,10 @@ export function restoreTableColumns(transport: unknown): unknown {
   for (const {rows, columns} of checked) {
     attachTableColumns(rows, columns);
   }
-  for (const day of transport.days) {
-    markCalendarDate(day);
+  for (const [index, day] of dates) {
+    if (transport.days.has(index)) {
+      markCalendarDate(day);
+    }
   }
   return transport.value;
 }
@@ -306,14 +311,17 @@ function visitTableArrays(
   seen: WeakSet<object>,
   visit: (value: unknown[] | Date) => void
 ): boolean {
-  if (typeof value !== 'object' || value === null || seen.has(value)) {
+  if (typeof value !== 'object' || value === null) {
     return true;
   }
-  seen.add(value);
   if (value instanceof Date) {
     visit(value);
     return true;
   }
+  if (seen.has(value)) {
+    return true;
+  }
+  seen.add(value);
   if (value instanceof Map) {
     return visitMapEntries(value, seen, visit);
   }

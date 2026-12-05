@@ -1,5 +1,6 @@
 import type {WorkerLanguage} from '@typerionlabs/format/languages';
 import {checkIsNodeSpecifier} from '@typerionlabs/format/node-specifier';
+import type {LuaPackageEnvironment} from '@typerionlabs/lua';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
@@ -27,6 +28,7 @@ export type CapturedDependencies<Cell extends ReaderCellMetadata> = {
     readonly pythonPackages?: PythonPackageEnvironment;
     /** The CRAN archives its notebook's lock pins, which its R cells install. */
     readonly cranPins?: Readonly<Record<string, CapturedCranPin>>;
+    readonly luaPackages?: LuaPackageEnvironment;
   }[];
 };
 
@@ -52,6 +54,7 @@ export type CapturedCranPin = {readonly version: string; readonly sha256?: strin
 export type CapturedGraphSchemaOptions<Cell extends ReaderCellMetadata> = {
   readonly packageModuleUrlSchema: v.BaseSchema<unknown, string, v.BaseIssue<unknown>>;
   readonly pythonPackagesSchema: v.GenericSchema<unknown, PythonPackageEnvironment>;
+  readonly luaPackagesSchema: v.GenericSchema<unknown, LuaPackageEnvironment>;
   readonly cranPinsSchema: v.GenericSchema<unknown, Readonly<Record<string, CapturedCranPin>>>;
   readonly cellSchema: v.GenericSchema<Record<string, unknown>, Cell>;
   readonly maxCells: number;
@@ -70,6 +73,7 @@ export type ReaderImports = CapturedDependencies<ReaderCellMetadata>;
 export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>({
   packageModuleUrlSchema,
   pythonPackagesSchema,
+  luaPackagesSchema,
   cranPinsSchema,
   cellSchema,
   maxCells,
@@ -138,7 +142,8 @@ export function createCapturedGraphSchema<Cell extends ReaderCellMetadata>({
             moduleUrlByPackage: record(packageModuleUrlSchema),
             moduleByBuiltIn: v.optional(record(identifier)),
             pythonPackages: v.optional(pythonPackagesSchema),
-            cranPins: v.optional(cranPinsSchema)
+            cranPins: v.optional(cranPinsSchema),
+            luaPackages: v.optional(luaPackagesSchema)
           })
         )
       )

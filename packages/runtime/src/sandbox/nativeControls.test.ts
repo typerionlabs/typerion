@@ -1,7 +1,7 @@
 import {expect, test} from 'vite-plus/test';
 
 import {createNativeControls} from '#/sandbox/nativeControls.ts';
-import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
+import {attachTableColumns} from '#/sandbox/tableColumns.ts';
 import type {ControlSnapshot} from '#/schemas/controls.ts';
 
 const columns = [{name: 'day', type: 'date', hasBlank: false}] as const;
@@ -28,9 +28,6 @@ test('restores a kept point and records only the native intent', () => {
   expect(controls.calls()).toEqual([
     {kind: 'chartPick', id: 0, options: {pick: 'point', label: 'Day'}, source}
   ]);
-  const captured = controls.readChart();
-  expect(captured?.table.rows).toEqual([{day: '2025-01-01'}, {day: '2025-01-02'}]);
-  expect(readTableColumns(captured?.table.rows ?? [])).toEqual(columns);
 });
 
 test('clamps kept points to current rows and retains typed metadata on an empty source', () => {

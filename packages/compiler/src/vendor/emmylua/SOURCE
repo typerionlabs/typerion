@@ -8,6 +8,8 @@ emmylua_parser 0.29.1. The recipe also patches emmy_lsp_types 0.1.0. Their
 upstream repositories are https://github.com/CppCXY/emmylua-analyzer-rust
 and https://github.com/EmmyLuaLs/emmy_lsp_types. The patched crates are
 checked against their crates.io SHA-256 digests before extraction.
+The recipe normalizes line endings in the patched files and patch before applying
+it, so either LF or CRLF checkouts produce the same sources.
 The checked-in LuaCATS files under packages/compiler/scripts/emmylua/src define
 the trusted input and view modules supplied to the analyzer.
 

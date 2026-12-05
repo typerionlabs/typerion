@@ -13,6 +13,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   packages: Object.freeze({workspace: 'examples', name: 'packages'}),
   pythonPackages: Object.freeze({workspace: 'examples', name: 'python-packages'}),
   rPackages: Object.freeze({workspace: 'examples', name: 'r-packages'}),
+  luaPackages: Object.freeze({workspace: 'examples', name: 'lua-packages'}),
   overTimeAndSpread: Object.freeze({workspace: 'examples', name: 'over-time-and-spread'}),
   comparing: Object.freeze({workspace: 'examples', name: 'comparing'}),
   partsAndFlows: Object.freeze({workspace: 'examples', name: 'parts-and-flows'}),

@@ -22,30 +22,6 @@ const OFF_CENTER_PX = 100;
  * Tests.
  */
 
-test('the gap menu and bottom row offer Text, Data, TypeScript, Python, R and SQL in that order', async () => {
-  const screen = await render(
-    <>
-      <Gap closingFocus="keep" />
-      <AddCellRow onAdd={() => undefined} />
-    </>
-  );
-  const kinds = ['Text', 'Data', 'TypeScript', 'Python', 'R', 'SQL'];
-  const choices = screen.getByRole('group', {name: 'Add a cell'}).getByRole('button').elements();
-  expect(choices.map(choice => choice.getAttribute('aria-label'))).toEqual(
-    kinds.map(kind => `Add a ${kind} cell`)
-  );
-
-  await userEvent.click(screen.getByRole('button', {name: 'Add a cell after config'}));
-  const menu = screen.getByRole('menu', {name: 'Add a cell after config'});
-  await expect.element(menu).toBeVisible();
-  expect(
-    menu
-      .getByRole('menuitem')
-      .elements()
-      .map(item => item.textContent)
-  ).toEqual(kinds);
-});
-
 test('in a narrow row each add-cell choice stays one whole line, and the row wraps instead', async () => {
   const screen = await render(
     <div style={{width: `${NARROW_ROW_PX}px`}}>

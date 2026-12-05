@@ -10,6 +10,7 @@ import {
   readMissingName,
   listNativeImports,
   listLuaCellImports,
+  listLuaNotebookImports,
   listPythonCellImports,
   listRCellImports,
   listTypeScriptImports
@@ -257,6 +258,7 @@ type LaneLanguageInfo<Language extends LaneLanguage> = {
   readonly start: (events: LaneEvents) => LaneByLanguage[Language];
   /** The module path other cells of the language import a cell as. */
   readonly computeModulePath: (cellName: string) => string;
+  readonly computeNotebookPath: (specifier: string, source: string) => string;
   readonly listCellImports: (source: string) => readonly string[];
   /** The cell's error, led by what to do when the language ran out of memory. */
   readonly describeOutOfMemory: (error: string) => string;
@@ -469,6 +471,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     name: LANGUAGES.py.name,
     start: events => createPythonLane(events, openWorkerRuntimeFiles),
     computeModulePath: computePythonModulePath,
+    computeNotebookPath: computeNativeNotebookPath,
     listCellImports: listPythonCellImports,
     describeOutOfMemory,
     readLanguageInput(step) {
@@ -486,6 +489,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     name: LANGUAGES.r.name,
     start: events => createRLane(events, openWorkerRuntimeFiles),
     computeModulePath: computeRNamespace,
+    computeNotebookPath: computeNativeNotebookPath,
     listCellImports: listRCellImports,
     describeOutOfMemory: describeROutOfMemory,
     readLanguageInput(_step, imported, inputs, execution) {
@@ -507,9 +511,10 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     name: LANGUAGES.lua.name,
     start: events => createLuaLane(events),
     computeModulePath: cellName => `cell.${cellName}`,
+    computeNotebookPath: computeLuaNotebookInputPath,
     listCellImports: listLuaCellImports,
     describeOutOfMemory: error => error,
-    readLanguageInput: () => ({language: LANGUAGES.lua.runtimeName}),
+    readLanguageInput: step => ({language: LANGUAGES.lua.runtimeName, packages: step.packages}),
     readPins: undefined,
     readPackageStore: undefined
   }
@@ -3031,7 +3036,11 @@ async function readNativeModuleExports(step: LaneStep): Promise<Readonly<Record<
     const url = modules.readModuleUrl(target);
     // Captured modules receive blob URLs only when this run loads them.
     const values: Readonly<Record<string, unknown>> = await import(/* @vite-ignore */ url);
-    shared[computeNativeNotebookPath(specifier)] = {language: 'typescript', values, code: {}};
+    shared[LANE_LANGUAGES[step.language].computeNotebookPath(specifier, step.source)] = {
+      language: 'typescript',
+      values,
+      code: {}
+    };
   }
   return shared;
 }
@@ -3073,7 +3082,16 @@ function computeInputPath(step: LaneStep, cellName: string): string {
   if (spelled.startsWith(CELL_IMPORT_PREFIX)) {
     return info.computeModulePath(spelled.slice(CELL_IMPORT_PREFIX.length));
   }
-  return computeNativeNotebookPath(spelled);
+  return info.computeNotebookPath(spelled, step.source);
+}
+
+/** Lua's quoted `require` path keeps characters that Python identifiers cannot contain. */
+function computeLuaNotebookInputPath(specifier: string, source: string): string {
+  const imported = listLuaNotebookImports(source).find(entry => entry.specifier === specifier);
+  if (imported === undefined) {
+    throw new Error(`Lua notebook import ${specifier} is no longer in the cell's source.`);
+  }
+  return imported.path;
 }
 
 /**

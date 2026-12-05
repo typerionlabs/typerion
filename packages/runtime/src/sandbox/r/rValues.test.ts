@@ -35,6 +35,22 @@ describe('writeRLiteral', () => {
     );
   });
 
+  test('recognizes rows independently of record key insertion order', () => {
+    const rows = attachTableColumns(
+      [
+        {ok: true, missing: null},
+        {missing: 'kept', ok: false}
+      ],
+      [
+        {name: 'ok', type: 'boolean', hasBlank: false},
+        {name: 'missing', type: 'text', hasBlank: true}
+      ]
+    );
+    expect(writeRLiteral(rows)).toBe(
+      'structure(list(c(TRUE, FALSE), c(NA, "kept")), names = c("ok", "missing"), class = "data.frame", row.names = c(NA, -2L))'
+    );
+  });
+
   test('keeps every string and name as text, so none can be read as R code', () => {
     expect(writeRLiteral('") ; system("x')).toBe('"\\") ; system(\\"x"');
     expect(writeRLiteral('a\\b\n\u0001')).toBe('"a\\\\b\\n\\u0001"');

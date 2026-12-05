@@ -1,4 +1,3 @@
-/* tslint:disable */
 
 export function analyze_cells(input: string): string;
 

@@ -37,7 +37,7 @@ export type Dependencies = {
  * Constants.
  */
 
-const ECOSYSTEMS = ['npm', 'pypi', 'cran'] as const;
+const ECOSYSTEMS = ['npm', 'pypi', 'cran', 'luarocks'] as const;
 
 /*
  * Helpers.

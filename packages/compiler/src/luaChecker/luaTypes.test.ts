@@ -52,7 +52,7 @@ return {values = values, choice = choice}
       ]
     };
     expect(formatLuaDataType(type)).toBe(
-      '{"maybe"?: number; "choice": string | number; "values": (number | null)[]; "box": {"value": string}; "quoted-key": boolean}'
+      '{"maybe"?: number; "choice": string | Uint8Array | number; "values": (number | null)[]; "box": {"value": string | Uint8Array}; "quoted-key": boolean}'
     );
   });
 

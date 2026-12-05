@@ -51,6 +51,7 @@ export function computeRuntimeDependencies(
       moduleUrlByPackage: Object.fromEntries(owner.moduleUrlByPackage),
       moduleByBuiltIn: readBuiltIns(owner.moduleByBuiltIn),
       pythonPackages: owner.pythonPackages,
+      luaPackages: owner.luaPackages,
       cranPins: cranPins.pins
     });
   }

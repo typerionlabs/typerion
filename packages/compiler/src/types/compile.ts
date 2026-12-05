@@ -1,4 +1,5 @@
 import type {LockEcosystem, LockTables, Notebook, PublishedNotebookSnapshot} from '@typerionlabs/format';
+import type {LuaPackageEnvironment} from '@typerionlabs/lua';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
 import type {
@@ -93,6 +94,7 @@ export type BuiltNotebook = {
   readonly definitionPositionsByCell: ReadonlyMap<string, ReadonlyMap<string, CellSpan>>;
   readonly valueExportsByCell: ReadonlyMap<string, ValueExports>;
   readonly pythonPackages?: PythonPackageEnvironment;
+  readonly luaPackages?: LuaPackageEnvironment;
   /** One captured dependency graph. Runtime adapters never fetch a newer notebook during a run. */
   readonly dependencies?: {
     readonly imports: ReadonlyMap<string, string>;
@@ -109,6 +111,7 @@ export type BuiltNotebook = {
       readonly imports: ReadonlyMap<string, string>;
       readonly moduleUrlByPackage: ReadonlyMap<string, string>;
       readonly pythonPackages?: PythonPackageEnvironment;
+      readonly luaPackages?: LuaPackageEnvironment;
     }[];
   };
 };

@@ -12,7 +12,7 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {readNotebookFile} from '@typerionlabs/format';
 import {readLibraryNotebook} from '@typerionlabs/library';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
-import {shootPageCard} from '@typerionlabs/run/card';
+import {findPageCardOpening, shootPageCard} from '@typerionlabs/run/card';
 import type {PageCard} from '@typerionlabs/run/card';
 import {RUNTIME_CHANNEL} from '@typerionlabs/runtime/schemas';
 import {chromium} from 'playwright-core';
@@ -52,7 +52,6 @@ const OPENING_WAIT_MS = 10_000;
 /** The notebooks named on the command line, or none for every notebook. */
 const ONLY_NAMES: readonly string[] = process.argv.slice(2);
 
-const FIGURE_FRAMES = 'iframe[title^="View of cell "], iframe[title^="Figure of cell "]';
 const OPENING_FIGURES = 'li[data-reader-section] :is([data-output-card], .diagram, .katex-display)';
 
 const VIEW_TITLE_PREFIX = 'View of cell ';
@@ -183,13 +182,18 @@ async function waitForOpening(page: Page, previewCell: string | undefined): Prom
       selector,
       {timeout: FIGURE_MS}
     );
-    const frame = opening.locator(FIGURE_FRAMES).first();
-    if ((await frame.count()) > 0) {
-      await waitForFrame(page, frame);
+    const selected = await findPageCardOpening(page, previewCell);
+    if (selected !== undefined) {
+      await selected.figure.evaluate(element => element.scrollIntoView({block: 'center'}));
+      await waitForFrame(page, selected.figure);
+      await selected.figure.evaluate(async element => {
+        if (element instanceof HTMLImageElement) {
+          await element.decode();
+          return;
+        }
+        await Promise.all([...element.querySelectorAll('img')].map(image => image.decode()));
+      });
     }
-    await opening.evaluate(async element => {
-      await Promise.all([...element.querySelectorAll('img')].map(image => image.decode()));
-    });
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForFunction(
@@ -208,8 +212,11 @@ async function waitForOpening(page: Page, previewCell: string | undefined): Prom
   );
 }
 
-/** Waits for a frame's content, not just the height of its initial placeholder. */
+/** @sideEffect Waits for a selected live frame's completed content. */
 async function waitForFrame(page: Page, frame: Locator): Promise<void> {
+  if (await frame.evaluate(element => element.tagName !== 'IFRAME')) {
+    return;
+  }
   await frame.waitFor({state: 'visible', timeout: FIGURE_MS});
   await page.waitForFunction(
     element => /--(?:view|frame)-height:\s*\d/.test(element?.getAttribute('style') ?? ''),

@@ -102,6 +102,19 @@ test('an unfinished figure fails its cover capture instead of storing an in-flig
   await expect(shootPageCard(page)).rejects.toMatchObject({name: 'TimeoutError'});
 });
 
+test('a recorded view image supplies the card while its live frame is dormant', async () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"><rect width="300" height="150" fill="${toCss('blue')}"/></svg>`;
+  const page = await openPage(
+    cellItem(
+      'saved',
+      `<div><img alt="View of cell saved" width="300" height="150" src="data:image/svg+xml,${encodeURIComponent(svg)}">${frame('View of cell saved', 'red').replace('height:150px', 'height:0')}</div>`
+    )
+  );
+  const shown = await readShownPaints(page, {});
+  expect(shown).toContain('blue');
+  expect(shown).not.toContain('red');
+});
+
 test('a preview cell that is not the first figure is the one shot', async () => {
   const page = await openPage(TWO_FIGURES);
 

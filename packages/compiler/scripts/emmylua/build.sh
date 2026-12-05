@@ -36,7 +36,14 @@ fetch_crate() {
 }
 fetch_crate emmy_lsp_types 0.1.0 26665b92804455ec49a563cf85f2f631c1d7a9e1aa6bc5791529762448fd7f40
 fetch_crate emmylua_code_analysis 0.25.1 9eb1712458e4cbf7b2e102e24cf451d129503c53c61280d8a772984c123f41ea
-(cd "$work" && patch -p1 < "$script_dir/analyzer-wasm.patch")
+# The crate archives and checked-out patch can use different line endings.
+# Normalize both before applying the patch so Git's text conversion is harmless.
+for file in emmy_lsp_types-0.1.0/src/uri.rs emmylua_code_analysis-0.25.1/src/vfs/file_uri_handler.rs emmylua_code_analysis-0.25.1/src/profile/mod.rs emmylua_code_analysis-0.25.1/src/semantic/infer/infer_call/mod.rs emmylua_code_analysis-0.25.1/Cargo.toml; do
+  tr -d '\r' < "$work/$file" > "$work/normalized"
+  mv "$work/normalized" "$work/$file"
+done
+tr -d '\r' < "$script_dir/analyzer-wasm.patch" > "$work/analyzer-wasm.patch"
+(cd "$work" && patch -p1 < analyzer-wasm.patch)
 mkdir -p "$work/checker/src" "$work/out"
 cp "$script_dir/Cargo.toml" "$script_dir/Cargo.lock" "$work/checker/"
 cp "$script_dir/src/"*.rs "$script_dir/src/"*.lua "$work/checker/src/"
@@ -46,7 +53,7 @@ export RUSTFLAGS="--remap-path-prefix=$work=/build --remap-path-prefix=${CARGO_H
 (cd "$work/checker" && cargo build --locked --release --target wasm32-unknown-unknown)
 wasm-bindgen "$work/checker/target/wasm32-unknown-unknown/release/lua_checker_probe.wasm" --target web --out-dir "$work/out" --out-name checker
 for file in checker.d.ts checker_bg.wasm.d.ts; do
-  grep -vE '^/\* (tslint|eslint)-disable \*/$' "$work/out/$file" > "$work/out/$file.tmp"
+  grep -vE '^/\* (tslint:disable|eslint-disable) \*/$' "$work/out/$file" > "$work/out/$file.tmp"
   mv "$work/out/$file.tmp" "$work/out/$file"
 done
 if LC_ALL=C grep -aEq '/Users/|/home/[^/[:space:]]+/|C:\\Users\\' "$work/out/checker_bg.wasm"; then

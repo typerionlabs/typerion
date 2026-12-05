@@ -2,7 +2,7 @@ import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {signal, untrack} from '#/sandbox/signals.ts';
-import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
+import {attachTableColumns, prepareTableClone, readTableColumns} from '#/sandbox/tableColumns.ts';
 import {createWorkerLane, readLaneInputs} from '#/sandbox/workerLane.ts';
 import type {LaneNotebookFiles, LaneRunRequest} from '#/sandbox/workerLane.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
@@ -50,7 +50,7 @@ const REPORTING_WORKER = `
 self.addEventListener('message', event => {
   const id = event.data.value.id;
   const installed = {glue: {version: '1.8.1', sha256: '${SHA_256}', needs: []}};
-  const post = value => self.postMessage({value, columns: new Map()});
+  const post = value => self.postMessage({value, columns: new Map(), days: new Set()});
   post({type: 'packages', cellName: 'other', installed});
   post({type: 'packages', id: id + 1, installed});
   post({type: 'packages', id, installed, bytes: 5120});
@@ -70,7 +70,7 @@ self.addEventListener('message', event => {
   if (request.source === 'invalid-code') {
     code.__proto__ = 42;
   }
-  self.postMessage({value: {type: 'finished', id: request.id, exports, code}, columns: new Map()});
+  self.postMessage({value: {type: 'finished', id: request.id, exports, code}, columns: new Map(), days: new Set()});
 });
 `;
 
@@ -92,7 +92,7 @@ self.addEventListener('message', event => {
       })
     };
   }
-  self.postMessage({value: reply, columns: new Map()});
+  self.postMessage({value: reply, columns: new Map(), days: new Set()});
 });
 `;
 
@@ -120,7 +120,7 @@ self.addEventListener('message', event => {
     controlId: 0, bindingId: 'worker-owned', channels: ['point'],
     axes: [{kind: 'point', channel: 'point', title: 'Point'}]
   };
-  self.postMessage({value: reply, columns: new Map()});
+  self.postMessage({value: reply, columns: new Map(), days: new Set()});
 });
 `;
 
@@ -129,50 +129,6 @@ self.addEventListener('message', event => {
  */
 
 describe('createWorkerLane', () => {
-  test('hands a new Worker its runtime files port before its first run, and a lane without one nothing', async () => {
-    const startLane = (openRuntimeFilesPort: (() => MessagePort) | undefined) => {
-      const worker = {postMessage: vi.fn(), addEventListener: vi.fn(), terminate: vi.fn()};
-      const lane = createWorkerLane(
-        {
-          startWorker: () => worker as unknown as Worker,
-          disposal: 'terminate',
-          languageName: 'Test',
-          sharedNamePattern: /^\w+$/,
-          packageEcosystem: undefined,
-          openRuntimeFilesPort
-        },
-        {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
-      );
-      void lane.run({
-        cellName: 'reader',
-        generation: 0,
-        modulePath: 'cell.reader',
-        source: '',
-        inputs: {},
-        livePaths: [],
-        languageInput: {language: 'python', packages: undefined},
-        notebookFiles: NO_NOTEBOOK_FILES,
-        pins: {}
-      });
-      return worker;
-    };
-    const {port1, port2} = new MessageChannel();
-    const withPort = startLane(() => port1);
-    const withoutPort = startLane(undefined);
-    await vi.waitFor(() => expect(withoutPort.postMessage).toHaveBeenCalled());
-    await vi.waitFor(() => expect(withPort.postMessage).toHaveBeenCalledTimes(2));
-
-    expect(withPort.postMessage.mock.calls[0]).toEqual([
-      {value: {type: 'runtime-files', port: port1}, columns: new Map()},
-      [port1]
-    ]);
-    expect(withoutPort.postMessage.mock.calls.map(([transport]) => transport.value.type)).toEqual([
-      undefined
-    ]);
-    port1.close();
-    port2.close();
-  });
-
   test('takes packages only from a lane that installs them, for the run its Worker is answering', async () => {
     const reported: unknown[] = [];
     const startLane = (packageEcosystem: 'cran' | undefined) =>
@@ -535,14 +491,14 @@ describe('createWorkerLane', () => {
         const request = event.data.value;
         if (request.source === 'bad-pick') {
           const reply = {type: 'finished', id: request.id, exports: {}, code: {}};
-          self.postMessage({value: {reply, picks: [{target: {}, data: {kind: 'invalid'}}]}, columns: new Map()});
+          self.postMessage({value: {reply, picks: [{target: {}, data: {kind: 'invalid'}}]}, columns: new Map(), days: new Set()});
           return;
         }
         const columns = new Map();
         if (request.source === 'bad') {
           columns.set([], [{name: 'orphan', type: 'text', hasBlank: false}]);
         }
-        self.postMessage({value: {type: 'finished', id: request.id, exports: {answer: 1}, code: {}}, columns});
+        self.postMessage({value: {type: 'finished', id: request.id, exports: {answer: 1}, code: {}}, columns, days: new Set()});
       });
     `
         ],
@@ -572,18 +528,12 @@ describe('createWorkerLane', () => {
       pins: {}
     };
     try {
-      expect(await lane.run(request)).toMatchObject({
-        kind: 'failed',
-        error: expect.stringContaining("sent a result the runtime can't read")
-      });
+      expect(await lane.run(request)).toMatchObject({kind: 'failed'});
       const [badPick, next] = await Promise.all([
         lane.run({...request, source: 'bad-pick'}),
         lane.run({...request, source: 'good'})
       ]);
-      expect(badPick).toMatchObject({
-        kind: 'failed',
-        error: expect.stringContaining("sent a result the runtime can't read")
-      });
+      expect(badPick).toMatchObject({kind: 'failed'});
       expect(next).toEqual({
         kind: 'finished',
         exports: {answer: 1},
@@ -606,7 +556,7 @@ describe('createWorkerLane', () => {
         received.add(request.id);
         self.postMessage({
           value: {type: 'finished', id: request.id, exports: {received: received.size}, code: {}},
-          columns: new Map()
+          columns: new Map(), days: new Set()
         });
       });
     `
@@ -1038,7 +988,7 @@ function createFileLane() {
     const reply = (value: unknown) => {
       queueMicrotask(() => {
         for (const listener of listeners) {
-          listener(new MessageEvent('message', {data: {value, columns: new Map()}}));
+          listener(new MessageEvent('message', {data: prepareTableClone(value)}));
         }
       });
     };

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "c1d8463374c4330e2054880f294bc61be14bc2415e7acdc13e943067e74eae08",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "notebookHash": "41d72c991368771ba61cebc7d805d28d4a017f52ab2534f3636284e15e75acc1",
+  "frameCssHash": "b2a116279ee07d35d7849683630f667e8b993f1f5d8a4c30c5a052b3447ae0e0",
   "cells": [
     [
       "planets",
@@ -12,17 +12,17 @@
         "exports": [
           {
             "name": "byKey",
-            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, Venus: {name: \"Venus\", kind:…",
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: null}, Venus: {name: \"Venus\", kind: \"roc…",
             "isExpandable": true
           },
           {
             "name": "byName",
-            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, Venus: {name: \"Venus\", kind:…",
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: null}, Venus: {name: \"Venus\", kind: \"roc…",
             "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, {name: \"Venus\", kind: \"rocky\", moons:…",
+            "preview": "[{name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: null}, {name: \"Venus\", kind: \"rocky\", moons: 0, r…",
             "isExpandable": true
           }
         ],
@@ -354,12 +354,12 @@
               }
             ],
             "appearances": {
-              "light": "f7b3b576db8d042f7ae1e0da077591a4bafc56acc9bc0bb955b34884efec65c3",
-              "dark": "b0cafa2aa67a43b012ac4353eea51d777071c2aa8b2332b1b6f1f88696f81fcf",
-              "more-light": "f7b3b576db8d042f7ae1e0da077591a4bafc56acc9bc0bb955b34884efec65c3",
-              "more-dark": "b0cafa2aa67a43b012ac4353eea51d777071c2aa8b2332b1b6f1f88696f81fcf",
-              "forced-light": "a9c1a3ef6ee3e43d92841bfa790b995da3b56fff2e1f936287297a86663bfd0a",
-              "forced-dark": "e3599bf18c3bddb6ea16b513fb0582298158e4bf6d6bad4454c4c269f9e0eb52"
+              "light": "b39c5bdd5fcb1eb4fff1c7c54b944735b5141f88d455d2fcad4f6a72b26813cf",
+              "dark": "91c8ff28e54f8564bb00d165f052abb9647e73a59d62bbfb1f430e52a706cbf2",
+              "more-light": "b39c5bdd5fcb1eb4fff1c7c54b944735b5141f88d455d2fcad4f6a72b26813cf",
+              "more-dark": "91c8ff28e54f8564bb00d165f052abb9647e73a59d62bbfb1f430e52a706cbf2",
+              "forced-light": "21d36cbd8ef51d375be5e3d14b70705003da62d12d6b8db44fb1d4f8a7453b3c",
+              "forced-dark": "6d48ee372a5ccfb46f7d6d9e959aafc5b33c6c6dc4b54075c795c7b9989aa3a4"
             },
             "eligibility": {
               "isEligible": false,

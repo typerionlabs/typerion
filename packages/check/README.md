@@ -1,8 +1,8 @@
 # @typerionlabs/check
 
 Check a `.typerion.md` notebook file on your machine without running its cells.
-The command reports TypeScript and Python type errors, R syntax errors, invalid formulas and file
-problems with their cell and source location.
+The command reports TypeScript, Python and Lua type errors, R syntax errors, invalid formulas and
+file problems with their cell and source location.
 
 This is a beta release. The command and output may change before a stable release.
 
@@ -58,7 +58,7 @@ When `cell` is `null`, a line refers to the file itself. A notebook-wide problem
 
 Each JSON object has `cell`, `line`, `column`, `severity`, `message` and `language`.
 Locations and language may be `null`. Severity is `error`, `warning` or `info`.
-Language is `ts`, `py`, `data`, `sql`, `r`, `md` or `null`.
+Language is `ts`, `py`, `lua`, `data`, `sql`, `r`, `md` or `null`.
 Text output indents continuation lines under the problem they belong to.
 
 Read stderr too. It names checks that were skipped, even when stdout is `[]`.
@@ -73,9 +73,8 @@ Read stderr too. It names checks that were skipped, even when stdout is `[]`.
 
 ## Coverage and limits
 
-The checker uses the editor's TypeScript and Python checkers, R's parser and KaTeX for formulas.
-It runs no cell and sends nothing to Typerion. It cannot catch a runtime exception or prove that a
-chart draws correctly.
+The command runs no cell and sends nothing to Typerion. It cannot catch a runtime exception or prove
+that a chart draws correctly.
 
 - Bundled constants and library notebook imports are checked. Imports outside the bundled library
   print a notice such as `Not checked: imports typerion:examples/missing.` Their imported values

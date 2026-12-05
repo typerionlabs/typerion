@@ -1363,7 +1363,7 @@ return {data = data}
 \`\`\`
 \`\`\`ts {#use}
 import {data} from 'cell:producer';
-const wrong: string = data.nested.amount;
+const wrong: string | Uint8Array = data.nested.amount;
 \`\`\`
 `);
     const resolve: DependencyResolver = () => Promise.resolve({kind: 'missing'});
@@ -1382,7 +1382,8 @@ const wrong: string = data.nested.amount;
       offset: readSource('use', draft).length,
       triggerCharacter: '.'
     });
-    expect(numeric?.items.some(item => item.label === 'toFixed')).toBe(true);
+    expect(numeric?.items.some(item => item.label === 'toString')).toBe(true);
+    expect(numeric?.items.some(item => item.label === 'slice')).toBe(false);
 
     const changed = editCell(notebook, 'producer', source =>
       source.replace('amount number', 'amount string').replace('amount = 3', 'amount = "ready"')
@@ -1401,7 +1402,7 @@ const wrong: string = data.nested.amount;
       offset: readSource('use', changedDraft).length,
       triggerCharacter: '.'
     });
-    expect(textual?.items.some(item => item.label === 'toUpperCase')).toBe(true);
+    expect(textual?.items.some(item => item.label === 'slice')).toBe(true);
     expect(textual?.items.some(item => item.label === 'toFixed')).toBe(false);
   });
 });

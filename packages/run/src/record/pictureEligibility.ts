@@ -1,6 +1,6 @@
 import type {CellLanguage} from '@typerionlabs/format';
 import {listPythonCellImports, listRCellImports} from '@typerionlabs/format/cell-imports';
-import {blankLuaImports, listLuaCellImports, listLuaImports} from '@typerionlabs/format/cells';
+import {blankLuaImports, listLuaCellImports, listLuaImports} from '@typerionlabs/format/lua-cells';
 import {checkHasPythonSets} from '@typerionlabs/format/python-cells';
 import {
   blankSqlStringsAndComments,

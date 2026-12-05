@@ -89,6 +89,7 @@ package exports.
 | ------------------------------------------------ | -------------------------------------------------------------------------------- |
 | [`packages/format`](packages/format/)            | Notebook file format, parsing, schemas and shared value formatting.              |
 | [`packages/python`](packages/python/)            | Pinned Python loader, package resolution and wheel contract.                     |
+| [`packages/lua`](packages/lua/)                  | LuaRocks resolution, source-rock verification and module contract.               |
 | [`packages/compiler`](packages/compiler/)        | Notebook checking, compilation and dependency resolution.                        |
 | [`packages/runtime`](packages/runtime/)          | Browser execution, language workers, signals and sandboxed output.               |
 | [`packages/library`](packages/library/README.md) | Built-in notebooks, constants and the author guide.                              |
@@ -110,7 +111,7 @@ The other packages are internal workspace dependencies, not separate npm install
 The root README is the starting point. Reference documentation keeps the details outside it.
 
 - [Authoring](docs/authoring.md) and [charts](docs/charts.md): controls, data, text, tables and figures.
-- [Languages and packages](docs/languages.md): Python, R, SQL, shared types and pins.
+- [Languages and packages](docs/languages.md): Python, R, Lua, SQL, shared types and pins.
 - [Editor](docs/editor.md) and [presentation](docs/presentation.md): editing, runs, layouts and readers.
 - [Compiler](docs/compiler.md) and [runtime](docs/runtime.md): imports, execution, failures and recording.
 - [Extending the app](docs/extending.md): stores, routes, slots and shared runtime files.

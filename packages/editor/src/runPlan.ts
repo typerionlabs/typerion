@@ -332,7 +332,14 @@ function computeRunCell(
     case 'r':
       return [{name: cell.name, language: LANGUAGES.r.runtimeName, source: cell.source, packages}];
     case 'lua':
-      return [{name: cell.name, language: LANGUAGES.lua.runtimeName, source: cell.source}];
+      return [
+        {
+          name: cell.name,
+          language: LANGUAGES.lua.runtimeName,
+          source: cell.source,
+          packages: built.luaPackages
+        }
+      ];
     case 'py':
       return [
         {

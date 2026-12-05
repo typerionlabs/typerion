@@ -26,6 +26,7 @@ const BUILD_BY_ADDRESS: ReadonlyMap<string, () => Promise<{readonly default: str
       [CATALOG_ADDRESSES.packages, () => import('#/builds/packages.build.json?raw')],
       [CATALOG_ADDRESSES.pythonPackages, () => import('#/builds/python-packages.build.json?raw')],
       [CATALOG_ADDRESSES.rPackages, () => import('#/builds/r-packages.build.json?raw')],
+      [CATALOG_ADDRESSES.luaPackages, () => import('#/builds/lua-packages.build.json?raw')],
       [CATALOG_ADDRESSES.overTimeAndSpread, () => import('#/builds/over-time-and-spread.build.json?raw')],
       [CATALOG_ADDRESSES.comparing, () => import('#/builds/comparing.build.json?raw')],
       [CATALOG_ADDRESSES.partsAndFlows, () => import('#/builds/parts-and-flows.build.json?raw')],

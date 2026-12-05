@@ -1,7 +1,7 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {QueryClient} from '@tanstack/react-query';
 import {findPackageVersions} from '@typerionlabs/compiler/browser';
-import type {LockEcosystem} from '@typerionlabs/format';
+import type {LockEcosystem, Notebook} from '@typerionlabs/format';
 import {checkIsRProvidedPackage} from '@typerionlabs/format/cells';
 import {CRAN_PACKAGE_NAME_PATTERN} from '@typerionlabs/format/cran-packages';
 import {readPackageIndexInWorker} from '@typerionlabs/runtime/r-packages';
@@ -17,7 +17,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 type PackageListing = {readonly name: string; readonly versions: readonly string[]};
-type FindableEcosystem = Exclude<LockEcosystem, 'luarocks'>;
+type FindableEcosystem = LockEcosystem;
 
 /*
  * Components.
@@ -30,7 +30,7 @@ export function AddPackageForm({
   onDone
 }: {
   readonly api: DraftActionApi;
-  readonly source: Exclude<LockEcosystem, 'luarocks'>;
+  readonly source: LockEcosystem;
   readonly onDone: () => void;
 }) {
   const [name, setName] = useState('');
@@ -93,19 +93,28 @@ function PackageLookup({
   const [selected, setSelected] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const version = selected ?? listing.data?.versions[0];
-  const pin = (): void => {
+  const [pinning, setPinning] = useState(false);
+  const pin = async (): Promise<void> => {
+    if (pinning) {
+      return;
+    }
+    setPinning(true);
     try {
       if (listing.data === undefined || version === undefined) {
         throw new Error('Find a package version before pinning it.');
       }
-      const next = computeAddedPackagePin(api.readNotebook(), source, listing.data.name, version);
-      if (api.applySaved(next) !== 'applied') {
+      const original = api.readNotebook();
+      const next = computeAddedPackagePin(original, source, listing.data.name, version);
+      const pinned = source === 'luarocks' ? await prepareLuaPin(api, original, next) : next;
+      if (api.applySaved(pinned) !== 'applied') {
         throw new Error("This notebook couldn't take the new pin. Reopen it and try again.");
       }
       announce(`Pinned ${listing.data.name} ${version}.`);
       onDone();
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPinning(false);
     }
   };
   return (
@@ -120,7 +129,7 @@ function PackageLookup({
             onChange={setSelected}
             options={listing.data.versions.map(value => ({value, label: value}))}
           />
-          <Button size="sm" variant="primary" onPress={pin}>
+          <Button size="sm" variant="primary" onPress={pin} isDisabled={pinning}>
             Pin {listing.data.name}
           </Button>
         </>
@@ -153,6 +162,12 @@ async function findPackage(
   source: FindableEcosystem,
   name: string
 ): Promise<PackageListing> {
+  if (source === 'luarocks') {
+    // LuaRocks archive tooling loads only when an author manages Lua packages.
+    const {listLuaPackageVersions} = await import('@typerionlabs/lua');
+    const trimmed = name.trim();
+    return {name: trimmed, versions: await listLuaPackageVersions(trimmed)};
+  }
   if (source !== 'cran') {
     return findPackageVersions(source, name);
   }
@@ -176,4 +191,22 @@ async function findPackage(
     throw new Error(`webR's build of CRAN has no package named ${name}.`);
   }
   return {name, versions: [version]};
+}
+
+/** @sideEffect Resolves and verifies the Lua package before changing the current notebook. */
+async function prepareLuaPin(api: DraftActionApi, original: Notebook, next: Notebook): Promise<Notebook> {
+  const {createLuaPackageResolver} = await import('@typerionlabs/lua');
+  const resolved = await createLuaPackageResolver().prepare(next.lock);
+  const current = api.readNotebook();
+  if (JSON.stringify(current.lock) !== JSON.stringify(original.lock)) {
+    throw new Error('The notebook changed while the package was being pinned. Try again.');
+  }
+  return {
+    ...current,
+    lock: {
+      ...current.lock,
+      packages: {...current.lock.packages, luarocks: resolved.packages},
+      resolved: {...current.lock.resolved, luarocks: resolved.resolved}
+    }
+  };
 }

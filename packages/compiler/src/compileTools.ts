@@ -1,4 +1,5 @@
 import type {Cell, Notebook} from '@typerionlabs/format';
+import type {LuaPackagePolicy, LuaPackageResolution} from '@typerionlabs/lua';
 import type {PythonPackageResolver, PythonProjectFinder} from '@typerionlabs/python';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
@@ -50,6 +51,10 @@ export type CompileTools = {
       notebook: Notebook,
       policy?: 'resolve' | 'locked'
     ) => Promise<PythonPackageCheck>;
+    readonly prepareLuaPackages: (
+      notebook: Notebook,
+      policy?: LuaPackagePolicy
+    ) => Promise<LuaPackageResolution | undefined>;
     /**
      * Loads ty only for Python cells and keeps their source-derived shared types. `notebookSources` is
      * each imported notebook's Python exports cell, by the path a cell imports it as, and
@@ -196,6 +201,28 @@ export function createCompileTools(
       readonly types: PythonSharedTypes;
     };
   } = {stubs: []};
+  const luaPackages: {
+    resolver?: Promise<{
+      prepare: (lock: Notebook['lock'], policy?: LuaPackagePolicy) => Promise<LuaPackageResolution>;
+    }>;
+  } = {};
+  const prepareLuaPackages = async (
+    notebook: Notebook,
+    policy: LuaPackagePolicy = 'resolve'
+  ): Promise<LuaPackageResolution | undefined> => {
+    if (
+      !notebook.cells.some(cell => CHECKING_LANGUAGES[cell.language].packageResolver === 'luarocks') &&
+      Object.keys(notebook.lock.packages.luarocks ?? {}).length === 0 &&
+      Object.keys(notebook.lock.resolved.luarocks ?? {}).length === 0
+    ) {
+      return undefined;
+    }
+    // Load the rock resolver only for notebooks that use Lua or retain LuaRocks pins.
+    luaPackages.resolver ??= import('@typerionlabs/lua').then(({createLuaPackageResolver}) =>
+      createLuaPackageResolver(fetchFile)
+    );
+    return (await luaPackages.resolver).prepare(notebook.lock, policy);
+  };
   const readLuaAnalyzer = (): Promise<LuaAnalyzer> => {
     luaState.checker ??= loadLua();
     return luaState.checker;
@@ -522,6 +549,7 @@ export function createCompileTools(
       checkImportDiscovery,
       askImportDiscovery,
       preparePythonPackages,
+      prepareLuaPackages,
       checkPython,
       readPythonDefinitions,
       readPythonTypes,

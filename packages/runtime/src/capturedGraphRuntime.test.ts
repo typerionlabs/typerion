@@ -23,6 +23,30 @@ const OWNER_JAVASCRIPT = 'export const peak = 500;\nexport function scale(value)
 /** Pyodide and webR each load on a lane's first cell, which takes far longer than a JavaScript cell. */
 const NATIVE_TIMEOUT_MS = 180_000;
 
+const LUNAJSON_PACKAGES: NonNullable<RunDependencies['notebooks'][number]['luaPackages']> = [
+  {
+    name: 'lunajson',
+    version: '1.2.4-1',
+    sha256: 'f19f1de80f6ea34a2dbbb3deccf88f02fb348ccfca204bc0d7c219fe4f57e325',
+    lua: {
+      modules: {
+        lunajson: 'lunajson/src/lunajson.lua',
+        'lunajson.decoder': 'lunajson/src/lunajson/decoder.lua',
+        'lunajson.encoder': 'lunajson/src/lunajson/encoder.lua',
+        'lunajson.sax': 'lunajson/src/lunajson/sax.lua'
+      },
+      files: {
+        'lunajson/src/lunajson.lua': '86dad283b5d0e038244ec28e4329f9a9e8d9a3ead2c80d2bc72d2b089a6da309',
+        'lunajson/src/lunajson/decoder.lua':
+          '713406e5bf8d4824200ff5b1d0004e756e2db7ec71edd910ad548f7eec01145b',
+        'lunajson/src/lunajson/encoder.lua':
+          'acc7dd060e98f875784abde5520ddd562a8f4c5325cb581b87e11bd031bd0480',
+        'lunajson/src/lunajson/sax.lua': '3706e7f8f7abb3b24e43e96d967334696bdd4bb61f0e9071056acd5ee17c24a8'
+      }
+    }
+  }
+];
+
 afterEach(() => {
   for (const dispose of disposers) {
     dispose();
@@ -170,13 +194,13 @@ describe('captured notebook imports', () => {
     {
       reads: 'a Lua cell beside it',
       language: 'lua',
-      specifier: 'typerion:lab/luafits',
+      specifier: 'typerion:lab/lua-fits',
       baseJavascript: undefined,
       base: 'return {base=250}',
       fits: 'return {peak=require("cell.base").base * 2}',
-      reader: 'return {twice=require("typerion.lab.luafits").peak * 2}',
+      reader: 'return {twice=require("typerion.lab.lua-fits").peak * 2}',
       own: 'return {base=1}',
-      both: 'return {total=require("typerion.lab.luafits").peak + require("cell.base").base}'
+      both: 'return {total=require("typerion.lab.lua-fits").peak + require("cell.base").base}'
     }
   ] as const)(
     "a $language cell reads an imported notebook's $language exports cell, which reads $reads named as one of its own, and loses it once the import is gone",
@@ -352,6 +376,81 @@ describe('captured notebook imports', () => {
       expect(messages.flatMap(message => readExport(message, 'reader', 'seen') ?? [])).toEqual(['true']);
       expect(messages.flatMap(message => readExport(message, 'rreader', 'heard') ?? [])).toEqual([
         '"Hello from R"'
+      ]);
+    },
+    NATIVE_TIMEOUT_MS
+  );
+
+  test(
+    'identical Lua pins have separate module state in each captured notebook owner',
+    async () => {
+      const runtime = startRuntime();
+      const left = `typerion:_/${'a'.repeat(64)}/lab/left`;
+      const right = `typerion:_/${'b'.repeat(64)}/lab/right`;
+      const dependencies: RunDependencies = {
+        imports: {'typerion:lab/right': `${right}/_exports`},
+        importsByCell: {reader: ['typerion:lab/right']},
+        modules: [left, right].map(prefix => ({
+          specifier: `${prefix}/_exports`,
+          javascript: `export * from '${prefix}/exports';`,
+          imports: [`${prefix}/exports`]
+        })),
+        notebooks: [
+          {
+            specifier: 'typerion:lab/left',
+            sha256: 'a'.repeat(64),
+            entryModule: `${left}/_exports`,
+            cells: [
+              {
+                module: `${left}/exports`,
+                cell: {name: 'exports'},
+                language: 'lua',
+                source:
+                  'local json=require("lunajson");json.ownerCount=41;return {read=function() return require("lunajson").ownerCount end}',
+                imports: []
+              }
+            ],
+            imports: {},
+            moduleUrlByPackage: {},
+            luaPackages: LUNAJSON_PACKAGES
+          },
+          {
+            specifier: 'typerion:lab/right',
+            sha256: 'b'.repeat(64),
+            entryModule: `${right}/_exports`,
+            cells: [
+              {
+                module: `${right}/exports`,
+                cell: {name: 'exports'},
+                language: 'lua',
+                source:
+                  'local left=require("typerion.lab.left");local json=require("lunajson");return {seen=left.read(),own=json.ownerCount or 0}',
+                imports: ['typerion:lab/left']
+              }
+            ],
+            imports: {'typerion:lab/left': `${left}/_exports`},
+            moduleUrlByPackage: {},
+            luaPackages: LUNAJSON_PACKAGES
+          }
+        ]
+      };
+      const runId = runtime.host.run(
+        [
+          {
+            name: 'reader',
+            language: 'lua',
+            source: 'local right=require("typerion.lab.right");return {left=right.seen,right=right.own}'
+          }
+        ],
+        new Map(),
+        {dependencies}
+      );
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'left') ?? [])).toEqual([
+        '41'
+      ]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'right') ?? [])).toEqual([
+        '0'
       ]);
     },
     NATIVE_TIMEOUT_MS

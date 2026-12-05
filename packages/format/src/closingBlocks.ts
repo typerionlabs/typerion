@@ -3,7 +3,8 @@ import * as v from 'valibot';
 
 import {quoteAuthorText} from '#/authorText.ts';
 import {NotebookFileError, RESERVED_KEYS} from '#/problems.ts';
-import {notebookDataPinsSchema, notebookImportPinsSchema, SHA256_PATTERN} from '#/schemas/notebook.ts';
+import {luaPackageFilesSchema, SHA256_PATTERN} from '#/schemas/lock.ts';
+import {notebookDataPinsSchema, notebookImportPinsSchema} from '#/schemas/notebook.ts';
 import type {Lock, LockEcosystem, LockEntry, LockTables} from '#/types/notebook.ts';
 
 /*
@@ -57,26 +58,34 @@ const TOML_FORM = 'A table is `[name]`, and an entry is `name = "text"`.';
  * Schemas.
  */
 
-/** Root provenance distinguishes a changed Python request from an unchanged resolved closure. */
+/** Root provenance distinguishes a changed native package request from its resolved closure. */
 const lockEntrySchema = v.pipe(
   v.union(
     [
       v.pipe(
         v.string(),
-        v.transform(version => ({version, sha256: undefined, root: undefined, closure_sha256: undefined}))
+        v.transform(version => ({
+          version,
+          sha256: undefined,
+          root: undefined,
+          closure_sha256: undefined,
+          lua: undefined
+        }))
       ),
       v.pipe(
         v.looseObject({
           version: v.string(),
           sha256: v.optional(v.unknown()),
           root: v.optional(v.unknown()),
-          closure_sha256: v.optional(v.unknown())
+          closure_sha256: v.optional(v.unknown()),
+          lua: v.optional(luaPackageFilesSchema)
         }),
         v.transform(entry => ({
           version: entry.version,
           sha256: entry.sha256,
           root: entry.root,
-          closure_sha256: entry.closure_sha256
+          closure_sha256: entry.closure_sha256,
+          lua: entry.lua
         }))
       )
     ],
@@ -100,14 +109,14 @@ const lockEntrySchema = v.pipe(
     ENTRY_ISSUES.closureWithoutRoot
   ),
   v.transform((entry): LockEntry => {
-    const sha256 = entry.sha256 as string | undefined;
+    const pin = createLockEntry(entry.version, entry.sha256 as string | undefined, entry.lua);
     if (entry.root !== true) {
-      return {version: entry.version, sha256};
+      return pin;
     }
     if (entry.closure_sha256 === undefined) {
-      return {version: entry.version, sha256, isRoot: true};
+      return {...pin, isRoot: true};
     }
-    return {version: entry.version, sha256, isRoot: true, closureSha256: entry.closure_sha256 as string};
+    return {...pin, isRoot: true, closureSha256: entry.closure_sha256 as string};
   })
 );
 
@@ -248,6 +257,13 @@ function readLockTables(tables: unknown, line: number, at: string): LockTables {
       if (entries === undefined || Object.keys(entries).length === 0) {
         return [];
       }
+      if (ecosystem !== 'luarocks' && Object.values(entries).some(entry => entry.lua !== undefined)) {
+        throw new NotebookFileError(
+          'invalid-lock-entry',
+          line,
+          `The lock's \`${at}${ecosystem}\` cannot hold Lua module providers. Keep them in LuaRocks.`
+        );
+      }
       checkRootLocation(entries, ecosystem, at, line);
       return [[ecosystem, entries]];
     })
@@ -285,17 +301,25 @@ function writeLockTable(header: string, entries: Readonly<Record<string, LockEnt
 }
 
 function writeLockEntry(entry: LockEntry): string {
-  if (entry.isRoot === true) {
-    const hash = entry.sha256 === undefined ? '' : `, sha256 = ${writeTomlString(entry.sha256)}`;
-    if (entry.closureSha256 !== undefined) {
-      return `{version = ${writeTomlString(entry.version)}${hash}, root = true, closure_sha256 = ${writeTomlString(entry.closureSha256)}}`;
-    }
-    return `{version = ${writeTomlString(entry.version)}${hash}, root = true}`;
+  const fields = [`version = ${writeTomlString(entry.version)}`];
+  if (entry.sha256 !== undefined) {
+    fields.push(`sha256 = ${writeTomlString(entry.sha256)}`);
   }
-  if (entry.sha256 === undefined) {
+  if (entry.isRoot === true) {
+    fields.push('root = true');
+  }
+  if (entry.closureSha256 !== undefined) {
+    fields.push(`closure_sha256 = ${writeTomlString(entry.closureSha256)}`);
+  }
+  if (entry.lua !== undefined) {
+    fields.push(
+      `lua = {modules = ${writeStringTable(entry.lua.modules)}, files = ${writeStringTable(entry.lua.files)}}`
+    );
+  }
+  if (fields.length === 1) {
     return writeTomlString(entry.version);
   }
-  return `{version = ${writeTomlString(entry.version)}, sha256 = ${writeTomlString(entry.sha256)}}`;
+  return `{${fields.join(', ')}}`;
 }
 
 function writeTomlKey(key: string): string {
@@ -341,7 +365,7 @@ function checkRootLocation(
   at: string,
   line: number
 ): void {
-  if (at === `${RESOLVED_TABLE}.` && ecosystem === 'pypi') {
+  if (at === `${RESOLVED_TABLE}.` && (ecosystem === 'pypi' || ecosystem === 'luarocks')) {
     return;
   }
   const root = Object.entries(entries).find(([, entry]) => entry.isRoot === true);
@@ -349,7 +373,7 @@ function checkRootLocation(
     throw new NotebookFileError(
       'invalid-lock-entry',
       line,
-      `The lock's ${describeEntry(at, ecosystem, root[0])} is marked \`root = true\`, which only \`[resolved.pypi]\` holds. Leave \`root\` out.`
+      `The lock's ${describeEntry(at, ecosystem, root[0])} is marked \`root = true\`, which only resolved native package tables hold. Leave \`root\` out.`
     );
   }
 }
@@ -358,11 +382,17 @@ function checkRootLocation(
 function describeEntryIssue(issue: v.BaseIssue<unknown>, at: string): string {
   const [ecosystem, name] = (issue.path ?? []).map(item => String(item.key)) as [LockEcosystem, string?];
   const example = ECOSYSTEM_EXAMPLES[ecosystem];
+  if ((issue.path ?? []).some(item => item.key === 'lua')) {
+    return `The lock's ${describeEntry(at, ecosystem, name ?? '')} needs Lua module paths and a SHA-256 for each installed file.`;
+  }
   if (issue.message === ENTRY_ISSUES.table || name === undefined) {
     return `The lock's \`${at}${ecosystem}\` is a table of packages and their versions, such as \`${example.name} = "${example.version}"\`.`;
   }
-  const entry = describeEntry(at, ecosystem, name);
-  switch (issue.message) {
+  return describePackageEntryIssue(issue.message, describeEntry(at, ecosystem, name), name, example.version);
+}
+
+function describePackageEntryIssue(message: string, entry: string, name: string, version: string): string {
+  switch (message) {
     case ENTRY_ISSUES.sha256:
       return `The lock's ${entry} needs its \`sha256\` as 64 lowercase hex digits.`;
     case ENTRY_ISSUES.root:
@@ -372,7 +402,7 @@ function describeEntryIssue(issue: v.BaseIssue<unknown>, at: string): string {
     case ENTRY_ISSUES.closureWithoutRoot:
       return `The lock's ${entry} has a \`closure_sha256\` but no \`root = true\`. Add \`root = true\`, or leave the digest out.`;
     default:
-      return `The lock's ${entry} needs its version in quotes, such as \`${computeExampleEntry(name, example.version)}\`.`;
+      return `The lock's ${entry} needs its version in quotes, such as \`${computeExampleEntry(name, version)}\`.`;
   }
 }
 
@@ -386,4 +416,18 @@ function describeEntry(at: string, ecosystem: LockEcosystem, name: string): stri
 function computeExampleEntry(name: string, version: string): string {
   const key = writeTomlKey(name);
   return quoteAuthorText(key) === `\`${key}\`` ? `${key} = "${version}"` : `name = "${version}"`;
+}
+
+function createLockEntry(version: string, sha256: string | undefined, lua: LockEntry['lua']): LockEntry {
+  if (lua === undefined) {
+    return {version, sha256};
+  }
+  return {version, sha256, lua};
+}
+
+function writeStringTable(values: Readonly<Record<string, string>>): string {
+  const entries = Object.entries(values)
+    .toSorted(([left], [right]) => compareCodePoints(left, right))
+    .map(([name, value]) => `${writeTomlString(name)} = ${writeTomlString(value)}`);
+  return `{${entries.join(', ')}}`;
 }

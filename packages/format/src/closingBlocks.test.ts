@@ -63,10 +63,6 @@ const LOCK_SENTENCES: readonly (readonly [source: string, sentence: string])[] =
     `[resolved.pypi]\nx = { version = "1", closure_sha256 = "${HASH}" }`,
     "The lock's resolved PyPI package `x` has a `closure_sha256` but no `root = true`. Add `root = true`, or leave the digest out."
   ],
-  [
-    '[npm]\nx = { version = "1", root = true }',
-    "The lock's npm package `x` is marked `root = true`, which only `[resolved.pypi]` holds. Leave `root` out."
-  ],
   ['[npm]\n"__proto__" = "1"', "The lock's `npm` names a package `__proto__`, which a lock can't hold."]
 ];
 
@@ -230,6 +226,39 @@ describe('writeLock quoting', () => {
 
   it('writes an empty lock as an empty string', () => {
     expect(writeLock({packages: {}, resolved: {}, kept: {}})).toBe('');
+  });
+});
+
+describe('LuaRocks file locks', () => {
+  it('retains providers, per-file hashes and root provenance through notebook writes', () => {
+    const hash = 'a'.repeat(64);
+    const lock = readLock(
+      `[luarocks]
+json = "1.0-1"
+[resolved.luarocks]
+json = {version = "1.0-1", sha256 = "${hash}", root = true, closure_sha256 = "${hash}", lua = {modules = {json = "src/json.lua"}, files = {"src/json.lua" = "${hash}", LICENSE = "${hash}"}}}`,
+      LINE
+    );
+    const notebook = readNotebookFile('---\ntyperion: 1\n---\n').notebook!;
+    const saved = readNotebookFile(writeNotebookFile({...notebook, lock})).notebook!;
+    expect(saved.lock.resolved.luarocks?.json).toEqual({
+      version: '1.0-1',
+      sha256: hash,
+      isRoot: true,
+      closureSha256: hash,
+      lua: {modules: {json: 'src/json.lua'}, files: {'src/json.lua': hash, LICENSE: hash}}
+    });
+    expect(saved.lock.packages.luarocks?.json).toEqual({version: '1.0-1', sha256: undefined});
+  });
+
+  it('rejects malformed file digests and Lua providers in another ecosystem', () => {
+    const lua = '{modules = {json = "json.lua"}, files = {"json.lua" = "short"}}';
+    expect(() => readLock(`[resolved.luarocks]\njson = {version = "1", lua = ${lua}}`, LINE)).toThrow(
+      expect.objectContaining({code: 'invalid-lock-entry'})
+    );
+    expect(() => readLock(`[npm]\njson = {version = "1", lua = {modules = {}, files = {}}}`, LINE)).toThrow(
+      expect.objectContaining({code: 'invalid-lock-entry'})
+    );
   });
 });
 

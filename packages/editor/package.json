@@ -103,6 +103,7 @@
     "@tanstack/react-hotkeys": "0.22.3",
     "@typerionlabs/compiler": "workspace:*",
     "@typerionlabs/format": "workspace:*",
+    "@typerionlabs/lua": "workspace:*",
     "@typerionlabs/runtime": "workspace:*",
     "@typerionlabs/ui": "workspace:*",
     "@viz-js/viz": "3.31.0",

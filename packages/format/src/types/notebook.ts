@@ -107,10 +107,15 @@ export type LockEcosystem = 'npm' | 'pypi' | 'cran' | 'luarocks';
 export type LockEntry = {
   readonly version: string;
   readonly sha256: string | undefined;
-  /** Present only for direct roots in the last resolved Python closure. */
+  /** Present only for direct roots in a resolved native package closure. */
   readonly isRoot?: true;
-  /** Digest of the resolved Python closure, present only on a direct root. */
+  /** Digest of the resolved native package closure, present only on a direct root. */
   readonly closureSha256?: string;
+  /** Lua module providers and installed file hashes from the pinned source rock. */
+  readonly lua?: {
+    readonly modules: Readonly<Record<string, string>>;
+    readonly files: Readonly<Record<string, string>>;
+  };
 };
 
 /** Entries by ecosystem, then package name. An ecosystem with no entries is left out. */

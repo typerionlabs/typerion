@@ -17,8 +17,10 @@ test('preserves calendar identity through aliases, maps and sets without reclass
   const received = restoreTableColumns(structuredClone(prepareTableClone(graph))) as typeof graph;
   expect(isCalendarDate(received.day)).toBe(true);
   expect(isCalendarDate(received.instant)).toBe(false);
-  expect(received.day).toBe(received.again);
-  expect(received.nested.get('days')?.has(received.day)).toBe(true);
+  expect(isCalendarDate(received.again)).toBe(true);
+  const nestedDay = received.nested.get('days')?.values().next().value;
+  expect(nestedDay).toBeInstanceOf(Date);
+  expect(isCalendarDate(nestedDay)).toBe(true);
 });
 
 test('retains empty table column types through cloning and rejects malformed or oversized metadata', () => {

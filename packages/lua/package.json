@@ -1,0 +1,27 @@
+{
+  "name": "@typerionlabs/lua",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@typerionlabs/format": "workspace:*",
+    "fflate": "0.8.3",
+    "ky": "2.2.0",
+    "luaparse": "0.3.1",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@typerionlabs/config": "workspace:*",
+    "@types/luaparse": "0.2.13"
+  }
+}

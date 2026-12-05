@@ -1,3 +1,5 @@
+import {loadLuaPackageFiles} from '@typerionlabs/lua';
+import type {LuaPackageEnvironment} from '@typerionlabs/lua';
 import type {LuaEngine, LuaFactory} from 'wasmoon';
 import wasmUrl from 'wasmoon/dist/glue.wasm?url';
 
@@ -88,6 +90,9 @@ const picks = createLuaPicks(capabilities.own);
 const logs = createLogQueue((cellName, generation, entries, omitted) =>
   postLaneReply({type: 'log', cellName, generation, entries: [...entries], omitted})
 );
+const packageSources = new Map<string, Promise<Readonly<Record<string, string>>>>();
+const packageOwners = new Map<string, string>();
+const NO_PACKAGE_SOURCES: Readonly<Record<string, string>> = {};
 
 answerLaneRuns(runCell, dropCell, undefined);
 
@@ -174,6 +179,7 @@ function createLuaHost({request, controls, table, result, fileCalls, fileOwner}:
   };
 }
 
+/** @sideEffect Rolls back pending Lua state while retaining committed module environments. */
 async function abortLuaRun(runState: RunState): Promise<void> {
   if (runState.pending && runState.lua !== undefined) {
     runEncoded(runState.lua, 'return __typerion_abort()');
@@ -181,6 +187,7 @@ async function abortLuaRun(runState: RunState): Promise<void> {
   if (runState.scope) {
     await capabilities.abort();
   }
+  prunePackageSources();
 }
 
 async function prepareLuaDisplay(controls: NativeControls, result: RunContext['result']): Promise<void> {
@@ -289,6 +296,8 @@ async function dropCell(request: {modulePath: string; generation: number}): Prom
   setAscii(lua, '_wire', encode(request.modulePath));
   runEncoded(lua, 'return __typerion_drop(_wire)');
   await capabilities.drop(request.modulePath, request.generation);
+  packageOwners.delete(request.modulePath);
+  prunePackageSources();
 }
 
 async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
@@ -307,6 +316,7 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
     if (ended !== undefined) {
       return ended;
     }
+    const packages = await readLuaPackageSources(request.languageInput.packages);
     capabilities.begin(request.generation, fileOwner, request.inputs);
     runState.scope = true;
     capabilities.own(() => readerFiles.drop(fileOwner, request.generation));
@@ -335,6 +345,8 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
         cellName: request.cellName,
         modulePath: request.modulePath,
         source: request.source,
+        packageKey: `${request.notebookFiles.folder}\0${packages.key}`,
+        packageSources: packages.sources,
         inputs: picks.toLua(fileValues.toLua(transportInputs, fileOwner, request.generation))
       })
     );
@@ -356,6 +368,8 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
     runEncoded(lua, 'return __typerion_commit()');
     runState.pending = false;
     await capabilities.commit(request.modulePath);
+    packageOwners.set(request.modulePath, packages.key);
+    prunePackageSources();
     runState.scope = false;
     return {
       type: 'finished',
@@ -374,5 +388,36 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
     logs.flush(request.cellName);
     state.host = undefined;
     table.end();
+  }
+}
+
+/** @sideEffect Fetches pinned sources once while cells retain their package environment. */
+async function readLuaPackageSources(
+  environment: LuaPackageEnvironment | undefined
+): Promise<{readonly key: string; readonly sources: Readonly<Record<string, string>>}> {
+  const packages = environment ?? [];
+  const key = JSON.stringify(packages);
+  if (packages.length === 0) {
+    return {key, sources: NO_PACKAGE_SOURCES};
+  }
+  const pending =
+    packageSources.get(key) ??
+    loadLuaPackageFiles(packages)
+      .then(Object.fromEntries<string>)
+      .catch(error => {
+        packageSources.delete(key);
+        throw error;
+      });
+  packageSources.set(key, pending);
+  return {key, sources: await pending};
+}
+
+/** @sideEffect Releases source caches that no retained cell owns. */
+function prunePackageSources(): void {
+  const retained = new Set(packageOwners.values());
+  for (const key of packageSources.keys()) {
+    if (!retained.has(key)) {
+      packageSources.delete(key);
+    }
   }
 }

@@ -55,8 +55,7 @@ for (const kind of ['icon and label', 'icon only', 'label only'] as const) {
       expect(first.glyph).toBe('0');
     }
     work.resolve();
-    await new Promise(requestAnimationFrame);
-    expect(control.getAttribute('aria-busy')).toBeNull();
+    await expect.poll(() => control.getAttribute('aria-busy')).toBeNull();
     expect(read().spinner).toBeUndefined();
     expect(control.getBoundingClientRect().toJSON()).toEqual(before);
   });

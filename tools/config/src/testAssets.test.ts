@@ -137,6 +137,9 @@ test('direct cache consumers cannot download synthetic or unapproved hosts', asy
   const cache = createTestAssetCache({root, fetchFile});
   await expect(cache.read('https://cdn.example.test/beacon.js')).rejects.toThrow('does not allow');
   await expect(cache.read('https://unconfigured.invalid/asset.js')).rejects.toThrow('does not allow');
+  await expect(
+    cache.read('https://raw.githubusercontent.com/another-owner/source/main/code.lua')
+  ).rejects.toThrow('does not allow');
   expect(fetchFile).not.toHaveBeenCalled();
 });
 

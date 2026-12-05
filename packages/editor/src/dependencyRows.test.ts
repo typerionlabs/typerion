@@ -47,6 +47,21 @@ describe('computePackageRows', () => {
     });
   });
 
+  test('shows LuaRocks pins and their pin-time failure', () => {
+    const lock: Pick<Lock, 'packages' | 'resolved'> = {
+      packages: {luarocks: {lpeg: PIN}},
+      resolved: {}
+    };
+    const check: DependencyCheck = {
+      packageFailures: [{ecosystem: 'luarocks', name: 'lpeg', reason: 'Requires compiled C code.'}]
+    };
+    expect(computePackageRows(lock, check, {}).find(row => row.name === 'lpeg')).toMatchObject({
+      source: 'luarocks',
+      origin: 'authored',
+      failure: 'Requires compiled C code.'
+    });
+  });
+
   test('deduplicates importers and keeps a locked failure on its authored row', () => {
     const rows = computePackageRows(LOCK, CHECK, {});
     expect(rows.filter(row => row.name === 'axios' && row.origin === 'authored')).toEqual([

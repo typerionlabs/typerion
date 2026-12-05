@@ -311,6 +311,24 @@ export const answer: number = read();
     const result = await buildNotebook(tools, root, resolveImportSnapshots(new Map([[ENTRY, snapshot]])));
     expect(result.problems).toEqual([]);
   });
+
+  it('keeps the exact quoted Lua notebook path and checks its exported values', async () => {
+    const snapshot = await publishImportNotebook(
+      '---\ntyperion: 1\n---\n```lua {#entry}\nreturn {value=42}\n```\n'
+    );
+    const root = readImportNotebook(
+      '---\ntyperion: 1\n---\n```lua {#use}\nreturn {value=require("typerion.lab.lua-fits").value}\n```\n```ts {#consumer}\nimport {value} from "cell:use";\nexport const wrong: string = value;\n```\n'
+    );
+    const result = await buildNotebook(
+      tools,
+      root,
+      resolveImportSnapshots(new Map([['typerion:lab/lua-fits', snapshot]]))
+    );
+    expect(result.problems.filter(problem => problem.kind === 'cell' && problem.cell === 'use')).toEqual([]);
+    expect(result.problems).toEqual(
+      expect.arrayContaining([expect.objectContaining({kind: 'cell', cell: 'consumer', severity: 'error'})])
+    );
+  });
 });
 
 /*

@@ -125,6 +125,14 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.luaPackages,
+    section: 'packages',
+    title: 'Lua packages',
+    summary: 'Read and write JSON with a pinned Lua package.',
+    load: () => import('#/notebooks/lua-packages.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.overTimeAndSpread,
     section: 'chart-types',
     title: 'Over time and spread',

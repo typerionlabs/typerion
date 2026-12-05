@@ -69,6 +69,7 @@
         "@lezer/javascript": "1.5.6",
         "@lezer/python": "1.1.19",
         "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/lua": "workspace:*",
         "@typerionlabs/python": "workspace:*",
         "acorn": "8.19.0",
         "ky": "2.2.0",
@@ -103,6 +104,7 @@
         "@tanstack/react-hotkeys": "0.22.3",
         "@typerionlabs/compiler": "workspace:*",
         "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/lua": "workspace:*",
         "@typerionlabs/runtime": "workspace:*",
         "@typerionlabs/ui": "workspace:*",
         "@viz-js/viz": "3.31.0",
@@ -172,6 +174,20 @@
         "valibot": "1.5.0",
       },
     },
+    "packages/lua": {
+      "name": "@typerionlabs/lua",
+      "dependencies": {
+        "@typerionlabs/format": "workspace:*",
+        "fflate": "0.8.3",
+        "ky": "2.2.0",
+        "luaparse": "0.3.1",
+        "valibot": "1.5.0",
+      },
+      "devDependencies": {
+        "@typerionlabs/config": "workspace:*",
+        "@types/luaparse": "0.2.13",
+      },
+    },
     "packages/python": {
       "name": "@typerionlabs/python",
       "dependencies": {
@@ -212,6 +228,7 @@
         "@duckdb/duckdb-wasm": "1.32.0",
         "@tanstack/hotkeys": "0.26.0",
         "@typerionlabs/format": "workspace:*",
+        "@typerionlabs/lua": "workspace:*",
         "@typerionlabs/python": "workspace:*",
         "@typerionlabs/ui": "workspace:*",
         "valibot": "1.5.0",
@@ -997,6 +1014,8 @@
     "@typerionlabs/library-builds": ["@typerionlabs/library-builds@workspace:tools/library-builds"],
 
     "@typerionlabs/local": ["@typerionlabs/local@workspace:apps/local"],
+
+    "@typerionlabs/lua": ["@typerionlabs/lua@workspace:packages/lua"],
 
     "@typerionlabs/python": ["@typerionlabs/python@workspace:packages/python"],
 

@@ -37,6 +37,12 @@ kinds = [
     far is None,
     loop[0] is loop,
 ]
+assert type(when) is datetime.datetime and when.isoformat() == '2026-11-06T12:00:00+00:00'
+assert type(big) is int and big == 2**64
+assert type(raw) is bytes and list(raw) == [1, 2, 255]
+assert nested['list'][1]['empty'] is None
+assert math.isnan(nan) and inf == math.inf
+assert invalid is None and far is None and loop[0] is loop
 day = datetime.date(2026, 11, 6)
 bigger = big + 1
 unknown = None
@@ -53,18 +59,40 @@ __all__ = ['kinds', 'day', 'bigger', 'unknown', 'point', 'aware', 'ring', 'lows'
 ```
 
 ```py {#uses-code}
-from cell.seen import triple
+from cell.seen import ring, triple
 
 tripled = triple(3)
+assert tripled == 9
+assert type(ring) is list and ring[0] is ring
 
 __all__ = ['tripled']
 ```
 
 ```ts {#back}
-import {bigger, day, point, unknown} from 'cell:seen';
+import {aware, bigger, day, lows, point, unknown} from 'cell:seen';
 
-export const dayText = day instanceof Date ? day.toISOString() : 'not a date';
-export const biggerText = typeof bigger === 'bigint' ? bigger.toString() : 'not a bigint';
-export const isNull = unknown === null;
-export const pointText = JSON.stringify(point);
+if (!(day instanceof Date) || day.toISOString() !== '2026-11-06T00:00:00.000Z') {
+  throw new Error('Wrong day');
+}
+if (!(aware instanceof Date) || aware.toISOString() !== '2026-11-06T12:00:00.000Z') {
+  throw new Error('Wrong instant');
+}
+if (bigger !== 18446744073709551617n || unknown !== null || JSON.stringify(point) !== '[1.5,"x"]') {
+  throw new Error('Wrong Python values');
+}
+if (!Array.isArray(lows) || lows.length !== 2 || !Number.isNaN(lows[0]) || lows[1] !== -Infinity) {
+  throw new Error('Wrong non-finite values');
+}
+export {day, aware, unknown};
+```
+
+```py {#roundtrip}
+import datetime
+from cell.back import day, aware, unknown
+
+assert type(day) is datetime.date and day == datetime.date(2026, 11, 6)
+assert type(aware) is datetime.datetime
+assert aware == datetime.datetime(2026, 11, 6, 12, tzinfo=datetime.timezone.utc)
+assert unknown is None
+__all__ = []
 ```

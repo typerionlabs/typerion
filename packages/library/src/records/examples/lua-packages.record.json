@@ -1,0 +1,71 @@
+{
+  "version": 2,
+  "notebookHash": "740095ef432c40a65403fe60fdb3c551fddc67d35a6bc511ad3f15edb5a17aa8",
+  "frameCssHash": "b2a116279ee07d35d7849683630f667e8b993f1f5d8a4c30c5a052b3447ae0e0",
+  "cells": [
+    [
+      "parsed",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{kind: \"clear\", days: 25}, {kind: \"wet\", days: 165}]",
+            "isExpandable": true
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "days",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "clear",
+              "25"
+            ],
+            [
+              "wet",
+              "165"
+            ]
+          ],
+          "rowCount": 2,
+          "whole": "55230ef6b13d0674a18583077d5981fee695982db692654178f574d9171cbe06"
+        }
+      }
+    ],
+    [
+      "encoded",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "[{\"kind\":\"clear\",\"days\":25},{\"kind\":\"wet\",\"days\":165}]"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "text",
+            "preview": "\"[{\\\"kind\\\":\\\"clear\\\",\\\"days\\\":25},{\\\"kind\\\":\\\"wet\\\",\\\"days\\\":165}]\""
+          }
+        ],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [],
+  "unfinishedOutputs": [],
+  "images": []
+}

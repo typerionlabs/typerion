@@ -149,7 +149,17 @@ export async function findPageCardOpening(
   page: Page,
   previewCell: string | undefined
 ): Promise<PageCardOpening | undefined> {
-  return (await findPreviewCell(page, previewCell)) ?? (await findOpening(page));
+  const opening = (await findPreviewCell(page, previewCell)) ?? (await findOpening(page));
+  if (opening === undefined) {
+    return undefined;
+  }
+  const isFrame = await opening.figure.evaluate(element => element.tagName === 'IFRAME');
+  if (!isFrame) {
+    return opening;
+  }
+  // A recorded image remains visible while its live frame is dormant.
+  const savedImage = opening.figure.locator('xpath=..').locator(':scope > img').first();
+  return (await savedImage.count()) > 0 ? {figure: savedImage, anchor: opening.anchor} : opening;
 }
 
 /**

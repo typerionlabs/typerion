@@ -5,6 +5,7 @@
 
 import type {ResultColumnType} from '@typerionlabs/format';
 import {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '@typerionlabs/format/cran-packages';
+import {luaPackageFilesSchema} from '@typerionlabs/format/schemas/lock';
 import {createPythonPackageEnvironmentSchema} from '@typerionlabs/python/schemas';
 import * as v from 'valibot';
 
@@ -229,18 +230,32 @@ const pythonCellSchema = v.strictObject({
   packages: v.optional(createPythonPackageEnvironmentSchema(MAX_PACKAGES, MAX_TEXT_LENGTH))
 });
 
-const luaCellSchema = v.strictObject({
-  name: textSchema,
-  restoreControls: v.optional(controlSnapshotsSchema),
-  language: v.literal('lua'),
-  source: v.string()
-});
-
 /** An archive's SHA-256, as the notebook's lock writes it. */
 const sha256Schema = v.pipe(
   v.string(),
   v.regex(SHA_256_HEX_PATTERN, 'needs its `sha256` as 64 lowercase hex digits.')
 );
+
+const luaPackagesSchema = v.pipe(
+  v.array(
+    v.strictObject({
+      name: v.pipe(textSchema, v.minLength(1)),
+      version: v.pipe(textSchema, v.minLength(1)),
+      sha256: sha256Schema,
+      lua: luaPackageFilesSchema
+    })
+  ),
+  v.maxLength(MAX_PACKAGES),
+  v.readonly()
+);
+
+const luaCellSchema = v.strictObject({
+  name: textSchema,
+  restoreControls: v.optional(controlSnapshotsSchema),
+  language: v.literal('lua'),
+  source: v.string(),
+  packages: v.optional(luaPackagesSchema)
+});
 
 const TOO_LONG = `is longer than ${MAX_TEXT_LENGTH.toLocaleString('en-US')} characters. Use the package's name and version as CRAN lists them.`;
 
@@ -356,6 +371,7 @@ export const moduleUrlByPackageSchema = v.pipe(
 export const capturedGraphSchema = createCapturedGraphSchema({
   packageModuleUrlSchema,
   pythonPackagesSchema: createPythonPackageEnvironmentSchema(MAX_PACKAGES, MAX_TEXT_LENGTH),
+  luaPackagesSchema,
   cranPinsSchema,
   cellSchema: codeCellMetadataSchema,
   maxCells: MAX_DROP_CELLS,
@@ -366,6 +382,7 @@ export const capturedGraphSchema = createCapturedGraphSchema({
 export const readerImportsSchema = createCapturedGraphSchema({
   packageModuleUrlSchema,
   pythonPackagesSchema: createPythonPackageEnvironmentSchema(MAX_PACKAGES, MAX_TEXT_LENGTH),
+  luaPackagesSchema,
   cranPinsSchema,
   cellSchema: readerCellSchema,
   maxCells: MAX_DROP_CELLS,

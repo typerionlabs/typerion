@@ -229,25 +229,7 @@ export function decode(wire) {
   }
   function decSequence(tag, depth) {
     if (tag === 'r') {
-      const rows = dec(depth + 1);
-      rows.columnTypes = dec(depth + 1);
-      if (Array.isArray(rows.columnTypes)) {
-        for (const row of rows) {
-          if (row !== null && typeof row === 'object' && !Array.isArray(row)) {
-            for (const column of rows.columnTypes) {
-              if (typeof column?.name === 'string' && !Object.hasOwn(row, column.name)) {
-                Object.defineProperty(row, column.name, {
-                  value: null,
-                  enumerable: true,
-                  configurable: true,
-                  writable: true
-                });
-              }
-            }
-          }
-        }
-      }
-      return rows;
+      return decRows(depth);
     }
     if (tag === 'a') {
       return Array.from({length: Number(count(':'))}, () => dec(depth + 1));
@@ -256,6 +238,17 @@ export function decode(wire) {
       return decRecord(depth);
     }
     return decScalar(tag);
+  }
+  function decRows(depth) {
+    const rows = dec(depth + 1);
+    rows.columnTypes = dec(depth + 1);
+    if (!Array.isArray(rows.columnTypes)) {
+      return rows;
+    }
+    for (const row of rows) {
+      restoreMissingColumns(row, rows.columnTypes);
+    }
+    return rows;
   }
   function decScalar(tag) {
     if (tag === 'n') {
@@ -396,4 +389,21 @@ function readAscii(thread, index) {
     }
   }
   return value;
+}
+
+/** @sideEffect Restores declared missing cells on an owned decoded record. */
+function restoreMissingColumns(row, columns) {
+  if (row === null || typeof row !== 'object' || Array.isArray(row)) {
+    return;
+  }
+  for (const column of columns) {
+    if (typeof column?.name === 'string' && !Object.hasOwn(row, column.name)) {
+      Object.defineProperty(row, column.name, {
+        value: null,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      });
+    }
+  }
 }

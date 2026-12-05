@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "214639d42c7e20fb5f1c9aedee64dce121438051295d153e9e0055ed821dc8a2",
-  "frameCssHash": "dd33118c44be84b957c811d30eb9ffb88a30918603493a985dc2860034ca055c",
+  "notebookHash": "50b8488cbb197f464927ab1971783acbcf60c90f705de275c2d33f5287f4d15a",
+  "frameCssHash": "b2a116279ee07d35d7849683630f667e8b993f1f5d8a4c30c5a052b3447ae0e0",
   "cells": [
     [
       "entry",
@@ -53,6 +53,93 @@
           {
             "name": "rounded",
             "preview": "2.618"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "readings",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{x: 1, y: null}, {x: 2, y: 4}]",
+            "isExpandable": true
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "x",
+              "align": "end"
+            },
+            {
+              "name": "y",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "1",
+              ""
+            ],
+            [
+              "2",
+              "4"
+            ]
+          ],
+          "rowCount": 2,
+          "whole": "58337a377ea20b8c181ba4ad3308a70dcffabf114a2aa9e9970cc45582d8b097"
+        }
+      }
+    ],
+    [
+      "missing-field",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Missing y for x =\t1"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{x: 1, y: null}, {y: 4, x: 2}]",
+            "isExpandable": true,
+            "columns": [
+              "x",
+              "y"
+            ]
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "missing-element",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "null"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "values",
+            "preview": "[1, null, 3]",
+            "isExpandable": true
           }
         ],
         "controls": []

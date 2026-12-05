@@ -1,8 +1,9 @@
+// Node recording tools load this entry without a source-alias resolver.
+import {computeNativeNotebookPath, readNativeNotebookSpecifier} from '@typerionlabs/format/node-specifier';
 import {parse} from 'luaparse';
 import type {Chunk, Expression, Node, Statement, StringLiteral, Token} from 'luaparse';
 
 import type {NativeImportedName, NativeNotebookImport} from '#/cells/nativeNotebookImports.ts';
-import {computeNativeNotebookPath, readNativeNotebookSpecifier} from '#/cells/nodeSpecifier.ts';
 import type {SourceEdit} from '#/types/source.ts';
 
 /*

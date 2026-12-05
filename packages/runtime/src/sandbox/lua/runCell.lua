@@ -1,6 +1,6 @@
 local value = assert(loadfile('/typerion-codec.lua'))()
 local public_value = {
-  null=value.null, array=value.array, bytes=value.bytes, date=value.date, rows=value.rows
+  null=value.null, bytes=value.bytes, date=value.date, rows=value.rows
 }
 package.preload['typerion.value'] = function() return public_value end
 local modules = {}
@@ -17,7 +17,9 @@ local function commit_control(label, nth)
   occurrences[label] = nth + 1
 end
 local function host(operation, data)
-  return value.decode(__typerion_host(operation, value.encode(data)))
+  local ok, result = pcall(__typerion_host, operation, value.encode(data))
+  if not ok then error(tostring(result), 2) end
+  return value.decode(result)
 end
 value.configureCapabilities(function(item, key)
   if key ~= 'contains' then return nil end
@@ -93,6 +95,48 @@ package.preload['typerion.view'] = function()
   }
 end
 
+local standard_modules = {
+  _G=true, package=true, coroutine=true, table=true, io=true, os=true,
+  string=true, utf8=true, math=true, debug=true
+}
+local package_environments = setmetatable({}, {__mode='v'})
+local package_owners = {}
+
+local function package_environment(key, sources)
+  local existing = package_environments[key]
+  if existing then return existing end
+  local loaded, loading = {}, {}
+  local environment = setmetatable({}, {__index=_G})
+  environment.package = setmetatable({loaded=loaded}, {__index=package})
+  environment.require = function(name)
+    if type(name) == 'number' then name = tostring(name) end
+    if type(name) ~= 'string' then return require(name) end
+    if standard_modules[name] or name == 'typerion.view' or
+        name == 'typerion.input' or name == 'typerion.value' then
+      local result = require(name)
+      loaded[name] = result
+      return result
+    end
+    local source = sources[name]
+    if source == nil then
+      error("module '" .. name .. "' not found: no pinned LuaRocks package provides it. Pin a pure-Lua rock that provides it.", 2)
+    end
+    if loaded[name] then return loaded[name] end
+    if loading[name] then error("loop loading pinned Lua module '" .. name .. "'", 2) end
+    local chunk, err = load(source, '@rock.' .. name .. '.lua', 't', environment)
+    if not chunk then error(err, 0) end
+    loading[name] = true
+    local ok, result = pcall(chunk, name, 'rock.' .. name .. '.lua')
+    loading[name] = nil
+    if not ok then error(result, 0) end
+    if result ~= nil then loaded[name] = result end
+    if loaded[name] == nil then loaded[name] = true end
+    return loaded[name]
+  end
+  package_environments[key] = environment
+  return environment
+end
+
 local function run(request)
   next_id, occurrences = 0, {}
   local bindings = {}
@@ -106,7 +150,8 @@ local function run(request)
     end
   end
   package.loaded['typerion.input'] = nil
-  local environment = setmetatable({}, {__index=_G})
+  local packages = package_environment(request.packageKey, request.packageSources)
+  local environment = setmetatable({package=packages.package}, {__index=_G})
   environment.require = function(name)
     local imported = bindings[name]
     if imported ~= nil then return imported end
@@ -114,7 +159,7 @@ local function run(request)
         (name:match('^typerion%.') and name ~= 'typerion.view' and name ~= 'typerion.input' and name ~= 'typerion.value')) then
       error("module '" .. name .. "' not found", 2)
     end
-    return require(name)
+    return packages.require(name)
   end
   local chunk, err = load(request.source, '@cell.' .. request.cellName .. '.lua', 't', environment)
   if not chunk then error(err, 0) end
@@ -126,7 +171,7 @@ local function run(request)
     if type(item) == 'function' then code[name] = 'function' else values[name] = item end
   end
   local wire = value.encode({values=values, code=code})
-  pending = {path=request.modulePath, exports=exports}
+  pending = {path=request.modulePath, exports=exports, packages=packages}
   return wire
 end
 
@@ -136,6 +181,7 @@ end
 
 function __typerion_commit()
   modules[pending.path] = pending.exports
+  package_owners[pending.path] = pending.packages
   pending = nil
   return 'n'
 end
@@ -152,6 +198,7 @@ end
 function __typerion_drop(wire)
   local path = value.decode(wire)
   modules[path] = nil
+  package_owners[path] = nil
   package.loaded[path] = nil
   return 'n'
 end

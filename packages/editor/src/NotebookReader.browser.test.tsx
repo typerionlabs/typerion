@@ -285,19 +285,32 @@ test(
   TEST_TIMEOUT_MS
 );
 
-test(
-  'a recorded SQL reader waits for control intent and keeps the first queued move',
-  async () => {
+test.each([
+  {
+    kind: 'SQL',
+    cell: '```sql {#query columns="total:number"}\nselect $cell.measure.total as total\n```',
+    engineFiles: ['duckdb-eh.wasm', 'duckdb-mvp.wasm'],
+    enginePattern: 'duckdb-'
+  },
+  {
+    kind: 'Lua',
+    cell:
+      '```lua {#query}\nlocal total = require("cell.measure").total\n' +
+      'require("typerion.view").table({{total=total}})\nreturn {total=total}\n```',
+    engineFiles: [],
+    enginePattern: undefined
+  }
+])(
+  'a recorded $kind reader waits for control intent and keeps the first queued move',
+  async ({cell, engineFiles, enginePattern}) => {
     const source = await prepare(
-      [
-        sliderCell(2, 7),
-        '<!-- cell distance -->\n\n' + LONG_PROSE,
-        '```sql {#query columns="total:number"}\nselect $cell.measure.total as total\n```'
-      ].join('\n\n')
+      [sliderCell(2, 7), '<!-- cell distance -->\n\n' + LONG_PROSE, cell].join('\n\n')
     );
     const record = await recordReader(source);
-    await commands.watchPythonPrestart(['duckdb-eh.wasm', 'duckdb-mvp.wasm']);
-    onTestFinished(() => commands.stopPythonPrestart());
+    if (enginePattern !== undefined) {
+      await commands.watchPythonPrestart(engineFiles);
+      onTestFinished(() => commands.stopPythonPrestart());
+    }
     const screen = await render(
       <NotebookReader
         source={source}
@@ -317,13 +330,17 @@ test(
     requestAnimationFrame(() => requestAnimationFrame(() => reached.resolve()));
     await reached.promise;
     await expect.element(screen.getByTitle('Notebook runtime')).not.toHaveAttribute('src');
-    expect(await commands.readPythonPrestart()).toEqual([]);
+    if (enginePattern !== undefined) {
+      expect(await commands.readPythonPrestart()).toEqual([]);
+    }
     const amount = screen.getByRole('textbox', {name: 'Amount, typed', exact: true});
     await userEvent.fill(amount, '3');
     await userEvent.keyboard('{Enter}');
     expect(query.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     await expect.element(screen.getByRole('cell', {name: '21', exact: true})).toBeVisible();
-    expect(await commands.readPythonPrestart()).toContainEqual(expect.stringContaining('duckdb-'));
+    if (enginePattern !== undefined) {
+      expect(await commands.readPythonPrestart()).toContainEqual(expect.stringContaining(enginePattern));
+    }
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('3');
   },
   TEST_TIMEOUT_MS

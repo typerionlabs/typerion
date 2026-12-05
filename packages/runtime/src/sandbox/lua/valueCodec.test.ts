@@ -156,9 +156,9 @@ describe('Lua value codec', () => {
         )
       ).toEqual({'1': 'a', '2': 'b'});
       expect(() => encode({id: 9223372036854775808n})).toThrow(/id.*signed 64-bit.*decimal text/);
-      expect(() => runEncoded(lua, 'return V.encode({nested={text=string.char(255)}})')).toThrow(
-        /nested.*text.*invalid UTF-8.*value.bytes/s
-      );
+      expect(decode(runEncoded(lua, 'return V.encode({nested={text=string.char(0,255,128)}})'))).toEqual({
+        nested: {text: new Uint8Array([0, 255, 128])}
+      });
     } finally {
       lua.global.close();
     }

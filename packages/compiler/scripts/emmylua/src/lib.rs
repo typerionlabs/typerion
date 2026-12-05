@@ -51,7 +51,8 @@ fn type_graph_inner(model: &SemanticModel<'_>, typ: &LuaType, active: &mut Vec<L
         LuaType::Nil => "nil",
         LuaType::Boolean | LuaType::BooleanConst(_) | LuaType::DocBooleanConst(_) => "boolean",
         LuaType::String | LuaType::StringConst(_) | LuaType::DocStringConst(_) => "string",
-        LuaType::Number | LuaType::FloatConst(_) => "number",
+        LuaType::Number => "numeric",
+        LuaType::FloatConst(_) => "number",
         LuaType::Integer => "integer",
         LuaType::IntegerConst(n) | LuaType::DocIntegerConst(n) => {
             if n.unsigned_abs() > 9_007_199_254_740_991 { "bigint" } else { "number" }
@@ -406,10 +407,6 @@ function value.bytes(bytes) end
 ---@param columnTypes? table
 ---@return TyperionValueRows
 function value.rows(rows, columnTypes) end
----@generic T
----@param values? T[]
----@return T[]
-function value.array(values) end
 return value
 "#;
     analysis.update_files_by_path(vec![

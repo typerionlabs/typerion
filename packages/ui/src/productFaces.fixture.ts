@@ -24,13 +24,22 @@ const FACE_FRAMES = 30;
  */
 export async function readyProductFaces(): Promise<void> {
   for (const {family, weight, file} of listWebFaces()) {
-    // Load the file before its optional CSS face can expire in Firefox.
+    // The reference face uses bytes independently of the CSS face's optional URL loading.
+    const fontUrl = new URL(`../fonts/${file}`, import.meta.url);
+    const response = await fetch(fontUrl);
+    if (!response.ok) {
+      throw new Error(`The font fixture couldn't read ${file}: HTTP ${response.status}.`);
+    }
     const ownFamily = `${family} own file`;
-    const own = new FontFace(ownFamily, `url(${new URL(`../fonts/${file}`, import.meta.url).href})`, {
+    const own = new FontFace(ownFamily, await response.arrayBuffer(), {
       weight: String(weight)
     });
     document.fonts.add(await own.load());
-    await document.fonts.load(`${weight} 16px '${family}'`);
+    try {
+      await document.fonts.load(`${weight} 16px '${family}'`);
+    } catch (cause) {
+      throw new Error(`The CSS font ${family} ${weight} (${file}) couldn't load.`, {cause});
+    }
     await waitForFace({family, ownFamily, weight});
     document.fonts.delete(own);
   }

@@ -595,10 +595,16 @@ rlang = "1.1.6"
   be reused as a complete lock: the browser must resolve it again with micropip. A matching digest,
   unchanged direct-root set and matching pins permit reuse without an interpreter. A browser check
   resolves changed roots or pins with micropip. Execution never resolves packages.
+- `[resolved.luarocks]` records the complete Lua environment. Direct rocks carry `root = true`
+  and the same `closure_sha256`. Each root pin and resolved rock stores `lua = { modules = { ... },
+  files = { ... } }`: `modules` maps provided require names to installed relative file paths, and
+  `files` maps every installed Lua path to its lowercase SHA-256. The runtime checks these against
+  the source-rock archive and checks dependency versions before loading code.
 - An entry is a version string, or an inline table with `version` and an optional `sha256`. The
-  `sha256` is the package file's SHA-256 as 64 lowercase hex digits. Only `[resolved.pypi]` accepts
-  `root`, and its only accepted value is `true`. The `closure_sha256` is 64 lowercase hex digits and
-  is accepted only alongside `root = true` in `[resolved.pypi]`.
+  `sha256` is the package file's SHA-256 as 64 lowercase hex digits. Only `[resolved.pypi]` and
+  `[resolved.luarocks]` accept `root`, and its only accepted value is `true`. The `closure_sha256`
+  is 64 lowercase hex digits and is accepted only alongside `root = true` in those tables.
+  The `lua` field is accepted only in LuaRocks entries.
 - Every other top-level table, such as `[nodes]`, is kept as written.
 
 The closure digest is SHA-256 over the UTF-8 bytes of `typerion:pypi-closure:1\n` followed by a
@@ -610,6 +616,12 @@ include `closure_sha256` in the digest. Encode the resulting digest as lowercase
 The digest detects accidental edits and partial locks; it does not establish authenticity or prove
 dependency completeness. Native micropip produces the resolved closure; at execution, the runtime
 remains authoritative for dependency, marker and version validation under PEP 508.
+
+The Lua closure digest is SHA-256 over the UTF-8 bytes of a compact JSON array. Each element is
+`[name, version, archiveSha256, sortedModuleEntries, sortedFileEntries]` for one resolved rock.
+Sort rocks, module entries and file entries by key in Unicode code point order. Each entry list
+contains `[key, value]` pairs. Names are lowercase LuaRocks names. The digest excludes root markers
+and itself. A complete root set and matching witness permit reuse without resolving metadata again.
 
 | Problem                                       | Code                 | Example                    |
 | --------------------------------------------- | -------------------- | -------------------------- |

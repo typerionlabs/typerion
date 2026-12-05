@@ -60,3 +60,70 @@
 +
 +[target.'cfg(target_arch = "wasm32")'.dependencies.web-time]
 +version = "=1.1.0"
+--- a/emmylua_code_analysis-0.25.1/src/semantic/infer/infer_call/mod.rs
++++ b/emmylua_code_analysis-0.25.1/src/semantic/infer/infer_call/mod.rs
+@@ -513,6 +513,14 @@
+     Err(InferFailReason::None)
+ }
+ 
++fn union_has_unknown(ty: &LuaType) -> bool {
++    match ty {
++        LuaType::Unknown => true,
++        LuaType::Union(union) => !union.all_members(|member| !union_has_unknown(member)),
++        _ => false,
++    }
++}
++
+ fn infer_union(
+     db: &DbIndex,
+     cache: &mut LuaInferCache,
+@@ -524,8 +532,12 @@
+     let mut first_func = None;
+     let mut fallback_overloads = Vec::new();
+     let mut need_resolve = None;
++    let mut unknown_callable = false;
+ 
+     for ty in union.into_vec() {
++        if union_has_unknown(&ty) {
++            unknown_callable = true;
++        }
+         let mut overload_groups = Vec::new();
+         collect_callable_overload_groups(db, &ty, &mut overload_groups)?;
+         for overloads in overload_groups {
+@@ -572,7 +584,7 @@
+     let Some(first_func) = first_func else {
+         if !fallback_overloads.is_empty() {
+             let contains_tpl = fallback_overloads.iter().any(|func| func.contain_tpl());
+-            return resolve_signature(
++            let first_func = resolve_signature(
+                 db,
+                 cache,
+                 fallback_overloads,
+@@ -580,6 +592,17 @@
+                 contains_tpl,
+                 args_count,
+-            );
++            )?;
++            if !unknown_callable {
++                return Ok(first_func);
++            }
++            return Ok(Arc::new(LuaFunctionType::new(
++                first_func.get_async_state(),
++                first_func.is_colon_define(),
++                first_func.is_variadic(),
++                first_func.get_params().to_vec(),
++                LuaType::Unknown,
++                Some(first_func.get_generic_params().to_vec()),
++            )));
+         }
+ 
+         return Err(need_resolve.unwrap_or(InferFailReason::None));
+@@ -590,7 +613,7 @@
+         first_func.is_colon_define(),
+         first_func.is_variadic(),
+         first_func.get_params().to_vec(),
+-        LuaType::from_vec(returns),
++        if unknown_callable { LuaType::Unknown } else { LuaType::from_vec(returns) },
+         Some(first_func.get_generic_params().to_vec()),
+     )))
+ }

@@ -1,4 +1,3 @@
-/* tslint:disable */
 export const memory: WebAssembly.Memory;
 export const analyze_cells: (a: number, b: number) => [number, number, number, number];
 export const start: () => void;

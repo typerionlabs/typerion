@@ -59,7 +59,7 @@ type CheckingLanguage = {
         ) => ReadonlyMap<string, string>;
       }
     | undefined;
-  readonly packageResolver: 'npm' | 'pypi' | 'cran' | undefined;
+  readonly packageResolver: 'npm' | 'pypi' | 'cran' | 'luarocks' | undefined;
   readonly readSourceImports: typeof listTypeScriptImports | undefined;
   readonly readRenameExports:
     | ((source: string) => readonly {readonly name: string; readonly from: number; readonly to: number}[])
@@ -169,7 +169,7 @@ export const CHECKING_LANGUAGES = {
         `\`${name}\` in cell \`${owner}\` is Lua code and cannot cross languages.`,
       shareFix: undefined
     },
-    packageResolver: undefined
+    packageResolver: 'luarocks'
   },
   r: {
     frameCompletion: 'r',

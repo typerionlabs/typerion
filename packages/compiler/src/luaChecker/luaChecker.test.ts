@@ -58,6 +58,52 @@ export const wrong: string = value;
   ).toBe(true);
 });
 
+it.each([
+  [
+    'string-or-bytes',
+    'return {raw = string.char(255)}',
+    'raw.toUpperCase()',
+    'typeof raw === "string" ? raw.length : raw.byteLength'
+  ],
+  [
+    'number-or-bigint',
+    '---@return number\nlocal function read() return 9223372036854775807 end\nreturn {raw = read()}',
+    'raw.toFixed(0)',
+    'typeof raw === "number" ? raw.toFixed(0) : raw.toString()'
+  ]
+] as const)('requires %s narrowing for Lua primitive consumers', async (_kind, source, unsafe, narrowed) => {
+  const read = readNotebookFile(`---
+typerion: 1
+---
+\`\`\`lua {#producer}
+${source}
+\`\`\`
+\`\`\`ts {#unsafe}
+import {raw} from "cell:producer";
+export const value = ${unsafe};
+\`\`\`
+\`\`\`ts {#narrowed}
+import {raw} from "cell:producer";
+export const value = ${narrowed};
+\`\`\`
+`);
+  if (read.notebook === undefined) {
+    throw new Error('Notebook fixture did not parse.');
+  }
+  const tools = await loadCompileTools({fetch: createFakeFetch({})});
+  const result = await buildNotebook(tools, read.notebook, async () => ({kind: 'missing'}));
+  expect(
+    result.problems.some(
+      problem => problem.kind === 'cell' && problem.cell === 'unsafe' && problem.severity === 'error'
+    )
+  ).toBe(true);
+  expect(
+    result.problems.filter(
+      problem => problem.kind === 'cell' && problem.cell !== 'unsafe' && problem.severity === 'error'
+    )
+  ).toEqual([]);
+});
+
 it('checks Lua data imported by Python', async () => {
   const read = readNotebookFile(`---
 typerion: 1
@@ -119,11 +165,44 @@ export const all = [first, second, hidden, fallback];
 
 describe('Lua analyzer integration', () => {
   it('maps inferred record fields into declarations', async () => {
-    const source = 'return {count = 3, title = "ready"}';
+    const source = 'return {count = 3, ratio = 1.5, title = "ready"}';
     const result = analyzeLua(await analyzer(), notebook(source));
     const fields = luaSharedTypes(result).get('producer');
     expect(fields?.get('count')).toBe('number');
-    expect(fields?.get('title')).toBe('string');
+    expect(fields?.get('ratio')).toBe('number');
+    expect(fields?.get('title')).toBe('string | Uint8Array');
+  });
+
+  it('preserves unknown callable alternatives without losing known return types', async () => {
+    const source = `
+---@param f (fun(): nil)|unknown
+local function dynamic(f)
+  return f()
+end
+---@param f (fun(): string)|(fun(): number)
+local function known(f)
+  return f()
+end
+local function no_value()
+  return nil
+end
+---@type string
+local wrong = no_value()
+return {
+  dynamic = dynamic(no_value),
+  known = known(function() return "value" end),
+  empty = no_value()
+}
+`;
+    const result = analyzeLua(await analyzer(), notebook(source));
+    const fields = luaSharedTypes(result).get('producer');
+    expect(fields?.get('dynamic')).toBe('unknown');
+    expect(fields?.get('empty')).toBe('null');
+    expect(fields?.get('known')).toContain('string');
+    expect(fields?.get('known')).toContain('number');
+    expect(result.cells[0]?.diagnostics.some(diagnostic => diagnostic.code === 'assign-type-mismatch')).toBe(
+      true
+    );
   });
 
   it('keeps optional, union, array and generic LuaCATS data while leaving functions Lua-only', async () => {
@@ -131,9 +210,9 @@ describe('Lua analyzer integration', () => {
       '---@class Box<T>\n---@field value T\n---@class Data\n---@field maybe? number\n---@field choice string|number\n---@field values number[]\n---@field box Box<string>\n---@type Data\nlocal data={choice="x",values={1,2},box={value="x"}}\nreturn {data=data,make=function() return data end}';
     const fields = luaSharedTypes(analyzeLua(await analyzer(), notebook(source))).get('producer');
     expect(fields?.get('data')).toContain('"maybe"?:');
-    expect(fields?.get('data')).toContain('string | number');
-    expect(fields?.get('data')).toContain('number | null');
-    expect(fields?.get('data')).toContain('"value": string');
+    expect(fields?.get('data')).toContain('string | Uint8Array | number');
+    expect(fields?.get('data')).toContain('number | bigint | null');
+    expect(fields?.get('data')).toContain('"value": string | Uint8Array');
     expect(fields?.get('make')).toBe('R');
   });
 

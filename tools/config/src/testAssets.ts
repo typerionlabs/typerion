@@ -305,7 +305,9 @@ export function checkIsTestAsset(url: URL): boolean {
       url.hostname === 'pypi.org' ||
       url.hostname === 'files.pythonhosted.org' ||
       url.hostname === 'extensions.duckdb.org' ||
-      url.hostname === 'esm.sh')
+      url.hostname === 'esm.sh' ||
+      (url.hostname === 'raw.githubusercontent.com' &&
+        url.pathname.startsWith('/rocks-moonscript-org/moonrocks-mirror/')))
   );
 }
 

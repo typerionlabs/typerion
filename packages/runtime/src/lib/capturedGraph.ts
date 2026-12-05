@@ -253,12 +253,13 @@ function computeOwnedRCell(entry: CapturedCellByLanguage['r'], notebook: Capture
   };
 }
 
-function computeOwnedLuaCell(entry: CapturedCellByLanguage['lua']): RunCell {
+function computeOwnedLuaCell(entry: CapturedCellByLanguage['lua'], notebook: CapturedNotebook): RunCell {
   return {
     name: entry.module,
     restoreControls: entry.cell.restoreControls?.slice(),
     language: 'lua',
-    source: entry.source
+    source: entry.source,
+    packages: notebook.luaPackages
   };
 }
 

@@ -955,14 +955,15 @@ function checkAreRows(values: readonly unknown[]): values is readonly Readonly<R
   if (typeof first !== 'object' || first === null || Array.isArray(first) || first instanceof Date) {
     return false;
   }
-  const keys = Object.keys(first).join(NUL);
+  const keys = Object.keys(first);
   return values.every(
     value =>
       typeof value === 'object' &&
       value !== null &&
       readTransportPick(value) === undefined &&
       Object.getPrototypeOf(value) === Object.prototype &&
-      Object.keys(value).join(NUL) === keys
+      Object.keys(value).length === keys.length &&
+      keys.every(key => Object.hasOwn(value, key))
   );
 }
 

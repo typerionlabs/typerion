@@ -3,6 +3,7 @@ import * as v from 'valibot';
 import {quoteAuthorText} from '#/authorText.ts';
 import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 import {describeDataPathProblem, findDataPathCollision} from '#/dataPath.ts';
+import {luaPackageFilesSchema, SHA256_PATTERN} from '#/schemas/lock.ts';
 import type {
   DataColumnType,
   Notebook,
@@ -35,8 +36,6 @@ export const RESULT_COLUMN_TYPES: readonly ResultColumnType[] = [
 const BRACES_WORD = /^[\w-]+$/;
 
 const ONE_LINE = /^[^\n\r]*$/;
-
-export const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 export const INVISIBLE_TEXT = /^[\s\p{Z}\p{Cf}\p{Cc}]*$/u;
 
@@ -201,6 +200,11 @@ const lockEntrySchema = v.strictObject({
   sha256: v.undefinedable(v.pipe(v.string(), v.regex(SHA256_PATTERN, 'is not 64 lowercase hex digits.')))
 });
 
+const luaLockEntrySchema = v.strictObject({
+  ...lockEntrySchema.entries,
+  lua: v.optional(luaPackageFilesSchema)
+});
+
 /** An ecosystem with no entries is left out, as a reader leaves it out. */
 const lockEcosystemSchema = createLockEcosystemSchema(lockEntrySchema);
 
@@ -214,12 +218,18 @@ const lockTablesSchema = v.strictObject({
   npm: lockEcosystemSchema,
   pypi: lockEcosystemSchema,
   cran: lockEcosystemSchema,
-  luarocks: lockEcosystemSchema
+  luarocks: createLockEcosystemSchema(luaLockEntrySchema)
 });
 
 const resolvedLockTablesSchema = v.strictObject({
   ...lockTablesSchema.entries,
-  pypi: createLockEcosystemSchema(v.union([lockEntrySchema, pythonRootEntrySchema]))
+  pypi: createLockEcosystemSchema(v.union([lockEntrySchema, pythonRootEntrySchema])),
+  luarocks: createLockEcosystemSchema(
+    v.union([
+      luaLockEntrySchema,
+      v.strictObject({...pythonRootEntrySchema.entries, lua: v.optional(luaPackageFilesSchema)})
+    ])
+  )
 });
 
 /** The lock's `[imports]` table: each published notebook's address to its snapshot's SHA-256. */

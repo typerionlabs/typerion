@@ -5,6 +5,8 @@ import {listPythonImports} from '@typerionlabs/python/imports';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
+import {readLuaPackageImports} from '#/luaChecker/luaPackages.ts';
+import type {LuaPackageCheck} from '#/luaChecker/luaPackages.ts';
 import {listPackageSpecifiers} from '#/npmPackages.ts';
 import {checkIsPythonBuiltinModule} from '#/pythonChecker/pythonPackages.ts';
 import {checkIsPackageSpecifier, parsePackageSpecifier} from '#/typeAcquisition.ts';
@@ -38,7 +40,8 @@ export function computeDependencyUsage(
   notebook: Notebook,
   imports: readonly NotebookSourceImport[],
   python: PythonPackageCheck,
-  acquired: NotebookImportAcquisition
+  acquired: NotebookImportAcquisition,
+  lua?: LuaPackageCheck
 ): NonNullable<BuildResult['dependencies']> {
   const npm: PackageUse[] = imports.flatMap(entry =>
     listPackageSpecifiers([entry.specifier]).map(specifier => ({
@@ -65,6 +68,7 @@ export function computeDependencyUsage(
             }
           ];
         });
+      case 'luarocks':
       case 'npm':
       case undefined:
         return [];
@@ -75,7 +79,7 @@ export function computeDependencyUsage(
     }
   });
   const brought = acquired.nodes.flatMap(({notebook: dependency, specifier}) =>
-    (['npm', 'pypi', 'cran'] as const).flatMap(source =>
+    (['npm', 'pypi', 'cran', 'luarocks'] as const).flatMap(source =>
       Object.entries(dependency.lock.packages[source] ?? {}).map(([name, pin]): PackageUse => ({
         source,
         name,
@@ -97,16 +101,38 @@ export function computeDependencyUsage(
     title: readNodeTitle(acquired.imports.get(specifier)),
     failure: acquired.failures.get(specifier)?.message
   }));
-  return {packages: [...npm, ...native, ...brought], nodes, pythonUsers: python.packageUsers};
+  const luaUses: PackageUse[] = readLuaPackageImports(notebook).map(({module, cell, source, from, to}) => {
+    const provider = lua?.resolution?.environment.find(pin => Object.hasOwn(pin.lua.modules, module));
+    return {
+      source: 'luarocks',
+      name: provider?.name ?? module,
+      cellNames: [cell],
+      at: {cell, source, span: {from, to}}
+    };
+  });
+  return {packages: [...npm, ...native, ...luaUses, ...brought], nodes, pythonUsers: python.packageUsers};
 }
 
 /** Pins stay authored even after all their importers have gone. */
 export function computeUnimportedPins(
   notebook: Notebook,
   usage: NonNullable<BuildResult['dependencies']>,
-  python: PythonPackageCheck
+  python: PythonPackageCheck,
+  lua?: LuaPackageCheck
 ): NonNullable<BuildResult['unimportedPins']> {
-  const unused = (source: 'npm' | 'cran'): readonly string[] => {
+  const unused = (source: 'npm' | 'cran' | 'luarocks'): readonly string[] => {
+    if (
+      source === 'luarocks' &&
+      usage.packages.some(
+        entry =>
+          entry.source === 'luarocks' &&
+          entry.from === undefined &&
+          !Object.hasOwn(notebook.lock.packages.luarocks ?? {}, entry.name) &&
+          Object.hasOwn(notebook.lock.resolved.luarocks ?? {}, entry.name)
+      )
+    ) {
+      return [];
+    }
     const used = new Set(
       usage.packages
         .filter(entry => entry.source === source && entry.from === undefined)
@@ -115,8 +141,18 @@ export function computeUnimportedPins(
     return Object.keys(notebook.lock.packages[source] ?? {}).filter(name => !used.has(name));
   };
   const pins = {npm: unused('npm'), cran: unused('cran')};
+  const hasLua =
+    (lua?.failures.length ?? 0) === 0 &&
+    (notebook.cells.some(cell => CHECKING_LANGUAGES[cell.language].packageResolver === 'luarocks') ||
+      Object.keys(notebook.lock.packages.luarocks ?? {}).length > 0);
   if (python.unimportedRoots === undefined) {
+    if (hasLua) {
+      return {...pins, luarocks: unused('luarocks')};
+    }
     return pins;
+  }
+  if (hasLua) {
+    return {...pins, pypi: python.unimportedRoots, luarocks: unused('luarocks')};
   }
   return {...pins, pypi: python.unimportedRoots};
 }
