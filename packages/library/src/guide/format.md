@@ -48,7 +48,7 @@ This topic is the short version. The full specification, with every rule and err
 A fence of backticks whose first line is the cell's language and its attributes in braces, as
 ` ```ts {#series read="code output"} `. The fence is longer than any run of backticks in the code.
 
-- **Languages:** `ts` (or `typescript`), `python` (or `py`), `r`, `sql`, and `csv` for a data cell.
+- **Languages:** `ts` (or `typescript`), `python` (or `py`), `r`, `lua`, `sql`, and `csv` for a data cell.
 - **`#name`:** the cell's name, unique in the notebook: a lowercase letter, then lowercase letters,
   digits and dashes. Other cells import it by this name.
 - **`read=`:** what read mode shows of the cell, from `code` and `output`, space-separated in quotes.

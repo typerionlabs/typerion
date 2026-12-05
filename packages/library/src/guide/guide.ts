@@ -15,6 +15,7 @@ import converting from '#/guide/converting.md?raw';
 import filesAndData from '#/guide/files-and-data.md?raw';
 import format from '#/guide/format.md?raw';
 import inputs from '#/guide/inputs.md?raw';
+import lua from '#/guide/lua.md?raw';
 import packages from '#/guide/packages.md?raw';
 import python from '#/guide/python.md?raw';
 import r from '#/guide/r.md?raw';
@@ -80,7 +81,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
   {
     id: 'cells-and-values',
     title: 'Cells and values',
-    summary: 'How cells run and share values, in and across TypeScript, Python, R, text and SQL.',
+    summary: 'How cells run and share values, in and across TypeScript, Python, R, Lua, text and SQL.',
     when: 'When running cells, editing code or using a value another cell makes.'
   },
   {
@@ -102,6 +103,12 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
     when: 'When writing an R cell.'
   },
   {
+    id: 'lua',
+    title: 'Lua',
+    summary: "Lua's modules, imports, controls, Vega-Lite charts and tables.",
+    when: 'When writing a Lua cell.'
+  },
+  {
     id: 'charts',
     title: 'Charts',
     summary: 'The chart library each language draws with, picks as inputs, and zoom.',
@@ -110,7 +117,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
   {
     id: 'inputs',
     title: 'Inputs',
-    summary: 'Every control, in TypeScript, Python and R, and picks from tables and charts.',
+    summary: 'Every control, in TypeScript, Python, R and Lua, and picks from tables and charts.',
     when: 'When adding a slider, a menu or any other control.'
   },
   {
@@ -122,8 +129,8 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
   {
     id: 'packages',
     title: 'Packages',
-    summary: "npm, PyPI and CRAN packages, how they're pinned, and what can run in a browser.",
-    when: 'When a cell imports a package from npm, PyPI or CRAN.'
+    summary: "npm, PyPI, CRAN and LuaRocks packages, how they're pinned, and what can run in a browser.",
+    when: 'When a cell imports a package from npm, PyPI, CRAN or LuaRocks.'
   },
   {
     id: 'files-and-data',
@@ -153,6 +160,7 @@ const SOURCES: ReadonlyMap<string, string> = new Map([
   ['typescript', typescript],
   ['python', python],
   ['r', r],
+  ['lua', lua],
   ['charts', charts],
   ['inputs', inputs],
   ['text', text],

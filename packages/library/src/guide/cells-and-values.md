@@ -36,8 +36,8 @@ A cell imports only from cells above it, so the dependency graph has no cycles.
 
 Changing a control reruns cells that read its signal at the top level, followed by the cells that import
 from them. In TypeScript, a read inside an effect or drawing reruns only that part.
-Python and R controls rerun their own cell, and imported signals arrive as current values in Python,
-R and SQL.
+Python, R and Lua controls rerun their own cell, and imported signals arrive as current values in Python,
+R, Lua and SQL.
 
 Control changes let a running cell finish, then rerun it with the latest inputs, skipping intermediate values.
 
@@ -47,7 +47,7 @@ In Edit, a changed input is named above the result, such as “Output · days ch
 
 A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
 TypeScript freezes shared plain objects and arrays. This includes data-cell and SQL rows and the
-JavaScript data converted from Python and R. Imported data is deeply read-only.
+JavaScript data converted from Python, R and Lua. Imported data is deeply read-only.
 You can build and change your own data while your cell runs.
 
 Controls and signals stay live through their methods. Their plain-data contents are protected too:
@@ -87,7 +87,7 @@ Separate readers pay for separate copies. No producer is silently rerun to repai
 
 `export` a value, and `import {x} from 'cell:<name>'` in a later cell. A signal read at the top level
 runs the whole cell again when it changes. Read inside an `effect` or a drawing, only that part runs
-again. A Python or R value is plain data, not a signal, so read it without `.get()`.
+again. A Python, R or Lua value is plain data, not a signal, so read it without `.get()`.
 
 ````markdown
 ---
@@ -244,10 +244,16 @@ export const targets = rows.length;
 ```
 ````
 
+## Lua
+
+A Lua cell returns a table to share its fields with later cells.
+Use `require("cell.<name>")` to read the table returned by another cell.
+Plain data can cross languages. See `lua` for controls, charts and tables.
+
 ## Other notebooks
 
 Import another notebook’s last code cell by its path:
-`typerion:<workspace>/<notebook>` in TypeScript, `typerion.<workspace>.<notebook>` in Python, and
+`typerion:<workspace>/<notebook>` in TypeScript, `typerion.<workspace>.<notebook>` in Python or Lua, and
 `typerion.<workspace>.<notebook>::` in R, whatever language that cell is in. Python and R write a path's
 dashes as underscores, and a person's notebook `typerion:@milo/my-data` as
 `typerion.handle.milo.my_data`. The constants sets, such as `typerion:constants/math`, work the same

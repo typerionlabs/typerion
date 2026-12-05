@@ -1,7 +1,7 @@
 # Start here
 
 Typerion notebooks are interactive articles. A notebook is an ordered list of cells, in TypeScript,
-Python, R, SQL, data (CSV) and text (Markdown), checked as one program and run in the reader's browser.
+Python, R, Lua, SQL, data (CSV) and text (Markdown), checked as one program and run in the reader's browser.
 
 ## The file
 
@@ -29,9 +29,9 @@ and publish only when the author asks.
   Python importing cells receive private, writable copies of supported native data.
   R's ordinary vectors, lists and data frames use copy-on-modify.
   See `cells-and-values` for supported types, stateful exceptions and limits.
-- A control is a value. `slider(…)` is a signal in TypeScript, and the number itself in Python and R.
+- A control is a value. `slider(…)` is a signal in TypeScript, and the number itself in Python, R and Lua.
 - A chart can be an input: a reader's pick flows to the cells that read it.
 - Python and R run in the browser, through Pyodide and webR, so only packages built for it load.
-- Smooth motion belongs in a TypeScript view. Python and R redraw by running their cell again.
+- Smooth motion belongs in a TypeScript view. Python, R and Lua redraw by running their cell again.
 - Every value a reader sees comes from code. Use the library's own way of styling, and leave fonts,
   colors and spacing to Typerion.
