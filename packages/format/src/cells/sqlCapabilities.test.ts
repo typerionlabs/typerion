@@ -40,8 +40,7 @@ describe('SQL capability diagnostics', () => {
     "select * from read_parquet('data/rows.parquet')",
     'select * from parquet_scan($cell.files.path)',
     'select * from "read_parquet"(\'data/rows.parquet\')',
-    "select * from 'data/rows.PARQUET'",
-    "select * from 'https://example.test/rows.parquet?download=1'"
+    "select * from 'data/rows.PARQUET'"
   ])('diagnoses Parquet before binding: %s', source => {
     expect(findSqlCapabilityProblem(source)?.message).toBe(
       "Parquet files can't be read in SQL cells. Put the table in a data cell, or read the file in a Python cell and query that cell."
@@ -49,10 +48,45 @@ describe('SQL capability diagnostics', () => {
   });
 
   it.each([
+    "select * from 'https://example.test/rows.csv'",
+    "select * from read_json('https://example.test/rows.json')",
+    'select * from "read_csv"(/* file */ $$https://example.test/rows.csv$$)',
+    "with rows as (select * from read_csv('https://example.test/rows.csv')) select * from rows",
+    "select * from read_json(['https://example.test/rows.json'])",
+    "select * from 'https://example.test/rows.parquet?download=1'"
+  ])('locates URL reads before binding: %s', source => {
+    const problem = findSqlCapabilityProblem(source);
+    expect(problem?.message).toBe(
+      "SQL cells can't read from a URL. Put the table in a data cell, or, if the site allows browser access, fetch it in a Python or TypeScript cell and query that cell."
+    );
+    expect(source.slice(problem?.from, problem?.to)).toContain('https://example.test/');
+  });
+
+  it('normalizes a URL assembled at runtime without relabeling an unregistered local path', () => {
+    const source = "select * from read_csv('https://' || 'example.test/rows.csv')";
+    expect(
+      describeSqlCapabilityError(
+        source,
+        "SQL can't access an external file or unpinned extension: https://example.test/rows.csv"
+      )
+    ).toBe(
+      "SQL cells can't read from a URL. Put the table in a data cell, or, if the site allows browser access, fetch it in a Python or TypeScript cell and query that cell."
+    );
+    expect(
+      describeSqlCapabilityError(
+        "select * from 'rows.csv'",
+        "SQL can't access an external file or unpinned extension: rows.csv"
+      )
+    ).toBeUndefined();
+  });
+
+  it.each([
     "select * from 'data/rows.csv'",
     "select * from read_csv('./data/rows.csv')",
     "select * from read_json('/data/rows.json')",
     "select 'https://example.test/rows.parquet' as address",
+    "select * from cell.data where address = 'https://example.test/rows.csv'",
+    "select * from read_json('data/rows.json', columns={address: 'https://example.test/rows.csv'})",
     "select * from read_csv(/* 'https://example.test/rows.csv' */ 'data/rows.csv')",
     'select read_parquet from cell.data',
     'select "old read_parquet(" from cell.data',

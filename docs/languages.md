@@ -7,7 +7,9 @@ Contributor reference for the behavior of the current implementation. For notebo
 The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.
 Closing tags are case-sensitive.
 
-The SQL pass marks extension commands and Parquet scans in the authored source.
+The SQL pass marks extension commands, Parquet scans and literal URL reads in the authored source.
+The checker, check CLI and runtime use the same URL advice. A URL assembled during execution gets
+that advice when the loader refuses it. Unregistered local paths keep DuckDB's existing message.
 Registered notebook files such as `data/stars.csv` and `data/stars.json` remain readable.
 DuckDB's pre-run binding check and runtime errors identify unavailable extensions from DuckDB's own
 catalog message, preserving the author's function spelling. An unknown function with no named extension
@@ -186,6 +188,7 @@ them.
 
 Before a query runs, DuckDB checks it against empty tables of the columns each table declares, so an
 unknown column shows on its name as you type. Only a single `SELECT` whose every table is a data cell,
-or a SQL cell with stored columns, is checked. Anything else, such as a file, a URL, a table function
-or a TypeScript table, waits for its run. DuckDB loads for a check only once you edit a SQL cell, or
-focus one on a fast connection that isn't saving data, never when a notebook only opens or in Preview.
+or a SQL cell with stored columns, is bound against stand-ins. Other relations wait for their run,
+apart from the source-only capability diagnostics above. Binding never reads a file or URL.
+DuckDB loads for a check only once you edit a SQL cell, or focus one on a fast connection that isn't
+saving data, never when a notebook only opens or in Preview.

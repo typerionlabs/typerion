@@ -81,6 +81,14 @@ describe('typerion-check', () => {
         message:
           "Parquet files can't be read in SQL cells. Put the table in a data cell, or read the file in a Python cell and query that cell."
       },
+      {
+        cell: 'url',
+        line: 2,
+        column: 16,
+        language: 'sql',
+        message:
+          "SQL cells can't read from a URL. Put the table in a data cell, or, if the site allows browser access, fetch it in a Python or TypeScript cell and query that cell."
+      },
       {cell: 'last', line: 1, language: 'ts'}
     ]);
   });

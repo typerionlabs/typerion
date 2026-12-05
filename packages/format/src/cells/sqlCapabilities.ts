@@ -18,6 +18,15 @@ const EXTENSION_COMMAND_MESSAGE =
 const PARQUET_MESSAGE =
   "Parquet files can't be read in SQL cells. Put the table in a data cell, or read the file in a Python cell and query that cell.";
 
+const URL_MESSAGE =
+  "SQL cells can't read from a URL. Put the table in a data cell, or, if the site allows browser access, fetch it in a Python or TypeScript cell and query that cell.";
+
+const URL_PATH = /^(?:[a-z][a-z\d+.-]*:)?\/\//i;
+const FILE_READ =
+  /\b(?:from|join)\b|(?:"(?:read_\w+|csv_scan|json_scan|parquet_scan)"|\b(?:read_\w+|csv_scan|json_scan|parquet_scan))\s*\(/gi;
+const BLOCKED_FILE = /SQL can't access an external file or unpinned extension: (\S+)/;
+const FILE_ARGUMENT_PREFIX = /^[\s[,]*$/;
+
 const PARQUET_FUNCTION = /^(?:read_parquet|parquet_scan)$/i;
 const FILE_RELATION = /\b(?:from|join)\b\s*/gi;
 const PARQUET_PATH = /\.parquet(?:[?#].*)?$/i;
@@ -49,6 +58,10 @@ export function findSqlCapabilityProblem(
   if (command !== undefined && name !== undefined) {
     const from = command.index + command[0].length - name.length;
     return {from, to: from + name.length, message: EXTENSION_COMMAND_MESSAGE};
+  }
+  const url = findSqlUrlProblem(source, blanked);
+  if (url !== undefined) {
+    return url;
   }
   const calls = readCheckableFunctionMentions(blanked);
   const parquet = calls.find(call => PARQUET_FUNCTION.test(call.name));
@@ -97,6 +110,10 @@ export function describeSqlCapabilityError(source: string, message: string): str
   if (problem !== undefined) {
     return problem.message;
   }
+  const blockedPath = BLOCKED_FILE.exec(message)?.[1];
+  if (blockedPath !== undefined && URL_PATH.test(blockedPath)) {
+    return URL_MESSAGE;
+  }
   const missingFunction = UNAVAILABLE_FUNCTION.exec(message)?.[1];
   if (missingFunction !== undefined && PARQUET_FUNCTION.test(missingFunction)) {
     return PARQUET_MESSAGE;
@@ -141,6 +158,26 @@ function readFunctionMention(
   }
   const name = token[0].startsWith('"') ? token[0].slice(1, -1).replaceAll('""', '"') : token[0];
   return {name, from: token.index, to: paren.index + paren[0].length};
+}
+
+function findSqlUrlProblem(
+  source: string,
+  blanked: string
+): {readonly from: number; readonly to: number; readonly message: string} | undefined {
+  const reads = [...blanked.matchAll(FILE_READ)];
+  for (const literal of listSqlStringMentions(source)) {
+    if (!URL_PATH.test(literal.text)) {
+      continue;
+    }
+    const read = reads.findLast(mention => mention.index + mention[0].length <= literal.from);
+    if (
+      read !== undefined &&
+      FILE_ARGUMENT_PREFIX.test(blanked.slice(read.index + read[0].length, literal.from))
+    ) {
+      return {...literal, message: URL_MESSAGE};
+    }
+  }
+  return undefined;
 }
 
 /** A file extension only describes a scan when the literal names a relation. */
