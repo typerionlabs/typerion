@@ -270,6 +270,9 @@ and fake timers. Intent tests move the pointer away before mounting a trigger, t
 deliberately. An inherited hover is an intent call, not an idle-queue call. Unmount and settle
 outstanding load caps before restoring the scheduler, including after a failed assertion.
 
+In timer-driven hover checks, wait for the control's actual hover state before advancing time.
+Register real-timer cleanup with `onTestFinished` before the first assertion.
+
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
 Page actions time out after 30 seconds, independently of longer language-startup test budgets.

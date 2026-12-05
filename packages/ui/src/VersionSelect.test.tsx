@@ -1,6 +1,6 @@
 import '#/index.css';
 import axe from 'axe-core';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
@@ -73,20 +73,27 @@ test('a failed listing keeps the pin, offers Retry in the same viewport, and a l
 });
 
 test('a passing pointer is ignored and a hover dwell fetches silently', async () => {
-  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   const props = {versions: undefined, error: undefined, onIntent: vi.fn(), onChange: vi.fn()};
-  const screen = await render(<VersionFixture {...props} />);
+  const screen = await render(<p>Used in scene</p>);
+  await userEvent.hover(screen.getByText('Used in scene'));
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  await screen.rerender(<VersionFixture {...props} />);
   const trigger = screen.getByRole('button', {name: 'Versions of three, 1.0.0'});
   await userEvent.hover(trigger);
+  await expect.element(trigger).toHaveAttribute('data-hovered');
   await vi.advanceTimersByTimeAsync(100);
   await userEvent.hover(screen.getByText('Used in scene'));
+  await expect.element(trigger).not.toHaveAttribute('data-hovered');
   await vi.advanceTimersByTimeAsync(200);
   expect(props.onIntent).not.toHaveBeenCalled();
   await userEvent.hover(trigger);
+  await expect.element(trigger).toHaveAttribute('data-hovered');
   await vi.advanceTimersByTimeAsync(200);
   expect(props.onIntent).toHaveBeenCalledExactlyOnceWith('hover');
   await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
-  vi.useRealTimers();
 });
 
 test('an applying pin keeps its trailing icon box, is busy, and cannot reopen until settled', async () => {
