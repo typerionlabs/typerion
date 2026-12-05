@@ -210,6 +210,8 @@ Pending New and Open actions can change the page only while the route that start
 Drafts live in IndexedDB. A full or refusing browser reports failed opens and saves without replacing
 the saved copy. Failed saves leave edits on the page. Recovery journals remain until those edits save.
 Refused `localStorage` access does not fail an IndexedDB save.
+Native departure callbacks bind directly to their effect's stable saver. They can journal the latest edit
+even when another React root is rendering.
 
 The local sidebar names its populated notebook section Browser, with Nucleo core's `window` outline
 glyph. Empty storage shows no section heading, while failed reads keep their error available.

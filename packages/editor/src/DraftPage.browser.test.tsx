@@ -886,6 +886,17 @@ test('a page going out of sight journals its latest edit, before typing rests', 
   expect(journal).toHaveBeenCalledWith(OTHER_ID, expect.stringContaining('// typed'), '1');
 });
 
+test('a reentrant pagehide journals the latest edit while another root renders', async () => {
+  const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  const journal = vi.spyOn(host.store, 'journal');
+  await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  await typeAtEnd('Source of cell other', '\nexport const latest = 2;');
+
+  await render(<PageHideDuringRender />);
+
+  expect(journal).toHaveBeenCalledWith(OTHER_ID, expect.stringContaining('latest = 2'), '1');
+});
+
 test("a notebook another tab saved over a closed tab's edits opens asking which to keep, and saves nothing", async () => {
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   onTestFinished(() => {
@@ -2259,6 +2270,11 @@ function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN, store?: Notebook
 /*
  * Helpers.
  */
+
+function PageHideDuringRender() {
+  window.dispatchEvent(new Event('pagehide'));
+  return null;
+}
 
 function findPageBar(container: Element): Element {
   const bar = container.querySelector('[data-page-bar]');

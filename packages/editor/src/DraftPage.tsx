@@ -517,8 +517,8 @@ function DraftNotebook({
   const [replacementProblem, setReplacementProblem] = useState<string | undefined>();
 
   const {installOutcome, setInstallOutcome, notebookRef, slotRef, reloadRef} = useFailedInstall();
-  const leave = useEffectEvent(() => saver.leave());
   useEffect(() => {
+    const leave = saver.leave;
     const unregister = drafts.register(saver.store, saver.notebookId, saver.discard);
     // A follow takes whatever version is newest, in place, or through the same guard Take theirs uses.
     const unfollow = following.register({
