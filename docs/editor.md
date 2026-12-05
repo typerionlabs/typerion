@@ -281,6 +281,9 @@ the fade. It exposes one navigation landmark but keeps its controls outside tab 
 `aria-hidden`; docking restores its controls' original tab order. Escape, page focus and navigation
 close a peek. Phones retain the existing sheet and never offer resizing or peeking.
 
+Persistence tests move the pointer away from the toggle before remounting a closed shell. A fresh
+toggle under a stationary pointer may peek without changing the saved docked-column preference.
+
 `SidebarToggle` is the page trigger. `SidebarColumnToggle` contains the column's native hide
 control and early phone-drawer close. `SidebarDrawerCloseButton` contains the enclosing sheet's
 close button. `SidebarContents` receives its control as content, not a placement selector.
