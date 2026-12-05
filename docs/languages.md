@@ -190,11 +190,29 @@ Worker messages retain calendar identity and repeated Date references, including
 Their private metadata records occurrence positions because WebKit's native clone duplicates Date
 references. Equal timestamps alone never turn an instant into a calendar day.
 
+R matrices cross as arrays of row arrays, including one-row and one-column matrices. Higher-rank
+arrays nest in dimension order within the existing depth limit. Dimension names are omitted.
+A length-one atomic vector remains a scalar. SQL keeps its existing refusal of nested-list
+parameters rather than flattening a matrix.
+
 ## Table column names
 
 Exported pandas and R data frames and SQL results need distinct column names. Repeated names fail the
 producing cell instead of dropping or renaming a column. SQL compares ASCII letters without regard to
 case, matching DuckDB. Polars already refuses repeated names when constructing a frame.
+
+When a pandas frame crosses to another language, each named or non-default index level becomes a
+leading column. Only an unnamed default `RangeIndex` is omitted. Names follow `reset_index`.
+A named level keeps its name. An unnamed single index uses `index`, or `level_0` if `index` is
+already a column. Unnamed MultiIndex levels use `level_0`, `level_1`, and so on.
+R row names other than the default `1..n` become a leading `rowname` column, matching
+`tibble::rownames_to_column`. A collision with another label or data column gets the same refusal
+as repeated column names.
+
+Native Python and R readers keep their original frames and labels. Native table displays still show
+authored columns. A pandas Series still crosses as its values, without an index column. R's saved
+shared declarations describe the added label columns and nested matrix shape in both the check CLI
+and editor. Python frames remain `unknown` to TypeScript's source-only checker.
 
 ## SQL queries
 

@@ -1335,6 +1335,9 @@ def _shared_of(namespace, module_path):
 def _plain_or_none(value, picks):
     # A value that holds itself stays in Python, as code does, since only Python can hold it.
     try:
+        pandas = sys.modules.get('pandas')
+        if pandas is not None and isinstance(value, pandas.DataFrame):
+            value = _add_index_columns(value)
         rows = _plain(value)
         return (_for_js(rows, set(), _frame_columns(value, rows), picks),)
     except _HoldsItself:
@@ -1400,13 +1403,34 @@ def _python_moment(milliseconds):
         return None
 
 
+def _add_index_columns(frame):
+    import pandas as pd
+    index = frame.index
+    if isinstance(index, pd.RangeIndex) and index.name is None and index.equals(pd.RangeIndex(len(frame))):
+        return frame
+    fallback = 'index' if 'index' not in frame.columns else 'level_0'
+    names = list(index.names)
+    for level, name in enumerate(names):
+        if name is None:
+            names[level] = f'level_{level}' if isinstance(index, pd.MultiIndex) else fallback
+    _check_frame_column_names([*names, *frame.columns])
+    return frame.reset_index(names=names)
+
+
+def _check_frame_column_names(names):
+    seen = set()
+    for name in names:
+        name = str(js.String(to_js(name, create_pyproxies=False)))
+        if name in seen:
+            raise ValueError(f"This table has two columns named `{name}`. Give each column a different name before sharing it between languages.")
+        seen.add(name)
+
+
 def _plain(value):
     if hasattr(value, 'to_dicts'):
         return value.to_dicts()
     if hasattr(value, 'to_dict') and hasattr(value, 'columns'):
-        if not getattr(value.columns, 'is_unique', True):
-            name = value.columns[value.columns.duplicated()][0]
-            raise ValueError(f"This table has repeated column name `{name}`. Give each column a different name before sharing it between languages.")
+        _check_frame_column_names(value.columns)
         rows = value.to_dict(orient='records')
         for name, column in value.items():
             for row, missing in zip(rows, column.isna()):

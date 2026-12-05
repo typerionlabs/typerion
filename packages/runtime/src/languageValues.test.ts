@@ -30,8 +30,8 @@ const LANGUAGE_PAIRS = EXCHANGING_LANGUAGES.flatMap(from =>
 );
 const EXPECTED_VALUES = JSON.stringify(
   JSON.stringify([
-    ['Vega', 34, false, true],
-    ['π', 8, true, false]
+    ['Vega', 34, false, true, [1, 3]],
+    ['π', 8, true, false, [2, 4]]
   ])
 );
 const NATIVE_TIMEOUT_MS = 180_000;
@@ -348,26 +348,200 @@ test.each(['python', 'r', 'sql'] as const)(
         name: 'origin',
         language: 'python' as const,
         packages: frameCell.packages,
-        source: "import pandas as pd\nvalue = pd.DataFrame([[1, 2]], columns=['x', 'x'])\n__all__ = ['value']"
+        source:
+          "import pandas as pd\nvalue = pd.DataFrame([[1, 2, 3, 4, 5]], columns=['x', 'y', 'y', 'x', 'x'])\n__all__ = ['value']"
       },
       r: {
         name: 'origin',
         language: 'r' as const,
-        source: "#' @export\nvalue <- data.frame(x = 1, x = 2, check.names = FALSE)"
+        source: "#' @export\nvalue <- data.frame(x = 1, y = 2, y = 3, x = 4, x = 5, check.names = FALSE)"
       },
       sql: {
         name: 'origin',
         language: 'sql' as const,
         javascript:
-          "import {query} from 'typerion:sql';\nexport const value = await query('select 1 as x, 2 as x');"
+          "import {query} from 'typerion:sql';\nexport const value = await query('select 1 as x, 2 as y, 3 as y, 4 as x, 5 as x');"
       }
     };
     await runAndWait(runtime, [origins[producer]]);
     const failure = runtime.messages.find(message => message.type === 'cell-failed');
     expect(failure).toMatchObject({type: 'cell-failed', name: 'origin'});
     if (failure?.type === 'cell-failed') {
-      expect(failure.error).toContain('`x`');
+      expect(failure.error).toContain('`y`');
     }
+  },
+  NATIVE_TIMEOUT_MS
+);
+
+test(
+  'pandas indexes become leading columns without changing native frames or Series',
+  async () => {
+    const runtime = startRuntime();
+    const frameCell = readFixture('sql-schema-roundtrip').find(cell => cell.name === 'native-frames');
+    if (frameCell === undefined || !('language' in frameCell) || frameCell.language !== 'python') {
+      throw new Error('The frame fixture needs its Python package manifest.');
+    }
+    await runAndWait(runtime, [
+      {
+        name: 'origin',
+        language: 'python',
+        packages: frameCell.packages,
+        source: `import pandas as pd
+default = pd.DataFrame({'x': [1, 2]})
+named = default.rename_axis('key')
+offset = pd.DataFrame({'x': [1, 2]}, index=pd.RangeIndex(5, 7))
+labels = pd.DataFrame({'x': [1, 2]}, index=['a', 'b'])
+multi = pd.DataFrame({'x': [1, 2]}, index=pd.MultiIndex.from_tuples([('a', 3), ('b', 4)], names=['group', None]))
+fallback = pd.DataFrame({'index': [1, 2]}, index=['a', 'b'])
+empty = pd.DataFrame({'x': pd.Series([], dtype='int64')}).rename_axis('key')
+series = pd.Series([1, 2], index=['a', 'b'], name='x')
+__all__ = ['default', 'named', 'offset', 'labels', 'multi', 'fallback', 'empty', 'series']`
+      },
+      {
+        name: 'reader',
+        javascript: `import {default as plain, named, offset, labels, multi, fallback, empty, series} from 'cell:origin';
+const expected = [
+  [{x: 1}, {x: 2}],
+  [{key: 0, x: 1}, {key: 1, x: 2}],
+  [{index: 5, x: 1}, {index: 6, x: 2}],
+  [{index: 'a', x: 1}, {index: 'b', x: 2}],
+  [{group: 'a', level_1: 3, x: 1}, {group: 'b', level_1: 4, x: 2}],
+  [{level_0: 'a', index: 1}, {level_0: 'b', index: 2}],
+  [], [1, 2]
+];
+export const passed = JSON.stringify([plain, named, offset, labels, multi, fallback, empty, series]) === JSON.stringify(expected) &&
+  empty.columnTypes.map(column => column.name).join(',') === 'key,x';`
+      },
+      {
+        name: 'native',
+        language: 'python',
+        source: `from cell.origin import named, multi, series
+assert named.index.name == 'key' and list(named.columns) == ['x']
+assert multi.index.names == ['group', None] and list(multi.columns) == ['x']
+assert list(series.index) == ['a', 'b'] and type(series).__name__ == 'Series'
+passed = True
+__all__ = ['passed']`
+      }
+    ]);
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-failed' || message.type === 'cell-skipped')
+    ).toEqual([]);
+    for (const reader of ['reader', 'native']) {
+      expect(runtime.messages.flatMap(message => readExport(message, reader, 'passed') ?? [])).toEqual([
+        'true'
+      ]);
+    }
+  },
+  NATIVE_TIMEOUT_MS
+);
+
+test.each([
+  {language: 'python', expression: "pd.DataFrame({'x': [1]}, index=pd.Index(['a'], name='x'))", name: 'x'},
+  {
+    language: 'python',
+    expression: "pd.DataFrame({'index': [1], 'level_0': [2]}, index=['a'])",
+    name: 'level_0'
+  },
+  {
+    language: 'python',
+    expression: "pd.DataFrame({'x': [1]}, index=pd.MultiIndex.from_tuples([('a', 2)], names=['key', 'key']))",
+    name: 'key'
+  },
+  {language: 'r', expression: 'data.frame(rowname = 1, row.names = "a")', name: 'rowname'}
+] as const)(
+  'refuses the colliding $name label in $language',
+  async ({language, expression, name}) => {
+    const runtime = startRuntime();
+    const frameCell = readFixture('sql-schema-roundtrip').find(cell => cell.name === 'native-frames');
+    if (frameCell === undefined || !('language' in frameCell) || frameCell.language !== 'python') {
+      throw new Error('The frame fixture needs its Python package manifest.');
+    }
+    const source =
+      language === 'python'
+        ? {
+            name: 'origin',
+            language,
+            packages: frameCell.packages,
+            source: `import pandas as pd\nvalue = ${expression}\n__all__ = ['value']`
+          }
+        : {name: 'origin', language, source: `#' @export\nvalue <- ${expression}`};
+    await runAndWait(runtime, [source]);
+    const failure = runtime.messages.find(message => message.type === 'cell-failed');
+    expect(failure).toMatchObject({type: 'cell-failed', name: 'origin'});
+    if (failure?.type === 'cell-failed') {
+      expect(failure.error).toContain('`' + name + '`');
+    }
+  },
+  NATIVE_TIMEOUT_MS
+);
+
+test.each(['typescript', 'python', 'sql'] as const)(
+  'R matrices retain nested rows and singleton dimensions at the %s boundary',
+  async receiver => {
+    const runtime = startRuntime();
+    const readers = {
+      typescript: {
+        name: 'reader',
+        javascript: `import {matrix, row, column, single, empty, cube, scalar, frame} from 'cell:origin';
+export const passed = JSON.stringify([matrix, row, column, single, empty, cube, scalar, frame]) ===
+  JSON.stringify([[[1, 3, 5], [2, 4, 6]], [[1, 2, 3]], [[1], [2], [3]], [[42]], [[], []],
+    [[[1, 5], [3, 7]], [[2, 6], [4, 8]]], 42, [{id: 1, nested: [1, 3]}, {id: 2, nested: [2, 4]}]]);`
+      },
+      python: {
+        name: 'reader',
+        language: 'python' as const,
+        source: `from cell.origin import matrix, row, column, single, empty, cube, scalar, frame
+assert matrix == [[1, 3, 5], [2, 4, 6]]
+assert row == [[1, 2, 3]] and column == [[1], [2], [3]] and single == [[42]]
+assert empty == [[], []] and cube == [[[1, 5], [3, 7]], [[2, 6], [4, 8]]] and scalar == 42
+assert frame == [{'id': 1, 'nested': [1, 3]}, {'id': 2, 'nested': [2, 4]}]
+passed = True
+__all__ = ['passed']`
+      },
+      sql: {
+        name: 'reader',
+        language: 'sql' as const,
+        javascript: `import {matrix} from 'cell:origin';
+import {query} from 'typerion:sql';
+export const rows = await query('select $cell.origin.matrix', {}, {'cell.origin.matrix': matrix});`
+      }
+    };
+    await runAndWait(runtime, [
+      {
+        name: 'origin',
+        language: 'r',
+        source: `#' @export
+matrix <- matrix(1:6, nrow = 2, dimnames = list(c('a', 'b'), c('x', 'y', 'z')))
+#' @export
+row <- matrix(1:3, nrow = 1)
+#' @export
+column <- matrix(1:3, ncol = 1)
+#' @export
+single <- matrix(42, nrow = 1)
+#' @export
+empty <- matrix(numeric(0), nrow = 2, ncol = 0)
+#' @export
+cube <- array(1:8, dim = c(2, 2, 2))
+#' @export
+scalar <- c(42)
+#' @export
+frame <- data.frame(id = 1:2)
+frame$nested <- I(matrix(1:4, nrow = 2))`
+      },
+      readers[receiver]
+    ]);
+    const failures = runtime.messages.filter(
+      message => message.type === 'cell-failed' || message.type === 'cell-skipped'
+    );
+    if (receiver === 'sql') {
+      expect(failures).toMatchObject([{type: 'cell-failed', name: 'reader'}]);
+      expect(failures[0]).toHaveProperty('error', expect.stringContaining('`$cell.origin.matrix`'));
+      return;
+    }
+    expect(failures).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'passed') ?? [])).toEqual([
+      'true'
+    ]);
   },
   NATIVE_TIMEOUT_MS
 );

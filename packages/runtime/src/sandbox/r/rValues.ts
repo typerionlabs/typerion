@@ -621,7 +621,7 @@ function readRVectorType(
   }
   const values = (readVector(fields, 'column')?.value ?? []) as readonly unknown[];
   const type = values.includes(null) ? `${scalar}|null` : scalar;
-  return shape === 'column' || values.length === 1 ? type : `(${type})[]`;
+  return shape === 'column' || checkIsScalarVector(fields, values.length) ? type : `(${type})[]`;
 }
 
 function computeRScalarType(
@@ -655,7 +655,7 @@ function writeRObjectType(entries: readonly (readonly [string, string])[]): stri
   return `{${entries.map(([name, type]) => `${JSON.stringify(name)}:${type}`).join(';')}}`;
 }
 
-/** A vector: one value when it holds one and `shape` is `scalar`, else an array. */
+/** A vector stays an array when its dimensions require one, even with a single value. */
 function readVector(
   members: ReadonlyMap<string, RJsNode>,
   shape: 'scalar' | 'column'
@@ -668,7 +668,13 @@ function readVector(
   const values = (members.get('v')?.values ?? []).map((item, index) =>
     nan.has(index + 1) ? Number.NaN : convertVectorValue(kind, item)
   );
-  return shape === 'scalar' && values.length === 1 ? {value: values[0]} : {value: values};
+  return shape === 'scalar' && checkIsScalarVector(members, values.length)
+    ? {value: values[0]}
+    : {value: values};
+}
+
+function checkIsScalarVector(fields: ReadonlyMap<string, RJsNode>, length: number): boolean {
+  return length === 1 && readText(fields.get('shape')) !== 'array';
 }
 
 function convertVectorValue(kind: string, item: unknown): unknown {

@@ -157,6 +157,12 @@ describe('readRValue', () => {
     expect(computeRSharedType(scalar)).toBe('number');
   });
 
+  test('keeps a singleton matrix row as an array in its value and declaration', () => {
+    const row = tag({t: 'num', v: [42], shape: 'array'});
+    expect(readRValue(row)).toEqual({value: [42]});
+    expect(computeRSharedType(row)).toBe('(number)[]');
+  });
+
   test('refuses repeated frame names before overwriting a row member', () => {
     const frame = tag({
       t: 'table',

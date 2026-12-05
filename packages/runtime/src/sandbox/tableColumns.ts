@@ -66,7 +66,7 @@ export function checkTableColumnNames(names: readonly string[]): void {
   for (const name of names) {
     if (seen.has(name)) {
       throw new TypeError(
-        `This table has repeated column name \`${name}\`. Give each column a different name before sharing it between languages.`
+        `This table has two columns named \`${name}\`. Give each column a different name before sharing it between languages.`
       );
     }
     seen.add(name);
