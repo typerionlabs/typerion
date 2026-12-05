@@ -1267,12 +1267,16 @@ function withCellFixes(
 
 function describeDiagnostic(
   diagnostic: TypeScriptDiagnostic
-): Pick<CompileProblem, 'severity' | 'code' | 'message'> {
-  return {
+): Pick<CompileProblem, 'severity' | 'code' | 'message' | 'unknownCell'> {
+  const described = {
     severity: checkIsUnusedReport(diagnostic) ? 'unused' : SEVERITY_BY_CATEGORY[diagnostic.category],
     code: `ts${diagnostic.code}`,
     message: computeMessage(diagnostic)
   };
+  if (diagnostic.unknownCell === undefined) {
+    return described;
+  }
+  return {...described, unknownCell: diagnostic.unknownCell};
 }
 
 function orderProblems(notebook: Notebook, problems: readonly CompileProblem[]): readonly CompileProblem[] {

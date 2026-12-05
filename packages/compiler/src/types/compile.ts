@@ -61,6 +61,8 @@ export type CompileProblem = {
   readonly code: string;
   readonly message: string;
   readonly fixes?: readonly ProblemFix[];
+  /** The imported cell behind TS18046, whose run state the editor can explain. */
+  readonly unknownCell?: string;
 } & (
   | {readonly kind: 'cell'; readonly cell: string; readonly range: CellRange | undefined}
   | {readonly kind: 'notebook'}
@@ -243,6 +245,7 @@ export type TypeScriptDiagnostic = {
   readonly messageChain?: readonly TypeScriptDiagnostic[];
   /** The language service's fixes, each only edits to this diagnostic's own file. */
   readonly fixes?: readonly TypeScriptFix[];
+  readonly unknownCell?: string;
 };
 
 /** A language service fix, as it titles it, with its edits to one file. */

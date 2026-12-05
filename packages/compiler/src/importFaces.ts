@@ -44,6 +44,7 @@ const MISSING_MUTATOR =
   /Property '(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin|set|add|delete|clear)'/;
 const WRITE_CODES: ReadonlySet<number> = new Set([2540, 2542, 2704, 4104, 4105]);
 const ASSIGNMENT_CODES: ReadonlySet<number> = new Set([2322, 2345, 2769]);
+const UNKNOWN_TYPE_CODE = 18046;
 
 /*
  * Helpers.
@@ -109,8 +110,47 @@ export function describeImportWrites(
     .map(diagnostic =>
       writes.includes(diagnostic)
         ? {...diagnostic, text: `${readDiagnosticText(diagnostic)} ${OWNERSHIP_MESSAGE}`, messageChain: []}
-        : diagnostic
+        : describeUnknownCellImport(diagnostic, files, session)
     );
+}
+
+function describeUnknownCellImport(
+  diagnostic: TypeScriptDiagnostic,
+  files: ReadonlyMap<string, string>,
+  session: TypeScriptSession
+): TypeScriptDiagnostic {
+  const path = diagnostic.fileName;
+  const source = path === undefined ? undefined : files.get(path);
+  if (diagnostic.code !== UNKNOWN_TYPE_CODE || path === undefined || source === undefined) {
+    return diagnostic;
+  }
+  const targets = session.definition(path, computePosition(source, diagnostic.pos));
+  const owner = targets.flatMap(target => {
+    if (target.path === path) {
+      return [];
+    }
+    const name = /^\/notebook\/(?:import-faces\/)?cells\/(.+?)\.(?:d\.ts|tsx?)$/.exec(target.path)?.[1];
+    return name === undefined ? [] : [name];
+  })[0];
+  if (owner === undefined) {
+    return diagnostic;
+  }
+  const root = declarationParser.parse(source).topNode;
+  const node = root.resolveInner(diagnostic.pos, 1);
+  const binding = source.slice(node.from, node.to);
+  const imported = root.getChildren('ImportDeclaration').flatMap(declaration => {
+    const text = source.slice(declaration.from, declaration.to);
+    if (!listLocalNames(text).includes(binding)) {
+      return [];
+    }
+    return (listTypeScriptImports(text) ?? []).flatMap(entry => {
+      if (!entry.isTypeOnly && entry.specifier.startsWith('cell:')) {
+        return [entry.specifier.slice('cell:'.length)];
+      }
+      return [];
+    });
+  })[0];
+  return {...diagnostic, unknownCell: imported ?? owner};
 }
 
 function checkIsReadonlyError(diagnostic: TypeScriptDiagnostic): boolean {

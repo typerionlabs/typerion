@@ -23,7 +23,10 @@ export type CellProblem = {
   readonly isSyntaxError?: true;
   /** The ways to fix it, each named by its whole title. */
   readonly fixes?: readonly ProblemFix[];
+  readonly unknownCell?: string;
 };
+
+type ImportRun = {readonly status: string; readonly completedRevision: number};
 
 /*
  * Constants.
@@ -74,8 +77,40 @@ export function computeCellProblems(
       isRunStopping: checkStopsRun(problem),
       ...(problem.code === 'ty-invalid-syntax' ? {isSyntaxError: true as const} : {})
     };
-    return [problem.fixes === undefined ? placed : {...placed, fixes: problem.fixes}];
+    const contextual = withUnknownCell(placed, problem.unknownCell);
+    return [problem.fixes === undefined ? contextual : {...contextual, fixes: problem.fixes}];
   });
+}
+
+function withUnknownCell(problem: CellProblem, unknownCell: string | undefined): CellProblem {
+  if (unknownCell === undefined) {
+    return problem;
+  }
+  return {...problem, unknownCell};
+}
+
+/** Uses the runtime's existing explanation only while the imported cell has no successful result. */
+export function contextualizeCellProblems(
+  problems: readonly CellProblem[],
+  runs: ReadonlyMap<string, {readonly status: string; readonly completedRevision: number}>
+): readonly CellProblem[] {
+  return problems.map(problem => {
+    const owner = problem.unknownCell;
+    if (problem.code !== 'TS18046' || owner === undefined || !checkNeedsRunContext(runs.get(owner))) {
+      return problem;
+    }
+    return {
+      ...problem,
+      message: `${problem.message}\n\`cell:${owner}\` hasn't run, so this cell can't read it.`
+    };
+  });
+}
+
+function checkNeedsRunContext(run: ImportRun | undefined): boolean {
+  if (run === undefined || run.status === 'failed' || run.status === 'skipped') {
+    return true;
+  }
+  return run.status !== 'finished' && run.completedRevision === 0;
 }
 
 /**

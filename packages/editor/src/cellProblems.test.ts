@@ -1,7 +1,12 @@
 import type {CompileProblem} from '@typerionlabs/compiler';
 import {expect, test} from 'vitest';
 
-import {checkIsTypeCheckerCode, checkProblemsStopRun, computeCellProblems} from '#/cellProblems.ts';
+import {
+  checkIsTypeCheckerCode,
+  checkProblemsStopRun,
+  computeCellProblems,
+  contextualizeCellProblems
+} from '#/cellProblems.ts';
 
 /*
  * Tests.
@@ -92,4 +97,75 @@ test.each([
     'value'
   );
   expect(checkProblemsStopRun(placed)).toBe(isStopping);
+});
+
+test.each(['idle', 'running', 'failed', 'skipped', 'finished'] as const)(
+  'unknown imports use existing run context only while their upstream is %s',
+  status => {
+    const placed = computeCellProblems(
+      [
+        {
+          kind: 'cell',
+          cell: 'use',
+          range: undefined,
+          code: 'ts18046',
+          severity: 'error',
+          message: "'rows' is of type 'unknown'.",
+          unknownCell: 'source'
+        },
+        {
+          kind: 'cell',
+          cell: 'use',
+          range: undefined,
+          code: 'ts18046',
+          severity: 'error',
+          message: "'own' is of type 'unknown'."
+        },
+        {
+          kind: 'cell',
+          cell: 'use',
+          range: undefined,
+          code: 'ts2345',
+          severity: 'error',
+          message: 'Wrong argument.'
+        }
+      ],
+      'use',
+      'rows.map()'
+    );
+    const contextual = contextualizeCellProblems(
+      placed,
+      new Map([['source', {status, completedRevision: 0}]])
+    );
+    const existing = "`cell:source` hasn't run, so this cell can't read it.";
+    const expected = status === 'finished' ? placed[0]?.message : `${placed[0]?.message}\n${existing}`;
+    expect(contextual.map(problem => problem.message)).toEqual([
+      expected,
+      "'own' is of type 'unknown'.",
+      'Wrong argument.'
+    ]);
+    expect(contextualizeCellProblems(placed, new Map())[0]?.message).toContain(existing);
+  }
+);
+
+test('an ordinary upstream rerun does not add missing-cell context to an intentionally unknown type', () => {
+  const placed = computeCellProblems(
+    [
+      {
+        kind: 'cell',
+        cell: 'use',
+        range: undefined,
+        code: 'ts18046',
+        severity: 'error',
+        message: "'rows' is of type 'unknown'.",
+        unknownCell: 'source'
+      }
+    ],
+    'use',
+    'rows.map()'
+  );
+  const running = new Map([['source', {status: 'running' as const, completedRevision: 1}]]);
+  expect(contextualizeCellProblems(placed, running)).toEqual(placed);
+  const failed = new Map([['source', {status: 'failed' as const, completedRevision: 1}]]);
+  expect(contextualizeCellProblems(placed, failed)[0]?.message).toContain("hasn't run");
 });

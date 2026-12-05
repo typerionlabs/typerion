@@ -25,6 +25,27 @@ describe('import faces', () => {
     checker = await loadTsrsChecker(await readFile(new URL('./vendor/tsrs/tsrs.wasm', import.meta.url)));
   });
 
+  it('relates TS18046 to the imported cell, not to a shadowing local or an ordinary unknown', async () => {
+    const result = await checkSources(checker, {
+      'cells/source': 'export declare const rows: unknown;',
+      'cells/relay': "export {rows} from 'cell:source';",
+      'cells/reader': `import {rows as imported} from 'cell:source';
+import * as upstream from 'cell:source';
+import {rows as forwarded} from 'cell:relay';
+imported.map(() => 1);
+upstream.rows.map(() => 1);
+forwarded.map(() => 1);
+function local(imported: unknown) { imported.map(() => 1); }
+const own: unknown = [];
+own.map(() => 1);`
+    });
+    expect(
+      result.diagnostics
+        .filter(diagnostic => diagnostic.code === 18046)
+        .map(diagnostic => diagnostic.unknownCell)
+    ).toEqual(['source', 'source', 'relay', undefined, undefined]);
+  });
+
   it('protects named, namespace, dynamic and notebook imports while local construction stays mutable', async () => {
     const result = await checkSources(checker, {
       'cells/source': `export const rows = [{nested: {n: 1}}]; rows[0].nested.n = 2; rows.push({nested:{n:3}});`,

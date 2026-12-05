@@ -130,6 +130,12 @@ Ownership advice is limited to readonly violations whose receiver resolves to a 
 An incompatible element type or a local readonly declaration keeps TypeScript's diagnostic without
 the imported-value advice.
 
+TS18046 diagnostics identify an imported cell through the language service's definition result.
+The editor adds the runtime's existing missing-cell explanation only while that cell has no successful
+result. The diagnostic tooltip and problem list use the same text. A successful upstream run removes
+the context even if the imported type remains `unknown`. Local unknowns and other diagnostic codes
+keep their original explanation.
+
 ## Published definition positions
 
 A successful `buildNotebook` result includes `built.definitionPositionsByCell`: a map from raw cell

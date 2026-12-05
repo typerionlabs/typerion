@@ -22,7 +22,7 @@ import type {
 } from '@typerionlabs/runtime';
 import {announce, Button} from '@typerionlabs/ui';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
-import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ComponentProps, MouseEvent, ReactNode, RefObject} from 'react';
 
 import {createCellAuthoring} from '#/cellAuthoring.ts';
@@ -36,6 +36,7 @@ import {
   CHECK_DELAY_MS,
   checkIsTypeCheckerCode,
   computeCellProblems,
+  contextualizeCellProblems,
   mergeCellProblems
 } from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
@@ -88,7 +89,7 @@ import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {useRunRecordings} from '#/runRecordings.ts';
 import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
-import type {RunSources} from '#/runStates.ts';
+import type {NotebookRun, RunSources} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {RuntimeFrame} from '#/RuntimeFrame.tsx';
@@ -625,7 +626,12 @@ export function NotebookView({
   const revealCellError = (cellName: string): void => {
     const shownRows = rows.filter(candidate => candidate.cell.name === cellName);
     const added = {text, queryProblems, packageProblems, diagramProblems};
-    const [firstError] = readShownErrors(shownRows, store.getState().cells.entities, added);
+    const [firstError] = readShownErrors(
+      shownRows,
+      store.getState().cells.entities,
+      added,
+      runs.read().cells
+    );
     const span = firstError === undefined ? CELL_START : {from: firstError.from, to: firstError.to};
     revealCell(cellName, span);
   };
@@ -820,12 +826,12 @@ export function NotebookView({
     }
     if (reportedReason !== undefined && active.trigger === 'press') {
       dispatch(runBlocked({cellName: active.pressedIn, reason: reportedReason}));
-      const errors = readShownErrors(selectRows(store.getState()), store.getState().cells.entities, {
-        text,
-        queryProblems,
-        packageProblems,
-        diagramProblems
-      });
+      const errors = readShownErrors(
+        selectRows(store.getState()),
+        store.getState().cells.entities,
+        {text, queryProblems, packageProblems, diagramProblems},
+        runs.read().cells
+      );
       announce(describeBlockedRun(plan, reportedReason, errors));
     }
   };
@@ -1488,10 +1494,16 @@ function CheckLine({
   const check = useEditorSelector(selectCheckWithPackageVersions);
   const runNotice = useEditorSelector(selectRunNotice);
   const uncaught = useRunValue(runs, run => run.uncaught);
-  const hasFailed = useRunValue(runs, run => [...run.cells.values()].some(cell => cell.status === 'failed'));
+  const runCells = useRunValue(runs, run => run.cells);
+  const hasFailed = [...runCells.values()].some(cell => cell.status === 'failed');
   const cells = useEditorSelector(state => state.cells.entities);
   const load = useRunValue(runs, run => run.load);
-  const line = computeCheckLine(check, uncaught ?? runNotice, readShownErrors(rows, cells, added), load);
+  const line = computeCheckLine(
+    check,
+    uncaught ?? runNotice,
+    readShownErrors(rows, cells, added, runCells),
+    load
+  );
   const settled = `${line.heard ?? ''}${line.timing}`;
   return (
     <>
@@ -1540,7 +1552,7 @@ function NotebookCell({
 }: NotebookCellProps) {
   const cellName = row.cell.name;
   const [dataActions, setDataActions] = useState<DataGridActions | undefined>(undefined);
-  const {cell, checked, onTypingLineChange} = useCellCheck(cellName);
+  const {cell, checked, onTypingLineChange} = useCellCheck(cellName, runs);
   const {run, turn, fileWait} = useCellRunWithFileWait(runs, cellName);
   const figure = readFigure(run.display);
   const copiedSizing = readPendingCopiedSizing(sandboxOrigin, row.cell, run);
@@ -1554,7 +1566,7 @@ function NotebookCell({
   const renderSource = (sourceLinks: CellEditorLinks): ReactNode =>
     computeCellSource(
       row.cell,
-      computeUnderlinedCheck(cell.checked, [
+      computeUnderlinedCheck(contextualizeCheckedCell(cell.checked, runs.read().cells), [
         addedProblems.query,
         addedProblems.packages,
         addedProblems.diagrams
@@ -1600,10 +1612,11 @@ function NotebookCell({
  * The stored check stays authoritative for runs while its active-line presentation can wait.
  * @sideEffect Tracks the line being typed.
  */
-function useCellCheck(cellName: string) {
+function useCellCheck(cellName: string, runs: RunStore) {
   const cell = useEditorSelector(state => selectCell(state, cellName)) ?? UNCHECKED_CELL;
   const [typingLine, onTypingLineChange] = useState<number | undefined>(undefined);
-  return {cell, checked: computeTypingCheck(cell.checked, typingLine), onTypingLineChange};
+  const checked = useProblemRunContext(computeTypingCheck(cell.checked, typingLine), runs);
+  return {cell, checked, onTypingLineChange};
 }
 
 /** Keeps completed-line and semantic errors visible while a Python statement is being written. */
@@ -1627,16 +1640,45 @@ function readCellEdits(isEditedSinceRun: boolean): 'edited' | 'unedited' {
 function readShownErrors(
   rows: readonly CellRow[],
   cells: Readonly<Record<string, CellEntry | undefined>>,
-  added: ShownAdditions
+  added: ShownAdditions,
+  runCells: NotebookRun['cells']
 ): readonly CellProblem[] {
   return rows.flatMap(row =>
-    computeNotebookCellProblems(cells[row.cell.name]?.checked, [
+    computeNotebookCellProblems(contextualizeCheckedCell(cells[row.cell.name]?.checked, runCells), [
       added.text?.cells.get(row.id),
       added.queryProblems.get(row.cell.name),
       added.packageProblems.get(row.cell.name),
       added.diagramProblems.get(row.cell.name)
     ]).filter(problem => problem.severity === 'error')
   );
+}
+
+/** A cell subscribes to its diagnostic context, not to every unrelated runtime update. */
+function useProblemRunContext(checked: CheckedCell | undefined, runs: RunStore): CheckedCell | undefined {
+  const read = useMemo(() => createProblemContextReader(checked), [checked]);
+  return useRunValue(runs, read);
+}
+
+function createProblemContextReader(checked: CheckedCell | undefined) {
+  const cache = {value: checked};
+  return (run: NotebookRun): CheckedCell | undefined => {
+    const next = contextualizeCheckedCell(checked, run.cells);
+    if (next?.problems.every((problem, index) => problem.message === cache.value?.problems[index]?.message)) {
+      return cache.value;
+    }
+    cache.value = next;
+    return next;
+  };
+}
+
+function contextualizeCheckedCell(
+  checked: CheckedCell | undefined,
+  runCells: NotebookRun['cells']
+): CheckedCell | undefined {
+  if (checked === undefined || !checked.problems.some(problem => problem.unknownCell !== undefined)) {
+    return checked;
+  }
+  return {...checked, problems: [...contextualizeCellProblems(checked.problems, runCells)]};
 }
 
 /** The compiler's problems, then each added one's, while it read the source the compiler checked. */
