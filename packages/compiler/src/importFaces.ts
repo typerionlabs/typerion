@@ -1,7 +1,8 @@
 import {parser} from '@lezer/javascript';
 import {checkHasTypeScriptDefaultExport, listTypeScriptImports} from '@typerionlabs/format/cells';
 
-import type {TypeScriptDiagnostic} from '#/types/compile.ts';
+import {computePosition} from '#/sourcePositions.ts';
+import type {TypeScriptDiagnostic, TypeScriptSession} from '#/types/compile.ts';
 
 /*
  * Types.
@@ -38,6 +39,7 @@ const READONLY_TYPE = `type ${IMPORT_TYPE}<T> =
 
 const OWNERSHIP_MESSAGE = 'Imported values belong to the cell that made them. Copy the value to change it.';
 const READONLY_ERROR = /read.?only|ReadonlyMap|ReadonlySet/;
+const READONLY_ASSIGNMENT = /is 'readonly' and cannot be assigned/;
 const MISSING_MUTATOR =
   /Property '(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin|set|add|delete|clear)'/;
 const WRITE_CODES: ReadonlySet<number> = new Set([2540, 2542, 2704, 4104, 4105]);
@@ -72,9 +74,12 @@ export function createImportFaces() {
 /** Keeps the checker's explanation and drops only untyped callback noise inside its rejected call. */
 export function describeImportWrites(
   diagnostics: readonly TypeScriptDiagnostic[],
-  files: ReadonlyMap<string, string>
+  files: ReadonlyMap<string, string>,
+  session: TypeScriptSession
 ): readonly TypeScriptDiagnostic[] {
-  const writes = diagnostics.filter(checkIsReadonlyError);
+  const writes = diagnostics.filter(
+    diagnostic => checkIsReadonlyError(diagnostic) && checkIsImportedWrite(diagnostic, files, session)
+  );
   const rejectedCalls = writes.flatMap(diagnostic => {
     if (diagnostic.fileName === undefined || !MISSING_MUTATOR.test(diagnostic.text)) {
       return [];
@@ -115,8 +120,53 @@ function checkIsReadonlyError(diagnostic: TypeScriptDiagnostic): boolean {
   const text = readDiagnosticText(diagnostic);
   return (
     READONLY_ERROR.test(text) &&
-    (ASSIGNMENT_CODES.has(diagnostic.code) ||
+    ((ASSIGNMENT_CODES.has(diagnostic.code) && READONLY_ASSIGNMENT.test(text)) ||
       ((diagnostic.code === 2339 || diagnostic.code === 2551) && MISSING_MUTATOR.test(text)))
+  );
+}
+
+function checkIsImportedWrite(
+  diagnostic: TypeScriptDiagnostic,
+  files: ReadonlyMap<string, string>,
+  session: TypeScriptSession
+): boolean {
+  const path = diagnostic.fileName;
+  const source = path === undefined ? undefined : files.get(path);
+  if (path === undefined || source === undefined) {
+    return false;
+  }
+  const root = declarationParser.parse(source).topNode;
+  const at = root.resolveInner(diagnostic.pos, 1);
+  const expression = at.name === 'PropertyName' ? at.parent : at;
+  const checkReceiver = (node: SyntaxNode | null): boolean => {
+    if (node === null) {
+      return false;
+    }
+    if (node.name === 'VariableName') {
+      return session
+        .definition(path, computePosition(source, node.from))
+        .some(target => target.path.startsWith(FACE_ROOT));
+    }
+    if (node.name === 'DynamicImport') {
+      return checkIsNotebookImport(source.slice(node.from, node.to));
+    }
+    if (node.name === 'ParenthesizedExpression') {
+      return checkReceiver(node.firstChild?.nextSibling ?? null);
+    }
+    if (node.name === 'AwaitExpression') {
+      return checkReceiver(node.lastChild);
+    }
+    if (node.name === 'MemberExpression') {
+      return checkReceiver(node.firstChild);
+    }
+    return false;
+  };
+  return checkReceiver(expression);
+}
+
+function checkIsNotebookImport(source: string): boolean {
+  return (listTypeScriptImports(source) ?? []).some(
+    entry => entry.specifier.startsWith('cell:') || entry.specifier.startsWith('typerion:')
   );
 }
 

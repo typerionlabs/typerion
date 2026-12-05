@@ -133,6 +133,37 @@ export const unrelated = value => value;`
     expect(result.diagnostics[0]?.text).toContain(OWNERSHIP);
     expect(result.diagnostics[1]?.text).toContain("'value'");
   });
+
+  it('does not blame imported ownership for incompatible rows or local readonly values', async () => {
+    const result = await checkSources(checker, {
+      'cells/source': 'export const rows: object[] = [{}]; export const map = new Map<string, string>();',
+      'cells/reader': `import {rows, map} from 'cell:source';
+declare function table(rows: readonly Readonly<Record<string, unknown>>[]): void;
+table(rows);
+const local: {readonly n: number} = {n: 1};
+local.n = 2;
+const own: object[] = [{}];
+table(own);
+declare function numbers(values: ReadonlyMap<string, number>): void;
+numbers(map);
+export function shadow(rows: {readonly n: number}) {rows.n = 3;}`
+    });
+    expect(result.diagnostics.map(diagnostic => diagnostic.code)).toEqual([2345, 2540, 2345, 2345, 2540]);
+    for (const diagnostic of result.diagnostics) {
+      expect(diagnostic.text).not.toContain(OWNERSHIP);
+    }
+  });
+
+  it('explains passing protected arrays to a mutating consumer', async () => {
+    const result = await checkSources(checker, {
+      'cells/source': 'export const rows = [1, 2];',
+      'cells/reader': `import {rows} from 'cell:source';
+declare function mutate(values: number[]): void;
+mutate(rows);`
+    });
+    expect(result.diagnostics.map(diagnostic => diagnostic.code)).toEqual([4104]);
+    expect(result.diagnostics[0]?.text).toContain(OWNERSHIP);
+  });
 });
 
 /*

@@ -122,6 +122,10 @@ cached by source text, only for modules another cell imports. Checking emits no 
 and uses the same TypeScript session as navigation. Navigation and native-language stubs read the
 authored modules rather than the read-only faces.
 
+Ownership advice is limited to readonly violations whose receiver resolves to a protected import face.
+An incompatible element type or a local readonly declaration keeps TypeScript's diagnostic without
+the imported-value advice.
+
 ## Published definition positions
 
 A successful `buildNotebook` result includes `built.definitionPositionsByCell`: a map from raw cell

@@ -446,6 +446,7 @@ export function createCompileTools(
       const faces = computeImportFaces(files);
       syncOpenFiles(current, faceFiles, faces);
       const checked = await current.check(computeCheckPaths(files));
+      const described = describeImportWrites(checked.diagnostics, files, current);
       if (base.unreachable.size > 0) {
         // Dependency tracing follows authored exports, not the read-only check view.
         for (const path of faceFiles.keys()) {
@@ -455,14 +456,14 @@ export function createCompileTools(
       }
       const diagnostics =
         base.unreachable.size === 0
-          ? checked.diagnostics
+          ? described
           : filterUnreachableTypeDiagnostics(
-              checked.diagnostics,
+              described,
               new Map([...Object.entries(base.files), ...files]),
               current,
               base.unreachable
             );
-      return {...checked, diagnostics: describeImportWrites(diagnostics, files)};
+      return {...checked, diagnostics};
     } catch (error) {
       dropCrashed(current);
       throw error;
