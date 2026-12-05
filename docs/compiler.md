@@ -29,6 +29,12 @@ checks using poisoned native state. Python workspace cleanup preserves the origi
 when a native trap also prevents releasing a borrowed Rust value. The editor keeps its existing
 failed-check message visible, rather than reporting an empty diagnostic result as success.
 
+## Lua loading
+
+`luaChecker.ts` and Lua's cross-type declaration converter load only for Lua checks or imports.
+The Node compiler and browser worker use the same boundary. The Lua analyzer's WebAssembly
+loads only when the compiler checks a Lua cell, including a captured notebook's Lua cell.
+
 ## npm declarations
 
 Runtime module resolution and declaration downloads have separate outcomes. Once the registry

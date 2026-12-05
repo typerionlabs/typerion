@@ -12,7 +12,6 @@ import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
-import {luaSharedTypes} from '#/luaChecker/luaChecker.ts';
 import {prepareLuaPackageCheck, readLuaAdmissionProblems} from '#/luaChecker/luaPackages.ts';
 import type {LuaPackageCheck} from '#/luaChecker/luaPackages.ts';
 import {
@@ -339,7 +338,11 @@ async function prepareImportedNotebook(
     notebookSources
   );
   const luaResult = await readCompilers(tools).checkLua(node.notebook, luaPackages.resolution?.sources);
-  const luaTypes = luaResult === undefined ? undefined : luaSharedTypes(luaResult);
+  // Static imports would load Lua's checking helpers for non-Lua dependencies.
+  const luaTypes =
+    luaResult === undefined
+      ? undefined
+      : (await import('#/luaChecker/luaChecker.ts')).luaSharedTypes(luaResult);
   const program = await computeNotebookProgram(node.notebook.cells, [], pythonTypes, luaTypes);
   const versions = readLockedVersions(node.notebook.lock);
   const react = readImportedReactModule(node, versions);

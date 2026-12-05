@@ -26,9 +26,7 @@ import {computeDependencyUsage, computeUnimportedPins} from '#/dependencyUsage.t
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
 import {computeFormulaProblems} from '#/formulaProblems.ts';
-import {luaProblems, luaSharedTypes} from '#/luaChecker/luaChecker.ts';
 import type {LuaResult, LuaStub} from '#/luaChecker/luaChecker.ts';
-import {computeLuaCrossTypeStub} from '#/luaChecker/luaCrossTypes.ts';
 import {prepareLuaPackageCheck, readLuaAdmissionProblems} from '#/luaChecker/luaPackages.ts';
 import type {LuaPackageCheck} from '#/luaChecker/luaPackages.ts';
 import {
@@ -224,7 +222,11 @@ export async function buildNotebook(
     notebookSources
   );
   const luaResult = await readCompilers(tools).checkLua(notebook, luaPackages.resolution?.sources);
-  const luaTypes = luaResult === undefined ? undefined : luaSharedTypes(luaResult);
+  // Static imports would load Lua's checking helpers for every notebook.
+  const luaTypes =
+    luaResult === undefined
+      ? undefined
+      : (await import('#/luaChecker/luaChecker.ts')).luaSharedTypes(luaResult);
   const initialLayout = await computeNotebookProgram(notebook.cells, dependencies, pythonTypes, luaTypes);
   const written = listPackageSpecifiers([
     ...imports.map(({specifier}) => specifier),
@@ -288,7 +290,9 @@ export async function buildNotebook(
     ...pythonPackages.problems,
     ...luaAdmissionProblems,
     ...pythonProblems,
-    ...(checkedLua === undefined ? [] : luaProblems(notebook, checkedLua)),
+    ...(checkedLua === undefined
+      ? []
+      : (await import('#/luaChecker/luaChecker.ts')).luaProblems(notebook, checkedLua)),
     ...codeImports.problems,
     ...visibility.cells,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
@@ -458,7 +462,10 @@ async function checkCrossLanguageProgram(
       typeScriptStubs
     );
     checkedLua = await readCompilers(tools).checkLua(notebook, luaStubs);
-    const checkedTypes = checkedLua === undefined ? undefined : luaSharedTypes(checkedLua);
+    const checkedTypes =
+      checkedLua === undefined
+        ? undefined
+        : (await import('#/luaChecker/luaChecker.ts')).luaSharedTypes(checkedLua);
     const checkedLayout = await computeNotebookProgram(
       notebook.cells,
       imported.dependencies,
@@ -590,6 +597,8 @@ async function readLuaTypeScriptStubs(
   if (modules.size === 0) {
     return [];
   }
+  // Static imports would load the Lua declaration converter without a Lua import.
+  const {computeLuaCrossTypeStub} = await import('#/luaChecker/luaCrossTypes.ts');
   const paths = new Map([
     ...layout.cells.map(cell => [`${CELL_PREFIX}${cell.name}`, cell.path] as const),
     ...layout.sharedModules.map(module => [`${CELL_PREFIX}${module.cell}`, module.path] as const),
