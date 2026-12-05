@@ -84,6 +84,13 @@ identity. A reader cannot infer whether those represented days or instants, or r
 Rebuild affected library records with `bun run records:write <names>` against the current app.
 Old table records retain their already-formatted text and missing-display sentinels.
 
+## Python figure display
+
+Plotly's `Figure.show()` and Altair's `show()` and `display()` use the same chart path as
+`typerion.view.chart()`. Altair's methods do not require an IPython session. The runtime's
+`display(figure)` and an imported `IPython.display.display` also capture these chart objects.
+They retain the chart spec and backing rows, including on published and recorded pages.
+
 ## Python URL reads
 
 Unanswered reads keep each library's catchable error type: urllib's `URLError`, requests'

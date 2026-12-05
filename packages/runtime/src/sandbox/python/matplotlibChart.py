@@ -38,6 +38,7 @@ _chart_config = None
 _chart_spec_json = None
 _chart_fonts_ready = False
 _plotly_theme_ready = False
+_altair_display_ready = False
 _original_ipython_display = None
 
 
@@ -90,10 +91,22 @@ def _prepare_plotly():
     _plotly_theme_ready = True
 
 
+def _prepare_altair():
+    """@sideEffect Route Altair's display methods without requiring an IPython session."""
+    global _altair_display_ready
+    if _altair_display_ready or importlib.util.find_spec('altair') is None:
+        return
+    import altair
+    altair.TopLevelMixin.show = chart
+    altair.TopLevelMixin.display = chart
+    _altair_display_ready = True
+
+
 async def prepare_matplotlib():
     """@sideEffect Prepare native chart defaults and register Matplotlib's fonts."""
     global _chart_fonts_ready
     _prepare_plotly()
+    _prepare_altair()
     if _chart_fonts_ready or importlib.util.find_spec('matplotlib') is None:
         return
     if _chart_config is None:
@@ -174,7 +187,7 @@ def prepare_ipython_display():
 
 
 def display_matplotlib(*figures, **options):
-    """@sideEffect Accept the ordinary Python display spelling for Matplotlib figures."""
+    """@sideEffect Capture native charts while retaining IPython's display of other values."""
     figure_module = sys.modules.get('matplotlib.figure')
     for figure in figures:
         if figure_module is not None and isinstance(figure, figure_module.Figure):
@@ -183,6 +196,9 @@ def display_matplotlib(*figures, **options):
             _queue_matplotlib(figure)
         elif (sys.modules.get('plotly.basedatatypes') is not None
               and isinstance(figure, sys.modules['plotly.basedatatypes'].BaseFigure)):
+            chart(figure)
+        elif (sys.modules.get('altair') is not None
+              and isinstance(figure, sys.modules['altair'].TopLevelMixin)):
             chart(figure)
         elif _original_ipython_display is not None:
             _original_ipython_display(figure, **options)

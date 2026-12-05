@@ -140,6 +140,44 @@ ${ending}`
   );
 
   test.each([
+    {style: 'show', ending: 'figure.show()'},
+    {style: 'display', ending: 'figure.display()'},
+    {style: 'runtime display', ending: 'display(figure)'},
+    {style: 'IPython display', ending: 'from IPython.display import display\ndisplay(figure)'}
+  ])(
+    'Altair $style retains the supported chart spec and backing rows',
+    async ({ending}) => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'rain',
+          language: 'python',
+          source: `import altair as alt
+rows = [{'day': 'Mon', 'rain': 3}, {'day': 'Tue', 'rain': 1.25}]
+figure = alt.Chart(alt.Data(values=rows)).mark_bar().encode(x='day:N', y='rain:Q')
+${ending}`
+        }
+      ]);
+      const result = readFinished(runtime, 'rain');
+      expect(result.display).toMatchObject({kind: 'vega-lite', data: {rowCount: 2}});
+      if (result.display?.kind !== 'vega-lite') {
+        throw new Error('Altair did not produce its chart.');
+      }
+      expect(JSON.parse(result.display.specJson)).toMatchObject({
+        mark: {type: 'bar'},
+        encoding: {x: {field: 'day', type: 'nominal'}, y: {field: 'rain', type: 'quantitative'}}
+      });
+      expect(await runtime.host.queryTable('rain', {...RUNTIME_RECEIPT_QUERY, pageSize: 10})).toMatchObject({
+        rows: [
+          ['Mon', '3'],
+          ['Tue', '1.25']
+        ]
+      });
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test.each([
     {
       style: 'object',
       second:
