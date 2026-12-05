@@ -8,7 +8,7 @@ import {PALETTE} from '@typerionlabs/ui/palette';
 import * as v from 'valibot';
 
 import {checkHasChartRedrawMap} from '#/lib/chartRedrawMap.ts';
-import {CHART_FONT_FACE_CSS, loadChartFont} from '#/sandbox/display/chartFont.ts';
+import {loadChartFont} from '#/sandbox/display/chartFont.ts';
 import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {showPlotly, type PlotlyDrawing} from '#/sandbox/display/plotlyDisplay.ts';
 import {showSvg} from '#/sandbox/display/svgDisplay.ts';
@@ -67,7 +67,6 @@ type PendingRedraw = {
 const EMPTY_MARK_PARTS: readonly never[] = [];
 
 const DISPLAY_CSS = `${VIEW_CSS}
-${CHART_FONT_FACE_CSS}
 body { font-family: ${CHART_FONT_STACK}; }
 /* Geometric glyphs keep scaled live SVGs and saved SVG images on the same outlines. */
 :where(svg) { display: block; max-width: 100%; height: auto; margin-inline: auto; text-rendering: geometricPrecision; }
@@ -87,10 +86,7 @@ const style = document.createElement('style');
 style.textContent = DISPLAY_CSS;
 document.head.append(style);
 
-/**
- * Every chart waits for the chart font, so none lays its words out in a fallback. It starts loading
- * now, and a failure is a figure's to report once one arrives, not an unhandled rejection before.
- */
+/** A font failure belongs to the next figure, not an unhandled rejection during frame startup. */
 const chartFont = loadChartFont(document.fonts);
 void chartFont.catch(() => undefined);
 

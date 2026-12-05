@@ -125,7 +125,8 @@ export async function readDrawnContent(page: Page | Frame): Promise<DrawnContent
   const png = await owner.screenshot({
     type: 'png',
     animations: 'disabled',
-    omitBackground: true,
+    // Firefox's driver cannot override the background. Ink is measured against the captured corner.
+    omitBackground: owner.context().browser()?.browserType().name() !== 'firefox',
     scale: 'css',
     fullPage: true,
     clip: {...box, x: box.x + scroll.x, y: box.y + scroll.y}

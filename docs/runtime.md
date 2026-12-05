@@ -390,6 +390,13 @@ reader does. Reusing resized surfaces can retain clipped or stale raster ink eve
 already reports the new size. The renderer's completed-draw report still gates the live sample, and
 the first/live/settled comparisons and tolerances remain unchanged.
 
+Firefox can expose an empty CSS `FontFaceSet` during a fresh display document's startup, although its
+stylesheet already contains both chart faces. Display frames load the shipped faces through `FontFace`
+and register them directly, without a stylesheet lookup. A failed download or decode still fails
+the figure.
+The verifier uses Firefox's native screenshot background because its driver cannot override it.
+Ink still compares against the captured corner, with the same geometry and type tolerances.
+
 Responsive layouts remain ineligible even if finite samples agree.
 The caller must also establish unchanged source, data, controls, frame CSS, fonts, formatting context
 and library versions. Formatting includes locale and timezone: a fixed-width local-time axis can

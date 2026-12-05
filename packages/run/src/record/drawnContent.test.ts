@@ -1,5 +1,5 @@
 import {RECORDED_DRAWING_APPEARANCES, RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
-import {chromium} from 'playwright-core';
+import {chromium, firefox} from 'playwright-core';
 import type {Browser} from 'playwright-core';
 import {afterAll, beforeAll, expect, test} from 'vite-plus/test';
 
@@ -111,6 +111,21 @@ for (const deviceScaleFactor of [1, 2]) {
     }
   });
 }
+
+test('Firefox measures ink with its native screenshot background on transparent and dark surfaces', async () => {
+  const browser = await firefox.launch({headless: true});
+  try {
+    const page = await browser.newPage();
+    for (const background of ['transparent', 'black']) {
+      await page.setContent(
+        `<body style="margin:0;width:200px;height:100px;background:${background}"><svg width="200" height="100"><rect x="20" y="20" width="10" height="10" fill="red"/></svg></body>`
+      );
+      expect((await readDrawnContent(page)).ink).toEqual({x: 20, y: 20, width: 10, height: 10});
+    }
+  } finally {
+    await browser.close();
+  }
+});
 
 test('admission requires every observed width and appearance and rejects late layout corrections', () => {
   const proofs = RECORDED_DRAWING_APPEARANCES.flatMap(appearance =>
