@@ -211,6 +211,8 @@ test('a TypeScript notebook shows only its section, names what a resolved pin is
   const nestedName = panel.getByText('helper', {exact: true}).element();
   const nestedVersion = nestedName.nextElementSibling!;
   expect(nestedName.getBoundingClientRect().left - before.left).toBe(16);
+  const nestedMeta = nestedName.parentElement!.querySelector('p')!;
+  expect(nestedMeta.getBoundingClientRect().left).toBe(nestedName.getBoundingClientRect().left);
   expect(nestedVersion.getBoundingClientRect().right).toBeCloseTo(
     directVersion.getBoundingClientRect().right,
     2

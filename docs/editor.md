@@ -619,9 +619,9 @@ the cell body begins, so a cell's own `await` can wait longer without replacing 
 ## Dependencies
 
 Each language lists the packages cells use, with sub-dependencies collapsed beneath them. Nested
-names take one tree-indent step while their versions keep the main rows' right edge. Cell names use
-the code face and link to their existing anchors. Following a cell closes the panel first; on a phone,
-the jump waits until the sheet has left.
+names and secondary lines take one tree-indent step while versions keep the main rows' right edge.
+Cell names use the code face and link to their existing anchors. Following a cell closes the panel first.
+On a phone, the jump waits until the sheet has left.
 
 Version menus open with the pinned row and a fixed-height pending viewport. Registry lists load
 only after a 200 ms hover dwell or a press, never on panel open or keyboard focus. TanStack Query
