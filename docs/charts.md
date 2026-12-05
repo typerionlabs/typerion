@@ -35,6 +35,20 @@ keep their authored SVG opacity, and the others dim. SVG legends use their own c
 not Vega scene data. Clearing or retiring the pick restores authored opacity. Native Plotly repaints
 its legend from the same pick after each plot, including layout and theme changes.
 
+A legend bound to a color pick follows its category chips. Each click independently toggles one
+category, including with Shift. Removing the last selected category clears the pick, so every series
+is included again and no chip is checked. A double-click follows the chips, not native isolation.
+Mark clicks and brushes keep their existing selection gestures. An unbound legend keeps the
+library's authored behavior.
+
+Recorded color-bound figures retain `legendPick` (`controlId`, channels and axes), and SVG figures
+also retain their semantic `legendMap`. Neither contains a live binding identity. This metadata
+admits legend input, not live mark or brush picking. The first bound legend input starts the reader
+through the existing queued-control path and survives the first live chart's default. The existing
+pending drawing covers the handoff, while its semantic legend receives the rest of the native gesture.
+Unbound recorded Plotly legends keep native visibility toggling without starting the runtime. Older
+records acquire this metadata when they are recorded again.
+
 Vega-Lite charts with inline or top-level named data have **Show data** below the figure. The
 table uses the same search, filters, sorting and pages as other notebook tables, without fetching
 remote chart data. Pick-many charts also offer a picked-row tally and **Picked only**. Chart gestures
@@ -67,9 +81,9 @@ Picks support `x`, `y`, `xy` and `points`, read by other cells through the same 
 An absent axis, or a `point` or `color` pick, gives a clear refusal.
 
 SVG displays carry optional hover marks and an axis pick map. Recorded figures keep their marks,
-never live pick bindings or maps. If marks exceed the total text cap, the chart keeps drawing and
-axis picking, and explains why details are unavailable. Axis picks stay keyboard-focusable without
-mark details, and Escape clears their selection.
+and semantic color legend maps, but never live pick bindings. If marks exceed the total text cap, the
+chart keeps drawing and axis picking, and explains why details are unavailable. Axis picks stay
+keyboard-focusable without mark details, and Escape clears their selection.
 
 For every chart, Escape or moving focus away hides the details without resetting the keyboard's
 reading position.
@@ -270,8 +284,8 @@ native SVG charts. Date ranges keep native dates, and histogram drags take whole
 Escape clears the focused chart's selection. On a phone, hold before dragging to brush.
 Python also accepts `pick='color'` to select named traces through native legend entries or category
 controls. Each legend click toggles the matching category chip and reruns consumers of the pick.
-Without a live color pick, including in recorded drawings, Plotly keeps its native click-to-toggle
-and double-click-to-isolate behavior.
+Without a color-bound legend, Plotly keeps its native click-to-toggle and double-click-to-isolate
+behavior, including in recorded drawings. R Plotly/ggplotly supports axis and point picks, not color picks.
 The native pick exposes `categories`, `is_picked` and `contains(values)`. Until a reader picks, it
 includes every named series in trace order. Give each trace a name, or use Plotly Express's `color`
 argument.

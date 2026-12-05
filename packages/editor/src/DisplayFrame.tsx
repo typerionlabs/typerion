@@ -11,7 +11,8 @@ import {
   listenForFrameShortcuts,
   resetChartZoom,
   showChartPick,
-  showDisplay
+  showDisplay,
+  showRecordedLegendPick
 } from '@typerionlabs/runtime';
 import type {
   ChartPickPart,
@@ -179,6 +180,7 @@ export function DisplayFrame({
     displayState,
     height,
     imageSrc,
+    hasRecordedLegend: display.legendPick !== undefined,
     shouldAwaitLive: hasChangedInputs
   });
   const words = describeFigure(cellName, {
@@ -188,7 +190,14 @@ export function DisplayFrame({
     imageDescription,
     isRecorded: display.kind === 'figure'
   });
-  useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
+  useChartPicks({
+    frame,
+    sandboxOrigin,
+    generation,
+    isLoaded,
+    picking,
+    recordedControlId: display.legendPick?.controlId
+  });
 
   if (shown.isFailureOnly && native === undefined) {
     return <NotDrawn cellName={cellName} failure={failure} onRetry={retry} />;
@@ -214,6 +223,7 @@ export function DisplayFrame({
           sizing={frameSizing}
           isNear={canDraw}
           isCovered={shown.isCovered}
+          isInputBlocked={shown.isInputBlocked}
           hasNative={native !== undefined}
           hasImage={imageSrc !== undefined}
           shouldHoldReservation={native?.eligibility.isEligible === false}
@@ -364,6 +374,7 @@ function FrameContent({
   sizing,
   isNear,
   isCovered,
+  isInputBlocked,
   hasNative,
   hasImage,
   shouldHoldReservation,
@@ -376,6 +387,7 @@ function FrameContent({
   sizing: FrameSizing | undefined;
   isNear: boolean;
   isCovered: boolean;
+  isInputBlocked: boolean;
   hasNative: boolean;
   hasImage: boolean;
   shouldHoldReservation: boolean;
@@ -384,6 +396,7 @@ function FrameContent({
   const {frameUrl, mountFrame, acknowledgeLoad} = frameDocument;
   const isDestination = useIsDrawingDestination();
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
+  const tabIndex = isCovered ? -1 : undefined;
   return (
     <>
       <RecordedHeight
@@ -401,7 +414,8 @@ function FrameContent({
           sandbox={FRAME_SANDBOX}
           data-covered={isCovered ? '' : undefined}
           aria-hidden={isCovered}
-          inert={isCovered}
+          inert={isInputBlocked}
+          tabIndex={tabIndex}
           title={isDestination ? `Figure of cell ${cellName}` : `Previous figure of cell ${cellName}`}
           onLoad={acknowledgeLoad}
         />
@@ -461,7 +475,7 @@ const frameBox = css({
   justifySelf: 'stretch',
   minWidth: 0,
   height: 'var(--frame-height, var(--reserved-frame-height, 0px))',
-  '&[data-covered]': {opacity: 0, pointerEvents: 'none'},
+  '&[data-covered]': {opacity: 0},
   borderWidth: 'none'
 });
 
@@ -655,16 +669,20 @@ function computeDrawingState({
   displayState,
   height: reportedHeight,
   imageSrc,
+  hasRecordedLegend,
   shouldAwaitLive
 }: {
   failure: DrawingFailure | undefined;
   displayState: ReturnType<typeof useDisplayHeight>['state'];
   height: number | undefined;
   imageSrc: string | undefined;
+  hasRecordedLegend: boolean;
   shouldAwaitLive: boolean;
 }) {
   const height = shouldAwaitLive ? undefined : reportedHeight;
   const isCovered = height === undefined;
+  // A pending handoff must not swallow the rest of a native legend gesture.
+  const isInputBlocked = isCovered && !hasRecordedLegend;
   if (failure !== undefined) {
     return {
       state: 'failed',
@@ -672,6 +690,7 @@ function computeDrawingState({
       isPending: false,
       isFailureOnly: imageSrc === undefined,
       isCovered,
+      isInputBlocked,
       footerFailure: imageSrc === undefined ? undefined : failure
     };
   }
@@ -681,6 +700,7 @@ function computeDrawingState({
     isPending: height === undefined,
     isFailureOnly: false,
     isCovered,
+    isInputBlocked,
     footerFailure: undefined
   };
 }
@@ -1082,14 +1102,17 @@ function useChartPicks({
   sandboxOrigin,
   generation,
   isLoaded,
-  picking
+  picking,
+  recordedControlId
 }: {
   readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
   readonly isLoaded: boolean;
   readonly picking: Parameters<typeof DisplayFrame>[0]['picking'];
+  readonly recordedControlId: number | undefined;
 }): void {
+  const source = recordedControlId === undefined ? 'live' : 'recorded';
   const bindingId = picking?.control.bindingId;
   const sendPick = useEffectEvent((pick: readonly ChartPickPart[], sourceBinding: string) => {
     if (picking?.control.bindingId === sourceBinding) {
@@ -1108,20 +1131,25 @@ function useChartPicks({
       frame,
       sandboxOrigin,
       () => readCurrentControl(control.bindingId),
-      pick => sendPick(pick, control.bindingId)
+      pick => sendPick(pick, control.bindingId),
+      source
     );
   });
   useEffect(() => {
     if (isLoaded && frame !== null && picking !== undefined) {
-      showChartPick(frame, sandboxOrigin, picking.control.bindingId, picking.control.value);
+      if (source === 'recorded') {
+        showRecordedLegendPick(frame, sandboxOrigin, picking.control.id, picking.control.value);
+      } else {
+        showChartPick(frame, sandboxOrigin, picking.control.bindingId, picking.control.value);
+      }
     }
-  }, [frame, isLoaded, sandboxOrigin, generation, picking]);
+  }, [frame, isLoaded, sandboxOrigin, generation, picking, source]);
   useEffect(() => {
     if (!isLoaded || frame === null || bindingId === undefined) {
       return undefined;
     }
     return subscribeToPicks(frame);
-  }, [frame, isLoaded, sandboxOrigin, generation, bindingId]);
+  }, [frame, isLoaded, sandboxOrigin, generation, bindingId, source]);
 }
 
 /** @sideEffect Owns the failed library's fresh-frame retry and listens for drawing failures. */

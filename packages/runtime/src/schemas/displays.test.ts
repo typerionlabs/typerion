@@ -6,7 +6,8 @@ import {
   computeRecordedDisplay,
   displayValueSchema,
   recordedDisplayValueSchema,
-  recordedFigureValueSchema
+  recordedFigureValueSchema,
+  reviveRecordedDisplay
 } from '#/schemas/displays.ts';
 import type {ChartMark, DisplayValue} from '#/schemas/displays.ts';
 import {
@@ -44,6 +45,36 @@ const PICK_MAP = {
  * Tests.
  */
 
+test.each([
+  {
+    kind: 'svg',
+    markup: MARKUP,
+    pickMap: {...PICK_MAP, legend: {categories: ['A', 'B'], colors: [], extent: 'box'}}
+  },
+  {kind: 'vega-lite', specJson: '{"mark":"point"}'},
+  {kind: 'plotly', figureJson: '{"data":[]}', plotlyVersion: '4.1.1'}
+])('a recorded $kind legend retains its semantic control without a live capability', drawing => {
+  const pick = {
+    controlId: 2,
+    bindingId: 'live-only',
+    channels: ['color'],
+    axes: [{kind: 'category', channel: 'color', title: 'Kinds', categories: ['A', 'B'], isOrdered: false}]
+  };
+  const display = v.parse(displayValueSchema, {...drawing, pick});
+  const recorded = computeRecordedDisplay(display);
+  if (recorded.kind === 'table') {
+    throw new Error('A chart became a table.');
+  }
+  const semantic = {controlId: pick.controlId, channels: pick.channels, axes: pick.axes};
+  expect(recorded.legendPick).toEqual(semantic);
+  expect(JSON.stringify(recorded)).not.toContain(pick.bindingId);
+  const restored = reviveRecordedDisplay(v.parse(recordedFigureValueSchema, recorded));
+  expect(restored.pick).toBeUndefined();
+  expect(restored.legendPick).toEqual(semantic);
+  if (restored.kind === 'svg') {
+    expect(restored.pickMap?.legend?.categories).toEqual(['A', 'B']);
+  }
+});
 describe('SVG chart marks', () => {
   test('carry a Plot figure with its marks, pick and pick map, and record only its marks', () => {
     const display = v.parse(displayValueSchema, {

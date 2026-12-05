@@ -1074,6 +1074,12 @@ export const displayFrameMessageSchema = v.variant('type', [
   }),
   v.strictObject({
     channel: channelSchema,
+    type: v.literal('show-legend-pick'),
+    controlId: controlIdSchema,
+    pick: chartPickPartsSchema
+  }),
+  v.strictObject({
+    channel: channelSchema,
     type: v.literal('reset-zoom')
   }),
   v.strictObject({
@@ -1087,6 +1093,14 @@ export const chartPickMessageSchema = v.strictObject({
   channel: channelSchema,
   type: v.literal('chart-pick'),
   bindingId: bindingIdSchema,
+  revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  pick: chartPickPartsSchema
+});
+
+export const recordedLegendPickMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('recorded-legend-pick'),
+  controlId: controlIdSchema,
   revision: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
   pick: chartPickPartsSchema
 });

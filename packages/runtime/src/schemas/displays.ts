@@ -11,7 +11,8 @@ import {
   chartBinsSchema,
   chartCategoriesSchema,
   chartColorsSchema,
-  displayPickSchema
+  displayPickSchema,
+  semanticChartPickSchema
 } from '#/schemas/chartPicks.ts';
 import {
   FIGURE_CAPS,
@@ -180,6 +181,7 @@ const svgDisplaySchema = v.pipe(
     zoom: v.optional(svgZoomMapSchema),
     ...svgMarkEntries,
     pick: v.optional(displayPickSchema),
+    legendPick: v.optional(semanticChartPickSchema),
     pickMap: v.optional(svgPickMapSchema),
     data: v.optional(chartDataSchema),
     dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
@@ -208,6 +210,7 @@ export const chartRedrawSchema = v.pipe(
 
 const liveFigureDataEntries = {
   pick: v.optional(displayPickSchema),
+  legendPick: v.optional(semanticChartPickSchema),
   data: v.optional(chartDataSchema),
   dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
 };
@@ -255,6 +258,8 @@ export const recordedFigureValueSchema = v.variant('kind', [
       kind: v.literal('svg'),
       markup: svgMarkupSchema,
       ...svgMarkEntries,
+      legendPick: v.optional(semanticChartPickSchema),
+      legendMap: v.optional(svgPickMapSchema),
       data: v.optional(recordedChartDataSchema),
       dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
     }),
@@ -293,6 +298,7 @@ export const deferredRecordedFigureSchema = v.strictObject({
     })
   ),
   native: v.optional(recordedNativeDrawingSchema),
+  legendPick: v.optional(semanticChartPickSchema),
   data: v.optional(recordedChartDataSchema),
   dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
 });
@@ -392,6 +398,10 @@ export function reviveRecordedDisplay(
     return {...table, tableId: RECORDED_TABLE_ID};
   }
   const data = display.data === undefined ? undefined : {...display.data, tableId: RECORDED_TABLE_ID};
+  if (display.kind === 'svg') {
+    const {legendMap, ...figure} = display;
+    return {...figure, pickMap: legendMap, data};
+  }
   if (display.kind === 'figure' && imageURL !== undefined) {
     return {...display, data, imageURL};
   }
@@ -410,7 +420,13 @@ export function computeRecordedDisplay(display: DisplayValue): RecordedDisplayVa
       pageRowIds: display.pageRowIds
     };
   }
-  const figure = computeRecordedDrawing(display);
+  const drawing = computeRecordedDrawing(display);
+  const binding = display.pick;
+  const legendPick =
+    binding?.channels.includes('color') === true
+      ? {controlId: binding.controlId, channels: binding.channels, axes: binding.axes}
+      : undefined;
+  const figure = {...drawing, legendPick};
   const data = display.data;
   if (data === undefined) {
     return {...figure, dataError: display.dataError};
@@ -428,7 +444,8 @@ function computeRecordedDrawing(display: FigureValue) {
       kind: display.kind,
       markup: display.markup,
       marks: display.marks,
-      marksError: display.marksError
+      marksError: display.marksError,
+      legendMap: display.pick?.channels.includes('color') === true ? display.pickMap : undefined
     };
   }
   if (display.kind === 'plotly') {

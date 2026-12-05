@@ -65,6 +65,8 @@ export default defineConfig({
     {
       name: 'firefox',
       testMatch: [
+        'legendMatrix.spec.ts',
+        'chartLegends.spec.ts',
         'dependencies.spec.ts',
         'executionAnnouncements.spec.ts',
         'epicycles.spec.ts',
@@ -84,6 +86,8 @@ export default defineConfig({
     {
       name: 'webkit',
       testMatch: [
+        'legendMatrix.spec.ts',
+        'chartLegends.spec.ts',
         'executionAnnouncements.spec.ts',
         'checkerRecovery.spec.ts',
         'chartDetails.spec.ts',
@@ -134,6 +138,7 @@ export default defineConfig({
         'notebookDeletion.spec.ts',
         // A recorder is one desktop Chromium.
         'recording.spec.ts',
+        'legendMatrix.spec.ts',
         // A resting pointer, F12 and F2 are a desktop's. A touch
         // screen reaches them by the cursor hover's buttons.
         'sqlSymbols.spec.ts',

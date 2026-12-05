@@ -39,6 +39,32 @@ test('shares the metadata budget across descriptors and nested event fields', ()
   ).toBe(false);
 });
 
+test('charges recorded legend bindings and input against the existing shared chart budget', () => {
+  const category = 'a'.repeat(MEBIBYTE + 100);
+  const legendPick = {controlId: 0, channels: ['color'], axes: [axis([category])]};
+  expect(checkPickMetadataBudget({display: {legendPick}}, 'message')).toBe(true);
+  expect(
+    checkPickMetadataBudget(
+      {
+        controls: [descriptor([category]), descriptor([category]), descriptor([category])],
+        display: {legendPick}
+      },
+      'message'
+    )
+  ).toBe(false);
+  expect(
+    checkPickMetadataBudget(
+      {
+        type: 'recorded-legend-pick',
+        controlId: 0,
+        revision: 1,
+        pick: [{kind: 'categories', categories: [category, category, category, category]}]
+      },
+      'message'
+    )
+  ).toBe(false);
+});
+
 test('rejects impossible numeric category and point counts before reading an element', () => {
   const categories: unknown[] = [];
   categories.length = 3 * MEBIBYTE;

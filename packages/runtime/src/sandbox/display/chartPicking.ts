@@ -104,7 +104,7 @@ export type PickSurface = {
     readonly paint: (part: ChartPickPart) => void;
     /** Listens for clicks on the legend, until `signal` aborts, as the picking that asked is disposed. */
     readonly listen: (
-      onClick: (category: ChartCategory | undefined, mode: 'add' | 'replace') => void,
+      onClick: (category: ChartCategory | undefined, mode: 'add' | 'replace' | 'toggle') => void,
       signal: AbortSignal
     ) => void;
     /** How a drag across the chart's marks picks their series, for a legend that can read its marks. */
@@ -231,7 +231,7 @@ export function createCategoryPainter(categories: ReadonlyMap<SVGElement, ChartC
 export function attachVegaPicking(
   root: HTMLElement,
   view: VegaPickView,
-  pick: DisplayPick,
+  pick: DisplayPick | Omit<DisplayPick, 'bindingId'>,
   colorField: string | undefined,
   onPick: (pick: readonly ChartPickPart[]) => void,
   readStepped: () => StepAt | undefined
@@ -299,8 +299,7 @@ export function attachVegaPicking(
             if (category === undefined) {
               return;
             }
-            const mode = event.shiftKey ? 'add' : 'replace';
-            onClick(category, mode);
+            onClick(category, 'toggle');
           },
           {signal}
         );
@@ -347,10 +346,11 @@ export function attachVegaPicking(
 export function attachPicking(
   root: HTMLElement,
   surface: PickSurface,
-  pick: DisplayPick,
+  pick: DisplayPick | Omit<DisplayPick, 'bindingId'>,
   onPick: (pick: readonly ChartPickPart[]) => void,
   readStepped: () => StepAt | undefined
 ): ChartPicking {
+  const hasLiveBinding = 'bindingId' in pick;
   const tabIndex = root.getAttribute('tabindex');
   root.tabIndex = 0;
   const style = document.createElement('style');
@@ -629,6 +629,9 @@ export function attachPicking(
   const legend = colorIndex === -1 ? undefined : surface.legend;
   if (legend !== undefined) {
     legend.listen((category, mode) => {
+      if (!hasLiveBinding && mode !== 'toggle') {
+        return;
+      }
       const current = state.pick[colorIndex] ?? {kind: 'all'};
       let next: ChartPickPart;
       if (category === undefined) {
@@ -685,12 +688,14 @@ export function attachPicking(
     listening.signal.addEventListener('abort', () => showHovered([]));
   }
 
-  root.addEventListener('pointerdown', handleDown);
-  window.addEventListener('pointermove', handleMove);
-  window.addEventListener('pointerup', handleUp);
-  window.addEventListener('pointercancel', handleCancel);
-  root.addEventListener('touchmove', handleTouchMove, {passive: false});
-  root.addEventListener('keydown', handleKey);
+  if (hasLiveBinding) {
+    root.addEventListener('pointerdown', handleDown);
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleCancel);
+    root.addEventListener('touchmove', handleTouchMove, {passive: false});
+    root.addEventListener('keydown', handleKey);
+  }
 
   return {
     show: next => draw(next),
@@ -861,17 +866,22 @@ function computeClickPart(
 }
 
 /**
- * A click on a category, by its bar, its box, its mark or its legend entry, as BI slicers take one: it
- * picks just that category, or, on the one category picked, picks everything again. Shift adds a
- * category or takes away a picked one. With everything picked, every category shows as picked, so
- * Shift takes that one away from `known`, the chart's categories.
+ * Legend toggles follow independent category chips, in `known` order. Mark clicks replace the pick
+ * or clear its sole category. Shift adds or removes a category from the marks' drawn selection.
  */
 export function pickCategory(
   current: ChartPickPart,
   category: ChartCategory,
-  mode: 'add' | 'replace',
+  mode: 'add' | 'replace' | 'toggle',
   known: readonly ChartCategory[]
 ): ChartPickPart {
+  if (mode === 'toggle') {
+    const selected = new Set(current.kind === 'categories' ? current.categories : []);
+    if (!selected.delete(category)) {
+      selected.add(category);
+    }
+    return computeCategoriesPart(known.filter(value => selected.has(value)));
+  }
   const isOnlyPicked =
     current.kind === 'categories' && current.categories.length === 1 && current.categories[0] === category;
   if (mode === 'replace' && isOnlyPicked) {

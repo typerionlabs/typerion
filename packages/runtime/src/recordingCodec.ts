@@ -87,7 +87,7 @@ export async function serializeRecordedView(
         );
       }
       const hash = await keepAsset(json);
-      return [name, {...cell, display: {kind: 'figure', hash}}];
+      return [name, {...cell, display: {kind: 'figure', hash, legendPick: display.legendPick}}];
     })
   );
   return {
@@ -286,13 +286,15 @@ function computeShownFigure(
   if (figures === 'inline') {
     return figure;
   }
-  if (native !== undefined) {
-    return {kind: 'figure', hash, image, native, data: figure.data, dataError: figure.dataError};
-  }
-  if (image !== undefined) {
-    return {kind: 'figure', hash, image, data: figure.data, dataError: figure.dataError};
-  }
-  return {kind: 'figure', hash, data: figure.data, dataError: figure.dataError};
+  return {
+    kind: 'figure',
+    hash,
+    image,
+    native,
+    legendPick: figure.legendPick,
+    data: figure.data,
+    dataError: figure.dataError
+  };
 }
 
 function computeNativeAdmission(

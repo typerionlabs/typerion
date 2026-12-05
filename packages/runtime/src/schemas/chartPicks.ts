@@ -104,12 +104,15 @@ export const chartPickValueSchema = withMetadataBudget(
   v.strictObject({pick: chartPickPartsSchema, bindingId: bindingIdSchema}),
   'value'
 );
+export const semanticChartPickSchema = v.strictObject({
+  controlId: v.pipe(index, v.maxValue(MAX_CONTROLS - 1)),
+  channels: bounded(chartPickChannelSchema, 2),
+  axes: chartPickAxesSchema
+});
 export const displayPickSchema = withMetadataBudget(
   v.strictObject({
-    controlId: v.pipe(index, v.maxValue(MAX_CONTROLS - 1)),
-    bindingId: bindingIdSchema,
-    channels: bounded(chartPickChannelSchema, 2),
-    axes: chartPickAxesSchema
+    ...semanticChartPickSchema.entries,
+    bindingId: bindingIdSchema
   }),
   'display'
 );

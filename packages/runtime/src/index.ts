@@ -8,7 +8,8 @@ export {
   listenForDisplayProgress,
   resetChartZoom,
   showChartPick,
-  showDisplay
+  showDisplay,
+  showRecordedLegendPick
 } from '#/displayFrames.ts';
 export type {FileAnswer, RuntimeHost, RuntimeLoad, SandboxSeparation} from '#/createRuntimeHost.ts';
 export {BROWSER_HOLDS_NO_FILES, describeLargeFile} from '#/dataFileSentences.ts';

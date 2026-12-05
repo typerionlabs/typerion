@@ -17,6 +17,7 @@ import {
   chartPickMessageSchema,
   chartZoomMessageSchema,
   displayFailedMessageSchema,
+  recordedLegendPickMessageSchema,
   MAX_ERROR_LENGTH,
   RUNTIME_CHANNEL
 } from '#/schemas/messages.ts';
@@ -145,6 +146,17 @@ export function showChartPick(
   frame.contentWindow?.postMessage(message, sandboxOrigin);
 }
 
+/** @sideEffect Mirrors a recorded pick without granting it a live binding. */
+export function showRecordedLegendPick(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  controlId: number,
+  pick: readonly ChartPickPart[]
+): void {
+  const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'show-legend-pick', controlId, pick};
+  frame.contentWindow?.postMessage(message, sandboxOrigin);
+}
+
 /** @sideEffect Posts a reset to the current figure on its sandbox origin. */
 export function resetChartZoom(frame: HTMLIFrameElement, sandboxOrigin: string): void {
   const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'reset-zoom'};
@@ -259,7 +271,8 @@ export function listenForChartPick(
   frame: HTMLIFrameElement,
   sandboxOrigin: string,
   readControl: () => Extract<ControlDescriptor, {readonly kind: 'chartPick'}> | undefined,
-  onPick: (pick: readonly ChartPickPart[]) => void
+  onPick: (pick: readonly ChartPickPart[]) => void,
+  source: 'live' | 'recorded' = 'live'
 ): () => void {
   const state = {
     control: snapshotOptionalControl(readControl()),
@@ -289,6 +302,16 @@ export function listenForChartPick(
     state.revision = 0;
     return snapshot;
   };
+  const receiveRecorded = (
+    data: unknown,
+    control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>
+  ): void => {
+    const picked = readRecordedLegendPick(data, control, state.revision);
+    if (picked !== undefined) {
+      state.revision = picked.revision;
+      onPick(picked.pick);
+    }
+  };
   const receive = (event: MessageEvent): void => {
     if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
       return;
@@ -301,6 +324,10 @@ export function listenForChartPick(
       return;
     }
     const data: unknown = event.data;
+    if (source === 'recorded') {
+      receiveRecorded(data, control);
+      return;
+    }
     if (!checkIsCurrentPickHeader(data, control.bindingId, state.control?.bindingId, state.revision)) {
       return;
     }
@@ -308,18 +335,12 @@ export function listenForChartPick(
       return;
     }
     const snapshot = readBindingSnapshot(control);
-    const parsed = v.safeParse(chartPickMessageSchema, data);
-    if (
-      !parsed.success ||
-      !checkIsControlValue(snapshot, {
-        bindingId: parsed.output.bindingId,
-        pick: parsed.output.pick
-      })
-    ) {
+    const parsed = readLiveChartPick(data, snapshot);
+    if (parsed === undefined) {
       return;
     }
-    state.revision = parsed.output.revision;
-    onPick(parsed.output.pick);
+    state.revision = parsed.revision;
+    onPick(parsed.pick);
   };
   window.addEventListener('message', receive);
   return () => window.removeEventListener('message', receive);
@@ -328,6 +349,39 @@ export function listenForChartPick(
 /*
  * Helpers.
  */
+
+/** Checks membership against the immutable live binding snapshot. */
+function readLiveChartPick(data: unknown, control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>) {
+  const parsed = v.safeParse(chartPickMessageSchema, data);
+  if (
+    !parsed.success ||
+    !checkIsControlValue(control, {bindingId: parsed.output.bindingId, pick: parsed.output.pick})
+  ) {
+    return undefined;
+  }
+  return parsed.output;
+}
+
+/** @sideEffect Charges admission before checking the current recorded control and revision. */
+function readRecordedLegendPick(
+  data: unknown,
+  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>,
+  revision: number
+) {
+  if (!admitPickMessage(data)) {
+    return undefined;
+  }
+  const parsed = v.safeParse(recordedLegendPickMessageSchema, data);
+  if (
+    !parsed.success ||
+    parsed.output.controlId !== control.id ||
+    parsed.output.revision <= revision ||
+    !checkIsControlValue(control, {bindingId: control.bindingId, pick: parsed.output.pick})
+  ) {
+    return undefined;
+  }
+  return parsed.output;
+}
 
 /** @sideEffect Asks the retained figure for fresh geometry and bounds any failure. */
 async function computeChartRedrawReply(

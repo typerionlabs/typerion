@@ -93,6 +93,49 @@ test('an identical drawing acknowledges its settled box without replacing hover 
   expect(await readHidden()).toBe(false);
 });
 
+test('recorded legend input accepts only its frame, control, categories and advancing revision', async () => {
+  const runtime = startRuntime();
+  const frame = await addDisplayFrame('light');
+  const other = await addDisplayFrame('light');
+  const probe = await installLimitsProbe(runtime, frame);
+  const otherProbe = await installLimitsProbe(runtime, other);
+  const control: Extract<ControlDescriptor, {kind: 'chartPick'}> = {
+    kind: 'chartPick',
+    id: 2,
+    label: 'Kinds',
+    bindingId: 'not-live',
+    axes: [{kind: 'category', channel: 'color', title: 'Kind', categories: ['A', 'B'], isOrdered: false}],
+    value: [{kind: 'all'}]
+  };
+  const active: {control: typeof control | undefined} = {control};
+  const picks = vi.fn();
+  const livePicks = vi.fn();
+  onTestFinished(listenForChartPick(frame, SANDBOX_ORIGIN, () => active.control, picks, 'recorded'));
+  onTestFinished(listenForChartPick(frame, SANDBOX_ORIGIN, () => active.control, livePicks));
+  const message = {
+    channel: RUNTIME_CHANNEL,
+    type: 'recorded-legend-pick',
+    controlId: control.id,
+    revision: 1,
+    pick: [{kind: 'categories', categories: ['A']}]
+  };
+  otherProbe.send(message);
+  probe.send({...message, controlId: 1});
+  probe.send({...message, pick: [{kind: 'categories', categories: ['outside']}]});
+  probe.send(message);
+  await vi.waitFor(() => expect(picks.mock.calls).toEqual([[[{kind: 'categories', categories: ['A']}]]]));
+  expect(livePicks).not.toHaveBeenCalled();
+  probe.send({...message, pick: [{kind: 'all'}]});
+  probe.send({...message, revision: 2, pick: [{kind: 'all'}]});
+  await vi.waitFor(() =>
+    expect(picks.mock.calls).toEqual([[[{kind: 'categories', categories: ['A']}]], [[{kind: 'all'}]]])
+  );
+  active.control = undefined;
+  probe.send({...message, revision: 3});
+  await readFrame(runtime, frame, 'true');
+  expect(picks).toHaveBeenCalledTimes(2);
+});
+
 test(
   'a host mouse exit dismisses frame details without dismissing touch or later keyboard details',
   async () => {

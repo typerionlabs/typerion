@@ -45,6 +45,14 @@ type Node =
  * Constants.
  */
 
+const PICK_MESSAGES: Readonly<Record<string, true>> = {
+  'chart-pick': true,
+  'show-pick': true,
+  'recorded-legend-pick': true,
+  'show-legend-pick': true
+};
+const DISPLAY_BINDINGS = ['pick', 'legendPick'] as const;
+
 const MESSAGE_BUDGET = FIGURE_CAPS['vega-lite'].length;
 const MIN_POINT_LENGTH = 22;
 const WINDOW_BUDGET = 16 * MEBIBYTE;
@@ -494,7 +502,7 @@ function messageBody(value: unknown, budget: Budget): boolean {
 
 /** @sideEffect Charges `budget`. */
 function messageValue(value: unknown, type: unknown, budget: Budget): boolean {
-  if (type === 'chart-pick' || type === 'show-pick') {
+  if (typeof type === 'string' && Object.hasOwn(PICK_MESSAGES, type)) {
     return pickMessageValue(value, budget);
   }
   if (type === 'set-control' || type === 'control-changed') {
@@ -522,14 +530,16 @@ function displayPick(display: unknown, budget: Budget): boolean {
   if (display === undefined) {
     return true;
   }
-  const pick = field(display, 'pick');
+  const bindings = DISPLAY_BINDINGS.every(key => {
+    const binding = field(display, key);
+    return binding !== ACCESSOR && (binding === undefined || object(binding, 'display', budget));
+  });
   const data = field(display, 'data');
   const map = field(display, 'pickMap');
   return (
-    pick !== ACCESSOR &&
+    bindings &&
     data !== ACCESSOR &&
     map !== ACCESSOR &&
-    (pick === undefined || object(pick, 'display', budget)) &&
     object(data, 'chartData', budget) &&
     object(map, 'svgMap', budget)
   );

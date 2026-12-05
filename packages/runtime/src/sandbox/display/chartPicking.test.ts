@@ -321,7 +321,7 @@ describe('chart picking geometry', () => {
       expect(labels.map(label => label.style.opacity)).toEqual(['', '0.35', '', '']);
       picking.show([{kind: 'all'}]);
       addCategory(labels[2]!);
-      expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['A', 'B', 'D']}]);
+      expect(onPick).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['C']}]);
       picking.show([{kind: 'all'}]);
       expect(marks.map(mark => getComputedStyle(mark).opacity)).toEqual(['0.6', '1', '1']);
     } finally {

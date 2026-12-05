@@ -87,17 +87,17 @@ describe('showSvg', () => {
   test("picks the stepped mark by its place in the figure's marks", () => {
     const root = createRoot(roots);
     const onPick = vi.fn();
-    const picking: FigurePicking = {
+    const picking = {
       binding: {
         controlId: 0,
         bindingId: 'kinds',
         channels: ['points'],
         axes: [{kind: 'points', channel: 'points', title: 'Kinds'}]
       },
-      readPick: () => [{kind: 'points', points: []}],
+      readPick: (): readonly ChartPickPart[] => [{kind: 'points', points: []}],
       onPick,
       onReady: () => undefined
-    };
+    } satisfies FigurePicking;
 
     const release = showSvg(
       root,

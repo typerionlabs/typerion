@@ -38,7 +38,7 @@ type ShownHover = {hover: ChartHover | undefined};
 
 /** How a drawn figure takes the reader's picks: its binding, the pick the page holds, and where each goes. */
 export type FigurePicking = {
-  readonly binding: DisplayPick;
+  readonly binding: DisplayPick | Omit<DisplayPick, 'bindingId'>;
   readonly readPick: () => readonly ChartPickPart[];
   readonly onPick: (parts: readonly ChartPickPart[]) => void;
   readonly onReady: (show: (parts: readonly ChartPickPart[]) => void) => void;

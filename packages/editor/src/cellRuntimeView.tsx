@@ -94,14 +94,14 @@ export function computeFigure(
   if (figure === undefined) {
     return undefined;
   }
-  // A deferred figure carries no pick, as no recorded figure does.
-  const binding = figure.kind === 'figure' ? undefined : figure.pick;
+  const liveBinding = figure.kind === 'figure' ? undefined : figure.pick;
+  const binding = liveBinding ?? figure.legendPick;
   const control = run.controls.find(
     candidate =>
       binding !== undefined &&
       candidate.kind === 'chartPick' &&
       candidate.id === binding.controlId &&
-      candidate.bindingId === binding.bindingId
+      (liveBinding === undefined || candidate.bindingId === liveBinding.bindingId)
   );
   const chartControl = control?.kind === 'chartPick' ? control : undefined;
   return (

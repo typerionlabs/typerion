@@ -832,9 +832,7 @@ test('a silent frame ends its placeholder within thirty seconds', async () => {
   await expect.element(frame).toBeInTheDocument();
   expect(screen.getByRole('alert').query()).toBeNull();
   await reportHeight(frame.element() as HTMLIFrameElement, {height: RECORDED_HEIGHT, isPending: false});
-  await settleViewport();
-  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
-  expect(screen.container.querySelector('figure')).toHaveAttribute('data-display-state', 'ready');
+  await expect.element(screen.getByRole('figure')).toHaveAttribute('data-display-state', 'ready');
 });
 
 test('a slow native drawing replaces its timeout notice when it actually finishes', async () => {

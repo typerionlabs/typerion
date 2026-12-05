@@ -49,7 +49,7 @@ const RGB_COLOR = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/;
 export function attachSvgPicking(
   root: HTMLElement,
   map: SvgPickMap,
-  pick: DisplayPick,
+  pick: DisplayPick | Omit<DisplayPick, 'bindingId'>,
   onPick: (pick: readonly ChartPickPart[]) => void,
   readStepped: () => StepAt | undefined
 ): ChartPicking {
@@ -160,7 +160,8 @@ function computeSvgLegend(
             )[0];
           }
           if (category !== undefined) {
-            const mode = event.shiftKey ? 'add' : 'replace';
+            const markMode = event.shiftKey ? 'add' : 'replace';
+            const mode = index === undefined ? markMode : 'toggle';
             onClick(category, mode);
           }
         },

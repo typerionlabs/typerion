@@ -127,16 +127,15 @@ test('a category in either of two independent legends is picked by value in both
   await pickLegend(page, 'Left: A', 'replace');
   await expectPicked(page, ['A'], ['Left A', 'Right A']);
 
-  // A finger has no Shift, so a tap on the other view's category replaces the pick.
   if (isPhone) {
     await pickLegend(page, 'Right: C', 'replace');
-    await expectPicked(page, ['C'], ['Right C']);
+    await expectPicked(page, ['A', 'C'], ['Left A', 'Right C', 'Right A']);
   } else {
     await pickLegend(page, 'Right: C', 'add');
     await expectPicked(page, ['A', 'C'], ['Left A', 'Right C', 'Right A']);
   }
   await pickLegend(page, 'Right: A', 'replace');
-  await expectPicked(page, ['A'], ['Left A', 'Right A']);
+  await expectPicked(page, ['C'], ['Right C']);
   await expect(
     page
       .getByRole('group', {name: 'Group', exact: true})

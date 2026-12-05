@@ -188,17 +188,40 @@ function handleHostMessage(event: MessageEvent): void {
 /** @sideEffect Draws, mirrors picks or resets the current figure for an admitted host command. */
 function applyHostMessage(message: Exclude<DisplayFrameMessage, {readonly type: 'leave-display'}>): void {
   switch (message.type) {
-    case 'show-pick':
-      showPickedParts(message);
+    case 'show-display':
+      showFigure(message);
       return;
     case 'show-chart-redraw':
       void applyChartRedraw(message);
       return;
-    case 'reset-zoom':
-      resetChartZoom();
+    default:
+      applyPickMessage(message);
+  }
+}
+
+/** @sideEffect Updates the current chart's selection or zoom. */
+function applyPickMessage(
+  message: Extract<DisplayFrameMessage, {readonly type: 'show-pick' | 'show-legend-pick' | 'reset-zoom'}>
+): void {
+  switch (message.type) {
+    case 'show-pick':
+      showPickedParts(message);
+      return;
+    case 'show-legend-pick':
+      showRecordedPickedParts(message);
       return;
     default:
-      showFigure(message);
+      resetChartZoom();
+  }
+}
+
+/** @sideEffect Mirrors only the current recording's semantic control. */
+function showRecordedPickedParts(
+  message: Extract<DisplayFrameMessage, {readonly type: 'show-legend-pick'}>
+): void {
+  if (state.latest?.display.legendPick?.controlId === message.controlId) {
+    state.pick = message.pick;
+    state.showPick?.(message.pick);
   }
 }
 
@@ -273,7 +296,7 @@ function checkIsFromParent(event: MessageEvent): boolean {
  */
 function showFigure(message: Extract<DisplayFrameMessage, {readonly type: 'show-display'}>): void {
   const {latest} = state;
-  const hasSameBinding = readBindingId(latest?.display) === readBindingId(message.display);
+  const hasSameBinding = checkHasSamePickBinding(latest?.display, message.display);
   if (!hasSameBinding) {
     state.pick = [];
     state.revision = 0;
@@ -283,6 +306,14 @@ function showFigure(message: Extract<DisplayFrameMessage, {readonly type: 'show-
   }
   state.latest = {display: message.display, theme: message.theme};
   void draw(message.display, message.theme);
+}
+
+/** Recorded control identities and live capabilities belong to separate drawing lifetimes. */
+function checkHasSamePickBinding(before: FigureValue | undefined, after: FigureValue): boolean {
+  return (
+    readBindingId(before) === readBindingId(after) &&
+    before?.legendPick?.controlId === after.legendPick?.controlId
+  );
 }
 
 function checkIsSameDrawing(
@@ -525,7 +556,7 @@ async function drawKind(
   theme: FrameTheme,
   readIsCurrent: () => boolean
 ): Promise<(() => void) | undefined> {
-  const picking = createFigurePicking(display.pick, readIsCurrent);
+  const picking = createFigurePicking(display, readIsCurrent);
   if (display.kind === 'svg') {
     postProgress('drawing');
     return drawSvg(display, picking, createFigureZooming(readIsCurrent), readIsCurrent);
@@ -856,13 +887,15 @@ function checkHasSamePlotlyInks(
   return before === after || checkHasSameInkValues(before, after);
 }
 
-function createFigurePicking(
-  binding: FigureValue['pick'],
-  readIsCurrent: () => boolean
-): FigurePicking | undefined {
+function createFigurePicking(display: FigureValue, readIsCurrent: () => boolean): FigurePicking | undefined {
+  const binding = display.pick ?? display.legendPick;
   if (binding === undefined) {
     return undefined;
   }
+  if (state.pick.length === 0) {
+    state.pick = binding.channels.map(() => ({kind: 'all'}));
+  }
+  const identity = computePickMessageTarget(display, binding.controlId);
   return {
     binding,
     readPick: () => state.pick,
@@ -873,23 +906,25 @@ function createFigurePicking(
       }
     },
     onPick: pick => {
-      if (!readIsCurrent() || readBindingId(state.latest?.display) !== binding.bindingId) {
+      if (!readIsCurrent()) {
         return;
       }
       state.pick = pick;
       state.revision += 1;
       window.parent.postMessage(
-        {
-          channel: RUNTIME_CHANNEL,
-          type: 'chart-pick',
-          bindingId: binding.bindingId,
-          revision: state.revision,
-          pick
-        },
+        {channel: RUNTIME_CHANNEL, ...identity, revision: state.revision, pick},
         parentOrigin
       );
     }
   };
+}
+
+/** A recording names its semantic control, while a live drawing carries its capability. */
+function computePickMessageTarget(display: FigureValue, controlId: number) {
+  if (display.pick === undefined) {
+    return {type: 'recorded-legend-pick', controlId};
+  }
+  return {type: 'chart-pick', bindingId: display.pick.bindingId};
 }
 
 /** @sideEffect Retains only the current graph's title-wrap reader. */

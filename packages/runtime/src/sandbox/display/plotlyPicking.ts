@@ -83,7 +83,7 @@ const MOST_BINS = 10_000;
 export function attachPlotlyPicking(
   plot: PlottedElement,
   {relayout, restyle}: {readonly relayout: PlotlyRelayout; readonly restyle: PlotlyRestyle},
-  pick: DisplayPick,
+  pick: DisplayPick | Omit<DisplayPick, 'bindingId'>,
   accent: string,
   report: (pick: readonly ChartPickPart[]) => void,
   identity: PlotlyPointIdentity | undefined
@@ -214,7 +214,6 @@ export function attachPlotlyPicking(
     }
   };
   plot.on('plotly_afterplot', paintLegend);
-  plot.on('plotly_selected', selected);
   // A click deselects in plotly.js, but on a pick of points a click adds or lets go of one mark, so only
   // a pick along an axis clears with it. Escape and "Show data" clear a pick of points.
   const deselected = (): void => {
@@ -222,7 +221,10 @@ export function attachPlotlyPicking(
       reportPick(pick.channels.map((): ChartPickPart => ({kind: 'all'})));
     }
   };
-  plot.on('plotly_deselect', deselected);
+  if ('bindingId' in pick) {
+    plot.on('plotly_selected', selected);
+    plot.on('plotly_deselect', deselected);
+  }
 
   return {
     show: next => {
@@ -248,7 +250,7 @@ export function attachPlotlyPicking(
 /** A bound legend toggles the same category as its chip, leaving other picked axes unchanged. */
 function computeLegendPick(
   traces: readonly unknown[],
-  pick: DisplayPick,
+  pick: DisplayPick | Omit<DisplayPick, 'bindingId'>,
   shown: readonly ChartPickPart[],
   event: LegendEvent
 ): readonly ChartPickPart[] | undefined {
@@ -263,7 +265,7 @@ function computeLegendPick(
     return undefined;
   }
   const current = shown[index] ?? {kind: 'all'};
-  const part = pickCategory(current, category, current.kind === 'all' ? 'replace' : 'add', axis.categories);
+  const part = pickCategory(current, category, 'toggle', axis.categories);
   return clampPick(
     pick.axes,
     shown.map((value, at) => (at === index ? part : value))

@@ -7,6 +7,7 @@ import type {RecordedPage} from '@typerionlabs/runtime/page-recorder';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {readRecordedView} from '@typerionlabs/runtime/recording';
 import {createRoot} from 'react-dom/client';
+import type {Root} from 'react-dom/client';
 import {renderToString} from 'react-dom/server';
 
 /*
@@ -15,7 +16,7 @@ import {renderToString} from 'react-dom/server';
 
 export type RecordingWindow = Window & {
   readonly recordingFixture: {readonly restore: (record: RecordedPage) => Promise<string>};
-  readonly mountRecording: (text: string, sandboxOrigin: string) => Promise<void>;
+  readonly mountRecording: (text: string, sandboxOrigin: string, record?: RecordedPage) => Promise<void>;
 };
 
 /*
@@ -29,7 +30,7 @@ Object.assign(window, {mountRecording});
  */
 
 /** @sideEffect Mounts a real recorder-driven reader and exposes its recorded replay. */
-async function mountRecording(text: string, sandboxOrigin: string): Promise<void> {
+async function mountRecording(text: string, sandboxOrigin: string, record?: RecordedPage): Promise<void> {
   const parsed = readNotebookFile(text);
   if (parsed.notebook === undefined) {
     throw new Error(JSON.stringify(parsed.problems));
@@ -59,11 +60,10 @@ async function mountRecording(text: string, sandboxOrigin: string): Promise<void
   if (container === null) {
     throw new Error('The recording fixture has no reader container.');
   }
-  const root = createRoot(container);
-  root.render(<NotebookReader source={source} sandboxOrigin={sandboxOrigin} recordingIdentity={identity} />);
+  let root: Root | undefined;
   const fixture: RecordingWindow['recordingFixture'] = {
     restore: async record => {
-      root.unmount();
+      root?.unmount();
       const assets = new Map(record.assets);
       const {snapshot} = await readRecordedView(
         record.manifest,
@@ -92,11 +92,20 @@ async function mountRecording(text: string, sandboxOrigin: string): Promise<void
         />
       );
       const html = renderToString(reader);
-      createRoot(container).render(reader);
+      root = createRoot(container);
+      root.render(reader);
       return html;
     }
   };
   Object.assign(window, {recordingFixture: fixture});
+  if (record === undefined) {
+    root = createRoot(container);
+    root.render(
+      <NotebookReader source={source} sandboxOrigin={sandboxOrigin} recordingIdentity={identity} />
+    );
+  } else {
+    await fixture.restore(record);
+  }
 }
 
 async function readPictureURL(

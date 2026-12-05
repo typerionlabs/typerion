@@ -401,13 +401,13 @@ picked <- typerion::chart(plot, pick = "color", label = "Kinds")`
   await expect(checked).toHaveCount(1);
   await expect(checked).toHaveAccessibleName('clear');
   await frame.getByText('cloudy', {exact: true}).last().click();
-  await expect(checked).toHaveCount(1);
-  await expect(checked).toHaveAccessibleName('cloudy');
+  await expect(checked).toHaveCount(2);
   await frame
     .getByText('clear', {exact: true})
     .last()
     .click({modifiers: ['Shift']});
-  await expect(checked).toHaveCount(2);
+  await expect(checked).toHaveCount(1);
+  await expect(checked).toHaveAccessibleName('cloudy');
   const surface = frame.locator('[data-display]');
   await surface.focus();
   await page.keyboard.press('Escape');
@@ -503,7 +503,7 @@ table([{'total': (3 if picked.contains('A') else 0) + (7 if picked.contains('B')
   await expect(total).toHaveText('10', {timeout: DRAW_MS});
 });
 
-test('Matplotlib legend entries replace, add and clear the native series pick', async ({page}) => {
+test('Matplotlib legend entries toggle and clear the native series pick', async ({page}) => {
   test.setTimeout(LOAD_MS);
   const frame = await runChart(page, {
     name: 'legend',

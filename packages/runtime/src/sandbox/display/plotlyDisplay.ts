@@ -200,7 +200,7 @@ export async function showPlotly(
       if (points !== undefined) {
         controllers.push(points);
         disposers.push(() => points.dispose());
-      } else {
+      } else if ('bindingId' in picking.binding) {
         root.addEventListener(
           'keydown',
           event => {
@@ -284,7 +284,7 @@ function attachPointSelection(
   picking: FigurePicking
 ): ChartPicking | undefined {
   const channels = picking.binding.channels;
-  if (!channels.includes('point') && !channels.includes('points')) {
+  if (!('bindingId' in picking.binding) || (!channels.includes('point') && !channels.includes('points'))) {
     return undefined;
   }
   const mode = channels.includes('points') ? 'many' : 'one';
