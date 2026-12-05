@@ -280,11 +280,13 @@ function sendNotFound(response: ServerResponse): void {
   response.end();
 }
 
-/** @sideEffect Sends `response`'s headers now and the CSV after `SLOW_BODY_DELAY_MS`. */
+/** @sideEffect Starts `response` now and finishes its CSV after `SLOW_BODY_DELAY_MS`. */
 function sendCsvSlowly(response: ServerResponse): void {
+  const firstLineEnd = BEACON_CSV.indexOf('\n') + 1;
   response.setHeader('Content-Type', 'text/csv');
-  response.flushHeaders();
-  setTimeout(() => response.end(BEACON_CSV), SLOW_BODY_DELAY_MS);
+  // Firefox exposes a streaming response after its first body chunk, not after empty headers.
+  response.write(BEACON_CSV.slice(0, firstLineEnd));
+  setTimeout(() => response.end(BEACON_CSV.slice(firstLineEnd)), SLOW_BODY_DELAY_MS);
 }
 
 /**

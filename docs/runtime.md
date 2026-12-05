@@ -70,6 +70,16 @@ identity. A reader cannot infer whether those represented days or instants, or r
 Rebuild affected library records with `bun run records:write <names>` against the current app.
 Old table records retain their already-formatted text and missing-display sentinels.
 
+## Python URL reads
+
+Unanswered reads keep each library's catchable error type: urllib's `URLError`, requests'
+`ConnectionError` and pyfetch's `AbortError`. Firefox can return XHR status zero instead of throwing
+`NetworkError`. Both mean no HTTP response and receive the same wording. Real HTTP statuses,
+including 404, retain the library's behavior.
+
+The pyfetch start bound ends when the browser exposes its response. Reading that response's body
+has no added timeout. A server flushing headers does not guarantee the browser has exposed them.
+
 ## Sandbox origins and credentials
 
 Sandbox and shared runtime-files responses send `Origin-Agent-Cluster: ?1`. This opts browsers such
