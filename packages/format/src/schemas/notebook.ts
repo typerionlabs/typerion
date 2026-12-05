@@ -3,6 +3,8 @@ import * as v from 'valibot';
 import {quoteAuthorText} from '#/authorText.ts';
 import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 import {describeDataPathProblem, findDataPathCollision} from '#/dataPath.ts';
+import {notebookDataPinsSchema} from '#/schemas/dataPins.ts';
+import {checkIsPlainObject, createPinsSchema} from '#/schemas/pins.ts';
 import type {
   DataColumnType,
   Notebook,
@@ -44,9 +46,6 @@ export const INVISIBLE_TEXT = /^[\s\p{Z}\p{Cf}\p{Cc}]*$/u;
 const IMPORTS_NOT_TABLE =
   'The lock\'s `imports` is a table of notebooks and their SHA-256s, such as `"typerion:milo/stars" = "<64 hex digits>"`.';
 
-const DATA_NOT_TABLE =
-  'The lock\'s `data` is a table of file paths and their SHA-256s, such as `"data/stars.csv" = "<64 hex digits>"`.';
-
 /*
  * Schemas.
  */
@@ -76,9 +75,6 @@ export const sourceRecordSchema = v.strictObject({
   licence: v.optional(v.string()),
   note: v.optional(v.string())
 });
-
-/** The lock's `[data]` table: each file's path to its SHA-256. */
-export const notebookDataPinsSchema = createPinsSchema(DATA_NOT_TABLE, findDataPinsProblem);
 
 export const PublishedNotebookSnapshotSchema = v.strictObject({
   source: v.string(),
@@ -251,57 +247,12 @@ export const notebookSchema = v.strictObject({
  * Helpers.
  */
 
-/**
- * Checked on the input, since a record schema takes any object and returns a plain copy, so a date or a
- * map would pass as one with no keys.
- */
-function checkIsPlainObject(value: unknown): boolean {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
 function createLockEcosystemSchema<const Schema extends v.GenericSchema>(entry: Schema) {
   return v.optional(
     v.pipe(
       v.record(v.string(), entry),
       v.check(entries => Object.keys(entries).length > 0, 'has no entries, so leave the ecosystem out.')
     )
-  );
-}
-
-/** The first problem in source order: a path, then its hash, then a case collision. */
-function findDataPinsProblem(pins: Record<string, unknown>): string | undefined {
-  const paths = Object.getOwnPropertyNames(pins);
-  for (const path of paths) {
-    const pathProblem = describeDataPathProblem(path);
-    if (pathProblem !== undefined) {
-      return pathProblem;
-    }
-    const sha256: unknown = Reflect.get(pins, path);
-    if (typeof sha256 !== 'string' || !SHA256_PATTERN.test(sha256)) {
-      return `\`${path}\` needs its SHA-256 as 64 lowercase hex digits.`;
-    }
-  }
-  return findDataPathCollision(paths);
-}
-
-/** A table of keys to text, whose one problem is a sentence for an author. */
-function createPinsSchema(
-  notTable: string,
-  findProblem: (pins: Record<string, unknown>) => string | undefined
-) {
-  return v.pipe(
-    v.custom<Record<string, unknown>>(checkIsPlainObject, notTable),
-    v.rawCheck(({dataset, addIssue}) => {
-      const problem = dataset.typed ? findProblem(dataset.value) : undefined;
-      if (problem !== undefined) {
-        addIssue({message: problem});
-      }
-    }),
-    v.record(v.string(), v.string())
   );
 }
 

@@ -1,5 +1,5 @@
 import type {ResultColumn} from '@typerionlabs/format';
-import {notebookDataPinsSchema} from '@typerionlabs/format/schemas';
+import {notebookDataPinsSchema} from '@typerionlabs/format/data-pins';
 import * as v from 'valibot';
 
 import {createDataFileServing} from '#/dataFileServing.ts';

@@ -15,6 +15,7 @@
     "./cran-lock": "./src/cranLockProblems.ts",
     "./cran-packages": "./src/cranPackages.ts",
     "./data": "./src/data.ts",
+    "./data-pins": "./src/schemas/dataPins.ts",
     "./file-languages": "./src/fileLanguages.ts",
     "./formulas": "./src/formulas.ts",
     "./hash": "./src/hash.ts",
