@@ -1,6 +1,6 @@
 import type {Cell} from '@typerionlabs/format';
 import {LANGUAGE_SYNTAX, R_ONLY} from '@typerionlabs/format/cells';
-import {LANGUAGES, isCodeCell} from '@typerionlabs/format/languages';
+import {LANGUAGE_NAMES, isCodeCell} from '@typerionlabs/format/languages';
 
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
@@ -482,7 +482,7 @@ function computeSharedModule(
     typeByName,
     codeNames: [...new Set(exported.filter(readIsCode))]
   };
-  const language = LANGUAGES[declarations.language].name;
+  const language = LANGUAGE_NAMES[declarations.language].name;
   const problems = shared.flatMap((name): readonly SourceProblem[] => {
     const reason = describeUnimportable(name);
     if (reason === undefined) {

@@ -19,7 +19,7 @@ import {
 } from '@typerionlabs/compiler/languages';
 import type {Notebook} from '@typerionlabs/format';
 import {findShareDefinition, readRNameAt} from '@typerionlabs/format/cells';
-import {LANGUAGES, isCodeCell} from '@typerionlabs/format/languages';
+import {LANGUAGE_NAMES, isCodeCell} from '@typerionlabs/format/languages';
 import type {RAnswer, RQuestion} from '@typerionlabs/runtime';
 
 import {createEditHistoryGroup} from '#/editHistory.ts';
@@ -455,7 +455,7 @@ function listImportableSpecifiers(notebook: Notebook, cellName: string): readonl
   const cells = notebook.cells
     .slice(0, Math.max(index, 0))
     .filter(isCodeCell)
-    .map(cell => ({specifier: `cell:${cell.name}`, detail: LANGUAGES[cell.language].name}));
+    .map(cell => ({specifier: `cell:${cell.name}`, detail: LANGUAGE_NAMES[cell.language].name}));
   return [...cells, ...BUILT_IN_SPECIFIERS];
 }
 

@@ -1,4 +1,4 @@
-import type {CellLanguage} from '@typerionlabs/format/languages';
+import type {CellLanguage, RuntimeLanguage} from '@typerionlabs/format/languages';
 
 /*
  * Types.
@@ -23,3 +23,11 @@ export const READING_LANGUAGES = {
   r: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   sql: {shouldDeferRecordedEngine: true, canStopReader: undefined, preloader: undefined}
 } as const satisfies Readonly<Record<CellLanguage, ReaderLanguage>>;
+
+/** Wire identities share their stored cells' admission and stopping policies. */
+export const READING_RUNTIME_LANGUAGES = {
+  typescript: READING_LANGUAGES.ts,
+  python: READING_LANGUAGES.py,
+  r: READING_LANGUAGES.r,
+  sql: READING_LANGUAGES.sql
+} as const satisfies Readonly<Record<RuntimeLanguage, ReaderLanguage>>;

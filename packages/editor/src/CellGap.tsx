@@ -1,5 +1,5 @@
 import type {CellLanguage} from '@typerionlabs/format';
-import {CELL_LANGUAGES, LANGUAGES} from '@typerionlabs/format/languages';
+import {CELL_LANGUAGES, LANGUAGES, LANGUAGE_NAMES} from '@typerionlabs/format/languages';
 import {addGlyph, Button, IconButton, Menu, MenuItem, MenuSection, MenuTrigger} from '@typerionlabs/ui';
 import {useId} from 'react';
 
@@ -26,7 +26,7 @@ type CellKind = {
  */
 const CELL_KINDS: readonly CellKind[] = CELL_LANGUAGES.map(language => ({
   language,
-  label: LANGUAGES[language].name,
+  label: LANGUAGE_NAMES[language].name,
   group: LANGUAGES[language].kind === 'text' || LANGUAGES[language].kind === 'data' ? 'content' : 'code'
 }));
 
