@@ -97,7 +97,7 @@ import {
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
 import {checkSqlSource, disposeSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
 import {readTableColumns} from '#/sandbox/tableColumns.ts';
-import {computeTableData, computeTableDisplay} from '#/sandbox/tables.ts';
+import {computeTableData, computeTableDisplay, readExportColumnNames} from '#/sandbox/tables.ts';
 import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
 import type {TablePicks} from '#/sandbox/tableSelection.ts';
 import type {TextModuleParts} from '#/sandbox/textModule.ts';
@@ -435,6 +435,7 @@ const HOST_MESSAGE_HANDLERS: {
   'query-table': message => answerTableQuery(message),
   'export-table': message => answerTableExport(message),
   'inspect-value': message => answerValueInspection(message),
+  'export-columns': message => answerExportColumns(message),
   'check-sql': message => void answerSqlCheck(message),
   'check-r-packages': message => void answerRPackageCheck(message),
   'ask-r': message => void answerRQuestion(message),
@@ -641,6 +642,7 @@ const work = {tail: Promise.resolve()};
 const unreadableHost = {isReported: false};
 
 const pendingRuns = new Set<PendingRun>();
+const exportColumnCache = new WeakMap<SharedExports, Map<string, readonly string[] | undefined>>();
 /** The newest manifest received, including one waiting behind earlier work. */
 const admission: {latest: PendingRun | undefined} = {latest: undefined};
 const activeBatches = new Set<ExecutionBatch>();
@@ -1242,6 +1244,33 @@ function readInspectedLevel(cellName: string, exportName: string, path: readonly
     return {outcome: 'gone'};
   }
   return inspectLevel(shared.values[exportName], path);
+}
+
+function answerExportColumns(message: Extract<HostMessage, {readonly type: 'export-columns'}>): void {
+  const shared = exportsByCell.get(message.cellName);
+  const columns = shared === undefined ? undefined : readCachedExportColumns(shared, message.exportName);
+  postToHost({type: 'export-columns-read', requestId: message.requestId, columns});
+}
+
+function readCachedExportColumns(shared: SharedExports, name: string): readonly string[] | undefined {
+  const cache = readExportColumnCache(shared);
+  if (cache.has(name)) {
+    return cache.get(name);
+  }
+  const value = Object.getOwnPropertyDescriptor(shared.values, name)?.value;
+  const columns = readExportColumnNames(value);
+  cache.set(name, columns);
+  return columns;
+}
+
+function readExportColumnCache(shared: SharedExports): Map<string, readonly string[] | undefined> {
+  const known = exportColumnCache.get(shared);
+  if (known !== undefined) {
+    return known;
+  }
+  const cache = new Map<string, readonly string[] | undefined>();
+  exportColumnCache.set(shared, cache);
+  return cache;
 }
 
 function readRequestedTablePage(cellName: string, query: TableQuery): TablePage | undefined {

@@ -1,3 +1,4 @@
+import {checkIsLuaName} from '@typerionlabs/format/cells';
 import * as v from 'valibot';
 
 import {analyzeLua} from '#/luaChecker/luaChecker.ts';
@@ -165,21 +166,23 @@ function answerLuaCompletion(
   }
   const prefix = cell.source.slice(0, offset).match(/[A-Za-z_][A-Za-z_0-9]*$/)?.[0] ?? '';
   const from = offset - prefix.length;
-  const items = (answer.completion ?? []).map(member => ({
-    label: member.name,
-    labelDetail: undefined,
-    source: undefined,
-    kind: undefined,
-    detail: member.type,
-    sortText: member.name,
-    edit: {from, to: offset, insert: member.name},
-    item: {
+  const items = (answer.completion ?? [])
+    .filter(member => checkIsLuaName(member.name))
+    .map(member => ({
       label: member.name,
+      labelDetail: undefined,
+      source: undefined,
+      kind: undefined,
       detail: member.type,
-      documentation: member.documentation ?? undefined,
-      data: {cellSource: cell.source, offset}
-    }
-  }));
+      sortText: member.name,
+      edit: {from, to: offset, insert: member.name},
+      item: {
+        label: member.name,
+        detail: member.type,
+        documentation: member.documentation ?? undefined,
+        data: {cellSource: cell.source, offset}
+      }
+    }));
   return {feature: 'complete', value: {cellSource: cell.source, from, isIncomplete: false, items}};
 }
 

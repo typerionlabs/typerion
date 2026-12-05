@@ -16,6 +16,7 @@ import {
   runtimeEnvelopeSchema,
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
+import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
 /*
  * Tests.
@@ -363,6 +364,23 @@ describe('runtime transport envelopes', () => {
     expect(v.is(hostMessageSchema, {...run, cellGenerations: [{name: 'other', generation: 0}]})).toBe(false);
     expect(v.is(hostMessageSchema, {...run, cellGenerations: []})).toBe(false);
   });
+});
+
+test('export column answers reject oversized lists before reading entries and cap their names', () => {
+  const answer = (columns: unknown): unknown => ({
+    channel: RUNTIME_CHANNEL,
+    type: 'export-columns-read',
+    requestId: 1,
+    columns
+  });
+  const flooded = Array.from({length: MAX_TABLE_COLUMNS + 1}, () => 'column');
+  Object.defineProperty(flooded, 0, {
+    get: () => {
+      throw new Error('A flooded column list must not be read.');
+    }
+  });
+  expect(v.is(runtimeMessageSchema, answer(flooded))).toBe(false);
+  expect(v.is(runtimeMessageSchema, answer(['x'.repeat(MAX_TEXT_LENGTH + 1)]))).toBe(false);
 });
 
 describe('value inspection messages', () => {

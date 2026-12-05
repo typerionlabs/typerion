@@ -713,10 +713,21 @@ export function NotebookView({
     reveal: revealCell,
     readCellName,
     readSharedNames: specifier => checkingRef.current.sharedNames.get(specifier),
-    readFrameColumns: (cellName, exportName) => {
+    readFrameColumns: async (cellName, exportName, language) => {
       const run = runs.read().cells.get(cellName);
       const columns = run?.exports.find(entry => entry.name === exportName)?.columns;
-      return columns === undefined ? undefined : {names: columns, isStale: run?.outdated !== undefined};
+      if (columns !== undefined) {
+        return {names: columns, isStale: run?.outdated !== undefined};
+      }
+      if (language !== 'lua') {
+        return undefined;
+      }
+      const runtime = runtimeRef.current;
+      const names = await runtime?.readExportColumns(cellName, exportName);
+      if (runtime !== runtimeRef.current || names === undefined) {
+        return undefined;
+      }
+      return {names, isStale: runs.read().cells.get(cellName)?.outdated !== undefined};
     },
     askR: (cellName, question, options) =>
       runtimeRef.current?.askR(cellName, question, options) ?? Promise.resolve(undefined),

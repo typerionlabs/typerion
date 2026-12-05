@@ -28,7 +28,12 @@ test.each([
   ['py', 'df.groupby(["ma', 'df'],
   ['py', 'df.select(pl.col("ma', 'df'],
   ['py', 'df.with_columns(pl.col("ma', 'df'],
-  ['py', 'df.loc[:, "ma', 'df']
+  ['py', 'df.loc[:, "ma', 'df'],
+  ['lua', 'rows[1].ma', 'rows'],
+  ['lua', 'data.rows[index].ma', 'data.rows'],
+  ['lua', 'rows[getIndex(choices[2])]["ma', 'rows'],
+  ['lua', 'local n = #rows; rows[1].ma', 'rows'],
+  ['lua', '--[=[ignore rows[1].wrong]=]\nrows[1].ma', 'rows']
 ] as const)('%s columns resolve in %s', (language, source, target) => {
   expect(readFrameContext(source, source.length, language)?.target).toBe(target);
 });
@@ -42,7 +47,13 @@ test.each([
   ['py', '# df["ma'],
   ['py', 'print("df.ma'],
   ['py', 'df.select(other("ma'],
-  ['py', 'df.method("ma']
+  ['py', 'df.method("ma'],
+  ['lua', 'rows.ma'],
+  ['lua', 'rows["ma'],
+  ['lua', '-- rows[1].ma'],
+  ['lua', '--[=[ rows[1].ma'],
+  ['lua', 'local text = [==[rows[1].ma'],
+  ['lua', 'print("rows[1].ma']
 ] as const)('unrelated or opaque %s source keeps native completion: %s', (language, source) => {
   expect(readFrameContext(source, source.length, language)).toBeUndefined();
 });
@@ -85,6 +96,53 @@ test('Python attribute access omits invalid names while string access escapes th
     })?.items[0].edit.insert
   ).toBe('quote\\"');
 });
+
+test('Lua dot columns accept Lua identifiers, not Python keywords or arbitrary string keys', () => {
+  const source = 'rows[1].';
+  const columns = {names: ['mass', 'class', 'end', 'total mass'], isStale: false};
+  expect(
+    computeFrameCompletions(
+      source,
+      source.length,
+      'lua',
+      readFrameContext(source, source.length, 'lua')!,
+      columns
+    )?.items.map(item => item.label)
+  ).toEqual(['mass', 'class']);
+  const quoted = 'rows[1]["';
+  expect(
+    computeFrameCompletions(
+      quoted,
+      quoted.length,
+      'lua',
+      readFrameContext(quoted, quoted.length, 'lua')!,
+      columns
+    )?.items.map(item => item.label)
+  ).toEqual(columns.names);
+});
+
+test.each([
+  ['local rows = require("cell.frame-data").rows', 'rows', 'frame-data', 'rows'],
+  ['local frames = require "cell.frame-data"', 'frames.rows', 'frame-data', 'rows'],
+  [
+    'local frames = require("cell.frame-data")\nlocal rows = frames["data set"]',
+    'rows',
+    'frame-data',
+    'data set'
+  ],
+  ['local rows = require("cell.frames").rows\nrows = {}', 'rows', 'current', 'rows'],
+  [
+    'local require = function() return {} end\nlocal rows = require("cell.frames").rows',
+    'rows',
+    'current',
+    'rows'
+  ]
+])(
+  'Lua resolves the selected table, not a replaced or shadowed import: %s',
+  async (source, target, cellName, exportName) => {
+    expect(await readFrameBinding(source, target, 'lua', 'current')).toEqual({cellName, exportName});
+  }
+);
 
 test('sibling bindings honor explicit namespaces and Python import aliases', () => {
   expect(readFrameBinding('', 'cell.frame_data::rows', 'r', 'current')).toEqual({

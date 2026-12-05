@@ -15,7 +15,8 @@ import {
   readTableColumns
 } from '#/sandbox/tableColumns.ts';
 import type {DisplayValue} from '#/schemas/displays.ts';
-import {FIRST_PAGE_SIZE} from '#/schemas/tables.ts';
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {FIRST_PAGE_SIZE, MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 import type {TableData, TableSelection} from '#/schemas/tables.ts';
 
 /*
@@ -113,6 +114,56 @@ export function computeTableDisplay(
   }
   const keyIndex = computeKeyIndex(data.columns, selection.key);
   return {...display, selection, pageRowIds: firstRows.map(row => computeRowId(row, keyIndex))};
+}
+
+/** Column names only: completion never reads an authored row getter or formats a second table. */
+export function readExportColumnNames(value: unknown): readonly string[] | undefined {
+  try {
+    return readKnownExportColumnNames(value);
+  } catch {
+    // A proxy can refuse reflection just as it can refuse value inspection.
+    return undefined;
+  }
+}
+
+function readKnownExportColumnNames(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const declared = readTableColumns(value);
+  return declared === undefined ? readRawRowColumnNames(value) : declared.map(column => column.name);
+}
+
+function readRawRowColumnNames(rows: readonly unknown[]): readonly string[] | undefined {
+  const names = new Set<string>();
+  for (let index = 0; index < rows.length; index++) {
+    const row = readRowDataProperty(rows, index);
+    if (!checkIsRow(row) || !collectExportColumnNames(row, names)) {
+      return undefined;
+    }
+  }
+  return [...names];
+}
+
+function readRowDataProperty(value: object, name: PropertyKey): unknown {
+  return Object.getOwnPropertyDescriptor(value, name)?.value;
+}
+
+function collectExportColumnNames(row: TableRow, names: Set<string>): boolean {
+  for (const name in row) {
+    if (!Object.hasOwn(row, name)) {
+      continue;
+    }
+    if (!addExportColumnName(names, name)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function addExportColumnName(names: Set<string>, name: string): boolean {
+  names.add(name);
+  return names.size <= MAX_TABLE_COLUMNS && name.length <= MAX_TEXT_LENGTH;
 }
 
 function checkTableRows(rows: unknown): readonly TableRow[] {

@@ -1,5 +1,5 @@
 import type {CellCompletions} from '@typerionlabs/compiler';
-import {LANGUAGE_SYNTAX, listNativeImportedNames} from '@typerionlabs/format/cells';
+import {LANGUAGE_SYNTAX, listNativeImportedNames, readLuaCellImportBinding} from '@typerionlabs/format/cells';
 
 /*
  * Types.
@@ -101,7 +101,8 @@ const OPENERS = new Set(['(', '[', '{']);
 const CLOSERS = new Set([')', ']', '}']);
 const NAME_PATTERNS = {
   r: /[\p{ID_Start}_.][\p{ID_Continue}_.]*/uy,
-  py: /[\p{ID_Start}_][\p{ID_Continue}_]*/uy
+  py: /[\p{ID_Start}_][\p{ID_Continue}_]*/uy,
+  lua: /[A-Za-z_][A-Za-z_0-9]*/y
 };
 const SYMBOL_PATTERN = /(?:%>%|\|>|:::?)/y;
 
@@ -113,7 +114,7 @@ const SYMBOL_PATTERN = /(?:%>%|\|>|:::?)/y;
 export function readFrameContext(
   source: string,
   offset: number,
-  language: 'r' | 'py'
+  language: 'r' | 'py' | 'lua'
 ): FrameContext | undefined {
   const tokens = tokenize(source.slice(0, offset), language);
   const current = tokens.at(-1);
@@ -126,22 +127,27 @@ export function readFrameContext(
   const from = computeFrom(current, offset);
   const quote = isString ? current.text[0] : undefined;
   const access = isString ? 'string' : 'name';
-  const target = readAccessTarget(tokens.slice(0, end), language, quote);
+  if (language === 'lua') {
+    return readLuaFrameContext(tokens.slice(0, end), from, quote);
+  }
+  return readDataFrameContext(tokens.slice(0, end), language, from, quote, access);
+}
+
+function readDataFrameContext(
+  tokens: readonly Token[],
+  language: 'r' | 'py',
+  from: number,
+  quote: string | undefined,
+  access: 'string' | 'name'
+): FrameContext | undefined {
+  const target = readAccessTarget(tokens, language, quote);
   if (target !== undefined) {
     return {...target, from, quote, access: target.access ?? access};
   }
-  switch (language) {
-    case 'py':
-      if (!isString) {
-        return undefined;
-      }
-      break;
-    case 'r':
-      break;
-    default:
-      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
+  if (language === 'py' && access !== 'string') {
+    return undefined;
   }
-  const receiver = readCallTarget(tokens.slice(0, end), language);
+  const receiver = readCallTarget(tokens, language);
   return receiver === undefined ? undefined : {target: receiver, from, quote, access};
 }
 
@@ -149,12 +155,12 @@ export function readFrameContext(
 export function computeFrameCompletions(
   source: string,
   offset: number,
-  language: 'r' | 'py',
+  language: 'r' | 'py' | 'lua',
   context: FrameContext,
   columns: FrameColumns
 ): CellCompletions | undefined {
   const names = [...new Set(columns.names)].filter(
-    name => context.access !== 'attribute' || LANGUAGE_SYNTAX.py.checkIsAttributeName(name)
+    name => context.access !== 'attribute' || LANGUAGE_SYNTAX[language].checkIsAttributeName?.(name) === true
   );
   if (names.length === 0) {
     return undefined;
@@ -195,11 +201,15 @@ export function mergeFrameCompletions(
 export function readFrameBinding(
   source: string,
   target: string,
-  language: 'r' | 'py',
+  language: 'r' | 'py' | 'lua',
   cellName: string
-): {readonly cellName: string; readonly exportName: string} {
+):
+  | {readonly cellName: string; readonly exportName: string}
+  | Promise<{readonly cellName: string; readonly exportName: string}> {
   let pattern: RegExp;
   switch (language) {
+    case 'lua':
+      return readLuaFrameBinding(source, target, cellName);
     case 'r':
       pattern = /^cell\.([\w]+):::?([\w.]+)$/;
       break;
@@ -263,6 +273,41 @@ function readPythonModuleBinding(
     return undefined;
   }
   return {cellName: module.replaceAll('_', '-'), exportName: target.slice(alias.length + 1)};
+}
+
+function readLuaFrameContext(
+  tokens: readonly Token[],
+  from: number,
+  quote: string | undefined
+): FrameContext | undefined {
+  const target = readLuaFrameTarget(tokens, quote);
+  return target === undefined
+    ? undefined
+    : {target, from, quote, access: quote === undefined ? 'attribute' : 'string'};
+}
+
+function readLuaFrameTarget(tokens: readonly Token[], quote: string | undefined): string | undefined {
+  const operator = quote === undefined ? '.' : '[';
+  if (tokens.at(-1)?.text !== operator) {
+    return undefined;
+  }
+  return readLuaRowTarget(tokens, tokens.length - 1);
+}
+
+function readLuaRowTarget(tokens: readonly Token[], end: number): string | undefined {
+  if (tokens[end - 1]?.text !== ']') {
+    return undefined;
+  }
+  const open = findMatchingOpen(tokens, end - 1);
+  return open === undefined ? undefined : readTarget(tokens, open, 'lua');
+}
+
+async function readLuaFrameBinding(
+  source: string,
+  target: string,
+  cellName: string
+): Promise<{readonly cellName: string; readonly exportName: string}> {
+  return (await readLuaCellImportBinding(source, target)) ?? {cellName, exportName: target};
 }
 
 function readAccessTarget(
@@ -350,7 +395,7 @@ function computeFrom(token: Token | undefined, offset: number): number {
   return token.kind === 'name' ? token.from : offset;
 }
 
-function quoteColumn(name: string, language: 'r' | 'py', context: FrameContext): string {
+function quoteColumn(name: string, language: 'r' | 'py' | 'lua', context: FrameContext): string {
   if (context.quote !== undefined) {
     return name
       .replaceAll('\\', '\\\\')
@@ -365,6 +410,7 @@ function quoteColumn(name: string, language: 'r' | 'py', context: FrameContext):
       }
       break;
     case 'py':
+    case 'lua':
       break;
     default:
       throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
@@ -434,7 +480,7 @@ function readPipeTarget(tokens: readonly Token[], end: number): string | undefin
     : undefined;
 }
 
-function readTarget(tokens: readonly Token[], end: number, language: 'r' | 'py'): string | undefined {
+function readTarget(tokens: readonly Token[], end: number, language: 'r' | 'py' | 'lua'): string | undefined {
   const last = tokens[end - 1];
   if (last?.kind !== 'name') {
     return undefined;
@@ -451,16 +497,8 @@ function readTarget(tokens: readonly Token[], end: number, language: 'r' | 'py')
     .slice(start.index, end)
     .map(token => token.text)
     .join('');
-  switch (language) {
-    case 'r':
-      if (!/^(?:[\w.]+:::?)?[\w.]+$/.test(target)) {
-        return undefined;
-      }
-      break;
-    case 'py':
-      break;
-    default:
-      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
+  if (language === 'r' && !/^(?:[\w.]+:::?)?[\w.]+$/.test(target)) {
+    return undefined;
   }
   return target;
 }
@@ -479,7 +517,7 @@ function findMatchingOpen(tokens: readonly Token[], close: number): number | und
   return undefined;
 }
 
-function tokenize(source: string, language: 'r' | 'py'): readonly Token[] {
+function tokenize(source: string, language: 'r' | 'py' | 'lua'): readonly Token[] {
   // Tokens and the cursor are local mutable parser state, bounded by one cell's source.
   const tokens: Token[] = [];
   const cursor = {at: 0};
@@ -495,14 +533,14 @@ function tokenize(source: string, language: 'r' | 'py'): readonly Token[] {
   return tokens.filter((token, index) => token.kind !== 'comment' || index === tokens.length - 1);
 }
 
-function readToken(source: string, from: number, language: 'r' | 'py'): Token {
+function readToken(source: string, from: number, language: 'r' | 'py' | 'lua'): Token {
   const character = source[from];
-  if (character === '#') {
-    const newline = source.indexOf('\n', from);
-    const to = newline < 0 ? source.length : newline;
-    return {text: source.slice(from, to), from, to, kind: 'comment'};
+  if (character === '#' && language !== 'lua') {
+    return readLineComment(source, from);
   }
   switch (language) {
+    case 'lua':
+      return readLuaToken(source, from);
     case 'r': {
       const raw = readRRawString(source, from);
       if (raw !== undefined) {
@@ -515,13 +553,10 @@ function readToken(source: string, from: number, language: 'r' | 'py'): Token {
     default:
       throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
   }
-  if (['"', "'", '`'].includes(character)) {
-    return readQuotedToken(source, from, language);
-  }
-  return readNameOrSymbol(source, from, language);
+  return readOrdinaryToken(source, from, language);
 }
 
-function readNameOrSymbol(source: string, from: number, language: 'r' | 'py'): Token {
+function readNameOrSymbol(source: string, from: number, language: 'r' | 'py' | 'lua'): Token {
   const pattern = NAME_PATTERNS[language];
   pattern.lastIndex = from;
   const name = pattern.exec(source)?.[0];
@@ -531,21 +566,10 @@ function readNameOrSymbol(source: string, from: number, language: 'r' | 'py'): T
   return {text, from, to: from + text.length, kind: name === undefined ? 'symbol' : 'name'};
 }
 
-function readQuotedToken(source: string, from: number, language: 'r' | 'py'): Token {
-  const character = source[from];
-  let delimiter: string;
-  switch (language) {
-    case 'py':
-      delimiter = source.slice(from, from + 3) === character.repeat(3) ? character.repeat(3) : character;
-      break;
-    case 'r':
-      delimiter = character;
-      break;
-    default:
-      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
-  }
+function readQuotedToken(source: string, from: number, language: 'r' | 'py' | 'lua'): Token {
+  const delimiter = language === 'py' ? readPythonDelimiter(source, from) : source[from];
   const cursor = {at: from + delimiter.length};
-  while (cursor.at < source.length && source.slice(cursor.at, cursor.at + delimiter.length) !== delimiter) {
+  while (cursor.at < source.length && !source.startsWith(delimiter, cursor.at)) {
     cursor.at += source[cursor.at] === '\\' ? 2 : 1;
   }
   const isClosed = cursor.at < source.length;
@@ -559,6 +583,11 @@ function readQuotedToken(source: string, from: number, language: 'r' | 'py'): To
   };
 }
 
+function readPythonDelimiter(source: string, from: number): string {
+  const triple = source[from].repeat(3);
+  return source.startsWith(triple, from) ? triple : source[from];
+}
+
 function readRRawString(source: string, from: number): Token | undefined {
   const open = /^[rR]"(-*)([([{])/.exec(source.slice(from));
   if (open === null) {
@@ -569,4 +598,38 @@ function readRRawString(source: string, from: number): Token | undefined {
   const end = source.indexOf(close, from + open[0].length);
   const to = end < 0 ? source.length : end + close.length;
   return {text: source.slice(from, to), from, to, kind: 'opaque', isClosed: end >= 0};
+}
+
+function readOrdinaryToken(source: string, from: number, language: 'r' | 'py' | 'lua'): Token {
+  return ['"', "'", '`'].includes(source[from])
+    ? readQuotedToken(source, from, language)
+    : readNameOrSymbol(source, from, language);
+}
+
+function readLineComment(source: string, from: number): Token {
+  const newline = source.indexOf('\n', from);
+  const to = newline < 0 ? source.length : newline;
+  return {text: source.slice(from, to), from, to, kind: 'comment'};
+}
+
+function readLuaToken(source: string, from: number): Token {
+  if (source.startsWith('--', from)) {
+    return readLuaLongToken(source, from, 'comment') ?? readLineComment(source, from);
+  }
+  return readLuaLongToken(source, from, 'opaque') ?? readOrdinaryToken(source, from, 'lua');
+}
+
+function readLuaLongToken(source: string, from: number, kind: 'comment' | 'opaque'): Token | undefined {
+  const start = kind === 'comment' ? from + 2 : from;
+  if (source[start] !== '[') {
+    return undefined;
+  }
+  const open = /^\[(=*)\[/.exec(source.slice(start));
+  if (open === null) {
+    return undefined;
+  }
+  const close = `]${open[1]}]`;
+  const end = source.indexOf(close, start + open[0].length);
+  const to = end < 0 ? source.length : end + close.length;
+  return {text: source.slice(from, to), from, to, kind, isClosed: end >= 0};
 }

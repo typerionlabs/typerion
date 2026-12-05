@@ -74,6 +74,7 @@ type AnswerEvent = Extract<
       | 'table-page'
       | 'table-exported'
       | 'value-inspected'
+      | 'export-columns-read'
       | 'sql-checked'
       | 'r-packages-checked'
       | 'r-answered';
@@ -166,6 +167,11 @@ export type RuntimeHost = {
     exportName: string,
     path: readonly number[]
   ) => Promise<InspectedLevel | undefined>;
+  /** Last-run row-table column names, without evaluating cells or reading row property values. */
+  readonly readExportColumns: (
+    cellName: string,
+    exportName: string
+  ) => Promise<readonly string[] | undefined>;
   /**
    * What DuckDB finds of a query against empty tables of the columns each of `tables` declares,
    * without running it. `unchecked` when it isn't one the runtime checks, a newer check replaced it,
@@ -440,6 +446,7 @@ export function createRuntimeHost(
   const queries = createTableQueries<TablePage>();
   const tableExports = createTableQueries<string>();
   const valueInspections = createTableQueries<InspectedLevel>();
+  const exportColumns = createTableQueries<readonly string[]>();
   const sqlChecks = createLatestCheck(UNCHECKED_SQL);
   const rPackageChecks = createLatestCheck(UNCHECKED_R_PACKAGES);
   const rQuestions = createLatestCheck<RAnswer | undefined>(undefined);
@@ -512,6 +519,7 @@ export function createRuntimeHost(
           | 'table-page'
           | 'table-exported'
           | 'value-inspected'
+          | 'export-columns-read'
           | 'sql-checked'
           | 'r-packages-checked'
           | 'r-answered';
@@ -640,6 +648,17 @@ export function createRuntimeHost(
     }
     return admitPickMessage(data);
   };
+  const takeValueAnswer = (message: EnvelopeEvent): boolean => {
+    if (message.type === 'value-inspected') {
+      valueInspections.answer(message.requestId, message.level);
+      return true;
+    }
+    if (message.type === 'export-columns-read') {
+      exportColumns.answer(message.requestId, message.columns);
+      return true;
+    }
+    return false;
+  };
   /**
    * Whether `message` answers a question the host asked, which it hands to that question.
    * @sideEffect Settles the question `message` answers.
@@ -661,8 +680,7 @@ export function createRuntimeHost(
       tableExports.answer(message.requestId, message.json);
       return true;
     }
-    if (message.type === 'value-inspected') {
-      valueInspections.answer(message.requestId, message.level);
+    if (takeValueAnswer(message)) {
       return true;
     }
     if (message.type === 'sql-checked') {
@@ -1011,6 +1029,7 @@ export function createRuntimeHost(
       queries.dropCells(dropped);
       tableExports.dropCells(dropped);
       valueInspections.dropCells(dropped);
+      exportColumns.dropCells(dropped);
       chartQueries.dropCells(dropped);
       for (const name of dropped) {
         state.manifest?.names.delete(name);
@@ -1079,6 +1098,21 @@ export function createRuntimeHost(
       }
       const {requestId, answer} = valueInspections.ask(cellName);
       send({channel: RUNTIME_CHANNEL, type: 'inspect-value', requestId, cellName, exportName, path});
+      return answer;
+    },
+    readExportColumns: (cellName, exportName) => {
+      const isAskable = v.is(hostMessageSchema, {
+        channel: RUNTIME_CHANNEL,
+        type: 'export-columns',
+        requestId: 0,
+        cellName,
+        exportName
+      });
+      if (!state.isReady || !isAskable) {
+        return Promise.resolve(undefined);
+      }
+      const {requestId, answer} = exportColumns.ask(cellName);
+      send({channel: RUNTIME_CHANNEL, type: 'export-columns', requestId, cellName, exportName});
       return answer;
     },
     checkSql: (source, tables) => {
@@ -1167,6 +1201,7 @@ export function createRuntimeHost(
       queries.letGoAll();
       tableExports.letGoAll();
       valueInspections.letGoAll();
+      exportColumns.letGoAll();
       sqlChecks.letGo();
       rPackageChecks.letGo();
       rQuestions.letGo();

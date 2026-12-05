@@ -12,6 +12,8 @@ import type {SourceEdit} from '#/types/source.ts';
  * Types.
  */
 
+type LuaImportBinding = {readonly module: string; readonly name?: string};
+
 type LuaExport = {readonly name: string; readonly from: number; readonly to: number};
 type LuaParser = typeof parseLua;
 type LuaRequire = {
@@ -106,6 +108,36 @@ export async function listLuaImportedNames(source: string): Promise<readonly Nat
   return (await readLuaSyntax(source)).importedNames;
 }
 
+/** Resolves a local table alias to the sibling export it reads, without executing the cell. */
+export async function readLuaCellImportBinding(
+  source: string,
+  target: string
+): Promise<{readonly cellName: string; readonly exportName: string} | undefined> {
+  const bindings = new Map<string, LuaImportBinding>();
+  await readLuaSyntax(source, bindings);
+  const dot = target.indexOf('.');
+  const binding = bindings.get(dot < 0 ? target : target.slice(0, dot));
+  if (binding === undefined) {
+    return undefined;
+  }
+  const name = dot < 0 ? binding.name : readLuaImportedField(binding, target.slice(dot + 1));
+  return readLuaCellBinding(binding, name);
+}
+
+function readLuaImportedField(binding: LuaImportBinding, name: string): string | undefined {
+  return binding.name === undefined && checkIsLuaName(name) ? name : undefined;
+}
+
+function readLuaCellBinding(
+  binding: LuaImportBinding,
+  name: string | undefined
+): {readonly cellName: string; readonly exportName: string} | undefined {
+  if (name === undefined || !binding.module.startsWith('cell.')) {
+    return undefined;
+  }
+  return {cellName: binding.module.slice('cell.'.length), exportName: name};
+}
+
 /** Replaces only the module string's contents, retaining its quote delimiters. */
 export async function renameLuaCellImports(
   source: string,
@@ -181,11 +213,39 @@ export function loadLuaParser(): Promise<typeof parseLua> {
   return (luaParser.loaded ??= import('luaparse').then(module => module.parse));
 }
 
-async function readLuaSyntax(source: string): Promise<LuaSyntax> {
+async function readLuaSyntax(source: string, bindings?: Map<string, LuaImportBinding>): Promise<LuaSyntax> {
   const parse = await loadLuaParser();
   const requires: LuaRequire[] = [];
   const importedNames: NativeImportedName[] = [];
   const calls = new Map<Node, LuaRequire>();
+  const visit = (node: Node): void => {
+    const imported = readRequire(node);
+    if (imported !== undefined) {
+      calls.set(node, imported);
+      requires.push(imported);
+    }
+    if (node.type !== 'MemberExpression' && node.type !== 'IndexExpression') {
+      return;
+    }
+    const owner = calls.get(node.base);
+    if (owner === undefined) {
+      return;
+    }
+    const key = readMemberKey(node);
+    const specifier = owner.module.startsWith('cell.')
+      ? `cell:${owner.module.slice('cell.'.length)}`
+      : readNativeNotebookSpecifier(owner.module);
+    if (specifier !== undefined && key !== undefined) {
+      importedNames.push({specifier, ...key});
+    }
+  };
+  const onCreateNode =
+    bindings === undefined
+      ? visit
+      : (node: Node): void => {
+          visit(node);
+          readLuaImportBindingNode(node, calls, bindings);
+        };
   try {
     const chunk = parse(blankLuaAttributes(source, parse), {
       luaVersion: '5.3',
@@ -193,27 +253,7 @@ async function readLuaSyntax(source: string): Promise<LuaSyntax> {
       scope: true,
       ranges: true,
       comments: false,
-      onCreateNode(node) {
-        const imported = readRequire(node);
-        if (imported !== undefined) {
-          calls.set(node, imported);
-          requires.push(imported);
-        }
-        if (node.type !== 'MemberExpression' && node.type !== 'IndexExpression') {
-          return;
-        }
-        const owner = calls.get(node.base);
-        if (owner === undefined) {
-          return;
-        }
-        const key = readMemberKey(node, new Map());
-        const specifier = owner.module.startsWith('cell.')
-          ? `cell:${owner.module.slice('cell.'.length)}`
-          : readNativeNotebookSpecifier(owner.module);
-        if (specifier !== undefined && key !== undefined) {
-          importedNames.push({specifier, ...key});
-        }
-      }
+      onCreateNode
     });
     return {chunk, requires, importedNames};
   } catch (error) {
@@ -223,6 +263,76 @@ async function readLuaSyntax(source: string): Promise<LuaSyntax> {
     // Complete calls before a syntax error still describe dependencies while the author types.
     return {chunk: undefined, requires, importedNames};
   }
+}
+
+function readLuaImportBindingNode(
+  node: Node,
+  calls: ReadonlyMap<Node, LuaRequire>,
+  bindings: Map<string, LuaImportBinding>
+): void {
+  if (node.type !== 'LocalStatement' && node.type !== 'AssignmentStatement') {
+    return;
+  }
+  for (let index = 0; index < node.variables.length; index++) {
+    updateLuaImportBinding(node.variables[index], node.init[index], calls, bindings);
+  }
+}
+
+function updateLuaImportBinding(
+  variable: Expression,
+  value: Expression | undefined,
+  calls: ReadonlyMap<Node, LuaRequire>,
+  bindings: Map<string, LuaImportBinding>
+): void {
+  if (variable.type !== 'Identifier') {
+    return;
+  }
+  const binding = readLuaImportExpression(value, calls, bindings);
+  if (binding === undefined) {
+    bindings.delete(variable.name);
+    return;
+  }
+  bindings.set(variable.name, binding);
+}
+
+function readLuaImportExpression(
+  expression: Expression | undefined,
+  calls: ReadonlyMap<Node, LuaRequire>,
+  bindings: ReadonlyMap<string, LuaImportBinding>
+): LuaImportBinding | undefined {
+  if (expression === undefined) {
+    return undefined;
+  }
+  return calls.get(expression) ?? readLuaAliasedImport(expression, calls, bindings);
+}
+
+function readLuaAliasedImport(
+  expression: Expression,
+  calls: ReadonlyMap<Node, LuaRequire>,
+  bindings: ReadonlyMap<string, LuaImportBinding>
+): LuaImportBinding | undefined {
+  switch (expression.type) {
+    case 'Identifier':
+      return bindings.get(expression.name);
+    case 'MemberExpression':
+    case 'IndexExpression':
+      return readLuaImportedMember(expression, calls, bindings);
+    default:
+      return undefined;
+  }
+}
+
+function readLuaImportedMember(
+  expression: Extract<Expression, {type: 'MemberExpression' | 'IndexExpression'}>,
+  calls: ReadonlyMap<Node, LuaRequire>,
+  bindings: ReadonlyMap<string, LuaImportBinding>
+): LuaImportBinding | undefined {
+  const base = readLuaImportExpression(expression.base, calls, bindings);
+  if (base === undefined || base.name !== undefined) {
+    return undefined;
+  }
+  const key = readMemberKey(expression);
+  return key === undefined ? undefined : {module: base.module, name: key.name};
 }
 
 function readRequire(node: Node): LuaRequire | undefined {
@@ -476,7 +586,7 @@ function writeMember(
 
 function readMemberKey(
   node: Extract<Expression, {type: 'MemberExpression' | 'IndexExpression'}>,
-  bindings: LuaBindings
+  bindings?: LuaBindings
 ): LuaExport | undefined {
   return node.type === 'MemberExpression'
     ? readIdentifierKey(node.identifier)
@@ -488,12 +598,12 @@ function readIdentifierKey(node: Extract<Expression, {type: 'Identifier'}>): Lua
   return {name: node.name, from, to};
 }
 
-function readExpressionKey(node: Expression, bindings: LuaBindings): LuaExport | undefined {
+function readExpressionKey(node: Expression, bindings?: LuaBindings): LuaExport | undefined {
   if (node.type === 'StringLiteral') {
     return readStringKey(node);
   }
   if (node.type === 'Identifier') {
-    const binding = bindings.get(node.name);
+    const binding = bindings?.get(node.name);
     if (binding?.kind === 'text') {
       const [from, to] = readRange(node);
       return {name: binding.text, from, to};

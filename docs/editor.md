@@ -611,6 +611,12 @@ and Polars column-taking calls, including `df.select(pl.col("…"))`. Python fra
 computed receivers, and schemas created by unevaluated transformations remain unknown. Completion
 neither executes those edits nor starts an interpreter or acquires packages.
 
+Lua offers last-run columns at `rows[index].field` and `rows[index]["…"]`, including sibling tables
+selected through `require` and local module aliases. `RuntimeHost.readExportColumns` queries retained
+exports from any language on demand and caches names per finished run. Declared schemas preserve
+empty-table columns; raw rows contribute their own keys within the existing table limits.
+The query neither executes cells nor starts an interpreter, and it does not read row property values.
+
 Check explains missing members of canonical Python cells with their owner's `__all__` contract.
 General Python body diagnostics and guidance for non-Python owners remain unavailable.
 

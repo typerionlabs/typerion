@@ -13,6 +13,7 @@ export {
   listLuaExportPositions,
   listLuaExports,
   listLuaImports,
+  readLuaCellImportBinding,
   listLuaNotebookImports,
   loadLuaParser,
   readLuaExports

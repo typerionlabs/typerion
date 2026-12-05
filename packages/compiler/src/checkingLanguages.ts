@@ -72,7 +72,7 @@ type CheckingLanguage = {
         | Promise<readonly {readonly name: string; readonly from: number; readonly to: number}[]>)
     | undefined;
   readonly describeRenameRefusal: ((owner: string, name: string) => string) | undefined;
-  readonly frameCompletion: 'py' | 'r' | undefined;
+  readonly frameCompletion: 'py' | 'r' | 'lua' | undefined;
   readonly renameRefusal: string | undefined;
 };
 
@@ -146,7 +146,7 @@ export const CHECKING_LANGUAGES = {
     packageResolver: 'pypi'
   },
   lua: {
-    frameCompletion: undefined,
+    frameCompletion: 'lua',
     renameRefusal: undefined,
     checker: 'lua',
     readSourceImports: undefined,

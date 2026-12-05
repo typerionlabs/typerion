@@ -316,9 +316,10 @@ fn query(analysis: &EmmyLuaAnalysis, cells: &[Cell], query: &Query) -> Value {
         .and_then(|index| index.get_prefix_expr()).and_then(|prefix| model.infer_expr(prefix).ok());
     let complete_type = prefix.as_ref().or_else(|| info.as_ref().map(|info| &info.typ));
     let completion: Vec<Value> = complete_type.and_then(|typ| model.get_member_infos(typ))
-        .unwrap_or_default().iter().map(|member| {
-            json!({"name": member.key.get_name(), "type": humanize_type(model.get_db(), &member.typ, RenderLevel::Detailed),
-                "documentation": editor::documentation(&model, member.property_owner_id.as_ref(), &member.typ)})
+        .unwrap_or_default().iter().filter_map(|member| {
+            let name = member.key.get_name()?;
+            Some(json!({"name": name, "type": humanize_type(model.get_db(), &member.typ, RenderLevel::Detailed),
+                "documentation": editor::documentation(&model, member.property_owner_id.as_ref(), &member.typ)}))
         }).collect();
     let target = decl.as_ref().and_then(|decl| definition(analysis, decl, selected_name));
     let mut references = Vec::new();

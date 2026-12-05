@@ -44,6 +44,12 @@ export const textSchema = v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH));
  */
 const isExpandableSchema = v.optional(v.literal(true));
 
+export const exportColumnNamesSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_TABLE_COLUMNS),
+  v.array(textSchema),
+  v.readonly()
+);
+
 /** An exported value as one short line, since a function or a class instance can't cross `postMessage`. */
 const exportPreviewSchema = v.strictObject({
   name: textSchema,
@@ -51,13 +57,7 @@ const exportPreviewSchema = v.strictObject({
   isExpandable: isExpandableSchema,
   isPageElement: v.optional(v.literal(true)),
   /** Native frame schema from the successful run, including frames with no rows. */
-  columns: v.optional(
-    v.pipe(
-      v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_TABLE_COLUMNS),
-      v.array(textSchema),
-      v.readonly()
-    )
-  )
+  columns: v.optional(exportColumnNamesSchema)
 });
 
 /** The length is checked first, so a forged list of millions costs nothing to refuse. */

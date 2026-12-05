@@ -79,7 +79,11 @@ export type LanguagePage = {
   /** The value names the cell or notebook at `specifier` shares, as the newest check found them. */
   readonly readSharedNames: (specifier: string) => readonly string[] | undefined;
   /** Columns from a successful run, never inferred from unevaluated source. */
-  readonly readFrameColumns?: (cellName: string, exportName: string) => FrameColumns | undefined;
+  readonly readFrameColumns?: (
+    cellName: string,
+    exportName: string,
+    language: 'r' | 'py' | 'lua'
+  ) => FrameColumns | undefined | Promise<FrameColumns | undefined>;
   /** Reserves a window during the gesture, before the checker finds an external definition. */
   readonly prepareNodeNavigation: () => {
     readonly open: (specifier: string, name: string | undefined) => string | undefined;
@@ -228,8 +232,12 @@ export function createNotebookLanguage(
       if (context === undefined) {
         return undefined;
       }
-      const binding = readFrameBinding(source, context.target, frameLanguage, cell.name);
-      const recorded = readPage().readFrameColumns?.(binding.cellName, binding.exportName);
+      const binding = await readFrameBinding(source, context.target, frameLanguage, cell.name);
+      const recorded = await readPage().readFrameColumns?.(
+        binding.cellName,
+        binding.exportName,
+        frameLanguage
+      );
       const columns =
         recorded ??
         (readLanguageFeatureRoute(cell.language, 'complete') === 'r-editor'

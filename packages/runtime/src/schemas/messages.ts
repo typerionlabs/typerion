@@ -34,6 +34,7 @@ import {
   MAX_EXPORTS,
   MAX_LEAKED_GLOBALS,
   exportsSchema,
+  exportColumnNamesSchema,
   inspectedLevelSchema,
   inspectedPathSchema,
   legendEntriesSchema,
@@ -561,6 +562,13 @@ export const hostMessageSchema = v.variant('type', [
     exportName: textSchema,
     path: inspectedPathSchema
   }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('export-columns'),
+    requestId: requestIdSchema,
+    cellName: textSchema,
+    exportName: textSchema
+  }),
   /**
    * Asks DuckDB whether a query binds against empty tables of the columns each declares, without
    * running it, answered by `sql-checked`.
@@ -860,6 +868,12 @@ export const runtimeMessageSchema = v.variant('type', [
     type: v.literal('value-inspected'),
     requestId: requestIdSchema,
     level: inspectedLevelSchema
+  }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('export-columns-read'),
+    requestId: requestIdSchema,
+    columns: v.optional(exportColumnNamesSchema)
   }),
   /** What DuckDB found of a checked query. */
   v.strictObject({

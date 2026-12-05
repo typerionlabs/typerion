@@ -12,6 +12,20 @@ afterEach(() => {
 });
 
 describe('Lua lane', () => {
+  test('reads retained row columns across languages and refreshes them after a new run or drop', async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {name: 'source', javascript: 'export const rows = JSON.parse(\'[{"mass":2,"name":"Mars"}]\');'}
+    ]);
+    expect((await runtime.host.readExportColumns('source', 'rows'))?.toSorted()).toEqual(['mass', 'name']);
+    await runAndWait(runtime, [{name: 'source', language: 'lua', source: 'return {rows={{period=687}}}'}]);
+    expect(await runtime.host.readExportColumns('source', 'rows')).toEqual(['period']);
+    await runAndWait(runtime, [{name: 'source', language: 'lua', source: 'return {rows={{moons=2}}}'}]);
+    expect(await runtime.host.readExportColumns('source', 'rows')).toEqual(['moons']);
+    runtime.host.dropCells(['source']);
+    expect(await runtime.host.readExportColumns('source', 'rows')).toBeUndefined();
+  });
+
   test('preloads Lua only for a Lua manifest without executing its held cells', async () => {
     await commands.watchRequests();
     const runtime = startRuntime();

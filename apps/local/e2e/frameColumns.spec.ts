@@ -111,6 +111,50 @@ print("Use")
   await page.screenshot({path: testInfo.outputPath('python-columns.png')});
 });
 
+test('Lua rows complete runtime columns through selected and module imports without running edits', async ({
+  page
+}, testInfo) => {
+  await openNotebookText(
+    page,
+    'lua-columns.typerion.md',
+    `---
+typerion: 1
+title: Lua columns
+---
+
+\`\`\`lua {#frames}
+local key = table.concat({"orbital", "period"}, "_")
+print("Ready")
+return {rows = {{[key] = 687, ["total mass"] = 2}}}
+\`\`\`
+
+\`\`\`lua {#use}
+local data = require("cell.frames")
+print("Use")
+return {count = #data.rows}
+\`\`\`
+`
+  );
+  await expect(page.getByRole('region', {name: 'Output of cell frames', exact: true})).toContainText('Ready');
+  await replaceSource(page, 'use', 'local rows = require("cell.frames").rows\nlocal value = rows[1].orb');
+  const period = page.getByRole('option', {name: /^orbital_period/});
+  await expect(period).toBeVisible();
+  await expect(period).toContainText('Column · last run');
+  await period.click();
+  await expect(page.locator('.cm-content[aria-label="Source of cell use"]')).toContainText(
+    'local value = rows[1].orbital_period'
+  );
+  await replaceSource(page, 'use', 'local data = require("cell.frames")\nlocal value = data.rows[1]["total');
+  const mass = page.getByRole('option', {name: /^total mass/});
+  await expect(mass).toBeVisible();
+  await mass.click();
+  await expect(page.locator('.cm-content[aria-label="Source of cell use"]')).toContainText(
+    'data.rows[1]["total mass'
+  );
+  await expect(page.getByRole('region', {name: 'Output of cell use', exact: true})).toContainText('Use');
+  await page.screenshot({path: testInfo.outputPath('lua-columns.png')});
+});
+
 /*
  * Helpers.
  */

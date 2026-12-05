@@ -365,6 +365,24 @@ return {result = stats.t}
     });
   });
 
+  it('offers named Lua members, never computed keys or invalid dot identifiers', async () => {
+    const source = `local key = tostring(1)
+local row = {[key] = 1, mass = 2, ["total mass"] = 3, ["end"] = 4}
+local value = row.ma`;
+    const answer = askLua(
+      await analyzer(),
+      {
+        feature: 'complete',
+        notebook: notebook(source),
+        cell: 'producer',
+        offset: source.length,
+        triggerCharacter: undefined
+      },
+      []
+    );
+    expect(answer.feature === 'complete' && answer.value?.items.map(item => item.label)).toEqual(['mass']);
+  });
+
   it('resolves LuaCATS completion documentation and rejects a stale source', async () => {
     const source = `local stats = {}
 ---Scale an observed **value**.

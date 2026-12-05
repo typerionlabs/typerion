@@ -1,16 +1,40 @@
 import {markCalendarDate} from '@typerionlabs/format/temporal';
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {queryTableData} from '#/lib/tableQuery.ts';
 import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
-import {computeTableData, computeTableDisplay} from '#/sandbox/tables.ts';
+import {computeTableData, computeTableDisplay, readExportColumnNames} from '#/sandbox/tables.ts';
 import {createTableSelections} from '#/sandbox/tableSelection.ts';
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {FIRST_PAGE_SIZE, MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 import type {TableData} from '#/schemas/tables.ts';
 
 /*
  * Tests.
  */
+
+test('completion reads own column names across rows without invoking row or index getters', () => {
+  const read = vi.fn();
+  const row = Object.assign(Object.create({inherited: 1}), {mass: 1});
+  Object.defineProperty(row, 'units', {enumerable: true, get: read});
+  expect(readExportColumnNames([row, {period: 2}])).toEqual(['mass', 'units', 'period']);
+  const indexed = Object.defineProperty([], 0, {get: read});
+  expect(readExportColumnNames(indexed)).toBeUndefined();
+  expect(read).not.toHaveBeenCalled();
+});
+
+test('completion preserves declared columns of an empty table', () => {
+  const rows = attachTableColumns([], [{name: 'mass', type: 'number', hasBlank: false}]);
+  expect(readExportColumnNames(rows)).toEqual(['mass']);
+});
+
+test('completion stays within existing table column and name caps', () => {
+  const wide = Object.fromEntries(
+    Array.from({length: MAX_TABLE_COLUMNS + 1}, (_, index) => [`c${index}`, 1])
+  );
+  expect(readExportColumnNames([wide])).toBeUndefined();
+  expect(readExportColumnNames([{['x'.repeat(MAX_TEXT_LENGTH + 1)]: 1}])).toBeUndefined();
+});
 
 describe('computeTableData', () => {
   test('makes a column of numbers a number column, and writes a day as its day', () => {
