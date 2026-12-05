@@ -609,6 +609,30 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test('a streamed figure reserves its box before its pending spinner can paint', async () => {
+  const html = renderToString(
+    <DisplayFrame
+      cellName="streamed"
+      sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+      display={{
+        ...DEFERRED,
+        native: {...NATIVE, eligibility: {isEligible: false, reason: 'responsive-layout'}}
+      }}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      onLoadFigure={async () => VALID_REPLACEMENT}
+      renderFoot={() => undefined}
+    />
+  );
+  // A response chunk can end after the spinner, before the rest of the figure arrives.
+  const firstChunk = html.slice(0, html.indexOf('</svg>') + '</svg>'.length);
+  const screen = await render(<div dangerouslySetInnerHTML={{__html: html}} />);
+  const reservedHeight = screen.getByRole('figure').element().getBoundingClientRect().height;
+  await screen.rerender(<div dangerouslySetInnerHTML={{__html: firstChunk}} />);
+  await expect.element(screen.getByRole('status')).toBeVisible();
+  expect(screen.getByRole('figure').element().getBoundingClientRect().height).toBe(reservedHeight);
+});
+
 test('a figure keeps its first-paint box when its drawing becomes deferred', async () => {
   const paint = (display: Runtime.FigureValue | Runtime.DeferredFigure) => (
     <div

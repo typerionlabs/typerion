@@ -17,6 +17,8 @@ when an off-screen drawing has not run yet. Its first paint uses that width-depe
 instead of a button-height placeholder. Reservations use the iframe's whole-pixel viewport width,
 including their breakpoints, rather than the fractional host column. The copied reservation yields
 to the live frame's own drawn height. Returning frames restore remembered heights before paint.
+Reservations precede visible drawing content in streamed HTML, so a response chunk cannot paint a
+loading control before its recorded box arrives.
 
 ## Private browser presentation
 
