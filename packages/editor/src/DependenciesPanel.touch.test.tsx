@@ -90,6 +90,7 @@ test.each([1700, 390].flatMap(width => ['light', 'dark'].map(theme => ({width, t
     onTestFinished(async () => {
       await screen.unmount();
       queryClient.clear();
+      window.location.hash = '';
       document.documentElement.className = '';
     });
     await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
