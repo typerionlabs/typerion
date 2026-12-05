@@ -51,6 +51,7 @@ records acquire this metadata when they are recorded again.
 
 The host loads pick-message validation only after an admitted gesture from a bound chart.
 Pending gestures keep their order, and removing the frame retires pending input.
+Retained-chart reply validation uses the same on-demand module after a limits request.
 
 Vega-Lite charts with inline or top-level named data have **Show data** below the figure. The
 table uses the same search, filters, sorting and pages as other notebook tables, without fetching

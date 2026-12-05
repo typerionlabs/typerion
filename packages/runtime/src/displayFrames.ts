@@ -1,18 +1,18 @@
 /*
  * A display frame draws one cell's figure on the sandbox origin, so markup and specs from notebook code
  * never enter the app's document. The host posts the figure in, and hears back only from that frame.
+ * Static imports would prepare interaction validation on every reader's first load.
  */
 
 import * as v from 'valibot';
 
-import type {createChartPickReceiver} from '#/chartPickReceiver.ts';
+import type {createChartPickReceiver} from '#/chartInteractions.ts';
 import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
 import {checkIsWithinFrameRate} from '#/lib/frameMessages.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
 import type {DisplayFrameMessage} from '#/schemas/displayMessages.ts';
-import {chartRedrawSchema, checkHasChartRedrawMap} from '#/schemas/displays.ts';
 import type {ChartLimits, ChartRedraw, DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import {
   chartLimitsMessageSchema,
@@ -218,15 +218,23 @@ export function listenForChartLimits(
     state.latestRequest = requestId;
     const source = frame.contentWindow;
     const generation = state.generation;
-    const readIsCurrent = (): boolean =>
+    const readIsCurrent = (scope: 'figure' | 'request' = 'request'): boolean =>
       !state.isReleased &&
       state.generation === generation &&
-      state.latestRequest === requestId &&
+      (scope === 'figure' || state.latestRequest === requestId) &&
       source !== null &&
       frame.contentWindow === source &&
       readFigure() === figure;
     const answer = async (): Promise<void> => {
-      const reply = await computeChartRedrawReply(figure, chartId, () => onLimits(chartId, limits));
+      const reply: {redraw?: ChartRedraw; error?: string} = await loadChartInteractions()
+        .then(({computeChartRedrawReply}) =>
+          readIsCurrent('figure')
+            ? computeChartRedrawReply(figure, chartId, () => onLimits(chartId, limits))
+            : {}
+        )
+        .catch((error: unknown) => ({
+          error: (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH)
+        }));
       if (!readIsCurrent()) {
         return;
       }
@@ -288,7 +296,7 @@ export function listenForChartPick(
       return;
     }
     state.pending += 1;
-    state.loading ??= import('#/chartPickReceiver.ts').then(({createChartPickReceiver}) =>
+    state.loading ??= loadChartInteractions().then(({createChartPickReceiver}) =>
       createChartPickReceiver(source, onPick)
     );
     void state.loading.then(receiver => {
@@ -324,33 +332,8 @@ export function listenForChartPick(
  * Helpers.
  */
 
-/** @sideEffect Asks the retained figure for fresh geometry and bounds any failure. */
-async function computeChartRedrawReply(
-  figure: Extract<FigureValue, {kind: 'svg'}>,
-  chartId: number,
-  redrawChart: () => Promise<ChartRedraw | undefined>
-): Promise<{redraw?: ChartRedraw; error?: string}> {
-  try {
-    const redraw = await redrawChart();
-    if (redraw !== undefined && !checkIsValidChartRedraw(figure, chartId, redraw)) {
-      throw new Error('The chart redraw is invalid.');
-    }
-    return redraw === undefined ? {} : {redraw};
-  } catch (error) {
-    return {error: (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH)};
-  }
-}
-
-function checkIsValidChartRedraw(
-  figure: Extract<FigureValue, {kind: 'svg'}>,
-  chartId: number,
-  redraw: ChartRedraw
-): boolean {
-  return (
-    v.is(chartRedrawSchema, redraw) &&
-    redraw.chartId === chartId &&
-    checkHasChartRedrawMap(figure.pick, redraw)
-  );
+function loadChartInteractions() {
+  return import('#/chartInteractions.ts');
 }
 
 function checkIsTrustedFrameEvent(

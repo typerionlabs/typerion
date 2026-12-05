@@ -9,6 +9,8 @@ import {
   controlIdSchema
 } from '#/schemas/controls.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
+import {chartRedrawSchema, checkHasChartRedrawMap} from '#/schemas/displays.ts';
+import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 
 /*
@@ -84,4 +86,29 @@ export function createChartPickReceiver(
     state.revision = 0;
     return parsed.output;
   }
+}
+
+/** @sideEffect Asks the retained figure for fresh geometry and validates its reply. */
+export async function computeChartRedrawReply(
+  figure: Extract<FigureValue, {kind: 'svg'}>,
+  chartId: number,
+  redrawChart: () => Promise<ChartRedraw | undefined>
+): Promise<{redraw?: ChartRedraw; error?: string}> {
+  const redraw = await redrawChart();
+  if (redraw !== undefined && !checkIsValidChartRedraw(figure, chartId, redraw)) {
+    throw new Error('The chart redraw is invalid.');
+  }
+  return redraw === undefined ? {} : {redraw};
+}
+
+function checkIsValidChartRedraw(
+  figure: Extract<FigureValue, {kind: 'svg'}>,
+  chartId: number,
+  redraw: ChartRedraw
+): boolean {
+  return (
+    v.is(chartRedrawSchema, redraw) &&
+    redraw.chartId === chartId &&
+    checkHasChartRedrawMap(figure.pick, redraw)
+  );
 }

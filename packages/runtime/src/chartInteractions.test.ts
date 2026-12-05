@@ -1,6 +1,6 @@
 import {expect, test, vi} from 'vitest';
 
-import {createChartPickReceiver} from '#/chartPickReceiver.ts';
+import {createChartPickReceiver} from '#/chartInteractions.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
 import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 
