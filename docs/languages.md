@@ -67,6 +67,12 @@ ty's Wasm loads inside the checker worker only for notebooks with Python cells. 
 executes authored cells or wheel code. Inference includes standard-library types and checked wheel
 sources.
 
+When Pint is installed without its own root stub, the checker supplies a narrow `UnitRegistry` stub.
+It avoids the recursive facet inference that exhausts WebKit's stack. Registry attributes remain unit
+types, scalar arithmetic produces a typed quantity, and conversion keeps a typed magnitude.
+Other root exports still refer to Pint's installed sources. This changes checker files only, not the
+runtime package, notebook source, package lock or checker stack limit.
+
 The exact source pin and the reproducible-refresh follow-up are recorded in
 [`packages/compiler/src/vendor/ty/SOURCE`](../packages/compiler/src/vendor/ty/SOURCE).
 

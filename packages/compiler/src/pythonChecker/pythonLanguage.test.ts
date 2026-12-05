@@ -352,6 +352,26 @@ describe('native Python language features', () => {
 });
 
 describe('native Python diagnostics', () => {
+  it('keeps Pint registry units and converted magnitudes typed without inferring its recursive facets', async () => {
+    const checker = await readChecker();
+    const sources = new Map([['pint/__init__.py', 'from .registry import UnitRegistry\n']]);
+    const source = [
+      'import pint',
+      'units = pint.UnitRegistry()',
+      'bottle = 2.0 * units.litre',
+      'cups = bottle.to(units.cup).magnitude',
+      'wrong = bottle.to(42)'
+    ].join('\n');
+    const cells = [pythonCell('units', source)];
+    const problems = await checker.readProblems(cells, sources);
+    expect(problems.map(problem => problem.code)).toEqual(['ty-invalid-argument-type']);
+    const hover = checker.ask(
+      {feature: 'hover', notebook: notebookOf(cells), cell: 'units', offset: source.indexOf('cups') + 1},
+      sources
+    );
+    expect(hover.feature === 'hover' && hover.value?.markdown).toContain('float');
+  });
+
   it('rewrites a real missing member using the canonical hyphenated owner and clears it when shared', async () => {
     const checker = await readChecker();
     const producer = pythonCell('fetch-users', 'helper = 1\n__all__ = []\n');

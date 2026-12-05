@@ -211,6 +211,72 @@ def svg(markup: str) -> None:
     """Shows an SVG document as this cell's face. data-ink on an element colors it from the theme."""
 `;
 
+/** Pint's full facet hierarchy overflows WebKit's checker stack when constructing a registry. */
+const PINT_STUB = `from typing import Any, Generic, Self, TypeVar, overload
+from .delegates.formatter._format_helpers import formatter as formatter
+from .errors import (
+    DefinitionSyntaxError as DefinitionSyntaxError,
+    DimensionalityError as DimensionalityError,
+    LogarithmicUnitCalculusError as LogarithmicUnitCalculusError,
+    OffsetUnitCalculusError as OffsetUnitCalculusError,
+    PintError as PintError,
+    RedefinitionError as RedefinitionError,
+    UndefinedUnitError as UndefinedUnitError,
+    UnitStrippedWarning as UnitStrippedWarning,
+)
+from .facets.context.objects import Context as Context
+from .facets.group.objects import Group as Group
+from .facets.measurement.objects import Measurement as Measurement
+from .formatting import register_unit_format as register_unit_format
+from .registry import ApplicationRegistry, LazyRegistry, Quantity as Quantity, Unit as Unit
+from .util import logger as logger, pi_theorem as pi_theorem
+
+__version__: str
+application_registry: ApplicationRegistry
+
+_Magnitude = TypeVar("_Magnitude", default=Any)
+
+class _RegistryQuantity(Generic[_Magnitude]):
+    magnitude: _Magnitude
+    m: _Magnitude
+    units: _RegistryUnit
+    u: _RegistryUnit
+    def to(self, other: str | _RegistryUnit, *contexts: Any, **kwargs: Any) -> Self: ...
+    def to_base_units(self) -> Self: ...
+    def to_reduced_units(self) -> Self: ...
+    def __mul__(self, other: Any) -> Self: ...
+    def __rmul__(self, other: Any) -> Self: ...
+    def __truediv__(self, other: Any) -> Self: ...
+    def __add__(self, other: Self) -> Self: ...
+    def __sub__(self, other: Self) -> Self: ...
+
+class _RegistryUnit:
+    @overload
+    def __rmul__(self, other: float) -> _RegistryQuantity[float]: ...
+    @overload
+    def __rmul__(self, other: _Magnitude) -> _RegistryQuantity[_Magnitude]: ...
+    @overload
+    def __mul__(self, other: _RegistryUnit) -> _RegistryUnit: ...
+    @overload
+    def __mul__(self, other: float) -> _RegistryQuantity[float]: ...
+    @overload
+    def __mul__(self, other: _Magnitude) -> _RegistryQuantity[_Magnitude]: ...
+    def __truediv__(self, other: _RegistryUnit) -> _RegistryUnit: ...
+    def __pow__(self, other: float) -> _RegistryUnit: ...
+
+class UnitRegistry:
+    Unit: type[_RegistryUnit]
+    def __init__(self, *args: Any, **kwargs: Any) -> None: ...
+    def __getattr__(self, name: str) -> _RegistryUnit: ...
+    def __call__(self, expression: str, **kwargs: Any) -> _RegistryQuantity[Any]: ...
+    def parse_units(self, name: str, **kwargs: Any) -> _RegistryUnit: ...
+    def parse_expression(self, expression: str, **kwargs: Any) -> _RegistryQuantity[Any]: ...
+    def define(self, definition: str) -> None: ...
+    def Quantity(self, value: _Magnitude, units: str | _RegistryUnit | None = None) -> _RegistryQuantity[_Magnitude]: ...
+def get_application_registry() -> ApplicationRegistry: ...
+def set_application_registry(registry: Any) -> None: ...
+`;
+
 /**
  * The `pyodide` package as far as Typerion types it: `pyodide.http` alone, as Pyodide 314.0.7 writes it.
  * Every other member is `Any`, so code using the rest of Pyodide checks as it did with no stub.
@@ -472,7 +538,8 @@ export function computePythonProject(
           throw new Error(`Invalid installed Python source path: ${path}`);
         }
         return [`${PACKAGE_ROOT}/${path}`, source] as const;
-      })
+      }),
+      ...computePintStub(packageSources)
     ]),
     sourcePathByCell,
     cellNameByModule: new Map(publicModules.map(({cell, module}) => [module, cell.name])),
@@ -499,6 +566,15 @@ export function computePythonProject(
     typedDicts: typedDictProbes.typedDicts,
     imports
   };
+}
+
+function computePintStub(
+  packageSources: ReadonlyMap<string, string>
+): readonly (readonly [string, string])[] {
+  if (!packageSources.has('pint/__init__.py') || packageSources.has('pint/__init__.pyi')) {
+    return [];
+  }
+  return [[`${PACKAGE_ROOT}/pint/__init__.pyi`, PINT_STUB]];
 }
 
 /** Follows named value imports within the same unambiguous namespace the native checker reads. */
