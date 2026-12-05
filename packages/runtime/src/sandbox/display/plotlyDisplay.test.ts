@@ -133,14 +133,17 @@ describe('Plotly display', () => {
       onPick.mockClear();
       await userEvent.keyboard('{Escape}');
       expect(onPick).toHaveBeenLastCalledWith([{kind: 'all'}]);
-      const readLegend = (): readonly string[] =>
-        [...root.querySelectorAll('.legend .traces')].map(entry => getComputedStyle(entry).opacity);
+      const graph = root.querySelector('.js-plotly-plot') as unknown as {
+        readonly data: readonly {readonly visible?: boolean | 'legendonly'}[];
+      };
+      const readVisibility = (): readonly (boolean | 'legendonly')[] =>
+        graph.data.map(trace => trace.visible ?? true);
       await userEvent.click(root.querySelector('.legendtoggle')!);
-      await vi.waitFor(() => expect(readLegend()).toEqual(['0.5', '1']));
+      await vi.waitFor(() => expect(readVisibility()).toEqual(['legendonly', true]));
       await userEvent.click(root.querySelector('.legendtoggle')!);
-      await vi.waitFor(() => expect(readLegend()).toEqual(['1', '1']));
+      await vi.waitFor(() => expect(readVisibility()).toEqual([true, true]));
       await userEvent.dblClick(root.querySelector('.legendtoggle')!);
-      await vi.waitFor(() => expect(readLegend()).toEqual(['1', '0.5']));
+      await vi.waitFor(() => expect(readVisibility()).toEqual([true, 'legendonly']));
       drawing.release();
       onPick.mockClear();
       root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
