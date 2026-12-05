@@ -1,5 +1,5 @@
 import type {ReadPart} from '@typerionlabs/format';
-import {isQueryCell, isTextCell, LANGUAGES} from '@typerionlabs/format/languages';
+import {isQueryCell, isTextCell, readLanguageKind} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {Button, TabBar} from '@typerionlabs/ui';
 import {useState} from 'react';
@@ -630,7 +630,7 @@ function readLayout(language: ArticleCell['cell']['language']): {
   readonly output: string;
   readonly aside: string;
 } {
-  if (LANGUAGES[language].kind === 'text') {
+  if (readLanguageKind(language) === 'text') {
     return {cell: cellSection, output: proseOutput, aside: proseControls};
   }
   return {
@@ -647,7 +647,7 @@ function checkHasReadOutput(
   figure: ReactNode,
   controls: ReactNode
 ): boolean {
-  if (LANGUAGES[language].kind === 'text' || view !== undefined || controls !== undefined) {
+  if (readLanguageKind(language) === 'text' || view !== undefined || controls !== undefined) {
     return true;
   }
   if (run.status === 'idle' && run.completedRevision === 0) {

@@ -45,7 +45,10 @@ wrapping, line numbers and Run-and-advance support. Documentation and highlighti
 An unavailable grammar or feature is explicitly `undefined`.
 
 `READING_LANGUAGES` owns reader engine deferral, stopping and preloading. It is complete over notebook
-cell languages and carries no editor grammar loaders or authoring actions into the first view.
+cell languages. Wire identities reuse those policies through `READING_RUNTIME_LANGUAGES`.
+Reader badges and source headings use format's `LANGUAGE_NAMES`. File fences, lock metadata and
+wire-to-file aliases live under `@typerionlabs/format/file-languages`. Readers never import that module,
+editor grammar loaders or authoring actions.
 
 Grammar identifiers keep CodeMirror behind the editor's existing on-demand import. Source grammar
 loaders stay lazy, and Python and Markdown use original patterns to retain their closing-delimiter

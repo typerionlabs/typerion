@@ -13,8 +13,9 @@ import {
 import {splitBody} from '#/body.ts';
 import {LOCK_CLASS, REFERENCES_CLASS, writeLock} from '#/closingBlocks.ts';
 import {encodeDataFileSource} from '#/dataFileSource.ts';
+import {FILE_LANGUAGES} from '#/fileLanguages.ts';
 import {FORMAT_VERSION} from '#/frontMatter.ts';
-import {isTextCell, isDataCell, LANGUAGES} from '#/languages.ts';
+import {isTextCell, isDataCell} from '#/languages.ts';
 import {decodePercentPart, encodeMetadataName} from '#/metadataNames.ts';
 import {NotebookWriteError} from '#/problems.ts';
 import type {Attribute, Cell, DataCell, Notebook, RCell, SqlCell, TextCell} from '#/types/notebook.ts';
@@ -105,7 +106,7 @@ function writeCell(cell: Cell, placement: TextPlacement): string {
   }
   const info = `{${[`#${cell.name}`, ...words].join(' ')}}`;
   const source = isDataCell(cell) ? encodeDataFileSource(cell.source, cell.name) : cell.source;
-  return [writeFence(LANGUAGES[cell.language].fenceTag, info, source), ...shell].join('\n\n');
+  return [writeFence(FILE_LANGUAGES[cell.language].fenceTag, info, source), ...shell].join('\n\n');
 }
 
 /** Empty CSS is left out, since a missing CSS fence reads back as empty. */
