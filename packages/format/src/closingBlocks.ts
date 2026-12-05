@@ -3,8 +3,9 @@ import * as v from 'valibot';
 
 import {quoteAuthorText} from '#/authorText.ts';
 import {NotebookFileError, RESERVED_KEYS} from '#/problems.ts';
+import {notebookDataPinsSchema} from '#/schemas/dataPins.ts';
 import {luaPackageFilesSchema, SHA256_PATTERN} from '#/schemas/lock.ts';
-import {notebookDataPinsSchema, notebookImportPinsSchema} from '#/schemas/notebook.ts';
+import {notebookImportPinsSchema} from '#/schemas/notebook.ts';
 import type {Lock, LockEcosystem, LockEntry, LockTables} from '#/types/notebook.ts';
 
 /*

@@ -50,6 +50,7 @@ const AUTHOR_MODULES: readonly RegExp[] = [
  */
 const SERVER_MODULES: readonly RegExp[] = [
   /\/packages\/format\/src\/readNotebookFile\.ts$/,
+  /\/packages\/format\/src\/schemas\/notebook\.ts$/,
   /\/packages\/editor\/src\/schemas\//,
   /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(?:yaml|smol-toml)\//
 ];

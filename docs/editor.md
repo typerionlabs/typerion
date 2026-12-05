@@ -52,6 +52,10 @@ editor grammar loaders or authoring actions.
 Recorded Lua cells defer their engine until reader intent and expose Stop for long-running work.
 Lua has no speculative preloader.
 
+The runtime imports data-file pin validation through `@typerionlabs/format/data-pins`.
+Notebook, front-matter and package-lock authoring schemas stay outside the reader's load graph.
+Core and hosted bundle-boundary guards enforce that separation.
+
 Grammar identifiers keep CodeMirror behind the editor's existing on-demand import. Source grammar
 loaders stay lazy, and Python and Markdown use original patterns to retain their closing-delimiter
 backreferences. Their precompiled patterns cannot preserve those matches.
