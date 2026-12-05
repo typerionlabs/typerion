@@ -37,7 +37,7 @@ describe('authored SQL cells', () => {
         "Error: SQL cells can't read from a URL. Put the table in a data cell, or, if the site allows browser access, fetch it in a Python or TypeScript cell and query that cell."
     },
     {
-      source: "select * from read_json('https://' || 'example.test/rows.json')",
+      source: "select * from read_json('https:' || '//example.test/rows.json')",
       message:
         "Error: SQL cells can't read from a URL. Put the table in a data cell, or, if the site allows browser access, fetch it in a Python or TypeScript cell and query that cell."
     },

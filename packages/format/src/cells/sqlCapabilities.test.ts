@@ -63,7 +63,8 @@ describe('SQL capability diagnostics', () => {
   });
 
   it('normalizes a URL assembled at runtime without relabeling an unregistered local path', () => {
-    const source = "select * from read_csv('https://' || 'example.test/rows.csv')";
+    const source = "select * from read_csv('https:' || '//example.test/rows.csv')";
+    expect(findSqlCapabilityProblem(source)).toBeUndefined();
     expect(
       describeSqlCapabilityError(
         source,
