@@ -7,8 +7,8 @@
 
 import * as v from 'valibot';
 
-import {createControls} from '#/sandbox/controls.ts';
-import type {ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
+import {checkIsSameControlValue, createControls} from '#/sandbox/controls.ts';
+import type {ControlDeclaration, ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
 import {makeNativeChartPick} from '#/sandbox/nativeChartPick.ts';
 import type {effect} from '#/sandbox/signals.ts';
 import {untrack} from '#/sandbox/signals.ts';
@@ -103,7 +103,8 @@ const NO_STARTS: readonly ControlValue[] = [];
 export function createControlSession(
   cellName: string,
   kept: readonly ControlSnapshot[],
-  mode: 'body' | 'native' = 'body'
+  mode: 'body' | 'native' = 'body',
+  retention: 'author' | 'reader' = 'author'
 ): ControlSession {
   const entries: KeptEntry[] = kept.map(control => ({...control, move: undefined, takenBy: undefined}));
   const records: ControlRecord[] = [];
@@ -130,7 +131,7 @@ export function createControlSession(
 
   const readIsBodyOpen = (): boolean => !state.isBodyDone;
   const placer: ControlPlacer = {
-    claim: (kind, label) => {
+    claim: (kind, label, declaration) => {
       if (state.isBodyDone) {
         throw new Error(
           `A control is made as its cell runs, and cell:${cellName} has finished. Make it at the top of the cell.`
@@ -145,7 +146,7 @@ export function createControlSession(
       state.claimed = entry;
       return {
         id,
-        starts: entry === undefined ? NO_STARTS : listStarts(entry),
+        starts: readStarts(entry, declaration, retention),
         readIsBodyOpen: readIsBodyOpen
       };
     },
@@ -166,12 +167,12 @@ export function createControlSession(
   ): void => {
     const {id} = call;
     const nativePlacer: ControlPlacer = {
-      claim: (claimedKind, label) => {
+      claim: (claimedKind, label, declaration) => {
         const occurrence = records.filter(record => record.label === label).length;
         state.claimed = findKept(entries, claimedKind, label, label === undefined ? id : occurrence);
         return {
           id,
-          starts: state.claimed === undefined ? NO_STARTS : listStarts(state.claimed),
+          starts: readStarts(state.claimed, declaration, retention),
           readIsBodyOpen: () => false
         };
       },
@@ -202,6 +203,7 @@ export function createControlSession(
         id: entry.id,
         label: entry.label,
         exportName: entry.exportName,
+        defaultValue: retention === 'author' ? entry.defaultValue : undefined,
         value: entry.move ?? entry.value
       })),
     acceptNative: (files, values = [], chartBindingId, chart) => {
@@ -262,13 +264,16 @@ export function createControlSession(
           id: entry.id,
           label: entry.label,
           exportName: entry.exportName,
+          defaultValue: retention === 'author' ? entry.defaultValue : undefined,
           value: entry.move ?? entry.value
         }));
       }
-      return records.flatMap(record => keepControl(record, exportNameByRecord.get(record), 'current') ?? []);
+      return records.flatMap(
+        record => keepControl(record, exportNameByRecord.get(record), 'current', retention) ?? []
+      );
     },
     acknowledge: () =>
-      records.flatMap(record => keepControl(record, exportNameByRecord.get(record), 'body') ?? []),
+      records.flatMap(record => keepControl(record, exportNameByRecord.get(record), 'body', retention) ?? []),
     releaseBody: (phase = 'published') => {
       if (phase === 'disposed' || !state.isNativePending) {
         releaseStarts();
@@ -290,7 +295,7 @@ export function createControlSession(
           exportNameByRecord.set(record, exportName);
         }
         if (record.label === undefined && exportName !== undefined) {
-          restoreByExport(record, exportName, entries, startedFrom.get(record));
+          restoreByExport(record, exportName, entries, startedFrom.get(record), retention);
         }
       }
       state.hasReconciled = true;
@@ -306,7 +311,7 @@ export function createControlSession(
       return {
         controls: records.map(record => record.describe(record.label ?? exportNameByRecord.get(record))),
         controlState: records.flatMap(
-          record => keepControl(record, exportNameByRecord.get(record), 'current') ?? []
+          record => keepControl(record, exportNameByRecord.get(record), 'current', retention) ?? []
         )
       };
     },
@@ -378,11 +383,12 @@ export function listKeptStarts(
   kept: readonly ControlSnapshot[],
   kind: ControlKind,
   label: string | undefined,
-  nth: number
+  nth: number,
+  declaration?: ControlDeclaration
 ): readonly ControlValue[] {
   const entries = kept.map(control => ({...control, move: undefined, takenBy: undefined}));
   const entry = findKept(entries, kind, label, nth);
-  return entry === undefined ? NO_STARTS : listStarts(entry);
+  return readStarts(entry, declaration, 'author');
 }
 
 /**
@@ -415,9 +421,9 @@ export function createImportedPlacer(
 ): ControlPlacer {
   const state: {target: ControlPlacer} = {target: own};
   return {
-    claim: (kind, label) => {
+    claim: (kind, label, declaration) => {
       state.target = readIsOwnBodyOpen() ? own : (readRunning() ?? refuseOutsideRun(notebook));
-      return state.target.claim(kind, label);
+      return state.target.claim(kind, label, declaration);
     },
     add: record => state.target.add(record)
   };
@@ -444,6 +450,24 @@ function findKept(
 /** A move that doesn't fit the new control falls back to where the reader left it. */
 function listStarts(entry: KeptEntry): readonly ControlValue[] {
   return entry.move === undefined ? [entry.value] : [entry.move, entry.value];
+}
+
+function readStarts(
+  entry: KeptEntry | undefined,
+  declaration: ControlDeclaration | undefined,
+  retention: 'author' | 'reader'
+): readonly ControlValue[] {
+  if (entry === undefined) {
+    return NO_STARTS;
+  }
+  const starts = listStarts(entry);
+  if (retention === 'reader' || entry.defaultValue === undefined || declaration === undefined) {
+    return starts;
+  }
+  if (!checkIsSameControlValue(entry.defaultValue, declaration.defaultValue, entry.kind)) {
+    return NO_STARTS;
+  }
+  return starts.filter(declaration.accepts);
 }
 
 /**
@@ -474,7 +498,8 @@ function restoreByExport(
   record: ControlRecord,
   exportName: string,
   entries: readonly KeptEntry[],
-  guess: KeptEntry | undefined
+  guess: KeptEntry | undefined,
+  retention: 'author' | 'reader'
 ): void {
   // A guess from a run that never finished has no export to check it by, so it stands.
   if (guess !== undefined && (guess.exportName === exportName || guess.exportName === undefined)) {
@@ -486,21 +511,26 @@ function restoreByExport(
   if (byExport === undefined && guess === undefined) {
     return;
   }
-  record.restart(byExport === undefined ? NO_STARTS : listStarts(byExport));
+  record.restart(readStarts(byExport, record.declaration, retention));
 }
 
 /** A control code left holding what no control shows starts from its default on the next run. */
 function keepControl(
   record: ControlRecord,
   exportName: string | undefined,
-  reading: 'current' | 'body'
+  reading: 'current' | 'body',
+  retention: 'author' | 'reader'
 ): ControlSnapshot | undefined {
   try {
     let value = record.bodyValue;
     if (reading === 'current' || value === undefined) {
       value = record.keep();
     }
-    return {kind: record.kind, id: record.id, label: record.label, exportName, value};
+    const snapshot = {kind: record.kind, id: record.id, label: record.label, exportName, value};
+    if (retention === 'reader' || record.declaration === undefined) {
+      return snapshot;
+    }
+    return {...snapshot, defaultValue: record.declaration.defaultValue};
   } catch {
     return undefined;
   }

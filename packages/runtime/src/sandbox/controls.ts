@@ -38,11 +38,17 @@ import {MAX_CONTROL_LABEL_LENGTH} from '#/schemas/limits.ts';
  * Types.
  */
 
+export type ControlDeclaration = {
+  readonly defaultValue: ControlValue;
+  readonly accepts: (value: ControlValue) => boolean;
+};
+
 export type ControlRecord = {
   readonly kind: ControlKind;
   readonly id: number;
   /** Finds the control again on the cell's next run, wherever it moved. */
   readonly label: string | undefined;
+  readonly declaration?: ControlDeclaration;
   readonly handle: Signal<unknown>;
   readonly describe: (label: string | undefined) => ControlDescriptor;
   readonly keep: () => ControlValue;
@@ -61,7 +67,8 @@ export type ControlPlacer = {
   /** @throws When the cell can make no more controls now. */
   readonly claim: (
     kind: ControlKind,
-    label: string | undefined
+    label: string | undefined,
+    declaration?: ControlDeclaration
   ) => {
     readonly id: number;
     /** What the control may start from, the likeliest first: a reader's move, then where they left it. */
@@ -156,6 +163,8 @@ type StateSpec<T> = {
   readonly kind: ControlKind;
   readonly label: string | undefined;
   readonly defaultValue: T;
+  /** Bounds edits must not look like edits to the declared default. */
+  readonly declaredDefault?: T;
   readonly fromWire: (value: ControlValue) => T | undefined;
   readonly toWire: (value: T) => ControlValue;
   readonly equals: ((first: T, second: T) => boolean) | undefined;
@@ -192,7 +201,14 @@ const fileValues = new WeakMap<Signal<unknown>, () => unknown>();
 
 export function createControls(placer: ControlPlacer) {
   const addState = <T>(spec: StateSpec<T>): StateSignal<T> => {
-    const {id, starts} = placer.claim(spec.kind, spec.label);
+    const declaration: ControlDeclaration = {
+      defaultValue: spec.toWire(spec.declaredDefault ?? spec.defaultValue),
+      accepts: wire => {
+        const fitted = spec.fromWire(wire);
+        return fitted !== undefined && checkIsSameControlValue(wire, spec.toWire(fitted), spec.kind);
+      }
+    };
+    const {id, starts} = placer.claim(spec.kind, spec.label, declaration);
     const pickStart = (candidates: readonly ControlValue[]): T =>
       candidates.map(spec.fromWire).find(fitted => fitted !== undefined) ?? spec.defaultValue;
     const value = createNormalizedSignal(pickStart(starts), spec);
@@ -200,6 +216,7 @@ export function createControls(placer: ControlPlacer) {
       kind: spec.kind,
       id,
       label: spec.label,
+      declaration,
       handle: value,
       describe: label => spec.describe({id, label, value: untrack(() => value.get())}),
       keep: () => spec.toWire(untrack(() => value.get())),
@@ -238,6 +255,7 @@ export function createControls(placer: ControlPlacer) {
           kind: 'slider',
           label,
           defaultValue,
+          declaredDefault: value,
           fromWire: wire => (typeof wire === 'number' ? fit(wire) : undefined),
           toWire: current => current,
           equals: undefined,
@@ -250,6 +268,7 @@ export function createControls(placer: ControlPlacer) {
         kind: 'range',
         label,
         defaultValue: pair,
+        declaredDefault: value,
         fromWire: wire => fitNumberPair(wire, fit),
         toWire: current => [current[0], current[1]],
         equals: checkIsSamePair,
@@ -282,6 +301,7 @@ export function createControls(placer: ControlPlacer) {
         kind: 'number',
         label,
         defaultValue,
+        declaredDefault: value,
         fromWire: wire => (typeof wire === 'number' ? fit(wire) : undefined),
         toWire: current => current,
         equals: undefined,
@@ -613,7 +633,14 @@ function createClock(placer: ControlPlacer, options: PlayOptions): Clock {
   checkPlayOptions(options);
   const {duration, autoplay = false, label} = options;
   const clampSeconds = (seconds: number): number => Math.min(duration ?? Infinity, Math.max(0, seconds));
-  const {id, starts} = placer.claim('play', label);
+  const declaration: ControlDeclaration = {
+    defaultValue: autoplay,
+    accepts: wire => {
+      const value = readClockValue(wire);
+      return value !== undefined && (value.seconds ?? 0) <= (duration ?? Infinity);
+    }
+  };
+  const {id, starts} = placer.claim('play', label, declaration);
   // A Worker has no media queries, so a native cell's clock there plays as asked.
   const isPlayingByDefault = autoplay && globalThis.matchMedia?.(REDUCED_MOTION_QUERY).matches !== true;
   const pickStart = (
@@ -639,6 +666,7 @@ function createClock(placer: ControlPlacer, options: PlayOptions): Clock {
     kind: 'play',
     id,
     label,
+    declaration,
     handle: clock,
     describe: shown => ({kind: 'play', id, label: shown, isPlaying: untrack(() => isPlaying.get())}),
     keep: () => untrack(() => ({isPlaying: isPlaying.get(), seconds: seconds.get()})),
@@ -696,6 +724,23 @@ function createNormalizedSignal<T>(initial: T, spec: StateSpec<T>): StateSignal<
   const handle: StateSignal<T> = {get: value.get, set: next => value.set(normalize(next))};
   registerSignal(handle);
   return handle;
+}
+
+/** Wire values of declared defaults and fitted starts, without serializing files or chart picks. */
+export function checkIsSameControlValue(
+  first: ControlValue,
+  second: ControlValue,
+  kind?: ControlKind
+): boolean {
+  if (Array.isArray(first) && Array.isArray(second)) {
+    if (kind === 'multiselect') {
+      return (
+        first.length === second.length && first.every(value => second.some(candidate => candidate === value))
+      );
+    }
+    return first.length === second.length && first.every((value, index) => value === second[index]);
+  }
+  return first === second;
 }
 
 /** @sideEffect Moves the clock on, and stops it at its end unless it loops. */

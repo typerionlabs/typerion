@@ -332,7 +332,7 @@ doubled <- speed * 2`
   );
 
   test(
-    "a slider sharing a file control's label, beside a chosen file, still reads the reader's move",
+    'a slider beside a chosen same-label file keeps moves until the approved default-change reset',
     async () => {
       const source = (value: number) => `upload <- typerion::file(accept = ".csv", label = "Pick")
 speed <- typerion::slider(min = 0, max = 10, value = ${value}, label = "Pick")
@@ -366,7 +366,7 @@ doubled <- speed * 2`;
         message => message.type === 'cell-finished' && message.name === 'shared' && message.runId > 0
       );
       runtime.host.run([{name: 'shared', language: 'r', source: source(5)}]);
-      expect(readExport(await edited, 'shared', 'doubled')).toBe('14');
+      expect(readExport(await edited, 'shared', 'doubled')).toBe('10');
     },
     WEBR_TEST_TIMEOUT_MS
   );

@@ -465,7 +465,8 @@ const controlSnapshotSchema = v.pipe(
     id: controlIdSchema,
     label: optionalLabelSchema,
     exportName: optionalLabelSchema,
-    value: controlValueSchema
+    value: controlValueSchema,
+    defaultValue: v.optional(controlValueSchema)
   }),
   v.check(
     snapshot => v.is(SNAPSHOT_VALUE_SCHEMA_BY_KIND[snapshot.kind], snapshot.value),

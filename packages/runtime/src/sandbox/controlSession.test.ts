@@ -19,7 +19,7 @@ type Run = {
  */
 
 describe('createControlSession', () => {
-  test('starts each control where the reader left it, fitted to the options the author has since changed', () => {
+  test('approved default-change policy: resets to the new default instead of fitting a kept invalid value', () => {
     const first = startRun();
     first.controls.slider({min: 0, max: 10, value: 5});
     first.controls.choice({options: ['a', 'b', 'c'], value: 'a'});
@@ -34,9 +34,47 @@ describe('createControlSession', () => {
     const choice = second.controls.choice({options: ['a', 'b'], value: 'b'});
     const day = second.controls.date({value: '2026-10-01', max: '2026-11-30'});
 
-    expect(slider.get()).toBe(6);
+    expect(slider.get()).toBe(2);
     expect(choice.get()).toBe('b');
-    expect(day.get()).toEqual(new Date('2026-11-30'));
+    expect(day.get()).toEqual(new Date('2026-10-01'));
+  });
+
+  test('approved default-change policy: changing only the default resets, then reader moves survive reruns', () => {
+    const first = startRun();
+    first.controls.slider({label: 'Since', min: 1990, max: 2025, value: 2005});
+    finishRun(first);
+    first.session.setControl(0, 2010);
+    const edited = startRun(first.session.keep());
+    const since = edited.controls.slider({label: 'Since', min: 1990, max: 2025, value: 2020});
+    expect(since.get()).toBe(2020);
+    finishRun(edited);
+    edited.session.setControl(0, 2022);
+    const rerun = startRun(edited.session.keep());
+    expect(rerun.controls.slider({label: 'Since', min: 1990, max: 2025, value: 2020}).get()).toBe(2022);
+  });
+
+  test('keeps valid choices and defaults when the author reorders or relabels options', () => {
+    const first = startRun();
+    first.controls.multiselect({options: ['a', 'b', 'c'], value: ['a', 'b']});
+    first.controls.slider({min: 0, max: 10, value: 2});
+    finishRun(first);
+    first.session.setControl(0, ['a', 'c']);
+    first.session.setControl(1, 5);
+    const next = startRun(first.session.keep());
+    expect(next.controls.multiselect({options: ['c', 'b', 'a'], value: ['b', 'a']}).get()).toEqual([
+      'c',
+      'a'
+    ]);
+    expect(next.controls.slider({min: 0, max: 6, value: 2, unit: 'km'}).get()).toBe(5);
+  });
+
+  test('resets an invalid multiselection as a whole instead of silently dropping missing options', () => {
+    const first = startRun();
+    first.controls.multiselect({options: ['a', 'b', 'c'], value: ['a']});
+    finishRun(first);
+    first.session.setControl(0, ['b', 'c']);
+    const next = startRun(first.session.keep());
+    expect(next.controls.multiselect({options: ['a', 'b'], value: ['a']}).get()).toEqual(['a']);
   });
 
   test('finds a control its author labeled by its label, wherever it moved', () => {

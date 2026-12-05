@@ -156,9 +156,9 @@ export function createNativeControls(
 function createNativePlacement(kept: readonly ControlSnapshot[], id: number, nth: number) {
   let made: ControlRecord | undefined;
   const placer: ControlPlacer = {
-    claim: (kind, label) => ({
+    claim: (kind, label, declaration) => ({
       id,
-      starts: listKeptStarts(kept, kind, label, label === undefined ? id : nth),
+      starts: listKeptStarts(kept, kind, label, label === undefined ? id : nth, declaration),
       readIsBodyOpen: () => true
     }),
     add: record => {

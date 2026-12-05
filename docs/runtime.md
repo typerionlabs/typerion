@@ -27,6 +27,24 @@ Lua failures keep the original error message. Tracebacks retain cell and pinned-
 but omit interpreter, codec and generated runner frames. The runner has a separate chunk name so
 an author cell named `probe` remains visible.
 
+## Declared control defaults
+
+Author runs keep reader moves while a control's declared default stays unchanged and its kept value
+still fits its range or options. Changing the default resets that control on its next run. A range or
+options edit that invalidates the kept value also resets to the declared default, rather than clamping
+or partially keeping the old choice. Reordering valid options does not reset a selection.
+A step-only edit also keeps a value that still fits, even if it changes the rounded Reset value.
+
+TypeScript, Python, R and Lua use the same declaration check before the body consumes a control.
+Recovery snapshots keep the declared default separately from the current value. Old snapshots without
+that field keep their existing restoration behavior until a run captures a declaration.
+File inputs and chart picks have no declared default. Button counts keep their existing retention.
+Clocks reset when their declared autoplay changes or their kept time exceeds a new duration.
+
+Published readers send `controlRetention: 'reader'` on their executable cells. They keep the existing
+value-fitting policy even when a reader's upstream moves change a computed default or range.
+No new control, label or Reset action accompanies this policy.
+
 ## Missing data
 
 Present-but-missing data crosses as `null`: SQL `NULL`, data-cell blanks, Python `None` and R `NA`.

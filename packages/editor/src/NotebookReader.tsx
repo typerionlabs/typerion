@@ -265,7 +265,10 @@ function ReaderSession({
       return;
     }
     const restore = readReaderRestoreMode(runtime, admitted.current);
-    const program = restoreReaderState(runtime, source.program.cells, runs.read(), restore);
+    const program = restoreReaderState(runtime, source.program.cells, runs.read(), restore).map(cell => ({
+      ...cell,
+      controlRetention: 'reader' as const
+    }));
     const plan = await holdRuns({
       cells: program,
       moduleUrlByPackage: lookups.moduleUrlByPackage,

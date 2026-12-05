@@ -225,6 +225,7 @@ const sqlCellSchema = v.strictObject({...typeScriptCellSchema.entries, language:
 const nativeCellFields = {
   name: textSchema,
   restoreControls: v.optional(controlSnapshotsSchema),
+  controlRetention: v.optional(v.literal('reader')),
   source: v.string()
 };
 

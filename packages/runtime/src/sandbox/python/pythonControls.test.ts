@@ -347,7 +347,7 @@ __all__ = ['answer']`
   );
 
   test(
-    "a slider sharing a file control's label still reads the reader's move",
+    'same-label file and slider keep reader moves until the approved default-change reset',
     async () => {
       const runtime = startRuntime();
       await runAndWait(runtime, [
@@ -381,7 +381,7 @@ speed = ui.slider(min=0, max=10, value=5, label='Pick')
 __all__ = ['speed']`
         }
       ]);
-      expect(readExport(await again, 'shared', 'speed')).toBe('7');
+      expect(readExport(await again, 'shared', 'speed')).toBe('5');
     },
     PYODIDE_TEST_TIMEOUT_MS
   );

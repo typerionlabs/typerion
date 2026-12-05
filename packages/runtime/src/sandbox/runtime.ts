@@ -203,6 +203,7 @@ type PreparedNotebookRun = {
 type ExecutionAuthority = {
   readonly runId: number;
   readonly steps: readonly CellStep[];
+  readonly readerControlCells: ReadonlySet<string>;
   readonly rootNames: ReadonlySet<string>;
   readonly generations: ReadonlyMap<string, number>;
   readonly files: DataFileScope;
@@ -1812,6 +1813,7 @@ function createExecutionAuthority(pending: PendingRun, prepared: PreparedNoteboo
   return {
     runId: pending.runId,
     steps: prepared.steps,
+    readerControlCells: computeReaderControlCells(prepared.steps),
     rootNames: prepared.captured?.graph.rootNames ?? prepared.names,
     generations: new Map(pending.cellGenerations.map(cell => [cell.name, cell.generation])),
     files: dataFiles.setRun(pending.runId, pending.files),
@@ -3960,7 +3962,7 @@ function createCellRun(
   const {effect: runEffect, addDisposer, stopEffects} = scope;
   const finishFrames = packageGlobals.beginRun(addDisposer);
   packageGlobals.setVisibility(addDisposer, hiddenCells.has(cellName) ? 'hidden' : 'visible');
-  const controls = createRunControls(cellName, language);
+  const controls = createRunControls(cellName, language, execution);
   const placer =
     importedFrom === undefined
       ? controls.placer
@@ -4082,9 +4084,24 @@ function createCellRun(
 }
 
 /** @sideEffect Restores retained choices into a session with the language's declaration rules. */
-function createRunControls(cellName: string, language: CellLanguage): ControlSession {
+function createRunControls(
+  cellName: string,
+  language: CellLanguage,
+  execution: ExecutionAuthority
+): ControlSession {
   const mode = checkIsNativeLanguage(language) ? 'native' : 'body';
-  return createControlSession(cellName, keptControlsByCell.get(cellName) ?? [], mode);
+  const retention = execution.readerControlCells.has(cellName) ? 'reader' : 'author';
+  return createControlSession(cellName, keptControlsByCell.get(cellName) ?? [], mode, retention);
+}
+
+function computeReaderControlCells(steps: readonly CellStep[]): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const step of steps) {
+    if (step.controlRetention === 'reader') {
+      names.add(step.name);
+    }
+  }
+  return names;
 }
 
 /** @sideEffect Owns effects and teardowns, stopping late registrations immediately. */
