@@ -171,7 +171,7 @@ function describeError(error: unknown): string {
     return String(error);
   }
   if ('syscall' in error && typeof error.syscall === 'string') {
-    return error.message.split(`, ${error.syscall} `, 1)[0] ?? error.message;
+    return error.message.split(`, ${error.syscall} `, 1)[0]!;
   }
   return error.message;
 }
