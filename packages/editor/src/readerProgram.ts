@@ -33,7 +33,7 @@ const NO_TEXT_EXPRESSIONS: readonly string[] = [];
 const NO_CELL_NAMES: readonly string[] = [];
 const NO_SPELLINGS: ReadonlyMap<string, string> = new Map();
 
-const REFUSED_RUN = "This run couldn't start. Reload the page. If it happens again, tell us.";
+const REFUSED_RUN = "This run couldn't start. Try again. If it still won't start, reload the page.";
 
 /**
  * Admits a complete program and captures its text before any native result can arrive. A run the

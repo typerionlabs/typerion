@@ -16,7 +16,7 @@ import type {NotebookReaderSource} from '#/types/reader.ts';
  * Constants.
  */
 
-const REFUSED = "This run couldn't start. Reload the page. If it happens again, tell us.";
+const REFUSED = "This run couldn't start. Try again. If it still won't start, reload the page.";
 
 /** What the runtime throws here, which only the console may show. */
 const THROWN = 'The runtime refused this run for the test.';

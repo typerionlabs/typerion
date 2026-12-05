@@ -266,7 +266,7 @@ test('a rejected request settles running, queued and preparing cells while keepi
     channel: CHANNEL,
     type: 'uncaught',
     cause: 'unreadable-host-message',
-    error: "This run couldn't start. Reload the page. If it happens again, tell us."
+    error: "This run couldn't start. Try again. If it still won't start, reload the page."
   });
   for (const name of ['a', 'queued', 'preparing', 'recorded', 'current-record']) {
     expect(readCellTurn(refused, name)).toBe('not queued');

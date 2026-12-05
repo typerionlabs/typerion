@@ -320,7 +320,7 @@ const LIBRARY_GLOBAL_PREFIX = '__';
 const MAX_SELF_RERUNS = 100;
 
 /** What the page shows when the runtime can't read its host, which a schema's own words never reach. */
-const RUN_REJECTED = "This run couldn't start. Reload the page. If it happens again, tell us.";
+const RUN_REJECTED = "This run couldn't start. Try again. If it still won't start, reload the page.";
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const NO_R_INPUT_ORIGINS: readonly string[] = [];

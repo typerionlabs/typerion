@@ -66,8 +66,8 @@ eligible cookies. The local sandbox servers neither inspect cookies nor set them
 
 ## Rejected run requests
 
-A rejected parent message says “This run couldn't start. Reload the page. If it happens again, tell
-us.” The editor shows this in its notebook status line above the cells. The reader shows its existing
+A rejected parent message says “This run couldn't start. Try again. If it still won't start, reload
+the page.” The editor shows this in its notebook status line above the cells. The reader shows its existing
 notebook notice before Sources. Cells awaiting that request become Failed and keep their previous
 results. Changed recorded results stop showing a pending cue too. The schema's rejection reason stays
 in the developer console, not in the reader-facing message. CLI events retain the runtime's error.
@@ -78,7 +78,8 @@ that they are different versions.
 The editor's **Try again** replaces the sandbox frame, restores current controls and table picks,
 and runs the current notebook without reloading the page. This can recover from a one-off malformed
 message or a frame-local failure. It cannot repair a deterministic invalid host request or replace
-page JavaScript from an older build.
+page JavaScript from an older build. The old notice clears as soon as retry starts. A rejected retry
+shows it again.
 
 ## View browser globals
 

@@ -105,7 +105,7 @@ const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
 const UNANSWERED = 'The checker stopped unexpectedly.';
 
 const NOTEBOOK_MESSAGES = [
-  "This run couldn't start. Reload the page. If it happens again, tell us.",
+  "This run couldn't start. Try again. If it still won't start, reload the page.",
   'The notebook couldn’t start.',
   'Loading the type checker…',
   'Loading the runtime…',
