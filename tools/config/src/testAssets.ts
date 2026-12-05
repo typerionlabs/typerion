@@ -241,8 +241,8 @@ export async function cacheTestAssets({context}: {readonly context: BrowserConte
       throw new Error(`The offline test cache has no fixture for ${method} ${url.href}.`);
     }
     const asset = await cache.read(route.request().url());
-    // WebKit cannot fulfill redirects. These dependency responses carry their resolved body already.
-    if (asset.finalUrl !== route.request().url() && context.browser()?.browserType().name() !== 'webkit') {
+    // Routed redirects escape Firefox's cache and WebKit cannot fulfill them. Replay their final body.
+    if (asset.finalUrl !== route.request().url() && context.browser()?.browserType().name() === 'chromium') {
       await route.fulfill({status: 307, headers: {...asset.headers, location: asset.finalUrl}});
       return;
     }
