@@ -162,6 +162,9 @@ compiler and runtime.
 R preserves authored export names such as `__proto__`, whether the value can be shared between
 languages or is available only in R.
 
+R numeric `NaN` remains `NaN` in TypeScript, Python and SQL, including vectors and table columns.
+R `NA` remains missing (`null` in TypeScript, `None` in Python and `NULL` in SQL).
+
 ## SQL queries
 
 SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary

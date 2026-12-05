@@ -586,7 +586,8 @@
       return(list(t = "time", v = values))
     }
     if (is.logical(x)) return(list(t = "lgl", v = as.vector(x)))
-    if (is.numeric(x)) return(list(t = "num", v = as.double(x)))
+    # webR converts both NA and NaN to null, so keep NaN's positions before that conversion.
+    if (is.numeric(x)) return(list(t = "num", v = as.double(x), nan = which(is.nan(x))))
     if (is.character(x)) return(list(t = "chr", v = as.vector(x)))
     list(t = "r")
   }

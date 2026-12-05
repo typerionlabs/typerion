@@ -607,7 +607,7 @@ function readRVectorType(
   if (scalar === undefined) {
     return undefined;
   }
-  const values = fields.get('v')?.values ?? [];
+  const values = (readVector(fields, 'column')?.value ?? []) as readonly unknown[];
   const type = values.includes(null) ? `${scalar}|null` : scalar;
   return shape === 'column' || values.length === 1 ? type : `(${type})[]`;
 }
@@ -652,7 +652,10 @@ function readVector(
   if (kind === undefined || !['num', 'lgl', 'chr', 'date', 'time', 'factor'].includes(kind)) {
     return undefined;
   }
-  const values = (members.get('v')?.values ?? []).map(item => convertVectorValue(kind, item));
+  const nan = new Set(kind === 'num' ? members.get('nan')?.values : []);
+  const values = (members.get('v')?.values ?? []).map((item, index) =>
+    nan.has(index + 1) ? Number.NaN : convertVectorValue(kind, item)
+  );
   return shape === 'scalar' && values.length === 1 ? {value: values[0]} : {value: values};
 }
 

@@ -141,6 +141,9 @@ export function computeBinding(
   if (typeof value === 'bigint') {
     return {expression: `?::${readNumericType([value]).toLowerCase()}`, values: [String(value)]};
   }
+  if (typeof value === 'number' && Number.isNaN(value)) {
+    return {expression: '?::double', values: ['NaN']};
+  }
   return {expression: '?', values: [value]};
 }
 
@@ -162,18 +165,9 @@ export function toInputRows(rows: readonly TableRow[], columns: readonly InputCo
   return rows.map(row =>
     Object.fromEntries(
       columns.map(column => {
-        const value = readOwnValue(row, column.name);
+        const value = readBoundValue(readOwnValue(row, column.name));
         if (value === undefined || value === null) {
           return [column.name, null];
-        }
-        if (value instanceof Date) {
-          return [column.name, readBoundValue(value)];
-        }
-        if (isClockTime(value)) {
-          return [column.name, value.__typerionTime];
-        }
-        if (typeof value === 'bigint') {
-          return [column.name, String(value)];
         }
         if (column.type === 'VARCHAR' && typeof value !== 'string') {
           return [column.name, writeInputText(value)];
@@ -480,7 +474,7 @@ function readKind(value: unknown): ResultColumnType {
     case 'bigint':
       return 'number';
     case 'number':
-      return Number.isFinite(value) ? 'number' : 'other';
+      return Number.isFinite(value) || Number.isNaN(value) ? 'number' : 'other';
     case 'string':
       return 'text';
     case 'boolean':
@@ -506,6 +500,9 @@ function readBoundValue(value: unknown): unknown {
   }
   if (isClockTime(value)) {
     return value.__typerionTime;
+  }
+  if (typeof value === 'number' && Number.isNaN(value)) {
+    return 'NaN';
   }
   return typeof value === 'bigint' ? String(value) : value;
 }

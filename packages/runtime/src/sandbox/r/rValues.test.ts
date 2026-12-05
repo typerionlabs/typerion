@@ -140,6 +140,15 @@ test('a shared pick whose data is no pick keeps the type no reader can misuse', 
 });
 
 describe('readRValue', () => {
+  test('distinguishes NaN positions from missing numeric values in values and declarations', () => {
+    const values = tag({t: 'num', v: [null, null, 1], nan: [1]});
+    expect(readRValue(values)).toEqual({value: [Number.NaN, null, 1]});
+    expect(computeRSharedType(values)).toBe('(number|null)[]');
+    const scalar = tag({t: 'num', v: [null], nan: [1]});
+    expect(readRValue(scalar)).toEqual({value: Number.NaN});
+    expect(computeRSharedType(scalar)).toBe('number');
+  });
+
   test('decodes an aliased native pick only through its checked tagged data', () => {
     const node = tag({
       t: 'pick',

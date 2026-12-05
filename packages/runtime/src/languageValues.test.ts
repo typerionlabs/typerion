@@ -101,6 +101,62 @@ __all__ = ['passed']`
   NATIVE_TIMEOUT_MS
 );
 
+test.each(['typescript', 'python', 'sql'] as const)(
+  'R NaN stays numeric and NA stays missing in %s scalars, vectors and columns',
+  async receiver => {
+    const runtime = startRuntime();
+    const source = {
+      name: 'origin',
+      language: 'r' as const,
+      source: `#' @export
+nan <- NaN
+#' @export
+missing <- NA_real_
+#' @export
+values <- c(NaN, 1)
+#' @export
+frame <- data.frame(value = c(NaN, NA_real_, 1))`
+    };
+    const readers = {
+      typescript: {
+        name: 'reader',
+        javascript: `import {nan, missing, values, frame} from 'cell:origin';
+export const passed = Number.isNaN(nan) && missing === null &&
+  Number.isNaN(values[0]) && values[1] === 1 &&
+  Number.isNaN(frame[0].value) && frame[1].value === null && frame[2].value === 1;`
+      },
+      python: {
+        name: 'reader',
+        language: 'python' as const,
+        source: `from cell.origin import nan, missing, values, frame
+import math
+assert math.isnan(nan) and missing is None
+assert math.isnan(values[0]) and values[1] == 1
+assert math.isnan(frame[0]['value']) and frame[1]['value'] is None and frame[2]['value'] == 1
+passed = True
+__all__ = ['passed']`
+      },
+      sql: {
+        name: 'reader',
+        language: 'sql' as const,
+        javascript: `import {nan, missing, values, frame} from 'cell:origin';
+import {query} from 'typerion:sql';
+const scalar = await query('select isnan($cell.origin.nan) and $cell.origin.missing is null and isnan($cell.origin.values[1]) and $cell.origin.values[2] = 1 as passed', {}, {'cell.origin.nan': nan, 'cell.origin.missing': missing, 'cell.origin.values': values});
+const column = await query('select count(*) filter (where isnan(value)) = 1 and count(*) filter (where value is null) = 1 and count(*) filter (where value = 1) = 1 as passed from cell.origin.frame', {'cell.origin.frame': frame});
+export const passed = scalar[0].passed && column[0].passed;`
+      }
+    };
+    await runAndWait(runtime, [source, readers[receiver]]);
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-failed' || message.type === 'cell-skipped')
+    ).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'passed') ?? [])).toEqual([
+      'true'
+    ]);
+  },
+  NATIVE_TIMEOUT_MS
+);
+
 test.each([
   {
     kind: 'calendar days',
