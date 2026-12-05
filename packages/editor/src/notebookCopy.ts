@@ -1,6 +1,9 @@
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 
+import {rememberCopiedCellSizing} from '#/lib/copiedSizing.ts';
+import type {ReaderBuildRecord} from '#/schemas/readerBuild.ts';
+
 /*
  * Constants.
  */
@@ -22,6 +25,21 @@ export function computeNotebookCopy(text: string): Notebook {
     throw new Error(`The notebook couldn't be read: ${read.problems[0]?.message ?? 'it has no notebook.'}`);
   }
   return {...read.notebook, title: computeCopyTitle(read.notebook.title)};
+}
+
+/** @sideEffect Retains a copy's source-matched drawing reservations before navigation. */
+export function rememberNotebookSizing(
+  notebook: Notebook,
+  record: ReaderBuildRecord,
+  sandboxOrigin: string
+): void {
+  const cells = new Map(notebook.cells.map(cell => [cell.name, cell]));
+  for (const [name, result] of record.cells) {
+    const cell = cells.get(name);
+    if (cell !== undefined && result.sizing !== undefined) {
+      rememberCopiedCellSizing(sandboxOrigin, cell, result.sizing);
+    }
+  }
 }
 
 /**

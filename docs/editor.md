@@ -671,6 +671,11 @@ names and secondary lines take one tree-indent step while versions keep the main
 Cell names use the code face and link to their existing anchors. Following a cell closes the panel first.
 On a phone, the jump waits until the sheet has left.
 
+Package and notebook-reference rows keep the name and usage line together, with a larger gap between
+rows. Fine pointers use 28 px and 24 px tracks; the existing coarse-pointer tracks stay 44 px.
+Cell links use the shared standalone-link hit area on coarse pointers. Version controls and language
+section spacing are unchanged. Names expose a native tooltip only while their text is truncated.
+
 Version menus open with the pinned row and a fixed-height pending viewport. Registry lists load
 only after a 200 ms hover dwell or a press, never on panel open or keyboard focus. TanStack Query
 caches them. The pinned row stays first, followed by the remaining versions newest first.

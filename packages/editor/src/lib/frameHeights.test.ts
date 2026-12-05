@@ -1,11 +1,6 @@
 import {afterEach, expect, test, vi} from 'vitest';
 
-import {
-  readCopiedCellSizing,
-  readFrameHeight,
-  rememberCopiedCellSizing,
-  rememberFrameHeight
-} from '#/lib/frameHeights.ts';
+import {readFrameHeight, rememberFrameHeight} from '#/lib/frameHeights.ts';
 import type {FrameHeightPlace} from '#/lib/frameHeights.ts';
 
 /*
@@ -29,26 +24,6 @@ const MAX_HEIGHTS = 200;
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
-});
-
-test('copied chart sizing belongs only to its destination and unchanged source', () => {
-  const cell = {
-    name: 'weather',
-    language: 'py',
-    source: 'chart(weather)',
-    shell: {html: '<div></div>', css: 'div {height: 240px}'}
-  } as const;
-  const origin = 'https://copy.example.test';
-  const sizing = {display: [{fromWidth: 0, height: 240, slope: 0}]};
-  rememberCopiedCellSizing(origin, cell, sizing);
-
-  expect(readCopiedCellSizing(origin, cell)?.display).toEqual(sizing.display);
-  expect(readCopiedCellSizing('https://other.example.test', cell)).toBeUndefined();
-  expect(readCopiedCellSizing(origin, {...cell, name: 'another'})).toBeUndefined();
-  expect(readCopiedCellSizing(origin, {...cell, source: 'chart(other)'})).toBeUndefined();
-  expect(readCopiedCellSizing(origin, {...cell, language: 'r'})).toBeUndefined();
-  expect(readCopiedCellSizing(origin, {...cell, shell: {...cell.shell, css: ''}})).toBeUndefined();
-  expect(readCopiedCellSizing(origin, {...cell, shell: {...cell.shell, html: ''}})).toBeUndefined();
 });
 
 test('a frame reopens at the height it last drew at, at that width, and nowhere else', () => {
