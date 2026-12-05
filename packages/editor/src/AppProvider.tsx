@@ -54,6 +54,7 @@ import type {PreferenceChange, Preferences} from '#/types/preferences.ts';
 export type AppContextValue = {
   readonly host: EditorHost;
   readonly drafts: ReturnType<typeof createDraftSessions>;
+  readonly returnRemovedNotebookHome: (removedPath: string, currentPath: string) => void;
   readonly prepareDialogs: () => void;
   readonly openSettings: () => void;
   readonly openShortcuts: () => void;
@@ -61,6 +62,12 @@ export type AppContextValue = {
   readonly readPreferences: () => Preferences;
   /** Restores a full local snapshot without reporting an explicit edit. */
   readonly restorePreferences: (preferences: Preferences) => void;
+};
+
+type RemovedNotebookFocus = {
+  readonly host: EditorHost;
+  readonly sourcePath: string;
+  readonly activeElement: Element | null;
 };
 
 type SettingsPreparation = {
@@ -120,6 +127,7 @@ export function AppProvider({
   const restorePreferences = (preferences: Preferences) =>
     restoreBrowserPreferences(store, window, preferences);
   const pathname = host.usePathname();
+  const returnRemovedNotebookHome = useRemovedNotebookHomeFocus(host, pathname);
   const previousPathname = useRef(pathname);
   useLayoutEffect(() => {
     const creation = store.getState().chrome.notebookCreation;
@@ -142,6 +150,7 @@ export function AppProvider({
           value={{
             host,
             drafts,
+            returnRemovedNotebookHome,
             openSettings,
             openShortcuts,
             prepareDialogs,
@@ -187,6 +196,50 @@ export function useApp(): AppContextValue {
     throw new Error('An app page rendered outside its `AppProvider`.');
   }
   return context;
+}
+
+/** @sideEffect Returns an accepted current deletion home and focuses its main action. */
+function useRemovedNotebookHomeFocus(
+  host: EditorHost,
+  pathname: string
+): (removedPath: string, currentPath: string) => void {
+  const pending = useRef<RemovedNotebookFocus | undefined>(undefined);
+  useEffect(() => {
+    const request = pending.current;
+    if (request === undefined) {
+      return;
+    }
+    if (request.host !== host || (pathname !== request.sourcePath && pathname !== host.paths.home)) {
+      pending.current = undefined;
+      return;
+    }
+    if (pathname !== host.paths.home) {
+      return;
+    }
+    const restore = (): void => {
+      const target = document.querySelector<HTMLElement>('main [data-early-action="new-notebook-pageRow"]');
+      if (target === null) {
+        return;
+      }
+      const active = document.activeElement;
+      if (active === document.body || active === request.activeElement) {
+        target.focus();
+      }
+      observer.disconnect();
+      pending.current = undefined;
+    };
+    const observer = new MutationObserver(restore);
+    observer.observe(document.body, {childList: true, subtree: true});
+    restore();
+    return () => observer.disconnect();
+  }, [host, pathname]);
+  return (removedPath, currentPath) => {
+    if (removedPath !== currentPath) {
+      return;
+    }
+    pending.current = {host, sourcePath: pathname, activeElement: document.activeElement};
+    host.navigate(host.paths.home);
+  };
 }
 
 /** @sideEffect Defers Settings until the current focus scope retires. */

@@ -20,7 +20,7 @@ export function DraftTitleMenu({
   download: NotebookMenuProps['download'];
   access: DraftActionApi | undefined;
 }) {
-  const {host, drafts} = useApp();
+  const {host, drafts, returnRemovedNotebookHome} = useApp();
   const pathname = host.usePathname();
   const group = host.notebookGroups?.find(entry => entry.store === store && entry.edit(id) === pathname);
   const ownerKey = group?.ownerKey;
@@ -43,7 +43,7 @@ export function DraftTitleMenu({
     }
     await drafts.remove(store, notebookId);
     if (owner.current === current) {
-      host.navigate(host.paths.home);
+      returnRemovedNotebookHome(group?.edit(notebookId) ?? host.paths.edit(notebookId), pathname);
     }
   };
 

@@ -333,7 +333,9 @@ Each notebook's More menu offers Delete…, which asks first. Keep it leaves the
 Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
 original position, even when a refresh omitted it while deletion was pending, and explains that the
 notebook was not deleted.
-Deleting the notebook currently open returns home. Deleting another leaves the current page alone.
+Deleting the notebook currently open returns home and focuses the page's New notebook action.
+The sidebar and title menu share that return, without replacing a later navigation or focus choice.
+Deleting another notebook leaves the current page alone.
 An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
 tabs. Refusing a deletion preserves the current edits.
 If the browser cannot reserve local retirement metadata, deletion refuses before removing the saved copy.

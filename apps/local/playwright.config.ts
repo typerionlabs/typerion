@@ -68,6 +68,7 @@ export default defineConfig({
         'dependencies.spec.ts',
         'executionAnnouncements.spec.ts',
         'epicycles.spec.ts',
+        'notebookDeletion.spec.ts',
         'libraryNotebooks.spec.ts',
         'sidebarPeek.spec.ts',
         'sidebarResize.spec.ts',
@@ -130,6 +131,7 @@ export default defineConfig({
         'checkerRecovery.spec.ts',
         'runaway.spec.ts',
         'testAssets.spec.ts',
+        'notebookDeletion.spec.ts',
         // A recorder is one desktop Chromium.
         'recording.spec.ts',
         // A resting pointer, F12 and F2 are a desktop's. A touch

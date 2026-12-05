@@ -221,14 +221,14 @@ function useDialogPreparation(sidebarMount: DeferredSidebarProps | undefined): v
 
 /** @sideEffect Subscribes each group to its own notebook changes. */
 function useNotebookGroups(host: EditorHost, currentId: string | undefined): readonly SidebarNotebookGroup[] {
-  const {drafts} = useApp();
+  const {drafts, returnRemovedNotebookHome} = useApp();
   const [removals, setRemovals] = useState<NotebookRemovals>(new Map());
   const [removedRows] = useState(() => new WeakMap<GroupOwner, Map<string, RemovedNotebookRows>>());
   const listId = useId();
   const queryClient = useQueryClient();
   const isHydrated = useIsHydrated();
   const pathname = host.usePathname();
-  const isDefault = host.notebookGroups === undefined || host.notebookGroups.length === 0;
+  const isDefault = !host.notebookGroups?.length;
   const groups: readonly NotebookGroup[] = isDefault
     ? [{key: 'notebooks', label: 'Notebooks', store: host.store, edit: host.paths.edit, ownerKey: undefined}]
     : host.notebookGroups!;
@@ -379,9 +379,7 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
         if (current === undefined) {
           return;
         }
-        if (group.edit(id) === current.pathname) {
-          host.navigate(host.paths.home);
-        }
+        returnRemovedNotebookHome(group.edit(id), current.pathname);
         void query.refetch();
       }
     };
