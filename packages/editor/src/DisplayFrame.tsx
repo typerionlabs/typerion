@@ -194,7 +194,7 @@ export function DisplayFrame({
     generation,
     isLoaded,
     picking,
-    recordedControlId: display.legendPick?.controlId
+    hasRecordedLegend: display.legendPick !== undefined
   });
 
   if (shown.isFailureOnly && native === undefined) {
@@ -1101,18 +1101,20 @@ function useChartPicks({
   generation,
   isLoaded,
   picking,
-  recordedControlId
+  hasRecordedLegend
 }: {
   readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
   readonly isLoaded: boolean;
   readonly picking: Parameters<typeof DisplayFrame>[0]['picking'];
-  readonly recordedControlId: number | undefined;
+  readonly hasRecordedLegend: boolean;
 }): void {
-  const source = recordedControlId === undefined ? 'live' : 'recorded';
+  const source = hasRecordedLegend ? 'recorded' : 'live';
   const bindingId = picking?.control.bindingId;
-  const readPicking = useEffectEvent(() => picking);
+  const readPicking = useEffectEvent((binding: string) =>
+    picking?.control.bindingId === binding ? picking : undefined
+  );
   useEffect(() => {
     if (isLoaded && frame !== null && picking !== undefined) {
       showChartPick(frame, sandboxOrigin, picking.control, source);
@@ -1125,16 +1127,8 @@ function useChartPicks({
     return listenForChartPick(
       frame,
       sandboxOrigin,
-      () => {
-        const current = readPicking();
-        return current?.control.bindingId === bindingId ? current.control : undefined;
-      },
-      pick => {
-        const current = readPicking();
-        if (current?.control.bindingId === bindingId) {
-          current.onChange({bindingId, pick});
-        }
-      },
+      () => readPicking(bindingId)?.control,
+      pick => readPicking(bindingId)?.onChange({bindingId, pick}),
       source
     );
   }, [frame, isLoaded, sandboxOrigin, generation, bindingId, source]);
