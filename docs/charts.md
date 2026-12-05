@@ -49,6 +49,9 @@ pending drawing covers the handoff, while its semantic legend receives the rest 
 Unbound recorded Plotly legends keep native visibility toggling without starting the runtime. Older
 records acquire this metadata when they are recorded again.
 
+The host loads pick-message validation only after an admitted gesture from a bound chart.
+Pending gestures keep their order, and removing the frame retires pending input.
+
 Vega-Lite charts with inline or top-level named data have **Show data** below the figure. The
 table uses the same search, filters, sorting and pages as other notebook tables, without fetching
 remote chart data. Pick-many charts also offer a picked-row tally and **Picked only**. Chart gestures

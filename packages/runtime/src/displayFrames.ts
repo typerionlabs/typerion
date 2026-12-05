@@ -5,19 +5,18 @@
 
 import * as v from 'valibot';
 
+import type {createChartPickReceiver} from '#/chartPickReceiver.ts';
 import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
-import {checkIsControlValue, checkIsDrawableControl, controlDescriptorSchema} from '#/schemas/controls.ts';
+import {checkIsDrawableControl, controlDescriptorSchema} from '#/schemas/controls.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
 import {chartRedrawSchema, checkHasChartRedrawMap} from '#/schemas/displays.ts';
 import type {ChartLimits, ChartRedraw, DisplayFailure, FigureValue} from '#/schemas/displays.ts';
 import {
   chartLimitsMessageSchema,
-  chartPickMessageSchema,
   chartZoomMessageSchema,
   displayFailedMessageSchema,
-  recordedLegendPickMessageSchema,
   MAX_ERROR_LENGTH,
   RUNTIME_CHANNEL
 } from '#/schemas/messages.ts';
@@ -276,9 +275,12 @@ export function listenForChartPick(
 ): () => void {
   const state = {
     control: snapshotOptionalControl(readControl()),
-    revision: 0,
     windowStart: performance.now(),
-    messages: 0
+    messages: 0,
+    pending: 0,
+    isReleased: false,
+    receiver: undefined as ReturnType<typeof createChartPickReceiver> | undefined,
+    loading: undefined as Promise<void> | undefined
   };
   /** @sideEffect Advances the listener's per-second message count. */
   const checkIsWithinRate = (): boolean => {
@@ -299,18 +301,31 @@ export function listenForChartPick(
     }
     const snapshot = snapshotControl(control);
     state.control = snapshot;
-    state.revision = 0;
     return snapshot;
   };
-  const receiveRecorded = (
+  const receivePick = (
     data: unknown,
     control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>
   ): void => {
-    const picked = readRecordedLegendPick(data, control, state.revision);
-    if (picked !== undefined) {
-      state.revision = picked.revision;
-      onPick(picked.pick);
+    if (state.receiver !== undefined) {
+      state.receiver(data, control);
+      return;
     }
+    if (state.pending >= MAX_MESSAGES_PER_SECOND) {
+      return;
+    }
+    state.pending += 1;
+    state.loading ??= import('#/chartPickReceiver.ts').then(({createChartPickReceiver}) => {
+      if (!state.isReleased) {
+        state.receiver = createChartPickReceiver(source, onPick);
+      }
+    });
+    void state.loading.then(() => {
+      state.pending -= 1;
+      if (!state.isReleased && readControl()?.bindingId === control.bindingId) {
+        state.receiver?.(data, control);
+      }
+    });
   };
   const receive = (event: MessageEvent): void => {
     if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
@@ -324,64 +339,21 @@ export function listenForChartPick(
       return;
     }
     const data: unknown = event.data;
-    if (source === 'recorded') {
-      receiveRecorded(data, control);
+    if (!checkIsPickMessage(data, control, source) || !admitPickMessage(data)) {
       return;
     }
-    if (!checkIsCurrentPickHeader(data, control.bindingId, state.control?.bindingId, state.revision)) {
-      return;
-    }
-    if (!admitPickMessage(data)) {
-      return;
-    }
-    const snapshot = readBindingSnapshot(control);
-    const parsed = readLiveChartPick(data, snapshot);
-    if (parsed === undefined) {
-      return;
-    }
-    state.revision = parsed.revision;
-    onPick(parsed.pick);
+    receivePick(data, readBindingSnapshot(control));
   };
   window.addEventListener('message', receive);
-  return () => window.removeEventListener('message', receive);
+  return () => {
+    state.isReleased = true;
+    window.removeEventListener('message', receive);
+  };
 }
 
 /*
  * Helpers.
  */
-
-/** Checks membership against the immutable live binding snapshot. */
-function readLiveChartPick(data: unknown, control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>) {
-  const parsed = v.safeParse(chartPickMessageSchema, data);
-  if (
-    !parsed.success ||
-    !checkIsControlValue(control, {bindingId: parsed.output.bindingId, pick: parsed.output.pick})
-  ) {
-    return undefined;
-  }
-  return parsed.output;
-}
-
-/** @sideEffect Charges admission before checking the current recorded control and revision. */
-function readRecordedLegendPick(
-  data: unknown,
-  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>,
-  revision: number
-) {
-  if (!admitPickMessage(data)) {
-    return undefined;
-  }
-  const parsed = v.safeParse(recordedLegendPickMessageSchema, data);
-  if (
-    !parsed.success ||
-    parsed.output.controlId !== control.id ||
-    parsed.output.revision <= revision ||
-    !checkIsControlValue(control, {bindingId: control.bindingId, pick: parsed.output.pick})
-  ) {
-    return undefined;
-  }
-  return parsed.output;
-}
 
 /** @sideEffect Asks the retained figure for fresh geometry and bounds any failure. */
 async function computeChartRedrawReply(
@@ -429,37 +401,23 @@ function snapshotOptionalControl(
   return snapshotControl(control);
 }
 
-/** Checks the small header before admitting and parsing the selection. */
-function checkIsCurrentPickHeader(
+/** Rejects unrelated traffic before loading selection validation. */
+function checkIsPickMessage(
   data: unknown,
-  bindingId: string,
-  previousBindingId: string | undefined,
-  revision: number
+  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>,
+  source: 'live' | 'recorded'
 ): boolean {
-  if (!checkIsPickHeader(data, bindingId)) {
+  if (!checkHasPickHeader(data) || data.channel !== RUNTIME_CHANNEL) {
     return false;
   }
-  if (typeof data.revision !== 'number' || !Number.isSafeInteger(data.revision)) {
-    return false;
-  }
-  if (previousBindingId !== bindingId) {
-    return data.revision > 0;
-  }
-  return data.revision > revision;
+  const type = source === 'recorded' ? 'recorded-legend-pick' : 'chart-pick';
+  const identity = source === 'recorded' ? data.controlId : data.bindingId;
+  const expected = source === 'recorded' ? control.id : control.bindingId;
+  return data.type === type && identity === expected;
 }
 
-function checkHasPickHeader(data: unknown): data is Record<string, unknown> & {revision: unknown} {
-  if (typeof data !== 'object' || data === null) {
-    return false;
-  }
-  return 'channel' in data && 'type' in data && 'bindingId' in data && 'revision' in data;
-}
-
-function checkIsPickHeader(data: unknown, bindingId: string): data is {readonly revision: unknown} {
-  if (!checkHasPickHeader(data)) {
-    return false;
-  }
-  return data.channel === RUNTIME_CHANNEL && data.type === 'chart-pick' && data.bindingId === bindingId;
+function checkHasPickHeader(data: unknown): data is Record<string, unknown> {
+  return typeof data === 'object' && data !== null && 'channel' in data && 'type' in data;
 }
 
 function snapshotControl(
