@@ -65,6 +65,7 @@ function FrameLayout({
   actions = NO_ACTIONS,
   primary,
   beside,
+  footer,
   children,
   homeHref,
   headerLinks,
@@ -76,7 +77,7 @@ function FrameLayout({
   const controls = primary === undefined ? actions : [...actions, primary];
   const fold = computeFold(controls.length, modes);
   return (
-    <main className={frame}>
+    <main className={frame} data-has-footer={footer !== undefined}>
       <header ref={barRef} className={bar} data-page-bar>
         <BarStart
           title={title}
@@ -94,12 +95,21 @@ function FrameLayout({
         )}
       </header>
       <BesidePage beside={beside}>
-        <div className={pageBody()}>
-          {heading !== undefined && <div className={opening}>{heading}</div>}
+        <FrameBody heading={heading} footer={footer}>
           {children}
-        </div>
+        </FrameBody>
       </BesidePage>
     </main>
+  );
+}
+
+function FrameBody({heading, footer, children}: Pick<PageFrameProps, 'heading' | 'footer' | 'children'>) {
+  return (
+    <div className={pageBody()}>
+      {heading !== undefined && <div className={opening}>{heading}</div>}
+      {children}
+      {footer}
+    </div>
   );
 }
 
@@ -377,7 +387,19 @@ function readAnchor(control: Element | null | undefined): HTMLElement {
   return control;
 }
 
-const frame = css({minWidth: 'none'});
+const frame = css({
+  minWidth: 'none',
+  '&[data-has-footer="true"]': {
+    minHeight: 'fullHeight',
+    display: 'flex',
+    flexDirection: 'column',
+    '& > .ty-page-body': {
+      flex: '1',
+      paddingBlockEnd: 'page',
+      '& > footer': {marginBlockStart: 'auto', flexShrink: '0'}
+    }
+  }
+});
 const besideRow = css({display: 'flex', alignItems: 'flex-start'});
 const besideColumn = css({flex: '1', minWidth: 'none'});
 const bar = css({

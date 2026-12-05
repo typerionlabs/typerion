@@ -150,6 +150,37 @@ const BAR_WALKS = SAVE_STATES.flatMap(state =>
  * Tests.
  */
 
+test('a footer uses the viewport remainder or follows long content with the same page-edge padding', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  for (const viewport of [
+    {width: 1440, height: 900},
+    {width: 1280, height: 720},
+    {width: 1024, height: 768},
+    {width: 390, height: 844}
+  ]) {
+    await page.viewport(viewport.width, viewport.height);
+    const screen = await render(
+      <PageFrame homeHref="/" title="Guide" footer={<footer>About</footer>}>
+        <p>Guide content</p>
+      </PageFrame>
+    );
+    const footer = screen.container.querySelector('footer')!;
+    expect(footer).not.toBeNull();
+    expect(footer.getBoundingClientRect().bottom).toBe(viewport.height - EDGE_PX);
+    expect(document.scrollingElement!.scrollHeight).toBe(document.scrollingElement!.clientHeight);
+    await screen.rerender(
+      <PageFrame homeHref="/" title="Guide" footer={<footer>About</footer>}>
+        <div style={{height: viewport.height, flexShrink: 0}}>Guide content</div>
+      </PageFrame>
+    );
+    const pageBox = screen.container.querySelector('main')!.getBoundingClientRect();
+    expect(footer.getBoundingClientRect().bottom).toBe(pageBox.bottom - EDGE_PX);
+    expect(document.scrollingElement!.scrollHeight).toBeGreaterThan(viewport.height);
+    await screen.unmount();
+  }
+});
+
 test('a page keeps its column centered on a wide window, with more room above it than on a phone', async () => {
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
