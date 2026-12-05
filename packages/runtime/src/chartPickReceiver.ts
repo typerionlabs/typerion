@@ -1,6 +1,5 @@
 import * as v from 'valibot';
 
-import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 import {checkIsControlValue, checkIsDrawableControl, controlDescriptorSchema} from '#/schemas/controls.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
@@ -13,20 +12,9 @@ export function createChartPickReceiver(
 ): (data: unknown, control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>) => void {
   const state = {
     control: undefined as Extract<ControlDescriptor, {readonly kind: 'chartPick'}> | undefined,
-    revision: 0,
-    windowStart: performance.now(),
-    messages: 0
+    revision: 0
   };
   return (data, control) => {
-    const now = performance.now();
-    if (now - state.windowStart >= 1000) {
-      state.windowStart = now;
-      state.messages = 0;
-    }
-    state.messages += 1;
-    if (state.messages > MAX_MESSAGES_PER_SECOND) {
-      return;
-    }
     const snapshot = readBindingSnapshot(control);
     const parsed = v.safeParse(
       source === 'recorded' ? recordedLegendPickMessageSchema : chartPickMessageSchema,

@@ -8,6 +8,7 @@ import * as v from 'valibot';
 import type {createChartPickReceiver} from '#/chartPickReceiver.ts';
 import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
+import {checkIsWithinFrameRate} from '#/lib/frameMessages.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
 import {chartRedrawSchema, checkHasChartRedrawMap} from '#/schemas/displays.ts';
@@ -207,13 +208,7 @@ export function listenForChartLimits(
     if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
       return;
     }
-    const now = performance.now();
-    if (now - state.windowStart >= 1000) {
-      state.windowStart = now;
-      state.messages = 0;
-    }
-    state.messages += 1;
-    if (state.messages > MAX_MESSAGES_PER_SECOND) {
+    if (!checkIsWithinFrameRate(state)) {
       return;
     }
     const parsed = v.safeParse(chartLimitsMessageSchema, event.data);
@@ -274,6 +269,8 @@ export function listenForChartPick(
 ): () => void {
   const state = {
     control: structuredClone(readControl()),
+    windowStart: performance.now(),
+    messages: 0,
     pending: 0,
     isReleased: false,
     receiver: undefined as ReturnType<typeof createChartPickReceiver> | undefined,
@@ -304,7 +301,7 @@ export function listenForChartPick(
     });
   };
   const receive = (event: MessageEvent): void => {
-    if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
+    if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin) || !checkIsWithinFrameRate(state)) {
       return;
     }
     const control = readControl();
