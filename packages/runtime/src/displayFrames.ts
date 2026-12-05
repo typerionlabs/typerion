@@ -226,7 +226,7 @@ export function listenForChartLimits(
       frame.contentWindow === source &&
       readFigure() === figure;
     const answer = async (): Promise<void> => {
-      const reply: {redraw?: ChartRedraw; error?: string} = await loadChartInteractions()
+      const reply: {redraw?: ChartRedraw; error?: string} = await import('#/chartInteractions.ts')
         .then(({computeChartRedrawReply}) =>
           readIsCurrent('figure')
             ? computeChartRedrawReply(figure, chartId, () => onLimits(chartId, limits))
@@ -296,7 +296,7 @@ export function listenForChartPick(
       return;
     }
     state.pending += 1;
-    state.loading ??= loadChartInteractions().then(({createChartPickReceiver}) =>
+    state.loading ??= import('#/chartInteractions.ts').then(({createChartPickReceiver}) =>
       createChartPickReceiver(source, onPick)
     );
     void state.loading.then(receiver => {
@@ -331,10 +331,6 @@ export function listenForChartPick(
 /*
  * Helpers.
  */
-
-function loadChartInteractions() {
-  return import('#/chartInteractions.ts');
-}
 
 function checkIsTrustedFrameEvent(
   event: MessageEvent,

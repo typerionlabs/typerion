@@ -142,6 +142,7 @@ export function DisplayFrame({
   renderFoot: (zoom: ChartZoom) => ReactNode;
 }) {
   const hasChangedInputs = checkShouldAwaitLive(display, recordedInputs);
+  const hasRecordedLegend = display.legendPick !== undefined;
   const {native, frameSizing} = useNativeReservation(display, sizing);
   const {
     frameDocument,
@@ -178,7 +179,7 @@ export function DisplayFrame({
     displayState,
     height,
     imageSrc,
-    hasRecordedLegend: display.legendPick !== undefined,
+    hasRecordedLegend,
     shouldAwaitLive: hasChangedInputs
   });
   const words = describeFigure(cellName, {
@@ -194,7 +195,7 @@ export function DisplayFrame({
     generation,
     isLoaded,
     picking,
-    hasRecordedLegend: display.legendPick !== undefined
+    hasRecordedLegend
   });
 
   if (shown.isFailureOnly && native === undefined) {
