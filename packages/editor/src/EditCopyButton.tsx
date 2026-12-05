@@ -2,7 +2,6 @@ import {Button, Icon, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
-import {rememberCopiedCellSizing} from '#/lib/frameHeights.ts';
 import {EDIT_COPY_LABEL} from '#/notebookWords.ts';
 import type {ReaderBuildRecord} from '#/schemas/readerBuild.ts';
 import type {EditorHost, LibraryCopyTarget} from '#/types/host.ts';
@@ -75,15 +74,11 @@ export function useNotebookCopy(
       const target = captureCopyTarget === undefined ? captureHostCopyTarget(host) : captureCopyTarget();
       const computeSandboxOrigin = host.sandboxOrigin;
       // Reading the notebook file loads its YAML and TOML parsers, which only a copy needs.
-      const {computeNotebookCopy} = await import('#/notebookCopy.ts');
+      const {computeNotebookCopy, rememberNotebookSizing} = await import('#/notebookCopy.ts');
       const notebook = computeNotebookCopy(text);
       const {id} = await target.store.create(notebook);
-      const cells = new Map(notebook.cells.map(cell => [cell.name, cell]));
-      for (const [name, result] of record?.cells ?? []) {
-        const cell = cells.get(name);
-        if (cell !== undefined && result.sizing !== undefined) {
-          rememberCopiedCellSizing(computeSandboxOrigin(id, target.store), cell, result.sizing);
-        }
+      if (record !== undefined) {
+        rememberNotebookSizing(notebook, record, computeSandboxOrigin(id, target.store));
       }
       target.navigateToCopy(id);
     } catch (error) {

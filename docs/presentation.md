@@ -19,6 +19,7 @@ including their breakpoints, rather than the fractional host column. The copied 
 to the live frame's own drawn height. Returning frames restore remembered heights before paint.
 Reservations precede visible drawing content in streamed HTML, so a response chunk cannot paint a
 loading control before its recorded box arrives.
+Copy-only layout storage and validation load with the editor or the copy action, not a public reader.
 
 ## Private browser presentation
 

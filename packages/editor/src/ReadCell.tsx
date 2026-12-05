@@ -80,7 +80,7 @@ export function ReadCell({
   const showsCode = parts.includes('code') || markedLine !== undefined;
   const showsOutput = checkCanShowOutput(cell, run, parts);
   const isShown = showsCode || showsOutput;
-  const view = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
+  const view = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading', undefined);
   const canStop = useIsLongRunning(run) && READING_LANGUAGES[cell.language].canStopReader === true;
   const shownProblems = listReaderProblems(problems);
 
@@ -188,14 +188,21 @@ function ReadOutput({
 }) {
   const {cell} = entry;
   const drawing = readFigure(run.display);
-  const figure = computeFigure(cell, run, runtime.sandboxOrigin, drawing, {
-    onQueryTable: runtime.onQueryTable,
-    onRedrawChart: runtime.onRedrawChart,
-    onPickRows: rowIds => runtime.onPickRows(cell.name, rowIds),
-    onMatchRows: match => runtime.onMatchRows(cell.name, match),
-    onControlChange: (controlId, value) => runtime.onControlChange(cell.name, controlId, value),
-    onLoadFigure: runtime.onLoadFigure
-  });
+  const figure = computeFigure(
+    cell,
+    run,
+    runtime.sandboxOrigin,
+    drawing,
+    {
+      onQueryTable: runtime.onQueryTable,
+      onRedrawChart: runtime.onRedrawChart,
+      onPickRows: rowIds => runtime.onPickRows(cell.name, rowIds),
+      onMatchRows: match => runtime.onMatchRows(cell.name, match),
+      onControlChange: (controlId, value) => runtime.onControlChange(cell.name, controlId, value),
+      onLoadFigure: runtime.onLoadFigure
+    },
+    undefined
+  );
   const layout = readLayout(cell.language);
   const cellControls =
     run.controls.length === 0 ? undefined : (
