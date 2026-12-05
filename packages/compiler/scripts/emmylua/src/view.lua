@@ -1,6 +1,7 @@
 ---@class TyperionChartOptions
 ---@field pick? 'x'|'y'|'xy'|'color'|'point'|'points'
 ---@field label? string
+---@field alt? string
 local ChartOptions = {}
 ---@class TyperionPick
 ---@field isPicked? boolean

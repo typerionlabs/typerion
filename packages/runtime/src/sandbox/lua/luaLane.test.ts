@@ -145,6 +145,28 @@ describe('Lua lane', () => {
     await received;
   });
 
+  test.each(['', ', pick="point"'])('uses chart alt as the accessible description%s', async pick => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'chart',
+        language: 'lua',
+        source: `require("typerion.view").chart({
+        description="Authored fallback", data={values={{x=1}}}, mark="point",
+        encoding={x={field="x",type="quantitative"}}
+      }, {alt="Observed values"${pick}}); return {}`
+      }
+    ]);
+    const chart = runtime.messages.findLast(
+      message => message.type === 'cell-finished' && message.name === 'chart'
+    );
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+    if (chart?.type !== 'cell-finished' || chart.display?.kind !== 'vega-lite') {
+      throw new Error('Expected a Vega-Lite figure.');
+    }
+    expect(JSON.parse(chart.display.specJson).description).toBe('Observed values');
+  });
+
   test('shows standalone Lua images from raster data, native bytes and SVG sources', async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 2;

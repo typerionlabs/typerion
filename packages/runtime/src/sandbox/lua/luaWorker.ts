@@ -122,8 +122,8 @@ function failedLuaRun(
 
 function createLuaHost({request, controls, table, result, fileCalls, fileOwner}: RunContext): HostCall {
   const chart = (data: Record<string, unknown>): unknown => {
-    result.display = computeChartDisplay(data.spec);
-    const options = data.options as Record<string, unknown>;
+    const {alt, ...options} = data.options as Record<string, unknown>;
+    result.display = computeLuaChart(data.spec, alt);
     if (options.pick === undefined || options.pick === null) {
       return null;
     }
@@ -185,6 +185,14 @@ function createLuaHost({request, controls, table, result, fileCalls, fileOwner}:
     }
     return encode(handlers[operation]!(data));
   };
+}
+
+function computeLuaChart(spec: unknown, alt: unknown): Extract<FigureValue, {kind: 'vega-lite'}> {
+  if (alt !== undefined && typeof alt !== 'string') {
+    throw new TypeError("chart's alt must be a string.");
+  }
+  const data = spec as Record<string, unknown>;
+  return computeChartDisplay(alt === undefined ? data : {...data, description: alt});
 }
 
 /** @sideEffect Rolls back pending Lua state while retaining committed module environments. */

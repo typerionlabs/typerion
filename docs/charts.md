@@ -15,6 +15,7 @@ The modes preserve the authored pick shapes:
 
 Lua's `require("typerion.view").chart(spec, {pick = "point"})` and `pick = "points"`
 use the same source-row picks. They return native pick values and rerun the cell after a selection.
+Lua's `alt` option replaces the spec's `description`, with or without a pick, as Python's does.
 
 Ranges and categories have matching reader controls. Category lists above 200 entries remain
 pickable on the chart instead of drawing every option as a pill. Point picks require inline
