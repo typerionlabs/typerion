@@ -150,7 +150,9 @@ const heading = css({
   fontFamily: 'heading',
   fontWeight: 'heading',
   fontSize: 'libraryIndex.heading',
-  lineHeight: 'libraryIndex.heading'
+  lineHeight: 'libraryIndex.heading',
+  narrowDown: {fontSize: 'libraryIndex.heading.narrow'},
+  textWrap: 'balance'
 });
 
 /*

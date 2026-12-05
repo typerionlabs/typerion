@@ -360,7 +360,12 @@ export default defineConfig({
           caption: {value: '{fontSizes.0.75}'},
           title: {DEFAULT: {value: '{fontSizes.1.5}'}, narrow: {value: '{fontSizes.1.2}'}},
           lede: {value: '{fontSizes.1}'},
-          libraryIndex: {heading: {value: '{fontSizes.1}'}},
+          libraryIndex: {
+            heading: {
+              DEFAULT: {value: '{fontSizes.prose.h2}'},
+              narrow: {value: '{fontSizes.prose.h2.narrow}'}
+            }
+          },
           dataGrid: {
             DEFAULT: {value: '{fontSizes.0.8}'},
             note: {value: '{fontSizes.0.85}'},
