@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "d39bce7641207a6306d33190212f962828455397680dc5f19ee430d182976144",
-  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
+  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
   "cells": [
     [
       "days",
@@ -499,11 +499,6 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 304,
-              "slope": 4.25
-            },
-            {
-              "fromWidth": 204,
               "height": 321,
               "slope": 0
             },

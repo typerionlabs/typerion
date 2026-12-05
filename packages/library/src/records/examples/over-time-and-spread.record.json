@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dc9132b4fde747fca054aed17d761322dd87c9a62776932215f980842257f676",
-  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
+  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
   "cells": [
     [
       "days",
@@ -656,21 +656,6 @@
               "slope": 0
             },
             {
-              "fromWidth": 228,
-              "height": 376,
-              "slope": -10
-            },
-            {
-              "fromWidth": 232,
-              "height": 314,
-              "slope": 10
-            },
-            {
-              "fromWidth": 236,
-              "height": 376,
-              "slope": 0
-            },
-            {
               "fromWidth": 516,
               "height": 376,
               "slope": -10
@@ -764,6 +749,11 @@
           "display": [
             {
               "fromWidth": 200,
+              "height": 314,
+              "slope": 10
+            },
+            {
+              "fromWidth": 204,
               "height": 376,
               "slope": 0
             },
@@ -1539,7 +1529,22 @@
             {
               "fromWidth": 204,
               "height": 143.406,
-              "slope": 0.66346
+              "slope": 0.66341
+            },
+            {
+              "fromWidth": 228,
+              "height": 159.328,
+              "slope": -10
+            },
+            {
+              "fromWidth": 232,
+              "height": 117.781,
+              "slope": 10
+            },
+            {
+              "fromWidth": 236,
+              "height": 164.641,
+              "slope": 0.66344
             },
             {
               "fromWidth": 436,
@@ -1676,12 +1681,12 @@
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 520,
               "height": 298,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 524,
               "height": 240,
               "slope": 0
             },

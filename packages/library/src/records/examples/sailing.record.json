@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "310e15086aa908ed864e0d34c69bb906375c15437fd318ccb8a8a0d5bb7725b9",
-  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
+  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
   "cells": [
     [
       "vectors",
@@ -491,7 +491,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "850450c0942e1682e8edbab3dff5dc7c5701f9ad29ce602240de0a634fdd1c31",
+          "hash": "8524d4c922a8b49bec814116dccf09a5e16ea1c8a298246d902f3d91d7c36b96",
           "description": "View of cell polar"
         }
       }

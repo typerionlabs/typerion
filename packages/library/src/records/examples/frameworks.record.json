@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dd0126277ef93006ce8eb0c2456851ddc7774f7df063950be83da7d5369f4163",
-  "frameCssHash": "ec50e6daac7d00b208371aba9a8634d64cc0466bd05241c2d5fca364a29d73c0",
+  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
   "cells": [
     [
       "level",
@@ -59,7 +59,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "33bd23f6816e36b0ca16b23f935cb7e885a21b1d23c74ba76b3566264c05dcca",
+          "hash": "1e1f7c84ed230e5589da7a0e833fe60a04ef9d2d1cc6f494223d0e373ab0a649",
           "description": "View of cell react"
         }
       }
