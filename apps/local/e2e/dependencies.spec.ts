@@ -101,9 +101,7 @@ test.describe('pending notebook tools', () => {
   }
 });
 
-test('lists imported notebooks and constants with where each comes from, and opens a library notebook', async ({
-  page
-}) => {
+test('lists imported notebooks and constants with their cell links and notebook titles', async ({page}) => {
   await routePackages(page);
   await openNotebookText(page, 'nodes.typerion.md', NOTEBOOK);
   await rewriteSource(
@@ -119,15 +117,14 @@ test('lists imported notebooks and constants with where each comes from, and ope
   const notebooks = readPanel(page).getByRole('list', {name: 'Notebooks and constants'});
   const row = (name: string) => notebooks.getByRole('listitem').filter({hasText: new RegExp(`^${name}`)});
 
-  await expect(row('examples/stars')).toContainText('From the library');
-  await expect(row('examples/stars')).toContainText(
-    'Notebook, The colors of stars · Used in forecast-client'
-  );
+  await expect(row('examples/stars')).toContainText('The colors of stars');
+  await expect(
+    row('examples/stars').getByRole('link', {name: 'forecast-client', exact: true})
+  ).toHaveAttribute('href', '#cell-forecast-client');
   await expect(row('examples/stars').getByRole('link', {name: 'Open examples/stars'})).toHaveAttribute(
     'href',
     '/examples/stars'
   );
-  await expect(row('constants/math')).toContainText('Comes with Typerion');
   await expect(row('constants/math').getByRole('link', {name: 'Open constants/math'})).toHaveAttribute(
     'href',
     '/constants/math'
