@@ -1177,6 +1177,14 @@ plotly = { version = "7.1.0", sha256 = "dbb7fa18afce40d0a8e80d1bf162eceb3faa0ce5
 import plotly.graph_objects as go
 `;
       await runAndWait(runtime, [
+        ...['figure.show()', 'display(figure)', 'from IPython.display import display\ndisplay(figure)'].map(
+          (ending, index) => ({
+            name: `ordinary-${index}`,
+            language: 'python' as const,
+            packages,
+            source: imports + `figure = go.Figure(go.Heatmap(z=[[1, 2], [3, 4]]))\n${ending}`
+          })
+        ),
         {
           name: 'defaults',
           language: 'python',
@@ -1335,6 +1343,7 @@ __all__ = ['initial']`
           source: imports + `chart(go.Figure(go.Pie(labels=['A'], values=[1])), label='Choice')`
         }
       ]);
+      expectOrdinaryPlotlyFigures(runtime);
       const figures = ['defaults', 'authored'].map(name => {
         const display = readFinished(runtime, name).display;
         if (display?.kind !== 'plotly') {
@@ -2330,6 +2339,13 @@ __all__ = ['observed']`
 /*
  * Helpers.
  */
+
+function expectOrdinaryPlotlyFigures(runtime: Runtime): void {
+  const expected = readFinished(runtime, 'defaults').display;
+  for (const name of ['ordinary-0', 'ordinary-1', 'ordinary-2']) {
+    expect(readFinished(runtime, name).display).toEqual(expected);
+  }
+}
 
 function readFinished(runtime: Runtime, cellName: string) {
   const result = runtime.messages.findLast(message => readCellResult(message)?.name === cellName);

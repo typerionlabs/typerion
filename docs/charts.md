@@ -240,6 +240,10 @@ are Python Plotly 7.1.0 and R Plotly 4.12.1, using hash-checked Plotly.js 4.1.1 
 The frame loads the smallest matching bundle when it first draws the figure, not with the reader's
 initial code. It does not enable JavaScript eval.
 
+Python installs a Plotly renderer that sends ordinary `figure.show()` calls through `chart(figure)`.
+The cell's `display(figure)` and `IPython.display.display(figure)` use that same chart path.
+These calls retain the supported path's figure JSON, theme, data backing and recording behavior.
+
 The native figure JSON is limited to 4,194,304 UTF-16 code units before parsing. Figures use the
 page's font and chart colors while keeping authored trace colors and axis labels. Ordinary wheel
 scrolling stays with the page. Hold Ctrl or ⌘ while scrolling, or use two fingers, to move a zoomable

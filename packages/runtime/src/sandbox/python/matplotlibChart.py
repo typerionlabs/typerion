@@ -71,6 +71,14 @@ def _prepare_plotly():
         raise RuntimeError('The runtime did not configure its chart palette.')
     import plotly.io as pio
     import plotly.graph_objects as go
+    from plotly.io._base_renderers import ExternalRenderer
+
+    class TyperionRenderer(ExternalRenderer):
+        def render(self, figure):
+            chart(go.Figure(figure))
+
+    pio.renderers['typerion'] = TyperionRenderer()
+    pio.renderers.default = 'typerion'
 
     colors = _chart_config['sequentialColors']
     last = len(colors) - 1
@@ -173,6 +181,9 @@ def display_matplotlib(*figures, **options):
             if options:
                 raise TypeError('Use chart(figure, …) for Matplotlib display options.')
             _queue_matplotlib(figure)
+        elif (sys.modules.get('plotly.basedatatypes') is not None
+              and isinstance(figure, sys.modules['plotly.basedatatypes'].BaseFigure)):
+            chart(figure)
         elif _original_ipython_display is not None:
             _original_ipython_display(figure, **options)
         else:
