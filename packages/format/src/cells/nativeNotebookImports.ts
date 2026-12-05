@@ -1,6 +1,6 @@
 import {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
 import {listLuaCellImports, listLuaImportedNames, listLuaNotebookImports} from '#/cells/luaCells.ts';
-import {readNativeNotebookSpecifier} from '#/cells/nodeSpecifier.ts';
+import {readNativeNotebookSpecifier} from '#/cells/nativeNotebookSpecifier.ts';
 
 /*
  * Types.

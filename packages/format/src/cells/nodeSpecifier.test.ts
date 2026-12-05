@@ -1,10 +1,7 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {
-  checkIsNodeSpecifier,
-  computeNativeNotebookPath,
-  readNativeNotebookSpecifier
-} from '#/cells/nodeSpecifier.ts';
+import {computeNativeNotebookPath, readNativeNotebookSpecifier} from '#/cells/nativeNotebookSpecifier.ts';
+import {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 
 /*
  * Tests.

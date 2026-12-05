@@ -222,12 +222,16 @@ const typeScriptCellSchema = v.strictObject({...codeCellMetadataSchema.entries, 
 /** SQL keeps its compiled import metadata and runs its query in DuckDB's lazy Worker. */
 const sqlCellSchema = v.strictObject({...typeScriptCellSchema.entries, language: v.literal('sql')});
 
-/** A Python cell runs from its source, in Pyodide. */
-const pythonCellSchema = v.strictObject({
+const nativeCellFields = {
   name: textSchema,
   restoreControls: v.optional(controlSnapshotsSchema),
+  source: v.string()
+};
+
+/** A Python cell runs from its source, in Pyodide. */
+const pythonCellSchema = v.strictObject({
+  ...nativeCellFields,
   language: v.literal('python'),
-  source: v.string(),
   packages: v.optional(createPythonPackageEnvironmentSchema(MAX_PACKAGES, MAX_TEXT_LENGTH))
 });
 
@@ -251,10 +255,8 @@ const luaPackagesSchema = v.pipe(
 );
 
 const luaCellSchema = v.strictObject({
-  name: textSchema,
-  restoreControls: v.optional(controlSnapshotsSchema),
+  ...nativeCellFields,
   language: v.literal('lua'),
-  source: v.string(),
   packages: v.optional(luaPackagesSchema)
 });
 
@@ -320,10 +322,8 @@ export const cranPinsSchema = v.pipe(
  * the packages cells use and what those need, which the run installs at their pins.
  */
 const rCellSchema = v.strictObject({
-  name: textSchema,
-  restoreControls: v.optional(controlSnapshotsSchema),
+  ...nativeCellFields,
   language: v.literal('r'),
-  source: v.string(),
   packages: v.optional(cranPinsSchema)
 });
 

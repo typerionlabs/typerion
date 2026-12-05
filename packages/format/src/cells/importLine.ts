@@ -18,7 +18,7 @@ import {
 } from '#/cells/luaCells.ts';
 import {listPythonNotebookImports, listRNotebookImports} from '#/cells/nativeNotebookImports.ts';
 import type {NativeNotebookImport} from '#/cells/nativeNotebookImports.ts';
-import {computeNativeNotebookPath} from '#/cells/nodeSpecifier.ts';
+import {computeNativeNotebookPath} from '#/cells/nativeNotebookSpecifier.ts';
 import {listPythonExports, readPythonExports} from '#/cells/pythonCells.ts';
 import {listRExports} from '#/cells/rCells.ts';
 import {

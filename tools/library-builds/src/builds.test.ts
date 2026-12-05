@@ -27,7 +27,7 @@ const NOTEBOOKS = LIBRARY_NODES.filter(node => node.kind === 'notebook');
 const SAMPLE = NOTEBOOKS[0]!;
 
 /** Updating this approval requires recapturing and proving the retained native drawings. */
-const APPROVED_NATIVE_FRAMES = '316a2f75c87a01a6f2bd353103b086de5eb150b684f45318bcfdb5c5ed547320';
+const APPROVED_NATIVE_FRAMES = '1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476';
 
 /*
  * Tests.

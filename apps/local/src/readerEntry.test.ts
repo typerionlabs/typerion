@@ -107,7 +107,9 @@ test(
             moduleId
           ) ||
           /\/packages\/ui\/src\/(?:ResizeHandle|deferredGlyphs|socialGlyphs)\.tsx$/.test(moduleId) ||
-          moduleId.endsWith('/packages/ui/src/overlayFocus.ts') ||
+          /\/packages\/(?:format\/src\/cells\/nativeNotebookSpecifier|ui\/src\/overlayFocus)\.ts$/.test(
+            moduleId
+          ) ||
           /\/@tanstack\/hotkeys\/dist\/(?:format|display-labels)\.js$/.test(moduleId) ||
           moduleId.endsWith('/packages/editor/src/runCellImports.ts') ||
           /\/packages\/editor\/src\/(?:readerProgram|importSpellings)\.ts$/.test(moduleId) ||

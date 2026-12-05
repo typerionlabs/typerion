@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2fc1b35a64e38163328f2168611de568e2ade029b812927b49b8681b76291c52",
-  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
+  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
   "cells": [
     [
       "catalog",
@@ -492,7 +492,7 @@
               }
             ],
             "appearances": {
-              "light": "0960098a6596cea09fc02fb4b49bcf866be344a091dd90932baad80321234b9c",
+              "light": "7a55190766d0ae6565dea466503b1d285b9e150ca37aec8fc08ff0d583611646",
               "dark": "e1ba45b7a116b3916b84246bcddc5025295ebf23c56c5525259eff81febfb3f5",
               "more-light": "0960098a6596cea09fc02fb4b49bcf866be344a091dd90932baad80321234b9c",
               "more-dark": "e1ba45b7a116b3916b84246bcddc5025295ebf23c56c5525259eff81febfb3f5",

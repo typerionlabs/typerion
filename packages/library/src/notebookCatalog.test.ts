@@ -84,7 +84,7 @@ describe('library notebooks', () => {
   });
 
   it('keeps every workspace clear of the names a Python or R import reserves', () => {
-    expect(LIBRARY_NODES.filter(node => RESERVED_WORKSPACES.has(node.workspace))).toEqual([]);
+    expect(LIBRARY_NODES.filter(node => Object.hasOwn(RESERVED_WORKSPACES, node.workspace))).toEqual([]);
   });
 
   it('resolves each listed node, and lists every constants set', async () => {

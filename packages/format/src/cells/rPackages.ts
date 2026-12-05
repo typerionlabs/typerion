@@ -1,5 +1,5 @@
 import {blankRStringsAndComments} from '#/cells/cellImports.ts';
-import {readNativeNotebookSpecifier} from '#/cells/nodeSpecifier.ts';
+import {readNativeNotebookSpecifier} from '#/cells/nativeNotebookSpecifier.ts';
 import {CRAN_PACKAGE_NAME_PATTERN} from '#/cranPackages.ts';
 
 /*

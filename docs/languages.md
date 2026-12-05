@@ -81,6 +81,9 @@ asynchronous; pure source writers and Python/R imported-name readers remain sync
 Complete import scans before admitting a captured graph or starting a tracked native body.
 Recheck run ownership after awaiting failure diagnostics. Editor add and rename compare their
 source snapshots after scanning and discard stale or canceled changes.
+Native dotted-path conversion lives in `format/native-notebook-specifier`, separate from the
+reader's small `format/node-specifier` address validator. Keep native import helpers out of the
+reader's first load.
 Ordinary rows, numbers, strings and tables need no value helper.
 An array of records with the same keys is a table without a helper.
 Lua strings share as `string`, and general `number` and `integer` types share as `number`, like Python's
