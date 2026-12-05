@@ -1997,6 +1997,52 @@ describe('buildNotebook across builds', () => {
     expect(online.problems).toEqual([]);
   });
 
+  it.each([403, 503])(
+    'keeps a resolved runtime import runnable when its declarations answer %s',
+    async status => {
+      const requests: string[] = [];
+      const isOnline = {value: false};
+      const responses = createFakeFetch(
+        {
+          'HEAD https://esm.sh/lib?target=es2022': {
+            headers: {
+              'x-esm-path': '/lib@1.0.0/es2022/lib.mjs',
+              'x-typescript-types': 'https://esm.sh/lib@1.0.0/index.d.ts'
+            }
+          },
+          'HEAD https://esm.sh/lib@1.0.0?target=es2022': {
+            headers: {
+              'x-esm-path': '/lib@1.0.0/es2022/lib.mjs',
+              'x-typescript-types': 'https://esm.sh/lib@1.0.0/index.d.ts'
+            }
+          },
+          'GET https://esm.sh/lib@1.0.0/index.d.ts': {text: 'export declare function read(): number[];'}
+        },
+        requests
+      );
+      const tools = await loadCompileTools({
+        fetch: (async (input: Request) =>
+          !isOnline.value && input.method === 'GET'
+            ? new Response(undefined, {status})
+            : responses(input)) as typeof fetch
+      });
+      const notebook = readNotebook(
+        "import {read} from 'lib';\nexport const values = read().map(value => value + 1);"
+      );
+      const offline = await buildNotebook(tools, notebook, resolveNode);
+      expect(offline.problems.map(({severity, code}) => ({severity, code}))).toEqual([
+        {severity: 'warning', code: 'package-unreachable'}
+      ]);
+      expect(offline.packageFailures).toEqual([]);
+      expect(offline.built?.moduleUrlByPackage.get('lib')).toBe('https://esm.sh/lib@1.0.0?target=es2022');
+      expect(offline.built?.javascriptByCell.get('cell-1')).toContain('read');
+      isOnline.value = true;
+      const online = await buildNotebook(tools, notebook, resolveNode);
+      expect(online.problems).toEqual([]);
+      expect(requests).toContain('GET https://esm.sh/lib@1.0.0/index.d.ts');
+    }
+  );
+
   it('types a package too large to read as `any` with a warning, never an error', async () => {
     const tools = await loadCompileTools({
       fetch: createFakeFetch({

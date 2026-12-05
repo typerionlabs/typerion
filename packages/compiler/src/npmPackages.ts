@@ -101,21 +101,19 @@ export function computePackageWarnings(
     ): readonly ({
       readonly specifier: string;
     } & Pick<SourceProblem, 'code' | 'message' | 'severity'>)[] => {
+      const resolved = packages.get(specifier);
       if (unreachable.has(specifier)) {
+        const reason = resolved?.typesFailure ?? acquisition.getFailures().get(specifier)!;
+        const severity = resolved === undefined ? 'error' : 'warning';
         return [
           {
             specifier,
             code: 'package-unreachable',
-            message: describeAcquisitionFailure(
-              specifier,
-              acquisition.getFailures().get(specifier)!,
-              acquisition
-            ),
-            severity: 'error' as const
+            message: describeAcquisitionFailure(specifier, reason, acquisition),
+            severity
           }
         ];
       }
-      const resolved = packages.get(specifier);
       const warning = resolved === undefined ? undefined : describeTypesWarning(resolved);
       return warning === undefined ? [] : [{specifier, ...warning, severity: 'warning' as const}];
     }
