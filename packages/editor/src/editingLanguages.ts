@@ -1,6 +1,6 @@
 import type * as precompiledTypeScriptGrammar from '@shikijs/langs-precompiled/typescript';
 import type * as typeScriptGrammar from '@shikijs/langs/typescript';
-import {LANGUAGES} from '@typerionlabs/format/languages';
+import {FILE_LANGUAGES} from '@typerionlabs/format/file-languages';
 
 import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import type {SymbolActions} from '#/languageFeatures.ts';
@@ -44,7 +44,7 @@ type EditingLanguage = {
 /** Shared by the stand-in and live editor so loading keeps the same instruction. */
 const CODE_PROMPT = 'Type code, then press Run.';
 
-const JAVASCRIPT_FENCES = [...LANGUAGES.ts.fenceTags, 'js', 'javascript'];
+const JAVASCRIPT_FENCES = [...FILE_LANGUAGES.ts.fenceTags, 'js', 'javascript'];
 
 /** Grammar identifiers keep CodeMirror behind the editor's existing on-demand boundary. */
 export const EDITING_LANGUAGES = {
@@ -73,7 +73,7 @@ export const EDITING_LANGUAGES = {
     firstExample: 'python-slider',
     canAddView: undefined,
     grammar: 'python',
-    documentation: {grammar: 'python', fenceTags: LANGUAGES.py.fenceTags},
+    documentation: {grammar: 'python', fenceTags: FILE_LANGUAGES.py.fenceTags},
     completion: 'python',
     actions: 'symbols',
     starter: 'imports',
@@ -83,7 +83,7 @@ export const EDITING_LANGUAGES = {
     shouldWrap: false,
     highlight: {
       name: 'python',
-      fenceTags: LANGUAGES.py.fenceTags,
+      fenceTags: FILE_LANGUAGES.py.fenceTags,
       load: () => import('@shikijs/langs/python'),
       loadPrecompiled: undefined
     }
@@ -93,7 +93,7 @@ export const EDITING_LANGUAGES = {
     firstExample: 'r-slider',
     canAddView: undefined,
     grammar: 'r',
-    documentation: {grammar: 'r', fenceTags: LANGUAGES.r.fenceTags},
+    documentation: {grammar: 'r', fenceTags: FILE_LANGUAGES.r.fenceTags},
     completion: 'r',
     actions: 'definition',
     starter: undefined,
@@ -103,7 +103,7 @@ export const EDITING_LANGUAGES = {
     shouldWrap: false,
     highlight: {
       name: 'r',
-      fenceTags: LANGUAGES.r.fenceTags,
+      fenceTags: FILE_LANGUAGES.r.fenceTags,
       load: () => import('@shikijs/langs/r'),
       loadPrecompiled: () => import('@shikijs/langs-precompiled/r')
     }
@@ -123,7 +123,7 @@ export const EDITING_LANGUAGES = {
     shouldWrap: false,
     highlight: {
       name: 'sql',
-      fenceTags: LANGUAGES.sql.fenceTags,
+      fenceTags: FILE_LANGUAGES.sql.fenceTags,
       load: () => import('@shikijs/langs/sql'),
       loadPrecompiled: () => import('@shikijs/langs-precompiled/sql')
     }
@@ -163,7 +163,7 @@ export const EDITING_LANGUAGES = {
     shouldWrap: false,
     highlight: {
       name: 'csv',
-      fenceTags: LANGUAGES.data.fenceTags,
+      fenceTags: FILE_LANGUAGES.data.fenceTags,
       load: () => import('@shikijs/langs/csv'),
       loadPrecompiled: () => import('@shikijs/langs-precompiled/csv')
     }

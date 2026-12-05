@@ -68,6 +68,8 @@ export default defineConfig({
         'dependencies.spec.ts',
         'executionAnnouncements.spec.ts',
         'epicycles.spec.ts',
+        'sidebarPeek.spec.ts',
+        'sidebarResize.spec.ts',
         'heroGeometry.spec.ts'
       ],
       use: {...devices['Desktop Firefox']}
@@ -92,6 +94,8 @@ export default defineConfig({
         'dependencies.spec.ts',
         'editorPlace.spec.ts',
         'testAssets.spec.ts',
+        'sidebarPeek.spec.ts',
+        'sidebarResize.spec.ts',
         // Without scroll anchoring, a linked definition's cell stays put only as the page holds it.
         'linkedDefinition.spec.ts'
       ],
@@ -103,6 +107,7 @@ export default defineConfig({
       name: 'phone',
       testIgnore: [
         'servers.spec.ts',
+        'sidebarPeek.spec.ts',
         'libraryServer.spec.ts',
         // Catalog results, keyboard chart marks and network recovery do not depend on a viewport.
         'libraryNotebooks.spec.ts',

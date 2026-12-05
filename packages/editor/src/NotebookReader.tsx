@@ -1,4 +1,4 @@
-import {CELL_LANGUAGE_BY_RUNTIME, isTextCell, LANGUAGES} from '@typerionlabs/format/languages';
+import {isTextCell} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
@@ -14,7 +14,7 @@ import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
-import {READING_LANGUAGES} from '#/readerLanguages.ts';
+import {READING_LANGUAGES, READING_RUNTIME_LANGUAGES} from '#/readerLanguages.ts';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {openReaderRecording} from '#/readerRecording.ts';
 import {createRecordedFigureLoader} from '#/recordedFigures.ts';
@@ -513,11 +513,11 @@ function checkHasDeferredEngine(source: NotebookReaderSource): boolean {
   return (
     source.page.cells.some(cell => READING_LANGUAGES[cell.language].shouldDeferRecordedEngine === true) ||
     source.program.imports?.notebooks.some(notebook =>
-      notebook.cells.some(
-        cell =>
-          READING_LANGUAGES[CELL_LANGUAGE_BY_RUNTIME[cell.language ?? LANGUAGES.ts.runtimeName]]
-            .shouldDeferRecordedEngine === true
-      )
+      notebook.cells.some(cell => {
+        const language =
+          cell.language === undefined ? READING_LANGUAGES.ts : READING_RUNTIME_LANGUAGES[cell.language];
+        return language.shouldDeferRecordedEngine === true;
+      })
     ) === true
   );
 }

@@ -1,8 +1,9 @@
 import type {Cell} from '@typerionlabs/format';
 import {listNativeImportedNames} from '@typerionlabs/format/cells';
+import {CELL_LANGUAGE_BY_RUNTIME} from '@typerionlabs/format/file-languages';
 import {
-  CELL_LANGUAGE_BY_RUNTIME,
   LANGUAGES,
+  LANGUAGE_NAMES,
   type WorkerLanguage,
   isCompiledCell,
   isWorkerCell
@@ -168,7 +169,7 @@ export function describeCodeImports(
         span,
         severity: 'error',
         code: CODE_IMPORT_CODES[source],
-        message: `\`${name}\` in ${specifier} is TypeScript code, such as a function or a class, and only data crosses between ${LANGUAGES[CELL_LANGUAGE_BY_RUNTIME[language]].name} and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.`
+        message: `\`${name}\` in ${specifier} is TypeScript code, such as a function or a class, and only data crosses between ${LANGUAGE_NAMES[CELL_LANGUAGE_BY_RUNTIME[language]].name} and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.`
       };
     });
   return {problems, diagnostics: diagnostics.filter(diagnostic => diagnostic.fileName !== probes.path)};

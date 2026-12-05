@@ -689,7 +689,6 @@ export const semanticTokens = defineSemanticTokens({
       block: {DEFAULT: {value: '{spacing.1.6}'}, sm: {value: '{spacing.1.2}'}}
     },
     underlineOffset: {value: '{spacing.em15}'},
-    peekSlide: {value: '{spacing.1}'},
     // The room either side of a code gutter's line numbers.
     gutter: {start: {value: '{spacing.px5}'}, end: {value: '{spacing.px3}'}},
     tooltip: {

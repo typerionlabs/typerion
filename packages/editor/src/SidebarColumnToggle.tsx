@@ -19,8 +19,9 @@ export function SidebarColumnToggle() {
       <span className={outsideEarlyDrawer}>
         <ScriptIconButton
           glyph={sidebarHideGlyph}
-          label={SIDEBAR_CHROME.closeLabel}
+          label={trigger.isExpanded ? SIDEBAR_CHROME.closeLabel : SIDEBAR_CHROME.openLabel}
           shortcut={SIDEBAR_HOTKEY}
+          isTooltipDisabled={!trigger.isExpanded}
           variant="quiet"
           {...trigger.buttonProps}
         />

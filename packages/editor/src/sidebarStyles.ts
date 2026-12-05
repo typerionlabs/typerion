@@ -31,7 +31,6 @@ const brandRow = css({
   borderBlockEndStyle: 'solid',
   borderBlockEndColor: 'transparent',
   gap: 'sidebar.gap',
-  ':root[data-sidebar-ready][data-sidebar="closed"] &': {sidebar: {display: 'none'}},
   '& button': {
     color: 'text.muted',
     _nativeHover: {color: 'text'},
@@ -44,7 +43,8 @@ const pageToggle = css({
   display: 'inline-flex',
   flex: 'none',
   marginInlineStart: '-pageBar.inline',
-  _sidebarOpen: {sidebar: {display: 'none'}}
+  _sidebarOpen: {sidebar: {display: 'none'}},
+  ':root[data-sidebar-peek] &': {sidebar: {visibility: 'hidden'}}
 });
 const brandLink = css({
   display: 'flex',
