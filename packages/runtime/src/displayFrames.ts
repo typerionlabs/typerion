@@ -9,7 +9,6 @@ import type {createChartPickReceiver} from '#/chartPickReceiver.ts';
 import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
 import type {ChartPickPart} from '#/schemas/chartPicks.ts';
-import {checkIsDrawableControl, controlDescriptorSchema} from '#/schemas/controls.ts';
 import type {ControlDescriptor} from '#/schemas/controls.ts';
 import {chartRedrawSchema, checkHasChartRedrawMap} from '#/schemas/displays.ts';
 import type {ChartLimits, ChartRedraw, DisplayFailure, FigureValue} from '#/schemas/displays.ts';
@@ -274,34 +273,11 @@ export function listenForChartPick(
   source: 'live' | 'recorded' = 'live'
 ): () => void {
   const state = {
-    control: snapshotOptionalControl(readControl()),
-    windowStart: performance.now(),
-    messages: 0,
+    control: structuredClone(readControl()),
     pending: 0,
     isReleased: false,
     receiver: undefined as ReturnType<typeof createChartPickReceiver> | undefined,
     loading: undefined as Promise<void> | undefined
-  };
-  /** @sideEffect Advances the listener's per-second message count. */
-  const checkIsWithinRate = (): boolean => {
-    const now = performance.now();
-    if (now - state.windowStart >= 1000) {
-      state.windowStart = now;
-      state.messages = 0;
-    }
-    state.messages += 1;
-    return state.messages <= MAX_MESSAGES_PER_SECOND;
-  };
-  /** @sideEffect Replaces the membership snapshot when a new binding arrives. */
-  const readBindingSnapshot = (
-    control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>
-  ): Extract<ControlDescriptor, {readonly kind: 'chartPick'}> => {
-    if (state.control !== undefined && state.control.bindingId === control.bindingId) {
-      return state.control;
-    }
-    const snapshot = snapshotControl(control);
-    state.control = snapshot;
-    return snapshot;
   };
   const receivePick = (
     data: unknown,
@@ -331,9 +307,6 @@ export function listenForChartPick(
     if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
       return;
     }
-    if (!checkIsWithinRate()) {
-      return;
-    }
     const control = readControl();
     if (control === undefined) {
       return;
@@ -342,7 +315,10 @@ export function listenForChartPick(
     if (!checkIsPickMessage(data, control, source) || !admitPickMessage(data)) {
       return;
     }
-    receivePick(data, readBindingSnapshot(control));
+    const snapshot =
+      state.control?.bindingId === control.bindingId ? state.control : structuredClone(control);
+    state.control = snapshot;
+    receivePick(data, snapshot);
   };
   window.addEventListener('message', receive);
   return () => {
@@ -392,15 +368,6 @@ function checkIsTrustedFrameEvent(
   return event.isTrusted && event.origin === sandboxOrigin && event.source === frame.contentWindow;
 }
 
-function snapshotOptionalControl(
-  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}> | undefined
-): Extract<ControlDescriptor, {readonly kind: 'chartPick'}> | undefined {
-  if (control === undefined) {
-    return undefined;
-  }
-  return snapshotControl(control);
-}
-
 /** Rejects unrelated traffic before loading selection validation. */
 function checkIsPickMessage(
   data: unknown,
@@ -418,14 +385,4 @@ function checkIsPickMessage(
 
 function checkHasPickHeader(data: unknown): data is Record<string, unknown> {
   return typeof data === 'object' && data !== null && 'channel' in data && 'type' in data;
-}
-
-function snapshotControl(
-  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>
-): Extract<ControlDescriptor, {readonly kind: 'chartPick'}> {
-  const parsed = v.safeParse(controlDescriptorSchema, control, {abortEarly: true});
-  if (!parsed.success || parsed.output.kind !== 'chartPick' || !checkIsDrawableControl(parsed.output)) {
-    throw new Error('Invalid chart pick control for display frame.');
-  }
-  return parsed.output;
 }
