@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "1a84c87a9f3e1afde8072401b393c2c72b21dffdb0e967edc3a49fb2cbadf298",
-  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
+  "notebookHash": "1390edcd72e9d505f040f7c0e2d30fab3d09e12a82cf1ed9110ebaad9201d18a",
+  "frameCssHash": "b0a9eb3d684ea9b48d500a06e1dcac58d7becd7679d8aa777aa4e428b86eb202",
   "cells": [
     [
       "days",
@@ -663,7 +663,7 @@
           },
           {
             "name": "warmest",
-            "preview": "{rain: 0, day: \"2025-07-16\", high: 33.2, kind: \"clear\"}",
+            "preview": "{day: \"2025-07-16\", rain: 0, high: 33.2, kind: \"clear\"}",
             "isExpandable": true
           }
         ],
@@ -990,7 +990,33 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "f7e1932700ebdae78331b93c1be1f98cd20579feda09e93eff03ab32130550fa",
+          "hash": "0d2fb931d894e50c099a824d18754ac242553200352ac47ab5178004cba74d19",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
+            ],
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Vega-Lite",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ]
+          },
           "native": {
             "version": 1,
             "envelope": {
@@ -1095,29 +1121,32 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "fc2237fa83fe714a9bf26a59b2edc332b427d840ecc48feb262c93febd876bc3",
-          "native": {
-            "version": 1,
-            "layout": "fixed",
-            "envelope": {
-              "padding": 12,
-              "align": "center",
-              "width": "intrinsic-cap",
-              "height": "aspect-ceil",
-              "intrinsicWidth": 672,
-              "intrinsicHeight": 249.59999084472656
-            },
-            "fonts": [
-              {
-                "family": "Typerion Sans",
-                "weight": "400",
-                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
-              }
+          "hash": "e56d5f2e958020290c924bcbdeefc71f0ca8bd106ef86047d3d2a52c4b19011a",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
             ],
-            "eligibility": {
-              "isEligible": false,
-              "reason": "unverified-execution"
-            }
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Matplotlib",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ]
           }
         }
       }
@@ -1247,7 +1276,27 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "c7b5ebbde2d3b1a3d4e895f2c8c89c06a9621da4aea1493f900ef3172c751cc8",
+          "hash": "f9db1a8d8d34955938cb187ad527b7db761da76b5327cfee1f12e9fa091f203e",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
+            ],
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Plotly",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ]
+          },
           "image": {
             "hash": "35a93b476739fad9a9ce12e753640b9b386db56a331ad19cd7f76b26f00d9ccc",
             "description": "Seattle's rain against its high, each day of 2025 by kind. scatter chart of Rain (mm) by High (°C)"
@@ -1321,29 +1370,32 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "ed21abf12c5929995d7fb536c9cb2f4237f3babea8b47ca13211959852c98d3a",
-          "native": {
-            "version": 1,
-            "layout": "fixed",
-            "envelope": {
-              "padding": 12,
-              "align": "center",
-              "width": "intrinsic-cap",
-              "height": "aspect-ceil",
-              "intrinsicWidth": 672,
-              "intrinsicHeight": 249.3333282470703
-            },
-            "fonts": [
-              {
-                "family": "Typerion Sans",
-                "weight": "400",
-                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
-              }
+          "hash": "85605b43a00c65eba1f3b1d63bea8ef585c39bb7cfc149fe2a88525648c3cefa",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
             ],
-            "eligibility": {
-              "isEligible": false,
-              "reason": "unverified-execution"
-            }
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, ggplot2",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4C78A8",
+                  "#F58518",
+                  "#E45756",
+                  "#72B7B2"
+                ]
+              }
+            ]
           }
         }
       }
