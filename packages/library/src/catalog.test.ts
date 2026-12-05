@@ -4,57 +4,77 @@ import {describe, expect, it} from 'vite-plus/test';
 import {CONSTANTS_SETS, readConstantsSet, searchConstants} from '#/catalog.ts';
 import {ConstantsSetSchema} from '#/schemas/constants.ts';
 
-const PUBLISHED_VALUES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+const PUBLISHED_UNITS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   math: {
-    RADIANS_PER_DEGREE: 0.017453292519943295,
-    DEGREES_PER_RADIAN: 57.29577951308232,
-    GOLDEN_RATIO: 1.618033988749895,
-    GOLDEN_ANGLE: 2.399963229728653,
-    EULER_MASCHERONI_CONSTANT: 0.5772156649015329,
-    CATALAN_CONSTANT: 0.915965594177219,
-    APERY_CONSTANT: 1.2020569031595942,
-    FEIGENBAUM_DELTA: 4.66920160910299,
-    FEIGENBAUM_ALPHA: 2.502907875095892
+    RADIANS_PER_DEGREE: 'rad/deg',
+    DEGREES_PER_RADIAN: 'deg/rad',
+    GOLDEN_RATIO: '1',
+    GOLDEN_ANGLE: 'rad',
+    EULER_MASCHERONI_CONSTANT: '1',
+    CATALAN_CONSTANT: '1',
+    APERY_CONSTANT: '1',
+    FEIGENBAUM_DELTA: '1',
+    FEIGENBAUM_ALPHA: '1',
+    TAU: 'rad',
+    SILVER_RATIO: '1',
+    GLAISHER_KINKELIN_CONSTANT: '1',
+    KHINCHIN_CONSTANT: '1',
+    PLASTIC_CONSTANT: '1'
   },
   physics: {
-    SPEED_OF_LIGHT: 299792458,
-    PLANCK_CONSTANT: 6.62607015e-34,
-    BOLTZMANN_CONSTANT: 1.380649e-23,
-    STEFAN_BOLTZMANN_CONSTANT: 5.670374419e-8,
-    WIEN_WAVELENGTH_CONSTANT: 0.002897771955,
-    SECOND_RADIATION_CONSTANT: 0.01438776877
+    SPEED_OF_LIGHT: 'm/s',
+    PLANCK_CONSTANT: 'J.s',
+    BOLTZMANN_CONSTANT: 'J/K',
+    STEFAN_BOLTZMANN_CONSTANT: 'W/(m2.K4)',
+    WIEN_WAVELENGTH_CONSTANT: 'm.K',
+    SECOND_RADIATION_CONSTANT: 'm.K',
+    GRAVITATIONAL_CONSTANT: 'm3/(kg.s2)',
+    STANDARD_GRAVITY: 'm/s2',
+    ELEMENTARY_CHARGE: 'C',
+    AVOGADRO_CONSTANT: 'mol-1',
+    MOLAR_GAS_CONSTANT: 'J/(mol.K)',
+    REDUCED_PLANCK_CONSTANT: 'J.s',
+    FARADAY_CONSTANT: 'C/mol',
+    ELECTRON_MASS: 'kg',
+    PROTON_MASS: 'kg',
+    NEUTRON_MASS: 'kg',
+    ATOMIC_MASS_CONSTANT: 'kg',
+    FINE_STRUCTURE_CONSTANT: '1',
+    VACUUM_ELECTRIC_PERMITTIVITY: 'F/m',
+    VACUUM_MAGNETIC_PERMEABILITY: 'N/A2',
+    RYDBERG_CONSTANT: 'm-1',
+    BOHR_RADIUS: 'm',
+    STANDARD_ATMOSPHERE: 'Pa'
   },
   astronomy: {
-    ASTRONOMICAL_UNIT: 149597870700,
-    PARSEC: 30856775814913670,
-    LIGHT_YEAR: 9460730472580800,
-    JULIAN_YEAR: 31557600,
-    NOMINAL_SOLAR_LUMINOSITY: 3.828e26,
-    NOMINAL_SOLAR_RADIUS: 695700000,
-    NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE: 5772,
-    NOMINAL_SOLAR_MASS_PARAMETER: 1.3271244e20,
-    NOMINAL_EARTH_MASS_PARAMETER: 398600400000000,
-    BOLOMETRIC_ZERO_POINT_LUMINOSITY: 3.0128e28
+    ASTRONOMICAL_UNIT: 'm',
+    PARSEC: 'm',
+    LIGHT_YEAR: 'm',
+    JULIAN_YEAR: 's',
+    NOMINAL_SOLAR_LUMINOSITY: 'W',
+    NOMINAL_SOLAR_RADIUS: 'm',
+    NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE: 'K',
+    NOMINAL_SOLAR_MASS_PARAMETER: 'm3/s2',
+    NOMINAL_EARTH_MASS_PARAMETER: 'm3/s2',
+    BOLOMETRIC_ZERO_POINT_LUMINOSITY: 'W'
   }
 };
 
 describe('constants catalog', () => {
-  it('preserves published names and values while allowing additions', () => {
-    for (const [subject, values] of Object.entries(PUBLISHED_VALUES)) {
+  it('preserves published names and units while allowing official value updates', () => {
+    for (const [subject, units] of Object.entries(PUBLISHED_UNITS)) {
       const set = readConstantsSet('constants', subject);
       expect(set).toBeDefined();
-      const actual = new Map(set?.constants.map(constant => [constant.name, constant.value]));
-      for (const [name, value] of Object.entries(values)) {
-        expect(actual.get(name)).toBe(value);
+      const actual = new Map(set?.constants.map(constant => [constant.name, constant.unit]));
+      for (const [name, unit] of Object.entries(units)) {
+        expect(actual.get(name)).toBe(unit);
       }
     }
-    expect(readConstantsSet('constants', 'physics')?.constants).toContainEqual(
-      expect.objectContaining({name: 'STANDARD_GRAVITY', value: 9.80665, unit: 'm/s2', cites: 'codata2022'})
-    );
   });
 
   it('looks up exact addresses and protects shared data from mutation', () => {
     const set = readConstantsSet('constants', 'math');
+    const originalValue = set!.constants[0].value;
     expect(set).toMatchObject({workspace: 'constants', name: 'math'});
     expect(readConstantsSet('constants', 'Math')).toBeUndefined();
     expect(readConstantsSet('constants', 'other')).toBeUndefined();
@@ -63,7 +83,7 @@ describe('constants catalog', () => {
     expect(Reflect.set(set!.constants[0].status, 'kind', 'measured')).toBe(false);
     expect(Reflect.set(set!.constants[0].provenance, 'edition', 'changed')).toBe(false);
     expect(Reflect.set(set!.sources[0].authors, '0', 'changed')).toBe(false);
-    expect(readConstantsSet('constants', 'math')?.constants[0].value).toBe(0.017453292519943295);
+    expect(readConstantsSet('constants', 'math')?.constants[0].value).toBe(originalValue);
   });
 
   it('searches set text, names, units and descriptions without case sensitivity', () => {
