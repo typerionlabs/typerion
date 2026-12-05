@@ -44,7 +44,7 @@ const KEPT_EDITED_TIME = 'edited 22 hours ago';
  * Tests.
  */
 
-test('a browser notebook paints its known edit time with the title before hydration', async ({
+test('a browser notebook paints its save status only as a whole on reload and switching', async ({
   page
 }, testInfo) => {
   await page.clock.setFixedTime(new Date(Date.now() - EDIT_AGE_MS));
@@ -118,7 +118,7 @@ function sampleStatus(): void {
     }
     const title = document.querySelector('[data-page-bar] [data-draft-title]');
     const time = document.querySelector('[data-page-bar] [data-save-time="shown"]');
-    const words = document.querySelector('[data-page-bar] [data-save-state]')?.firstElementChild;
+    const words = document.querySelector('[data-page-bar] [data-save-label]');
     state.frames = [
       ...state.frames,
       {
@@ -194,9 +194,8 @@ async function captureReload(page: Page, testInfo: TestInfo, cache: 'cold' | 'wa
     await page.screenshot({path: testInfo.outputPath(`status-${cache}-pending.png`)});
     const accessible = await page.locator('[data-page-bar]').ariaSnapshot();
     if (cache === 'cold') {
-      expect(accessible).not.toMatch(/Saved|Saving/);
+      expect(accessible).not.toMatch(/Saved|Saving|edited/);
     }
-    expect(accessible).toContain('edited');
     gate.resolve();
     await waitForHydration(page);
     await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
@@ -215,12 +214,12 @@ function expectStatusFrames(readings: readonly StatusReading[]): void {
     const known = reading.frames.filter(frame => TITLES.includes(frame.title as (typeof TITLES)[number]));
     expect(known.length, reading.cache).toBeGreaterThan(0);
     expect(
-      known.filter(frame => !frame.time.includes('edited')),
+      known.filter(frame => (frame.words === '') !== (frame.time === '')),
       reading.cache
     ).toEqual([]);
     if (reading.cache !== 'switch-1') {
       expect(
-        known.filter(frame => !frame.time.includes(KEPT_EDITED_TIME)),
+        known.filter(frame => frame.time !== '' && !frame.time.includes(KEPT_EDITED_TIME)),
         reading.cache
       ).toEqual([]);
     }

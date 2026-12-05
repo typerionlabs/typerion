@@ -11,6 +11,7 @@ import {historyGlyph} from '@typerionlabs/ui/history-glyph';
 import {useContext, useId} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import type {SaveState} from '#/draftSaver.ts';
 import {draftTitle} from '#/draftTitle.styles.ts';
 import {HERO_PLACEHOLDERS} from '#/heroPlaceholders.ts';
 import {HistoryContext, HistoryMount} from '#/HistoryPanel.tsx';
@@ -24,7 +25,7 @@ import {
 import type {DraftHeading} from '#/lib/draftHeading.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {pageHeading} from '#/PageHeading.tsx';
-import {computeSaveTimePainterScript, SaveStatus} from '#/SaveStatus.tsx';
+import {SaveStatus} from '#/SaveStatus.tsx';
 import {isOwnedNotebookListCache, watchSnapshotAccess} from '#/SidebarContents.tsx';
 import {draftPanelChanged} from '#/state/dependencies.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -42,7 +43,6 @@ type KeptSummary = {readonly title: string; readonly editedAt: number | undefine
  * Constants.
  */
 
-const SAVE_TIME_PAINTER = computeSaveTimePainterScript();
 const HEADING_READER = computeDraftHeadingReaderScript();
 const CELLS_READER = computeDraftCellsReaderScript();
 
@@ -85,11 +85,13 @@ const HISTORY_PENDING_ACTIONS: readonly PageAction[] = [
 export function DraftPending({
   notebookId,
   store,
-  notebook
+  notebook,
+  saveState
 }: {
   notebookId: string;
   store: NotebookStore;
   notebook?: {readonly title: string; readonly summary: string};
+  saveState?: SaveState;
 }) {
   const {host} = useApp();
   const tools = usePendingTools(notebookId, store);
@@ -156,9 +158,8 @@ export function DraftPending({
           <SaveStatus
             notebookId={notebookId}
             store={store}
-            saveState={{kind: 'saving'}}
+            saveState={saveState}
             confirmedAt={summary?.editedAt}
-            isPending
           />
         }
         modes={{mode: 'edit', onModeChange: refusePendingAction, isDisabled: true}}
@@ -207,7 +208,7 @@ export function DraftPending({
         </div>
       </PageFrame>
       {hasPendingSnapshot && (
-        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER}, ${CELLS_READER}, ${watchSnapshotAccess.toString()}, ${computePendingHeading.toString()}, ${store.snapshotAdmissionScript ?? 'undefined'});`}</Script>
+        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${CELLS_READER}, ${watchSnapshotAccess.toString()}, ${computePendingHeading.toString()}, ${store.snapshotAdmissionScript ?? 'undefined'});`}</Script>
       )}
     </div>
   );
@@ -314,7 +315,6 @@ function paintKeptTitle(
   checkCache: typeof isOwnedNotebookListCache,
   findSummary: typeof findKeptSummary,
   readHeading: (key: string | undefined) => DraftHeading | undefined,
-  paintTime: (root: HTMLElement | null, editedAt: number | undefined) => void,
   readCells: typeof readDraftCells,
   watchAccess: typeof watchSnapshotAccess,
   computeHeading: typeof computePendingHeading,
@@ -337,7 +337,6 @@ function paintKeptTitle(
   }
   if (title !== undefined) {
     paintHeading(root, title, description);
-    paintTime(root, summary?.editedAt);
   }
   root.removeAttribute('data-snapshot-pending');
   watchAccess(

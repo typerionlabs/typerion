@@ -56,6 +56,48 @@ test('the pending notebook keeps the host panel and lets its close button retire
   await expect.element(panel).not.toBeInTheDocument();
 });
 
+test.each(['unknown', 'confirmed'] as const)(
+  'a %s save state paints no partial status while notebook text prepares',
+  phase => {
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const query = new QueryClient();
+    const host: EditorHost = {
+      ...base,
+      usePathname: () => base.paths.edit(SAMPLE_ID),
+      notebookGroups: [
+        {
+          key: 'local',
+          label: 'Browser',
+          store: base.store,
+          edit: base.paths.edit,
+          ownerKey: undefined,
+          initialNotebooks: [{id: SAMPLE_ID, title: TITLE, editedAt: Date.now()}]
+        }
+      ]
+    };
+    const container = document.createElement('div');
+    onTestFinished(() => {
+      container.remove();
+      query.clear();
+    });
+    container.innerHTML = renderToString(
+      <AppProvider host={host} queryClient={query}>
+        <DraftPending
+          notebookId={SAMPLE_ID}
+          store={base.store}
+          notebook={{title: TITLE, summary: ''}}
+          saveState={phase === 'confirmed' ? {kind: 'saved'} : undefined}
+        />
+      </AppProvider>
+    );
+    document.body.append(container);
+    const label = container.querySelector('[data-save-label]');
+    const time = container.querySelector('[data-save-time="shown"]');
+    expect(label?.checkVisibility({visibilityProperty: true}) ?? false).toBe(phase === 'confirmed');
+    expect(time?.checkVisibility({visibilityProperty: true}) ?? false).toBe(phase === 'confirmed');
+  }
+);
+
 test.each(['cached edit', 'cached preview', 'missing'] as const)(
   'a streamed pending page reveals its heading with %s cells only after restoring the snapshot',
   snapshot => {
@@ -117,14 +159,7 @@ test.each(['cached edit', 'cached preview', 'missing'] as const)(
     container.append(script);
     expect(heading.checkVisibility({visibilityProperty: true})).toBe(true);
     const cells = container.querySelector('[data-pending-cells]')!;
-    const time = container.querySelector('[data-save-time="shown"]')!;
-    expect(time.checkVisibility({visibilityProperty: true})).toBe(true);
-    expect(time.textContent).toContain('edited');
-    expect(
-      container.querySelector('[data-save-state]')!.firstElementChild!.checkVisibility({
-        visibilityProperty: true
-      })
-    ).toBe(false);
+    expect(container.querySelector('[data-save-state]')).toBeNull();
     const placeholders = cells.nextElementSibling!;
     if (snapshot !== 'missing') {
       expect(cells.querySelector('article')?.textContent).toBe(SOURCE);
@@ -190,21 +225,13 @@ test.each(['denied', 'revoked'] as const)(
     if (admission === 'revoked') {
       expect(container.querySelector('h1')!.textContent).toBe(TITLE);
       expect(container.querySelector('[data-pending-cells]')!.textContent).toContain(SOURCE);
-      expect(
-        container.querySelector('[data-save-time="shown"]')!.checkVisibility({
-          visibilityProperty: true
-        })
-      ).toBe(true);
+      expect(container.querySelector('[data-save-state]')).toBeNull();
       localStorage.setItem('pending-admission', 'denied');
       window.dispatchEvent(new StorageEvent('storage', {key: 'pending-admission'}));
     }
     expect(container.querySelector('h1')!.textContent).not.toContain(TITLE);
     expect(container.querySelector('[data-pending-cells]')!.textContent).not.toContain(SOURCE);
-    expect(
-      container.querySelector('[data-save-time="shown"]')!.checkVisibility({
-        visibilityProperty: true
-      })
-    ).toBe(false);
+    expect(container.querySelector('[data-save-state]')).toBeNull();
   }
 );
 

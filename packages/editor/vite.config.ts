@@ -231,7 +231,10 @@ export default defineConfig({
                 include: [
                   'src/DependenciesPanel.browser.test.tsx',
                   'src/languageFeatures.test.tsx',
-                  'src/RecordedHeight.test.tsx'
+                  'src/RecordedHeight.test.tsx',
+                  'src/SaveStatus.test.tsx',
+                  'src/DraftPending.browser.test.tsx',
+                  'src/LibraryIndex.test.tsx'
                 ]
               }
             ]

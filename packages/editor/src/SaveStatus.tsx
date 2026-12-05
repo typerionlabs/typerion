@@ -1,5 +1,5 @@
 import {useQueryClient} from '@tanstack/react-query';
-import {announce, InfoTip} from '@typerionlabs/ui';
+import {announce, InfoTip, InlineSeparator} from '@typerionlabs/ui';
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 
 import type {SaveState} from '#/draftSaver.ts';
@@ -75,18 +75,19 @@ export function SaveStatus({
   saveState,
   notebookId,
   store,
-  confirmedAt,
-  isPending = false
+  confirmedAt
 }: {
-  saveState: SaveState;
+  saveState: SaveState | undefined;
   notebookId: string;
   store: NotebookStore;
   /** When this page's last save landed, newer than a list's row until the list hears of it. */
   confirmedAt: number | undefined;
-  /** Reserves the unchecked save claim while keeping a known edited time visible. */
-  isPending?: boolean;
 }) {
   const editedAt = computeNewer(useListedEditedAt(store, notebookId), confirmedAt);
+  const now = useMinuteClock();
+  if (saveState === undefined) {
+    return null;
+  }
 
   if (saveState.kind === 'failed') {
     const sentence = computeFailureSentence(saveState);
@@ -103,23 +104,24 @@ export function SaveStatus({
       </span>
     );
   }
+  if (editedAt === undefined) {
+    return null;
+  }
+  const time = computeEditedLine(editedAt, now);
   return (
-    <span
-      className={status({tone: 'quiet'})}
-      data-save-state={saveState.kind}
-      data-save-pending={isPending ? '' : undefined}
-      data-save-known-time={editedAt === undefined ? undefined : ''}
-      suppressHydrationWarning={isPending}
-    >
+    <span className={status({tone: 'quiet'})} data-save-state={saveState.kind}>
       <span className={wordsRoom}>
         <span className={shownWords}>
           <SettledLabel saveState={saveState} content="shown" />
+          <InlineSeparator />
+          <span data-save-time="shown">{time}</span>
         </span>
       </span>
       <span className={wordsMeasure} aria-hidden inert>
         <SettledLabel saveState={saveState} content="measure" />
+        <InlineSeparator />
+        <span className={wordsMeasure} data-word={time} />
       </span>
-      {(editedAt !== undefined || isPending) && <EditedTime editedAt={editedAt} isPending={isPending} />}
     </span>
   );
 }
@@ -133,7 +135,7 @@ function SettledLabel({
   content: 'shown' | 'measure';
 }) {
   return (
-    <span className={withTip}>
+    <span className={withTip} data-save-label={content === 'shown' ? '' : undefined}>
       <span className={labelStack}>
         {readStackedKinds(saveState.kind).map(kind => {
           const shown = kind === saveState.kind && content === 'shown' ? 'current' : 'reserved';
@@ -156,31 +158,6 @@ function SettledLabel({
   );
 }
 
-/**
- * How long ago the notebook was edited, and its unseen width, which its room is measured against. It
- * alone re-renders as the minutes pass.
- */
-function EditedTime({editedAt, isPending}: {editedAt: number | undefined; isPending: boolean}) {
-  const now = useMinuteClock();
-  const line = ` · ${computeEditedLine(editedAt ?? now, now)}`;
-  return (
-    <>
-      <span className={timeRoom} data-save-time-room>
-        <span className={shownTime} data-save-time="shown" suppressHydrationWarning={isPending}>
-          {line}
-        </span>
-      </span>
-      <span
-        className={timeMeasure}
-        aria-hidden
-        data-save-time="measure"
-        data-word={line}
-        suppressHydrationWarning={isPending}
-      />
-    </>
-  );
-}
-
 /*
  * Styles.
  */
@@ -196,9 +173,7 @@ const status = cva({
     fontSize: 'status',
     color: 'text.muted',
     whiteSpace: 'nowrap',
-    anchorName: '--save-status-start',
-    '&[data-save-pending] > :not([data-save-time-room])': {visibility: 'hidden'},
-    '&[data-save-pending]:not([data-save-known-time]) > [data-save-time-room]': {visibility: 'hidden'}
+    anchorName: '--save-status-start'
   },
   variants: {tone: {quiet: {}, failure: {color: 'danger'}}}
 });
@@ -219,10 +194,7 @@ const labelWord = cva({
   }
 });
 
-/**
- * The room past a status's words: `saveStatusSlack` while they fit, and nothing once they don't. What it
- * shows overflows it from the status's start. It gives way only once the edited time has gone.
- */
+/** The room past the whole status line, which gives way only after the title reaches its minimum. */
 const wordsRoom = css({
   flexShrink: '1',
   width: 'saveStatusSlack',
@@ -231,43 +203,18 @@ const wordsRoom = css({
   containerType: 'inline-size'
 });
 
-const shownWords = css({display: 'inline-flex', '@saveStatusRoom/saveStatusFitsDown': {display: 'none'}});
+const shownWords = css({
+  display: 'inline-flex',
+  alignItems: 'center',
+  '@saveStatusRoom/saveStatusFitsDown': {display: 'none'}
+});
 
 /** A status's words, unseen, which it asks room for. */
 const wordsMeasure = css({
+  display: 'inline-flex',
+  alignItems: 'center',
   flex: 'none',
   visibility: 'hidden',
-  _before: {content: 'attr(data-word)'}
-});
-
-/**
- * The room past the edited time, the first to give way by its weight, so the time goes before the
- * status's word does.
- */
-const timeRoom = css({
-  flexShrink: 1000000,
-  width: 'saveStatusSlack',
-  minWidth: 'none',
-  containerName: 'saveStatusTimeRoom',
-  containerType: 'inline-size'
-});
-
-// Kept as typed, since the space that opens the line would fall away at the start of its box.
-const shownTime = css({
-  whiteSpace: 'pre',
-  '@saveStatusTimeRoom/saveStatusFitsDown': {display: 'none'}
-});
-
-/**
- * The edited time's width, unseen. Once its room has gone it gives way, by a weight between its room's
- * and the words' room's, so the words keep their room until it has.
- */
-const timeMeasure = css({
-  flexShrink: 1000,
-  minWidth: 'none',
-  overflow: 'hidden',
-  visibility: 'hidden',
-  whiteSpace: 'pre',
   _before: {content: 'attr(data-word)'}
 });
 
@@ -382,39 +329,12 @@ function useMinuteClock(): number {
  * Helpers.
  */
 
-/** The pending line uses the live formatter before hydration, including an older cached edit time. */
-export function computeSaveTimePainterScript(): string {
-  const units = JSON.stringify(EDITED_UNITS, (_key, value: unknown) =>
-    value === Infinity ? Number.MAX_VALUE : value
-  );
-  return `(${createSaveTimePainter.toString()})(${computeEditedLine.toString()}, ${units})`;
-}
-
 /** The later of two times, either of which may be unknown. */
 function computeNewer(first: number | undefined, second: number | undefined): number | undefined {
   if (first === undefined || second === undefined) {
     return first ?? second;
   }
   return Math.max(first, second);
-}
-
-function createSaveTimePainter(computeLine: typeof computeEditedLine, units: readonly EditedUnit[]) {
-  const format = new Intl.RelativeTimeFormat(undefined, {numeric: 'auto'});
-  /** @sideEffect Paints the pending save time before hydration. */
-  return (root: HTMLElement | null, editedAt: number | undefined): void => {
-    if (root === null || editedAt === undefined) {
-      return;
-    }
-    root.querySelector('[data-save-pending]')?.setAttribute('data-save-known-time', '');
-    const line = ` · ${computeLine(editedAt, Date.now(), units, format)}`;
-    for (const element of root.querySelectorAll<HTMLElement>('[data-save-time]')) {
-      if (element.dataset.saveTime === 'measure') {
-        element.dataset.word = line;
-      } else {
-        element.textContent = line;
-      }
-    }
-  };
 }
 
 /** The reserved words, and a conflict's when it's the state, stacked in one cell. */

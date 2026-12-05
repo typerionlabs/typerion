@@ -24,6 +24,7 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createHistoryDraft} from '#/history.fixture.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
+import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {createFollowedHost, withCellSource} from '#/savedInstall.fixture.ts';
@@ -1551,10 +1552,13 @@ test('a failed save says so in the page bar, and no longer in the notebook', asy
 test('a conflict says Not saved in the page bar and keeps its panel in the notebook', async () => {
   await resizeViewport(DESKTOP_WIDTH);
   const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
+  const queryClient = new QueryClient();
+  await queryClient.prefetchQuery({queryKey: NOTEBOOKS_QUERY_KEY, queryFn: store.list});
+  onTestFinished(() => queryClient.clear());
   const screen = await render(
     <Page
       host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
-      queryClient={new QueryClient()}
+      queryClient={queryClient}
       id={id}
     />
   );
@@ -1581,9 +1585,10 @@ test.each([DESKTOP_WIDTH, SMALLEST_WIDTH])(
         return memory.store.save(...args);
       }
     };
-    const screen = await render(
-      <Page host={memory} queryClient={new QueryClient()} id={OTHER_ID} store={held} />
-    );
+    const queryClient = new QueryClient();
+    await queryClient.prefetchQuery({queryKey: NOTEBOOKS_QUERY_KEY, queryFn: held.list});
+    onTestFinished(() => queryClient.clear());
+    const screen = await render(<Page host={memory} queryClient={queryClient} id={OTHER_ID} store={held} />);
     await typeAtEnd('Source of cell other', ' // typed');
     const bar = readPageBar(screen).element();
     await vi.waitFor(() => expect(bar.querySelector('[data-save-state="saving"]')).not.toBeNull());

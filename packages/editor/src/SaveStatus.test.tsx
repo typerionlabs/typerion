@@ -92,56 +92,45 @@ test('the edited time is the newer of the listed one and this page’s own last 
   await expect.element(screen.getByText(/edited 5 minutes ago/)).toBeVisible();
 });
 
-test('a notebook no list has a row for, and that this page hasn’t saved, says no edited time', async () => {
-  const screen = await renderStatus({saveState: {kind: 'saved'}});
-
-  expect(readShownText(screen.container)).toBe('Saved');
+test('a confirmed save without an edited time stays empty until the whole status is known', async () => {
+  const queryClient = new QueryClient();
+  const screen = await renderStatus({saveState: {kind: 'saved'}, queryClient});
+  expect(readShownText(screen.container)).toBe('');
+  queryClient.setQueryDefaults(NOTEBOOKS_QUERY_KEY, {queryFn: fallbackStore.list});
+  await queryClient.fetchQuery({
+    queryKey: NOTEBOOKS_QUERY_KEY,
+    queryFn: fallbackStore.list
+  });
+  await expect.element(screen.getByText(/edited/)).toBeVisible();
+  await expect.element(screen.getByText('Saved', {exact: true})).toBeVisible();
+  queryClient.clear();
 });
-test.each(['known', 'unknown'] as const)(
-  'a pending save claim shows only its %s edited time and keeps it still when checked',
-  async known => {
-    const editedAt = known === 'known' ? Date.now() - 5 * MINUTE_MS : undefined;
-    const renderLine = (phase: 'pending' | 'checked') => (
-      <QueryClientProvider client={fallbackClient}>
-        <div style={{display: 'flex', width: WIDE_BAR_PX}}>
-          <SaveStatus
-            saveState={{kind: 'saved'}}
-            notebookId={OTHER_ID}
-            store={fallbackStore}
-            confirmedAt={editedAt}
-            isPending={phase === 'pending'}
-          />
-        </div>
-      </QueryClientProvider>
-    );
-    const screen = await render(renderLine('pending'));
-    const time = screen.container.querySelector('[data-save-time="shown"]');
-    expect(time?.checkVisibility({visibilityProperty: true})).toBe(known === 'known');
-    await expect.element(screen.getByText('Saved', {exact: true})).not.toBeVisible();
-    const box = time?.getBoundingClientRect().toJSON();
-    await screen.rerender(renderLine('checked'));
-    await expect.element(screen.getByText('Saved', {exact: true})).toBeVisible();
-    if (known === 'known') {
-      expect(
-        screen.container.querySelector('[data-save-time="shown"]')!.getBoundingClientRect().toJSON()
-      ).toEqual(box);
-    }
-  }
-);
 
-test('a settled status keeps its word and edited time while both fit, then drops the time, then itself', async () => {
+test('the metadata separator leaves equal space on either side of its dot', async () => {
+  const screen = await renderStatus({saveState: {kind: 'saved'}, confirmedAt: Date.now()});
+  const label = screen.getByText('Saved', {exact: true}).element().getBoundingClientRect();
+  const separator = screen.container.querySelector('[data-inline-separator]')!;
+  const range = document.createRange();
+  range.setStart(separator.firstChild!, 1);
+  range.setEnd(separator.firstChild!, 2);
+  const dot = range.getBoundingClientRect();
+  const time = screen.container.querySelector('[data-save-time="shown"]')!.getBoundingClientRect();
+  expect(dot.left - label.right).toBeGreaterThan(0);
+  expect(Math.abs(dot.left - label.right - (time.left - dot.right))).toBeLessThanOrEqual(0.5);
+});
+
+test('a settled status folds away as a whole when its line no longer fits', async () => {
   const measured = await renderStatus({saveState: {kind: 'saved'}, confirmedAt: Date.now()});
-  const wordWidth = readSettledPart(measured.container, 'label').getBoundingClientRect().width;
-  const timeWidth = readSettledPart(measured.container, 'time').getBoundingClientRect().width;
+  const lineWidth = measured.container
+    .querySelector('[data-save-state]')!
+    .lastElementChild!.getBoundingClientRect().width;
   await measured.unmount();
 
-  const roomy = await readSettledShown(wordWidth + timeWidth + 2 * ROOM_PX);
-  const tight = await readSettledShown(wordWidth + ROOM_PX);
-  const tighter = await readSettledShown(wordWidth - ROOM_PX);
+  const roomy = await readSettledShown(lineWidth + ROOM_PX);
+  const tight = await readSettledShown(lineWidth - ROOM_PX);
 
-  expect([roomy, tight, tighter]).toEqual([
+  expect([roomy, tight]).toEqual([
     {label: true, time: true},
-    {label: true, time: false},
     {label: false, time: false}
   ]);
 });
@@ -288,11 +277,9 @@ function readFailurePart(container: Element, part: 'whole' | 'short'): Element {
   return found;
 }
 
-/** A settled status's shown word, or its shown edited time, each in its room, from this render alone. */
+/** A settled status's visible label or edited time. */
 function readSettledPart(container: Element, part: 'label' | 'time'): Element {
-  const settled = container.querySelector('[data-save-state]:not([data-save-state="failed"])');
-  const room = part === 'label' ? settled?.children[0] : settled?.children[2];
-  const found = room?.firstElementChild;
+  const found = container.querySelector(part === 'label' ? '[data-save-label]' : '[data-save-time="shown"]');
   if (found === null || found === undefined) {
     throw new Error(`The status has no ${part}.`);
   }

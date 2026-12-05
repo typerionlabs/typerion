@@ -423,7 +423,14 @@ function DraftEditor({
     );
   }
   if (prepared.isPending) {
-    return <DraftPending notebookId={opening.id} store={store} notebook={read.notebook} />;
+    return (
+      <DraftPending
+        notebookId={opening.id}
+        store={store}
+        notebook={read.notebook}
+        saveState={computeOpeningState(opening)}
+      />
+    );
   }
   if (prepared.isError) {
     return (

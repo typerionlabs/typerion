@@ -151,12 +151,9 @@ export default defineConfig({
       // actually takes without a hidden copy of it, so these are fixed. They measure the bar inside its
       // padding, as its container query does.
       //
-      // The save status measures its own room. `saveStatusRoom` holds the room past its words, the
-      // whole failure or a settled status's word, and `saveStatusTimeRoom` the room past its edited
-      // time. Each is `saveStatusSlack` while what it measures fits, and below `saveStatusFits`, inside
-      // that slack, what it measures no longer fits: the time goes first, then the settled status, and
-      // a failure folds to its short form, whatever the refusal says and however many controls follow.
-      containerNames: ['cellHeader', 'saveStatusRoom', 'saveStatusTimeRoom'],
+      // The save status measures the room past its whole line. Below `saveStatusFits`, the settled
+      // line leaves together and a failure folds to its short form.
+      containerNames: ['cellHeader', 'saveStatusRoom'],
       containers: {
         exports: '19.5rem',
         fullLabels: '34rem',
@@ -181,8 +178,7 @@ export default defineConfig({
           article: {value: 'article'},
           pageBar: {value: 'pageBar'},
           cellHeader: {value: 'cellHeader'},
-          saveStatusRoom: {value: 'saveStatusRoom'},
-          saveStatusTimeRoom: {value: 'saveStatusTimeRoom'}
+          saveStatusRoom: {value: 'saveStatusRoom'}
         }
       },
       semanticTokens: {

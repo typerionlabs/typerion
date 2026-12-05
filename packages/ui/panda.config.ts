@@ -16,6 +16,7 @@ import {datePickerRecipe} from './src/recipes/datePicker.ts';
 import {dialogRecipe} from './src/recipes/dialog.ts';
 import {fileFieldRecipe} from './src/recipes/fileField.ts';
 import {iconRecipe} from './src/recipes/icon.ts';
+import {inlineSeparatorRecipe} from './src/recipes/inlineSeparator.ts';
 import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
 import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
@@ -174,6 +175,7 @@ export default defineConfig({
       cardGrid: cardGridRecipe,
       chip: chipRecipe,
       icon: iconRecipe,
+      inlineSeparator: inlineSeparatorRecipe,
       link: linkRecipe,
       pageBody: pageBodyRecipe,
       resizeHandle: resizeHandleRecipe,

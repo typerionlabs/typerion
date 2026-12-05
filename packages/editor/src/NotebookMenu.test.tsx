@@ -154,7 +154,7 @@ test('a title-menu copy changes only its glyph and stays operable during confirm
     </AppProvider>
   );
   const saved = screen.getByText('Saved', {exact: true});
-  const edited = screen.getByText(/· edited/);
+  const edited = screen.getByText(/edited/);
   await expect.element(saved).toBeVisible();
   await expect.element(edited).toBeVisible();
   const bar = document.querySelector('[data-page-bar]')!;

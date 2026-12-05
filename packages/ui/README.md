@@ -2,6 +2,11 @@
 
 Component contracts for workspace consumers. Run `bun run storybook` from the repository root to try the components. See [presentation](../../docs/presentation.md) for app composition and [editor hosts](../../docs/extending.md) for extension points.
 
+## Inline metadata
+
+Use `InlineSeparator` between metadata items, without spaces in the caller. It preserves one space on
+each side of the dot in both inline and flex rows.
+
 ## Streamed card galleries
 
 `ReservedCardGrid` takes the complete `cards` list. It sends inert sizing frames before the visible

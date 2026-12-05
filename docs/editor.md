@@ -161,10 +161,14 @@ so attempted typing cannot change a field before the live grid replaces it. Othe
 only their visual boxes. Drafts with data cells prepare the grid module before replacing that snapshot,
 so reloads never swap it for CSV.
 
-The pending header shows a known edited time with the title, using the same admitted list cache and
-its existing pre-hydration painter. Unknown times stay blank. The save claim waits for the existing
-draft opening and recovery checks, with its word slot reserved so the edited time stays still.
-No additional request, storage read or loader work runs for the status.
+The header paints its save state and edited time together, never a partial line. An unchecked opening
+or unknown edited time leaves the slot empty. Once opening and recovery have confirmed the state,
+the whole line may paint while article preparation is still pending. The admitted sidebar list supplies
+the time without another request or storage read. Narrow bars fold the whole settled line away.
+Metadata dots use ui's `InlineSeparator`, with equal preserved spacing on both sides.
+
+`LibraryIndex` owns the gap between its sections, so headings on every catalog tab keep `page.gap`
+above and `libraryIndex.gap` below, including on phones.
 
 In Edit, live and cached check-status rows reserve a small action's height, including its touch target
 on coarse pointers. Their text shares the title and cell column's left edge. **Check again** and
