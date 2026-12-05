@@ -141,21 +141,13 @@ export function listenForDisplayProgress(
 export function showChartPick(
   frame: HTMLIFrameElement,
   sandboxOrigin: string,
-  bindingId: string,
-  pick: readonly ChartPickPart[]
+  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>,
+  source: 'live' | 'recorded' = 'live'
 ): void {
-  const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'show-pick', bindingId, pick};
-  frame.contentWindow?.postMessage(message, sandboxOrigin);
-}
-
-/** @sideEffect Mirrors a recorded pick without granting it a live binding. */
-export function showRecordedLegendPick(
-  frame: HTMLIFrameElement,
-  sandboxOrigin: string,
-  controlId: number,
-  pick: readonly ChartPickPart[]
-): void {
-  const message: DisplayFrameMessage = {channel: RUNTIME_CHANNEL, type: 'show-legend-pick', controlId, pick};
+  const message: DisplayFrameMessage =
+    source === 'recorded'
+      ? {channel: RUNTIME_CHANNEL, type: 'show-legend-pick', controlId: control.id, pick: control.value}
+      : {channel: RUNTIME_CHANNEL, type: 'show-pick', bindingId: control.bindingId, pick: control.value};
   frame.contentWindow?.postMessage(message, sandboxOrigin);
 }
 

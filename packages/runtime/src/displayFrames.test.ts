@@ -482,7 +482,7 @@ describe('chart limits in a display frame', () => {
     await showAndWait(frame, figure, 'light');
     await dragZoomRange(runtime, frame);
     await vi.waitFor(() => expect(onPick).toHaveBeenLastCalledWith([{kind: 'range', range: [40, 60]}]));
-    showChartPick(frame, SANDBOX_ORIGIN, control.bindingId, [{kind: 'range', range: [40, 60]}]);
+    showChartPick(frame, SANDBOX_ORIGIN, {...control, value: [{kind: 'range', range: [40, 60]}]});
     await readFrame(
       runtime,
       frame,
@@ -605,14 +605,14 @@ describe('a display frame', () => {
           }`
         );
       await showAndWait(frame, figure('first'), 'light');
-      showChartPick(frame, SANDBOX_ORIGIN, 'first', [{kind: 'all'}]);
+      showChartPick(frame, SANDBOX_ORIGIN, first);
       await pickFirst();
       await vi.waitFor(() =>
         expect(picks).toHaveBeenCalledWith([{kind: 'point', point: {series: 0, index: 0}}])
       );
       active.control = {...first, bindingId: 'current'};
       await showAndWait(frame, figure('current'), 'light');
-      showChartPick(frame, SANDBOX_ORIGIN, 'current', [{kind: 'all'}]);
+      showChartPick(frame, SANDBOX_ORIGIN, active.control);
       await pickFirst();
       await vi.waitFor(() => expect(picks).toHaveBeenCalledTimes(2));
       stop();
@@ -657,7 +657,7 @@ describe('a display frame', () => {
         'light'
       );
       categories.splice(0, categories.length);
-      showChartPick(frame, SANDBOX_ORIGIN, control.bindingId, [{kind: 'all'}]);
+      showChartPick(frame, SANDBOX_ORIGIN, control);
       await readFrame(
         runtime,
         frame,
@@ -1266,7 +1266,7 @@ describe('a display frame', () => {
     });
     try {
       await showAndWait(frame, figure(first.bindingId, 'Old'), 'light');
-      showChartPick(frame, SANDBOX_ORIGIN, first.bindingId, [{kind: 'all'}]);
+      showChartPick(frame, SANDBOX_ORIGIN, first);
       await readFrame(
         runtime,
         frame,
@@ -1286,7 +1286,7 @@ describe('a display frame', () => {
         }`
       );
       await showAndWait(frame, figure(current.bindingId, 'Current'), 'light');
-      showChartPick(frame, SANDBOX_ORIGIN, current.bindingId, [{kind: 'all'}]);
+      showChartPick(frame, SANDBOX_ORIGIN, current);
       const retired = await readFrame(
         runtime,
         frame,

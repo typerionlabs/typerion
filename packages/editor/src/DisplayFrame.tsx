@@ -11,8 +11,7 @@ import {
   listenForFrameShortcuts,
   resetChartZoom,
   showChartPick,
-  showDisplay,
-  showRecordedLegendPick
+  showDisplay
 } from '@typerionlabs/runtime';
 import type {
   ChartRedraw,
@@ -1116,11 +1115,7 @@ function useChartPicks({
   const readPicking = useEffectEvent(() => picking);
   useEffect(() => {
     if (isLoaded && frame !== null && picking !== undefined) {
-      if (source === 'recorded') {
-        showRecordedLegendPick(frame, sandboxOrigin, picking.control.id, picking.control.value);
-      } else {
-        showChartPick(frame, sandboxOrigin, picking.control.bindingId, picking.control.value);
-      }
+      showChartPick(frame, sandboxOrigin, picking.control, source);
     }
   }, [frame, isLoaded, sandboxOrigin, generation, picking, source]);
   useEffect(() => {
