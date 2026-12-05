@@ -11,6 +11,13 @@ reports its height. The library recorder captures views with reduced motion.
 The library-wide URL index loads only while preparing a route, not while hydrating the article.
 Client navigation uses the router's existing intent preload.
 
+Library articles retain recorded chart and custom-view sizing for a copy's destination sandbox and
+unchanged script, HTML and CSS, without copying run values. These bounded hints survive reloads even
+when an off-screen drawing has not run yet. Its first paint uses that width-dependent reservation
+instead of a button-height placeholder. Reservations use the iframe's whole-pixel viewport width,
+including their breakpoints, rather than the fractional host column. The copied reservation yields
+to the live frame's own drawn height. Returning frames restore remembered heights before paint.
+
 ## Private browser presentation
 
 Hosts with private browser data supply `NotebookStore.snapshotAdmissionScript`, a self-contained

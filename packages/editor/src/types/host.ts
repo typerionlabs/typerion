@@ -247,7 +247,7 @@ export type NotebookStore = {
 
 /** A copy's creation store and destination, captured before its asynchronous preparation. */
 export type LibraryCopyTarget = {
-  readonly store: Pick<NotebookStore, 'create'>;
+  readonly store: NotebookStore;
   readonly navigateToCopy: (id: string) => void;
 };
 

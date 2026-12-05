@@ -15,6 +15,10 @@ export type FrameSizing = NonNullable<RecordedCellSizing['view']>;
 
 const DRAWING_PENDING_LABEL = 'Loading the view…';
 
+/** An iframe's viewport uses whole CSS pixels even when its host column has a fractional width. */
+const FRAME_VIEWPORT_WIDTH_CSS = 'round(nearest, 100cqw, 1px)';
+const VIEWPORT_ROUNDING_OFFSET_PX = 0.5;
+
 /*
  * Components.
  */
@@ -83,17 +87,15 @@ const pending = css({
  * Helpers.
  */
 
-/**
- * The stylesheet that gives the element matching `selector` the sizing's height at the width of its size
- * container, rounded up to a whole pixel as a frame rounds the height it reports. The first piece holds
- * below its own start, and each later one takes over from its width.
- */
-export function computeSizingCss(sizing: FrameSizing, selector: string): string {
+/** The piecewise height at the frame's integer viewport width, rounded up as the frame reports it. */
+function computeSizingCss(sizing: FrameSizing, selector: string): string {
   return sizing
     .map((piece, index) => {
-      const height = `calc(${piece.height}px + ${piece.slope} * (100cqw - ${piece.fromWidth}px))`;
+      const height = `calc(${piece.height}px + ${piece.slope} * (${FRAME_VIEWPORT_WIDTH_CSS} - ${piece.fromWidth}px))`;
       const rule = `${selector}{height:round(up, ${height}, 1px)}`;
-      return index === 0 ? rule : `@container (min-width: ${piece.fromWidth}px){${rule}}`;
+      return index === 0
+        ? rule
+        : `@container (min-width: ${piece.fromWidth - VIEWPORT_ROUNDING_OFFSET_PX}px){${rule}}`;
     })
     .join('');
 }

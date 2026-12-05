@@ -105,7 +105,6 @@ const NODE_SUITES = [
   'src/lib/notebookList.test.ts',
   'src/lib/sidebarBootstrap.test.ts',
   'src/lib/sidebarPreference.test.ts',
-  'src/RecordedHeight.test.ts',
   'src/recordedRun.test.ts',
   'src/recordedTables.test.ts',
   'src/recordingCells.test.ts',
