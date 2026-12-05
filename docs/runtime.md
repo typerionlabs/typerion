@@ -14,6 +14,10 @@ or R's imported namespace origins. Host messages and saved recordings retain the
 `python`, `r`, `sql` and `typescript` identities. Captured notebook cells use the complete
 `CAPTURED_LANGUAGES` table to restore the same run inputs as root cells.
 
+View and display frames share captured-message validation. Its emitted code contributes to their
+recorded frame identity, even when a rewrite accepts the same messages. Keep those wire guards
+unchanged during capability-only refactors so admitted native drawings retain their first paint.
+
 ## Missing data
 
 Present-but-missing data crosses as `null`: SQL `NULL`, data-cell blanks, Python `None` and R `NA`.
