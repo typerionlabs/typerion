@@ -17,6 +17,7 @@ for (const entry of ['title', 'row', 'hidden sidebar'] as const) {
     if (entry === 'hidden sidebar') {
       await openSidebar(page);
       await page.getByRole('button', {name: 'Hide sidebar', exact: true}).press('Enter');
+      await expect(page.getByRole('button', {name: 'Show sidebar', exact: true})).toBeFocused();
     }
     const trigger =
       entry === 'row'
