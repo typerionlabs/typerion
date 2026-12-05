@@ -11,6 +11,8 @@ import {page, userEvent} from 'vitest/browser';
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import {DependenciesPanel} from '#/DependenciesPanel.tsx';
+import type {Dependencies} from '#/dependencyRows.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import type {DraftPanelProps} from '#/types/draftActions.ts';
@@ -211,8 +213,6 @@ test('a TypeScript notebook shows only its section, names what a resolved pin is
   const nestedName = panel.getByText('helper', {exact: true}).element();
   const nestedVersion = nestedName.nextElementSibling!;
   expect(nestedName.getBoundingClientRect().left - before.left).toBe(16);
-  const nestedMeta = nestedName.parentElement!.querySelector('p')!;
-  expect(nestedMeta.getBoundingClientRect().left).toBe(nestedName.getBoundingClientRect().left);
   expect(nestedVersion.getBoundingClientRect().right).toBeCloseTo(
     directVersion.getBoundingClientRect().right,
     2
@@ -231,6 +231,52 @@ test('a TypeScript notebook shows only its section, names what a resolved pin is
     },
     {timeout: CHECK_MS}
   );
+});
+
+test('each nested Python package aligns its Needed by line with its name', async () => {
+  await resizeViewport(1700);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: TEXT}});
+  const dependencies: Dependencies = {
+    label: 'Dependencies',
+    nodes: [],
+    rows: ['narwhals', 'packaging'].map(name => ({
+      source: 'pypi',
+      name,
+      version: '1.0.0',
+      cellNames: [],
+      failure: undefined,
+      from: undefined,
+      origin: 'resolved',
+      isUnused: false,
+      neededBy: ['plotly']
+    }))
+  };
+  const host: EditorHost = {
+    ...base,
+    slots: {
+      draftAction: (_api, open) => ({id: 'tools', label: 'Tools', onAction: open}),
+      draftPanel: props => (
+        <DependenciesPanel
+          {...props}
+          dependencies={dependencies}
+          store={base.store}
+          readNodePath={() => undefined}
+        />
+      )
+    }
+  };
+  const screen = await renderDraft(host, ID);
+  await screen.getByRole('button', {name: 'Tools', exact: true}).click();
+  await screen.getByRole('button', {name: '2 sub-dependencies', exact: true}).click();
+  const list = screen.getByRole('list', {name: 'Python sub-dependencies'});
+  for (const packageName of ['narwhals', 'packaging']) {
+    const name = list.getByText(packageName, {exact: true}).element();
+    const row = name.parentElement!;
+    const meta = row.querySelector('p')!;
+    expect(meta.textContent).toBe('Needed by plotly');
+    expect(meta.getBoundingClientRect().left).toBe(name.getBoundingClientRect().left);
+  }
+  await page.screenshot();
 });
 
 test('the core and host panels open one at a time and keep the active opener', async () => {
