@@ -1258,15 +1258,14 @@ export function NotebookView({
     modes: {mode, onModeChange: presentation.onModeChange, isDisabled: presentation.isPreparing},
     children: (
       <div className={notebookColumn} data-draft-cells {...TYPING_REGION}>
-        <div className={statusRow}>
-          <CheckLine
-            runs={runs}
-            rows={rows}
-            added={{text, queryProblems, packageProblems, diagramProblems}}
-            onRetry={() => void retryRuntime()}
-            onCheckAgain={() => void checkNow()}
-          />
-        </div>
+        <NotebookCheckLine
+          mode={mode}
+          runs={runs}
+          rows={rows}
+          added={{text, queryProblems, packageProblems, diagramProblems}}
+          onRetry={() => void retryRuntime()}
+          onCheckAgain={() => void checkNow()}
+        />
         {renderPreviewNotice(presentation)}
         {cellContent}
         {sourcesEditor}
@@ -1446,6 +1445,20 @@ function NotebookSourcesEditor({
     return undefined;
   }
   return <SourcesEditor {...props} />;
+}
+
+function NotebookCheckLine({
+  mode,
+  ...props
+}: ComponentProps<typeof CheckLine> & {readonly mode: NotebookMode}) {
+  if (mode !== 'edit') {
+    return undefined;
+  }
+  return (
+    <div className={statusRow} data-check-status-row>
+      <CheckLine {...props} />
+    </div>
+  );
 }
 
 /** The notebook's one line about itself: an error thrown outside any cell, or the check's answer. */
@@ -3099,7 +3112,12 @@ function NotebookHeading({
             titleRef={titleRef}
           />
         ) : (
-          <PageHeading title={hero.title} lede={hero.summary} lines="fields" ledeWidth="full" />
+          <PageHeading
+            title={hero.title}
+            lede={hero.summary}
+            lines={hero.summary === '' ? 'text' : 'fields'}
+            ledeWidth="full"
+          />
         )}
       </div>
       {notices}
@@ -3109,7 +3127,11 @@ function NotebookHeading({
 
 function renderPreviewNotice(presentation: ReturnType<typeof useNotebookPresentation>): ReactNode {
   if (presentation.isPreparing) {
-    return <p role="status">Preparing preview…</p>;
+    return (
+      <p className={heardOnly} role="status">
+        Preparing preview…
+      </p>
+    );
   }
   if (presentation.problem === undefined) {
     return renderStalePreview(presentation);

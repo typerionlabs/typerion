@@ -56,7 +56,7 @@ test('the pending notebook keeps the host panel and lets its close button retire
   await expect.element(panel).not.toBeInTheDocument();
 });
 
-test.each(['cached', 'missing'] as const)(
+test.each(['cached edit', 'cached preview', 'missing'] as const)(
   'a streamed pending page reveals its heading with %s cells only after restoring the snapshot',
   snapshot => {
     const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -103,11 +103,13 @@ test.each(['cached', 'missing'] as const)(
     const heading = container.querySelector('h1')!;
     expect(heading.textContent).toBe(TITLE);
     expect(heading.checkVisibility({visibilityProperty: true})).toBe(false);
-    if (snapshot === 'cached') {
+    if (snapshot !== 'missing') {
       sessionStorage.setItem(key, JSON.stringify({title: TITLE, summary: ''}));
       sessionStorage.setItem(
         `${key}:cells`,
-        `<div><div><p>No type errors</p></div><article>${SOURCE}</article></div>`
+        snapshot === 'cached edit'
+          ? `<div><div data-check-status-row><p>No type errors</p></div><article>${SOURCE}</article></div>`
+          : `<div><div><article>${SOURCE}</article></div></div>`
       );
     }
     const script = document.createElement('script');
@@ -116,13 +118,19 @@ test.each(['cached', 'missing'] as const)(
     expect(heading.checkVisibility({visibilityProperty: true})).toBe(true);
     const cells = container.querySelector('[data-pending-cells]')!;
     const placeholders = cells.nextElementSibling!;
-    if (snapshot === 'cached') {
+    if (snapshot !== 'missing') {
       expect(cells.querySelector('article')?.textContent).toBe(SOURCE);
       const row = cells.firstElementChild!.firstElementChild!;
-      const action = container.querySelector('[data-status-action]')!;
-      expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-        action.getBoundingClientRect().height
-      );
+      if (snapshot === 'cached edit') {
+        const action = container.querySelector('[data-status-action]')!;
+        expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+          action.getBoundingClientRect().height
+        );
+      } else {
+        expect(row.getBoundingClientRect().height).toBe(
+          cells.querySelector('article')!.getBoundingClientRect().height
+        );
+      }
       expect(placeholders.checkVisibility({visibilityProperty: true})).toBe(false);
     } else {
       expect(placeholders.checkVisibility({visibilityProperty: true})).toBe(true);

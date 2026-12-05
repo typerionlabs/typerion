@@ -757,11 +757,15 @@ test('sidebar switches keep cached cells or visible placeholders until the edito
   }
 });
 
-test('Edit and Preview keep the heading and bar controls still in both directions', async ({
+test('Edit and Preview keep a populated heading and bar controls still in both directions', async ({
   page,
   isMobile
 }) => {
-  await openNotebookText(page, 'layout.typerion.md', NOTEBOOK);
+  await openNotebookText(
+    page,
+    'layout.typerion.md',
+    NOTEBOOK.replace('summary: ""', `summary: "${RESTORED_SUMMARY}"`)
+  );
   await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
   await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -940,7 +944,7 @@ test('a partially visible cell keeps its offset while the long notebook finishes
   await expectStable(page);
 });
 
-test('rechecks keep the status still and Preview keeps its returning cells still', async ({page}) => {
+test('rechecks and returning Edit cells keep the status still', async ({page}) => {
   await openNotebookText(page, 'layout.typerion.md', NOTEBOOK);
   await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -967,6 +971,15 @@ test('rechecks keep the status still and Preview keeps its returning cells still
     'done'
   );
   await settlePaint(page);
+  await expect(page.locator(status)).toHaveCount(0);
+  const edit = page.getByRole('radio', {name: 'Edit', exact: true});
+  if (await edit.isVisible()) {
+    await edit.click();
+  } else {
+    await page.getByRole('button', {name: 'More actions', exact: true}).click();
+    await page.getByRole('menuitemradio', {name: 'Edit', exact: true}).click();
+  }
+  await expect(page.locator(status)).toContainText('No type errors');
   await page.addInitScript(startMeasurement, {selectors: [status, '#cell-first', '#cell-after']});
   const opening = Promise.withResolvers<void>();
   await page.route(/\/(?:DraftPage|NotebookView)(?:\.tsx|-[\w-]+\.js)(?:\?|$)/, async route => {
