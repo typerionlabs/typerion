@@ -6,6 +6,7 @@
 export const TEST_ASSET_URLS: readonly string[] = [
   'https://cdn.jsdelivr.net/gh/rocks-moonscript-org/moonrocks-mirror@master/manifest-5.4',
   'https://cdn.jsdelivr.net/gh/rocks-moonscript-org/moonrocks-mirror@master/lunajson-1.2.4-1.src.rock',
+  'https://cdn.jsdelivr.net/gh/rocks-moonscript-org/moonrocks-mirror@master/inspect-3.1.1-0.src.rock',
   'https://raw.githubusercontent.com/rocks-moonscript-org/moonrocks-mirror/master/manifest-5.4',
   'https://raw.githubusercontent.com/rocks-moonscript-org/moonrocks-mirror/master/lunajson-1.2.4-1.src.rock',
   'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/dist/duckdb-browser-eh.worker.js',
