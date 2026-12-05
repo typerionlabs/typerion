@@ -11,6 +11,25 @@ afterEach(() => {
 });
 
 describe('Lua lane', () => {
+  test.each([
+    {
+      source: 'local actor = nil\nprint(actor.hp)',
+      firstLine: "cell.probe.lua:2: attempt to index a nil value (local 'actor')"
+    },
+    {
+      source: 'return {totals=setmetatable({}, {})}',
+      firstLine: '$["values"]["totals"]: Value cannot cross languages: custom metatable; export a plain table'
+    }
+  ])('keeps the Lua error message without generated frames: $source', async ({source, firstLine}) => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [{name: 'probe', language: 'lua', source}]);
+    const failure = runtime.messages.find(message => message.type === 'cell-failed');
+    expect(failure?.error.split('\n')[0]).toBe(firstLine);
+    for (const frame of failure!.error.split('\n').slice(1)) {
+      expect(frame).toMatch(/^(?:stack traceback:|\s+(?:cell|rock)\..*\.lua:\d+:)/);
+    }
+  });
+
   test('keeps native functions callable from another Lua cell and shares plain data', async () => {
     const runtime = startRuntime();
     await runAndWait(runtime, [

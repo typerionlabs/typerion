@@ -23,6 +23,10 @@ An emitted-code change that would remove recorded first paint fails this guard, 
 validation is unchanged. Rendering changes require a fresh recording and asset/value comparison
 before updating that approval; a capability-only refactor should preserve the emitted frame bytes.
 
+Lua failures keep the original error message. Tracebacks retain cell and pinned-package frames,
+but omit interpreter, codec and generated runner frames. The runner has a separate chunk name so
+an author cell named `probe` remains visible.
+
 ## Missing data
 
 Present-but-missing data crosses as `null`: SQL `NULL`, data-cell blanks, Python `None` and R `NA`.

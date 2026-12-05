@@ -335,7 +335,7 @@ export function setAscii(lua, name, value) {
 }
 
 /** @sideEffect Executes `source` inside the Lua interpreter. */
-export function runEncoded(lua, source, name = '@cell.probe.lua') {
+export function runEncoded(lua, source, name = '@typerion-run.lua') {
   const base = lua.global.getTop();
   const thread = lua.global.newThread();
   try {
@@ -343,7 +343,14 @@ export function runEncoded(lua, source, name = '@cell.probe.lua') {
     const status = thread.resume(0);
     if (status.result !== 0) {
       thread.lua.luaL_traceback(thread.address, thread.address, null, 1);
-      throw new Error(readText(thread, -2) + '\n' + readText(thread, -1));
+      const message = readText(thread, -2);
+      const frames = readText(thread, -1)
+        .split('\n')
+        .filter(line => /^\s+(?:cell|rock)\..*\.lua:\d+:/.test(line));
+      if (frames.length === 0) {
+        throw new Error(message);
+      }
+      throw new Error(message + '\nstack traceback:\n' + frames.join('\n'));
     }
     if (status.resultCount !== 1) {
       throw new Error('Codec chunk must return one wire string');

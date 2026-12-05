@@ -95,3 +95,40 @@ test('live scalar-exporting cells retain their package module cache through garb
     lua.global.close();
   }
 });
+
+test('keeps author cell and pinned package frames in Lua failures', async () => {
+  const factory = new LuaFactory(wasmUrl);
+  const lua = await factory.createEngine({enableProxy: false});
+  try {
+    await factory.mountFile('/typerion-codec.lua', VALUE_CODEC);
+    runEncoded(lua, `${RUN_CELL}\nreturn 'n'`);
+    setAscii(
+      lua,
+      '_wire',
+      encode({
+        cellName: 'probe',
+        modulePath: 'cell.probe',
+        inputs: {},
+        packageKey: 'pinned',
+        packageSources: {example: 'return {fail=function()\n  error("package failure")\nend}'},
+        source: 'local example = require("example")\nexample.fail()\nreturn {}'
+      })
+    );
+    const failure = (() => {
+      try {
+        runEncoded(lua, 'return __typerion_run(_wire)');
+      } catch (error) {
+        return (error as Error).message;
+      }
+      throw new Error('Expected the package to fail.');
+    })();
+    expect(failure.split('\n')[0]).toBe('rock.example.lua:2: package failure');
+    expect(failure).toMatch(/\trock\.example\.lua:2: in field 'fail'/);
+    expect(failure).toMatch(/\tcell\.probe\.lua:2: in local 'chunk'/);
+    for (const frame of failure.split('\n').slice(1)) {
+      expect(frame).toMatch(/^(?:stack traceback:|\s+(?:cell|rock)\..*\.lua:\d+:)/);
+    }
+  } finally {
+    lua.global.close();
+  }
+});
