@@ -251,7 +251,8 @@ function claimModules(
   return true;
 }
 
-function checkIsNativeCell(cell: RunDependencies['notebooks'][number]['cells'][number]): boolean {
+/** New wire languages must update ownership validation before they can cross this boundary. */
+function checkIsNativeCell(cell: {readonly language?: 'python' | 'r' | 'sql'}): boolean {
   return cell.language === 'python' || cell.language === 'r';
 }
 

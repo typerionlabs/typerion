@@ -9,12 +9,12 @@ import type {SyntheticEvent} from 'react';
 
 import {readFigure} from '#/cellRuntimeView.tsx';
 import {checkShouldAwaitLive} from '#/DisplayFrame.tsx';
-import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
+import {READING_LANGUAGES} from '#/readerLanguages.ts';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {openReaderRecording} from '#/readerRecording.ts';
 import {createRecordedFigureLoader} from '#/recordedFigures.ts';
@@ -511,11 +511,11 @@ function useRecordedFigures({
 /** Recorded Python and SQL stay painted until a control needs their engines, including imported code. */
 function checkHasDeferredEngine(source: NotebookReaderSource): boolean {
   return (
-    source.page.cells.some(cell => EDITING_LANGUAGES[cell.language].shouldDeferRecordedEngine === true) ||
+    source.page.cells.some(cell => READING_LANGUAGES[cell.language].shouldDeferRecordedEngine === true) ||
     source.program.imports?.notebooks.some(notebook =>
       notebook.cells.some(
         cell =>
-          EDITING_LANGUAGES[CELL_LANGUAGE_BY_RUNTIME[cell.language ?? LANGUAGES.ts.runtimeName]]
+          READING_LANGUAGES[CELL_LANGUAGE_BY_RUNTIME[cell.language ?? LANGUAGES.ts.runtimeName]]
             .shouldDeferRecordedEngine === true
       )
     ) === true
