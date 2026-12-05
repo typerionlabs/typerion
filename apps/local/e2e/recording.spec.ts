@@ -321,6 +321,61 @@ ${chart}
   expect(second.display.native?.eligibility).toEqual(first.display.native?.eligibility);
 });
 
+test('base R records a complete fixed picture for the first reader paint', async ({page, browser}) => {
+  await allowLocalNetwork(page.context());
+  await page.route('**/recording-fixture', route =>
+    route.fulfill({contentType: 'text/html', body: RECORDING_DOCUMENT})
+  );
+  await preparePageRecording(page);
+  await page.goto('/recording-fixture');
+  await page.waitForFunction(() => 'mountRecording' in window);
+  await page.evaluate(
+    ({text, sandboxOrigin}) => (window as unknown as RecordingWindow).mountRecording(text, sandboxOrigin),
+    {
+      text: `---
+typerion: 1
+title: Numeric base R
+---
+
+\`\`\`r {#base-r read="output"}
+plot(1:3, c(2, 4, 3), type="b", main="Daily sales", xlab="Day", ylab="Sales")
+\`\`\`
+`,
+      sandboxOrigin: `http://recording.localhost:${E2E_PORT + 1}`
+    }
+  );
+  const record = await recordPage(page, {runTimeoutMs: RUN_MS, pictureTimeoutMs: RUN_MS});
+  expect({stuck: record.stuck, unsized: record.unsized}).toEqual({stuck: [], unsized: []});
+  expect(new Map(record.manifest.cells).get('base-r')).toMatchObject({
+    status: 'finished',
+    display: {
+      kind: 'figure',
+      native: {layout: 'fixed', eligibility: {isEligible: true}},
+      image: {hash: expect.any(String)}
+    }
+  });
+  const html = await page.evaluate(
+    record => (window as unknown as RecordingWindow).recordingFixture.restore(record),
+    record as RecordedPage
+  );
+  const context = await browser.newContext({javaScriptEnabled: false});
+  try {
+    await allowLocalNetwork(context);
+    const reader = await context.newPage();
+    await reader.route('**/recording-first', route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="${BASE_URL}/src/index.css">${html}`
+      })
+    );
+    await reader.goto(`${BASE_URL}/recording-first`);
+    await expect(reader.locator('[data-display-cell="base-r"] img')).toBeVisible();
+    await reader.screenshot({path: test.info().outputPath('base-r-first.png')});
+  } finally {
+    await context.close();
+  }
+});
+
 /*
  * Helpers.
  */

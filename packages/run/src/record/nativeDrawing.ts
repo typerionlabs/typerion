@@ -16,8 +16,6 @@ import type {Frame, Page} from 'playwright-core';
  * Types.
  */
 
-export type FigurePaintMode = 'replace' | 'reuse';
-
 export type RecordedPicture = {
   readonly native: RecordedNativeDrawing;
   readonly image: {readonly hash: string; readonly description: string} | undefined;
@@ -74,8 +72,7 @@ export async function recordNativeDrawing(
   assets: Map<string, string>,
   paint: (
     width: number,
-    appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number],
-    frameMode: FigurePaintMode
+    appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number]
   ) => Promise<{readonly frame: Frame; readonly description: string}>,
   admission:
     | {readonly isEligible: true}
@@ -92,7 +89,7 @@ export async function recordNativeDrawing(
     const captures = await RECORDED_DRAWING_APPEARANCES.reduce(
       async (previous, appearance) => {
         const completed = await previous;
-        const {frame, description} = await paint(CAPTURE_WIDTH, appearance, 'replace');
+        const {frame, description} = await paint(CAPTURE_WIDTH, appearance);
         const capture = await frame.evaluate(readNativeSvg, CHART_FONT_FAMILY);
         const faces = await Promise.all(
           capture.weights.map(async weight => {
@@ -138,18 +135,10 @@ export async function recordNativeDrawing(
         ? await captures.reduce(
             async (previous, {appearance}) => {
               const completed = await previous;
-              if (specJson === undefined) {
-                // Keep the fixed SVG's renderer rather than bootstrapping it for every width.
-                await paint(CAPTURE_WIDTH, appearance, 'replace');
-              }
               const appearanceProofs = await RECORDED_DRAWING_WIDTHS.reduce(
                 async (previous, width) => {
                   const completed = await previous;
-                  const {frame} = await paint(
-                    width,
-                    appearance,
-                    specJson === undefined ? 'reuse' : 'replace'
-                  );
+                  const {frame} = await paint(width, appearance);
                   const live = await readDrawnContent(frame);
                   await frame.evaluate(
                     () =>
@@ -167,6 +156,8 @@ export async function recordNativeDrawing(
                     contrast: appearance.startsWith('more-') ? 'more' : 'no-preference',
                     forcedColors: appearance.startsWith('forced-') ? 'active' : 'none'
                   });
+                  // A reader opens at this width, without a previous proof's resized paint surface.
+                  await preview.goto('about:blank');
                   await preview.setContent(computePreviewDocument(markup, width, base.capture));
                   const first = await readDrawnContent(preview);
                   return [...completed, {appearance, width, first, live, settled}];

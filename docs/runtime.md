@@ -385,6 +385,11 @@ ink bounds. Their raster bounds alone cannot certify an immutable SVG layout.
 boundaries, 320/640 px captures, intermediate widths and fractional widths. Add widths for each
 renderer-specific boundary. Eligibility requires every width in every appearance, nonempty ink and
 agreement at both live stages. Each stage's measured frame width must exactly match the proof width.
+Live renderers and image previews open fresh documents at each proof width and appearance, as a
+reader does. Reusing resized surfaces can retain clipped or stale raster ink even when SVG geometry
+already reports the new size. The renderer's completed-draw report still gates the live sample, and
+the first/live/settled comparisons and tolerances remain unchanged.
+
 Responsive layouts remain ineligible even if finite samples agree.
 The caller must also establish unchanged source, data, controls, frame CSS, fonts, formatting context
 and library versions. Formatting includes locale and timezone: a fixed-width local-time axis can
