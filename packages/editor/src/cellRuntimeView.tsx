@@ -14,6 +14,7 @@ import type {ReactNode} from 'react';
 import {ChartData} from '#/ChartData.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
+import {readCopiedCellSizing} from '#/lib/frameHeights.ts';
 import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import type {CellRun} from '#/runStates.ts';
 import type {ReaderCell} from '#/types/reader.ts';
@@ -25,7 +26,10 @@ const STILL_RUNNING_MS = 10_000;
 /** The copy's own locale, so a count reads the same on the server and in every reader's browser. */
 const COUNT_LOCALE = 'en-US';
 
-/** A view cell's frame, or none for any other cell. */
+/**
+ * A view cell's frame, or none for any other cell.
+ * @sideEffect Reads retained sizing from `localStorage`.
+ */
 export function computeViewFrame(
   cell: ReaderCell,
   run: CellRun,
@@ -52,15 +56,18 @@ export function computeViewFrame(
       completedRevision={run.completedRevision}
       mode={placeholder === 'run-hint' ? 'edit' : 'read'}
       placeholder={shown}
-      sizing={run.sizing?.view}
+      sizing={run.sizing?.view ?? readCopiedCellSizing(sandboxOrigin, cell)?.view}
       image={run.viewImage}
     />
   );
 }
 
-/** The table on the page, or the sandbox frame for a figure. */
+/**
+ * The table on the page, or the sandbox frame for a figure.
+ * @sideEffect Reads retained sizing from `localStorage`.
+ */
 export function computeFigure(
-  cell: Pick<ReaderCell, 'name' | 'language'>,
+  cell: Pick<ReaderCell, 'name' | 'language' | 'source'>,
   run: CellRun,
   sandboxOrigin: string,
   figure: FigureValue | DeferredFigure | undefined,
@@ -106,7 +113,7 @@ export function computeFigure(
       cellName={cell.name}
       sandboxOrigin={sandboxOrigin}
       figure={figure}
-      sizing={run.sizing?.display}
+      sizing={run.sizing?.display ?? readCopiedCellSizing(sandboxOrigin, cell)?.display}
       recordedInputs={run.hasRecordedResult && run.outdated !== undefined ? 'changed' : 'matching'}
       control={chartControl}
       queryPhase={queryPhase}

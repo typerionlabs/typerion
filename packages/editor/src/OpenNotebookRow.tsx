@@ -12,7 +12,7 @@ import {describeNotANotebook, writeConvertPrompt} from '#/otherNotebook.ts';
 import type {OtherNotebook} from '#/otherNotebook.ts';
 import {OtherNotebookNote} from '#/OtherNotebookNote.tsx';
 import type {EditorHost} from '#/types/host.ts';
-import {css} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -49,7 +49,7 @@ export function OpenNotebookRow({
   host: EditorHost;
   /** The ID of a shared failure or refusal description. */
   problemId?: string;
-  /** Another way to start a notebook, below the file actions and drop hint. */
+  /** Another way to start a notebook, alongside the file actions. */
   action?: ReactNode;
 }) {
   const state = useNotebookImport(host, problemId);
@@ -110,9 +110,9 @@ function NotebookDropRow({
   problemId: string;
   children: ReactNode;
 }) {
-  usePageDrop(choose);
+  const isDragging = usePageDrop(choose);
   return (
-    <div className={openRow} aria-busy={isLeaving}>
+    <div className={cx(openRow, action !== undefined && combinedRow)} aria-busy={isLeaving}>
       <NewNotebookButton creationProblemId={problemId} />
       <FileButton
         label="Open…"
@@ -122,8 +122,18 @@ function NotebookDropRow({
         onChange={choose}
         isDisabled={isLeaving || isRefused}
       />
-      <span className={openHint}>or drop a .typerion.md file anywhere on this page.</span>
-      {action !== undefined && <div className={hostAction}>{action}</div>}
+      {action === undefined ? (
+        <span className={openHint}>or drop a .typerion.md file anywhere on this page.</span>
+      ) : (
+        <div className={hostAction}>{action}</div>
+      )}
+      {action !== undefined && (
+        <div className={dropGuide} role="status">
+          {isDragging && (
+            <span className={dropMessage}>or drop a .typerion.md file anywhere on this page.</span>
+          )}
+        </div>
+      )}
       {children}
     </div>
   );
@@ -167,7 +177,7 @@ function NotebookImportFeedback({
 
 const openButton = css({width: 'fill', justifyContent: 'flex-start'});
 
-/** New notebook and Open…, side by side with the hint under them, and on a phone stacked full width. */
+/** File-only rows keep their drop hint and stack the pickers on a phone. */
 const openRow = css({
   display: 'flex',
   flexWrap: 'wrap',
@@ -178,13 +188,21 @@ const openRow = css({
   narrowDown: {flexDirection: 'column', alignItems: 'stretch'}
 });
 
+const combinedRow = css({
+  narrowDown: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    '& > *': {minWidth: 'none'},
+    '& > [role="status"], & > [role="alert"]': {gridColumn: '1 / -1'}
+  }
+});
+
 const hostAction = css({
   display: 'flex',
-  flexBasis: 'fill',
-  flexDirection: 'column',
-  alignItems: 'flex-start',
-  marginBlockStart: 'openRow.row',
-  narrowDown: {alignItems: 'stretch'}
+  narrowDown: {
+    gridColumn: '1 / -1',
+    '& > *': {width: 'fill'}
+  }
 });
 
 /**
@@ -199,6 +217,30 @@ const openHint = css({
   _dropTarget: {display: 'block'}
 });
 
+/** A mounted live region announces file drags without reserving space on the page. */
+const dropGuide = css({
+  position: 'fixed',
+  inset: 'page.gap',
+  zIndex: 'dialog',
+  pointerEvents: 'none',
+  display: 'flex',
+  alignItems: 'flex-end',
+  justifyContent: 'center',
+  padding: 'page.gap',
+  borderWidth: 'control',
+  borderStyle: 'none',
+  borderColor: 'accent',
+  borderRadius: 'card',
+  '&:not(:empty)': {borderStyle: 'dashed'}
+});
+const dropMessage = css({
+  padding: 'cell.inline',
+  background: 'surface',
+  borderRadius: 'card',
+  boxShadow: 'popover',
+  fontSize: 'note'
+});
+
 /** What opening says, under the row, on a line of its own. */
 const feedback = css({flexBasis: 'fill', fontSize: 'note', overflowWrap: 'anywhere'});
 
@@ -211,9 +253,23 @@ const feedback = css({flexBasis: 'fill', fontSize: 'note', overflowWrap: 'anywhe
  * left to the page.
  * @sideEffect Listens on the window while mounted.
  */
-function usePageDrop(choose: (files: readonly File[]) => void): void {
+function usePageDrop(choose: (files: readonly File[]) => void): boolean {
+  const [isDragging, setIsDragging] = useState(false);
+  const depth = useRef(0);
   const onDrop = useEffectEvent((files: readonly File[]) => choose(files.slice(0, 1)));
   useEffect(() => {
+    const enter = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes('Files') === true) {
+        depth.current += 1;
+        setIsDragging(true);
+      }
+    };
+    const leave = (): void => {
+      depth.current = Math.max(0, depth.current - 1);
+      if (depth.current === 0) {
+        setIsDragging(false);
+      }
+    };
     const allow = (event: DragEvent): void => {
       if (event.dataTransfer?.types.includes('Files') === true) {
         event.preventDefault();
@@ -221,19 +277,26 @@ function usePageDrop(choose: (files: readonly File[]) => void): void {
       }
     };
     const drop = (event: DragEvent): void => {
+      depth.current = 0;
+      setIsDragging(false);
       const files = [...(event.dataTransfer?.files ?? [])];
       if (files.length > 0) {
         event.preventDefault();
         onDrop(files);
       }
     };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragleave', leave);
     window.addEventListener('dragover', allow);
     window.addEventListener('drop', drop);
     return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragleave', leave);
       window.removeEventListener('dragover', allow);
       window.removeEventListener('drop', drop);
     };
   }, []);
+  return isDragging;
 }
 
 /**

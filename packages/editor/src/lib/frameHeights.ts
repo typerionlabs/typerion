@@ -1,3 +1,6 @@
+import type {Cell} from '@typerionlabs/format';
+import {recordedCellSizingSchema} from '@typerionlabs/runtime/recording';
+import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import * as v from 'valibot';
 
 import {readLocal, writeLocal} from '#/lib/localStorage.ts';
@@ -28,6 +31,9 @@ const MAX_HEIGHTS = 200;
 /** Widths this close draw a frame at nearly the same height. */
 const WIDTH_BUCKET_PX = 50;
 
+/** Copies retain their recorded layout even when a cell has not drawn before the next reload. */
+const COPIED_SIZING_KEY = 'typerion:copied-sizing';
+
 /*
  * Schemas.
  */
@@ -40,15 +46,49 @@ const heightsSchema = v.record(
   })
 );
 
+const copiedSizingSchema = v.record(
+  v.string(),
+  v.strictObject({sourceKey: v.string(), sizing: recordedCellSizingSchema})
+);
+
 /*
  * Inferred types.
  */
 
 type Heights = v.InferOutput<typeof heightsSchema>;
+type CopiedSizing = v.InferOutput<typeof copiedSizingSchema>;
 
 /*
  * Helpers.
  */
+
+/**
+ * The source's recorded layout, available while its copy starts its own run.
+ * @sideEffect Reads `localStorage`.
+ */
+export function readCopiedCellSizing(
+  sandboxOrigin: string,
+  cell: Pick<Cell, 'name' | 'source' | 'language'> & {readonly shell?: Cell['shell']}
+): RecordedCellSizing | undefined {
+  const recorded = readCopiedSizing()[JSON.stringify([sandboxOrigin, cell.name])];
+  return recorded?.sourceKey === computeSizingSourceKey(cell) ? recorded.sizing : undefined;
+}
+
+/** @sideEffect Writes bounded layout hints and their source identities to `localStorage`. */
+export function rememberCopiedCellSizing(
+  sandboxOrigin: string,
+  cell: Pick<Cell, 'name' | 'source' | 'language'> & {readonly shell?: Cell['shell']},
+  sizing: RecordedCellSizing
+): void {
+  const key = JSON.stringify([sandboxOrigin, cell.name]);
+  const entries = {...readCopiedSizing()};
+  delete entries[key];
+  entries[key] = {sourceKey: computeSizingSourceKey(cell), sizing};
+  writeLocal(
+    COPIED_SIZING_KEY,
+    JSON.stringify(Object.fromEntries(Object.entries(entries).slice(-MAX_HEIGHTS)))
+  );
+}
 
 /**
  * The height a frame last reported at this place, which its box holds as a minimum before it reports,
@@ -70,6 +110,25 @@ export function rememberFrameHeight(place: FrameHeightPlace, height: number, now
     .toSorted(([, first], [, second]) => second.at - first.at)
     .slice(0, MAX_HEIGHTS);
   writeLocal(STORAGE_KEY, JSON.stringify(Object.fromEntries(kept)));
+}
+
+/** Companion fences change a custom view's layout even when its script stays the same. */
+function computeSizingSourceKey({
+  language,
+  source,
+  shell
+}: Pick<Cell, 'source' | 'language'> & {readonly shell?: Cell['shell']}): string {
+  return JSON.stringify([language, source, shell?.html, shell?.css]);
+}
+
+/** @sideEffect Reads `localStorage`. */
+function readCopiedSizing(): CopiedSizing {
+  const stored = readLocal(COPIED_SIZING_KEY);
+  if (stored === undefined) {
+    return {};
+  }
+  const parsed = v.safeParse(copiedSizingSchema, parseJson(stored));
+  return parsed.success ? parsed.output : {};
 }
 
 function readHeights(): Heights {

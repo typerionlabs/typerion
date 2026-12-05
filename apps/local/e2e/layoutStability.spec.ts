@@ -53,6 +53,12 @@ type NewNotebookWindow = Window & {
   newNotebookPaint?: {hasPending: boolean; release: () => void};
 };
 
+type ChartPaintWindow = Window & {
+  chartPaints?: Record<string, Record<number, Pick<Box, 'width' | 'height'>>>;
+};
+
+type ChartBoxSpec = {readonly cell: string; readonly selector: string};
+
 /*
  * Constants.
  */
@@ -67,6 +73,34 @@ const MAX_PENDING_SWAP_DRIFT_PX = 1;
 const MAX_HEADER_CENTER_DRIFT_PX = 0.75;
 const MAX_WORDMARK_WIDTH_DRIFT_PX = 0.1;
 const MAX_CODE_LINE_WIDTH_DRIFT_PX = 0.5;
+const CHART_CELLS = [
+  'vega',
+  'altair',
+  'matplotlib',
+  'base',
+  'lattice',
+  'ggplot',
+  'kinds',
+  'series-vega',
+  'series-matplotlib',
+  'series-plotly',
+  'series-ggplot',
+  'rain',
+  'months',
+  'warm',
+  'scatter',
+  'interactive',
+  'zoom-matplotlib',
+  'lasso',
+  'scatter-3d',
+  'ggplotly'
+] as const;
+const CHART_BOXES: readonly ChartBoxSpec[] = [
+  ...CHART_CELLS.map(cell => ({cell, selector: `figure[data-display-cell="${cell}"]`})),
+  {cell: 'scene', selector: 'figure[data-view-cell="scene"] > [data-output-card]'}
+];
+const CHART_DRAW_MS = 120_000;
+const CHART_COPY_MS = 180_000;
 const NOTEBOOK = `---
 typerion: 1
 title: "${TITLE}"
@@ -898,6 +932,64 @@ Find a day in the table above.
   }
 });
 
+test('chart figures and the custom 3D view keep their first-painted boxes through copying and reload', async ({
+  page
+}) => {
+  test.setTimeout(4 * CHART_COPY_MS);
+  await page.addInitScript(sampleChartBoxes, CHART_BOXES);
+  await gotoHydrated(page, '/examples/charts');
+  for (const visit of ['reader-cold', 'reader-warm', 'copy', 'return']) {
+    if (visit.startsWith('reader')) {
+      await page.locator('[data-cell-controls]').getByRole('checkbox').first().focus();
+    }
+    for (const cell of CHART_CELLS) {
+      const figure = page.locator(`figure[data-display-cell="${cell}"]`);
+      await figure.evaluate(element => element.scrollIntoView({block: 'center'}));
+      await expect(figure).toHaveAttribute('data-display-state', 'ready', {timeout: CHART_DRAW_MS});
+    }
+    const scene = page.locator('figure[data-view-cell="scene"]');
+    await scene.evaluate(element => element.scrollIntoView({block: 'center'}));
+    await expect(scene).toHaveAttribute('data-view-ready', 'true', {timeout: CHART_DRAW_MS});
+    await waitForRuntimeIdle(page);
+    await settlePaint(page);
+    const paints = await page.evaluate(() => (window as ChartPaintWindow).chartPaints!);
+    const finalBoxes = await page.evaluate(
+      specs =>
+        Object.fromEntries(
+          specs.map(({cell, selector}) => {
+            const {width, height} = document.querySelector(selector)!.getBoundingClientRect();
+            return [cell, {width, height}];
+          })
+        ),
+      CHART_BOXES
+    );
+    await test.info().attach(`chart-boxes-${visit}`, {
+      body: JSON.stringify(paints),
+      contentType: 'application/json'
+    });
+    await page
+      .locator('figure[data-display-cell="series-plotly"]')
+      .evaluate(element => element.scrollIntoView({block: 'center'}));
+    await test
+      .info()
+      .attach(`chart-paint-${visit}`, {body: await page.screenshot(), contentType: 'image/png'});
+    expect(Object.keys(paints).toSorted()).toEqual(Object.keys(finalBoxes).toSorted());
+    for (const [cell, boxes] of Object.entries(paints)) {
+      expect(new Set(Object.values(boxes).map(box => JSON.stringify(box))), `${visit}: ${cell}`).toEqual(
+        new Set([JSON.stringify(finalBoxes[cell])])
+      );
+    }
+    if (visit === 'reader-warm') {
+      await page.getByRole('button', {name: 'Edit a copy', exact: true}).click();
+      await page.waitForURL(url => url.pathname.endsWith('/edit'));
+    } else if (visit !== 'return') {
+      // A copy can reload before an off-screen chart has ever reported a height.
+      await page.evaluate(() => localStorage.removeItem('typerion:frame-heights'));
+      await page.reload();
+    }
+  }
+});
+
 test('a returning notebook reserves its first frame height before the sandbox arrives', async ({page}) => {
   await openNotebookText(page, 'drawing.typerion.md', FRAME_NOTEBOOK);
   const frame = page.locator(FRAME_ANCHORS[0]!);
@@ -1401,4 +1493,36 @@ function expectPendingBox(before: Box, after: Box): void {
   for (const field of ['x', 'y', 'width', 'height'] as const) {
     expect(Math.abs(after[field] - before[field]), field).toBeLessThanOrEqual(MAX_PENDING_SWAP_DRIFT_PX);
   }
+}
+
+/** @sideEffect Samples chart geometry at every animation frame, including its pending paint. */
+function sampleChartBoxes(specs: readonly ChartBoxSpec[]): void {
+  const browser = window as ChartPaintWindow;
+  browser.chartPaints = {};
+  // Every paint is sampled, so the counter and current route stay mutable in this hot loop.
+  const state = {frameIndex: 0, path: location.pathname};
+  function sample(): void {
+    if (state.path !== location.pathname) {
+      state.path = location.pathname;
+      browser.chartPaints = {};
+    }
+    for (const {cell, selector} of specs) {
+      const figure = document.querySelector(selector);
+      if (figure === null) {
+        continue;
+      }
+      if (state.path.endsWith('/edit') && figure.closest('article[aria-label^="Cell "]') === null) {
+        continue;
+      }
+      const {width, height} = figure.getBoundingClientRect();
+      if (width === 0 || height === 0) {
+        continue;
+      }
+      const frames = (browser.chartPaints![cell] ??= {});
+      frames[state.frameIndex] = {width, height};
+    }
+    state.frameIndex += 1;
+    requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
 }

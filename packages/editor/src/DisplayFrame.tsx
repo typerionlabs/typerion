@@ -206,6 +206,19 @@ export function DisplayFrame({
         data-pending={shown.isPending}
         {...HELD_OUTPUT}
       >
+        <FrameContent
+          cellName={cellName}
+          frameDocument={frameDocument}
+          frameKey={`${sandboxOrigin}:${generation}`}
+          height={height}
+          sizing={frameSizing}
+          isNear={canDraw}
+          isCovered={shown.isCovered}
+          hasNative={native !== undefined}
+          hasImage={imageSrc !== undefined}
+          shouldHoldReservation={native?.eligibility.isEligible === false}
+          onShow={requestDrawing}
+        />
         <SavedImage
           cellName={cellName}
           src={imageSrc}
@@ -221,19 +234,6 @@ export function DisplayFrame({
           height={shown.height}
           failure={failure}
           onRetry={retry}
-        />
-        <FrameContent
-          cellName={cellName}
-          frameDocument={frameDocument}
-          frameKey={`${sandboxOrigin}:${generation}`}
-          height={height}
-          sizing={frameSizing}
-          isNear={canDraw}
-          isCovered={shown.isCovered}
-          hasNative={native !== undefined}
-          hasImage={imageSrc !== undefined}
-          shouldHoldReservation={native?.eligibility.isEligible === false}
-          onShow={requestDrawing}
         />
       </figure>
       {renderFoot(zoom)}
@@ -386,6 +386,11 @@ function FrameContent({
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
   return (
     <>
+      <RecordedHeight
+        sizingKey={`${cellName}:display`}
+        sizing={sizing}
+        reportedHeight={shouldHoldReservation ? undefined : height}
+      />
       {isNear && frameUrl !== undefined && (
         <iframe
           key={frameKey}
@@ -407,11 +412,6 @@ function FrameContent({
         hasNative={hasNative}
         isNear={isNear}
         onShow={onShow}
-      />
-      <RecordedHeight
-        sizingKey={`${cellName}:display`}
-        sizing={sizing}
-        reportedHeight={shouldHoldReservation ? undefined : height}
       />
     </>
   );

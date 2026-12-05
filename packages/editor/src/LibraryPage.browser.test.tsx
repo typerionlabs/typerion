@@ -110,7 +110,7 @@ test('a refused captured creation preserves the existing notebook and navigates 
   const first = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const next = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const captureCopyTarget = (): LibraryCopyTarget => ({
-    store: {create: notebook => browser.create(notebook, {id: occupied.id})},
+    store: {...browser, create: notebook => browser.create(notebook, {id: occupied.id})},
     navigateToCopy: id => first.navigate(first.paths.edit(id))
   });
   const screen = await renderCopyPage(next, captureCopyTarget, {first, next});

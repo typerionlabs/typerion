@@ -94,6 +94,12 @@ action keep their own surfaces.
 Use the [session validation rules](../AGENTS.md#toolchain) for editor changes.
 The [development reference](development.md) lists the full suites reserved for CI.
 
+`OpenNotebookRow.action` adds an alternate action beside New notebook and Open…, replacing the static
+drop hint. On phones the file actions share two columns and the alternate action spans both.
+During a file drag, the hint appears over the page without moving its content. Its live region stays
+mounted and empty between drags. File-only rows, including the local home, retain the static hint and
+their existing phone layout.
+
 New notebook opens one empty cell in the language last added or switched to in this browser.
 TypeScript is the default on the first visit. Focus is ready for typing.
 Its first empty TypeScript, Python or R cell offers a small slider example as ghost text.
