@@ -31,8 +31,9 @@ own cell.
 - **Python: Altair.** `chart(altair_chart, pick=…)` from `typerion.view`.
 - **R: ggplot2.** A visible `ggplot(…) + geom_…()` draws directly. Use
   `typerion::chart(ggplot(…), pick = …)` to feed a pick to another cell.
+- **Lua: Vega-Lite.**
 
-Each takes every pick. The others draw through `chart` too, for an author who knows them.
+The others draw through `chart` too, for an author who knows them.
 
 ## Which library draws what
 
