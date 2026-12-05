@@ -66,7 +66,7 @@ export function readCellLanguage(tag: string, line: number): CodeLanguage {
     throw new NotebookFileError(
       'unknown-cell-language',
       line,
-      `"${tag}" is not a cell language: use ts, python, r, csv or sql.`
+      `"${tag}" is not a cell language: use ts, python, r, lua, csv or sql.`
     );
   }
   return language;

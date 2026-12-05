@@ -7,7 +7,7 @@ column, each row by its key from `byKey`, or from `byName` when the key column i
 `set=` column named in letters, digits and underscores also names its type, such as `StarName` for
 `star_name`. Each column keeps its type: numbers, booleans, dates or text. A `key=` or `set=` column
 stays text, even `1, 2, 3`, so a misspelled value is a type error: compare it with text, or cast it in
-SQL. Python reads a row as a dict, and R reads the table as a data frame.
+SQL. Python reads a row as a dict, and R reads the table as a data frame. Lua reads rows as tables.
 
 A fence names its key, sets and types, as ` ```csv {#planets key=name set=kind types="born:date"} `.
 Each key is unique and never blank. A set of more than 20 values warns, since it reads better as text.
@@ -47,7 +47,8 @@ underscores, an exported array of objects as `cell.<name>.<export>`, and a value
 ## A reader's file
 
 `file()` asks the reader for a file. Each language reads it with its
-own tools: a `File` in TypeScript, a path-like `File` in Python, and a path in R. See `inputs`.
+own tools: a `File` in TypeScript, a path-like `File` in Python, and a path in R.
+In Lua, `tostring(file)` gives its path. See `inputs`.
 
 ## Bigger data
 
