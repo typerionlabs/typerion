@@ -41,9 +41,11 @@ below the usage line in secondary text. Constants do not repeat their path or or
 
 `EDITING_LANGUAGES` is complete over cell languages and the embedded BibTeX, HTML and CSS editors.
 Each row declares grammar, completion, symbol actions, starter, prompt, accessible editor label,
-wrapping, line numbers and Run-and-advance support. Documentation, highlighting, reader engine
-deferral, stopping and preloading use the same rows. An unavailable grammar or feature is
-explicitly `undefined`.
+wrapping, line numbers and Run-and-advance support. Documentation and highlighting use the same rows.
+An unavailable grammar or feature is explicitly `undefined`.
+
+`READING_LANGUAGES` owns reader engine deferral, stopping and preloading. It is complete over notebook
+cell languages and carries no editor grammar loaders or authoring actions into the first view.
 
 Grammar identifiers keep CodeMirror behind the editor's existing on-demand import. Source grammar
 loaders stay lazy, and Python and Markdown use original patterns to retain their closing-delimiter

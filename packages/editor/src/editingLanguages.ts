@@ -31,9 +31,6 @@ type EditingLanguage = {
   /** The example stays behind the live editor’s loading boundary. */
   readonly firstExample: 'typescript-slider' | 'python-slider' | 'r-slider' | undefined;
   readonly canRunAndAdvance: true | undefined;
-  readonly shouldDeferRecordedEngine: true | undefined;
-  readonly canStopReader: true | undefined;
-  readonly preloader: 'python' | undefined;
   readonly canAddView: true | undefined;
   readonly hasLineNumbers: boolean;
   readonly shouldWrap: boolean;
@@ -54,9 +51,6 @@ export const EDITING_LANGUAGES = {
   ts: {
     editorLabel: 'source',
     firstExample: 'typescript-slider',
-    shouldDeferRecordedEngine: undefined,
-    canStopReader: undefined,
-    preloader: undefined,
     canAddView: true,
     grammar: 'typescript',
     documentation: {grammar: 'typescript', fenceTags: ['', ...JAVASCRIPT_FENCES]},
@@ -77,9 +71,6 @@ export const EDITING_LANGUAGES = {
   py: {
     editorLabel: 'source',
     firstExample: 'python-slider',
-    shouldDeferRecordedEngine: true,
-    canStopReader: true,
-    preloader: 'python',
     canAddView: undefined,
     grammar: 'python',
     documentation: {grammar: 'python', fenceTags: LANGUAGES.py.fenceTags},
@@ -100,9 +91,6 @@ export const EDITING_LANGUAGES = {
   r: {
     editorLabel: 'source',
     firstExample: 'r-slider',
-    shouldDeferRecordedEngine: undefined,
-    canStopReader: undefined,
-    preloader: undefined,
     canAddView: undefined,
     grammar: 'r',
     documentation: {grammar: 'r', fenceTags: LANGUAGES.r.fenceTags},
@@ -123,9 +111,6 @@ export const EDITING_LANGUAGES = {
   sql: {
     editorLabel: 'source',
     firstExample: undefined,
-    shouldDeferRecordedEngine: true,
-    canStopReader: undefined,
-    preloader: undefined,
     canAddView: undefined,
     grammar: undefined,
     documentation: undefined,
@@ -146,9 +131,6 @@ export const EDITING_LANGUAGES = {
   md: {
     editorLabel: 'source',
     firstExample: undefined,
-    shouldDeferRecordedEngine: undefined,
-    canStopReader: undefined,
-    preloader: undefined,
     canAddView: undefined,
     grammar: 'markdown',
     documentation: undefined,
@@ -169,9 +151,6 @@ export const EDITING_LANGUAGES = {
   data: {
     editorLabel: 'source',
     firstExample: undefined,
-    shouldDeferRecordedEngine: undefined,
-    canStopReader: undefined,
-    preloader: undefined,
     canAddView: undefined,
     grammar: undefined,
     documentation: undefined,
@@ -192,9 +171,6 @@ export const EDITING_LANGUAGES = {
   bibtex: {
     editorLabel: 'sources',
     firstExample: undefined,
-    shouldDeferRecordedEngine: undefined,
-    canStopReader: undefined,
-    preloader: undefined,
     canAddView: undefined,
     grammar: 'bibtex',
     documentation: undefined,
@@ -210,9 +186,6 @@ export const EDITING_LANGUAGES = {
   html: {
     editorLabel: 'html-shell',
     firstExample: undefined,
-    shouldDeferRecordedEngine: undefined,
-    canStopReader: undefined,
-    preloader: undefined,
     canAddView: undefined,
     grammar: 'html',
     documentation: undefined,
@@ -233,9 +206,6 @@ export const EDITING_LANGUAGES = {
   css: {
     editorLabel: 'css-shell',
     firstExample: undefined,
-    shouldDeferRecordedEngine: undefined,
-    canStopReader: undefined,
-    preloader: undefined,
     canAddView: undefined,
     grammar: 'css',
     documentation: undefined,

@@ -84,6 +84,18 @@ const CASES: readonly Case[] = [
     expected: false
   },
   {
+    name: 'captured wire contract keeps its emitted validation',
+    node: COMPARISON,
+    filename: '/repo/packages/runtime/src/schemas/capturedGraph.ts',
+    expected: false
+  },
+  {
+    name: 'other schemas still use language capabilities',
+    node: COMPARISON,
+    filename: '/repo/packages/runtime/src/schemas/displays.ts',
+    expected: true
+  },
+  {
     name: 'language filename is not a folder',
     node: COMPARISON,
     filename: '/repo/packages/compiler/src/pythonTools.ts',

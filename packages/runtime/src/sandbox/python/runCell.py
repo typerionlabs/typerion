@@ -1033,11 +1033,14 @@ def _word_unanswered_send(module_name, error_type):
 
     def send_or_word(request, *args, **options):
         try:
-            return send(request, *args, **options)
+            response = send(request, *args, **options)
         except JsException as error:
             if error.name != 'NetworkError':
                 raise
             raise error_type(_describe_unread_url(getattr(request, 'url', request))) from None
+        if response.status_code == 0:
+            raise error_type(_describe_unread_url(getattr(request, 'url', request)))
+        return response
 
     module.send = send_or_word
 

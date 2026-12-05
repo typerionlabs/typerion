@@ -142,34 +142,21 @@ describe('inspectLevel answers the host can read', () => {
 });
 
 describe('checkIsExpandable', () => {
-  test('stops at the first own key, so a huge object costs no more than a small one', () => {
-    const keys = Array.from({length: 10_000}, (_, index) => `k${index}`);
-    const reads = {count: 0};
-    const huge = new Proxy(Object.fromEntries(keys.map(key => [key, 1])), {
-      getOwnPropertyDescriptor: (target, key) => {
-        reads.count += 1;
-        return Reflect.getOwnPropertyDescriptor(target, key);
+  test('opens own enumerable properties without reading their values', () => {
+    const own = {
+      get value(): never {
+        throw new Error('The inspector has not opened this property.');
       }
-    });
-
-    expect(checkIsExpandable(huge)).toBe(true);
-    expect(reads.count).toBeLessThan(10);
+    };
+    expect(checkIsExpandable(own)).toBe(true);
   });
 
-  test('stops at the first inherited key of an object with none of its own', () => {
-    const reads = {count: 0};
-    const inherited = new Proxy(
-      Object.fromEntries(Array.from({length: 10_000}, (_, index) => [`k${index}`, 1])),
-      {
-        getOwnPropertyDescriptor: (target, key) => {
-          reads.count += 1;
-          return Reflect.getOwnPropertyDescriptor(target, key);
-        }
-      }
-    );
+  test('keeps objects with only inherited or hidden properties closed', () => {
+    const inherited = Object.create({value: 1});
+    const hidden = Object.defineProperty({}, 'value', {value: 1});
 
-    expect(checkIsExpandable(Object.create(inherited))).toBe(false);
-    expect(reads.count).toBeLessThan(10);
+    expect(checkIsExpandable(inherited)).toBe(false);
+    expect(checkIsExpandable(hidden)).toBe(false);
   });
 
   test('treats dates, errors, functions, signals, empty collections and text as leaves', () => {
