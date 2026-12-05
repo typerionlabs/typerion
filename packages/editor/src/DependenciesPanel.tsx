@@ -11,6 +11,7 @@ import {
   SidePanel
 } from '@typerionlabs/ui';
 import {useId, useRef, useState} from 'react';
+import type {PointerEvent} from 'react';
 
 import {AddPackageForm} from '#/AddPackageForm.tsx';
 import {computePackageRows} from '#/dependencyRows.ts';
@@ -226,7 +227,7 @@ function NodeItem({
   const nodeFailure = readNodeFailure(row, name);
   return (
     <li className={packageRow}>
-      <code className={packageName} title={name}>
+      <code className={packageName} onPointerEnter={showTruncatedName}>
         {name}
       </code>
       {path !== undefined && (
@@ -361,7 +362,7 @@ function PackageItem({
   const content = <PackageUse row={row} onFollow={onFollowCell} />;
   return (
     <li className={packageRow}>
-      <code className={packageName} title={row.name}>
+      <code className={packageName} onPointerEnter={showTruncatedName}>
         {row.name}
       </code>
       {choice !== undefined ? (
@@ -416,7 +417,7 @@ function CellUse({
         <span key={name}>
           {index > 0 && ', '}
           <a
-            className={link()}
+            className={cellLink}
             href={`#${computeCellAnchor(name)}`}
             onClick={event => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -464,11 +465,12 @@ const packageRow = css({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr) max-content',
   // Remove shares the metadata row, so a late check result cannot change its height.
-  gridTemplateRows: '{sizes.control.sm} {sizes.control.sm}',
+  gridTemplateRows: '{sizes.control.sm} {sizes.pointerTarget}',
   _pointerCoarse: {gridTemplateRows: '{sizes.touchTarget} {sizes.touchTarget}'},
   alignItems: 'center',
   columnGap: 'control.gap',
-  rowGap: 'field.gap',
+  rowGap: 'none',
+  '& > p': {alignSelf: 'start'},
   minWidth: 'none'
 });
 const packageName = css({
@@ -497,10 +499,11 @@ const packageMeta = css({
   color: 'text.muted'
 });
 const visuallyHidden = css({srOnly: true});
+const cellLink = link({placement: 'standalone'});
 const packageList = css({
   display: 'flex',
   flexDirection: 'column',
-  gap: 'sidePanel',
+  gap: 'control.gap',
   listStyle: 'none'
 });
 const nestedPackages = css({'& > li > :is(code, p)': {marginInlineStart: 'valueTree.indent'}});
@@ -536,6 +539,13 @@ export function useDependencies(): Dependencies {
 /*
  * Helpers.
  */
+function showTruncatedName({currentTarget}: PointerEvent<HTMLElement>): void {
+  if (currentTarget.scrollWidth > currentTarget.clientWidth) {
+    currentTarget.title = currentTarget.textContent ?? '';
+  } else {
+    currentTarget.removeAttribute('title');
+  }
+}
 
 /** The lock's package pins without `rows`. Only an unused authored pin, never an included one, goes. */
 function computePackagesWithout(lock: Lock, rows: readonly PackageRow[]): Lock['packages'] {

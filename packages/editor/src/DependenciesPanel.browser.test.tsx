@@ -4,6 +4,7 @@ import {QueryClient} from '@tanstack/react-query';
 import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {SidePanel} from '@typerionlabs/ui';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
+import axe from 'axe-core';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -228,8 +229,11 @@ test.each([1700, 390])(
     }
     const packages = page.getByRole('list', {name: 'TypeScript packages'});
     await expect.element(packages).toBeVisible();
-    const packageBox = packages.getByRole('listitem').element().getBoundingClientRect();
-    const versionBox = packages.getByText('0.186.1', {exact: true}).element().getBoundingClientRect();
+    await vi.waitFor(() =>
+      expect(packages.element().getBoundingClientRect().right).toBeLessThanOrEqual(width)
+    );
+    const packageRow = packages.getByRole('listitem').element();
+    const version = packages.getByText('0.186.1', {exact: true}).element();
     const notebooks = page.getByRole('list', {name: 'Notebooks and constants'});
     for (const node of dependencies.nodes) {
       if (node.kind === undefined) {
@@ -238,6 +242,8 @@ test.each([1700, 390])(
       const name = node.specifier.slice('typerion:'.length);
       const row = notebooks.getByRole('listitem').filter({hasText: name});
       const open = row.getByRole('link', {name: `Open ${name}`, exact: true});
+      const packageBox = packageRow.getBoundingClientRect();
+      const versionBox = version.getBoundingClientRect();
       const rowBox = row.element().getBoundingClientRect();
       const openBox = open.element().getBoundingClientRect();
       const nameBox = row.getByText(name, {exact: true}).element().getBoundingClientRect();
@@ -247,6 +253,13 @@ test.each([1700, 390])(
       );
       expect(openBox.right).toBeCloseTo(versionBox.right, 1);
       expect(nameBox.right).toBeLessThanOrEqual(openBox.left);
+      const label = row.getByText(name, {exact: true});
+      await label.hover();
+      if (label.element().scrollWidth > label.element().clientWidth) {
+        await expect.element(label).toHaveAttribute('title', name);
+      } else {
+        await expect.element(label).not.toHaveAttribute('title');
+      }
       for (const cellName of cellNames) {
         await expect
           .element(row.getByRole('link', {name: cellName, exact: true}))
@@ -259,7 +272,10 @@ test.each([1700, 390])(
       .element(unreadable.getByText('The notebook source is invalid.', {exact: true}))
       .toBeVisible();
     await expect.element(unreadable.getByRole('link', {name: /^Open /})).not.toBeInTheDocument();
-    expect(constants.element().getBoundingClientRect().height).toBeCloseTo(packageBox.height, 1);
+    expect(constants.element().getBoundingClientRect().height).toBeCloseTo(
+      packageRow.getBoundingClientRect().height,
+      1
+    );
     await constants.getByRole('link', {name: 'kepler', exact: true}).click();
     await expect.element(notebooks).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#cell-kepler');
@@ -392,6 +408,73 @@ test('each nested Python package aligns its Needed by line with its name', async
   }
   await page.screenshot();
 });
+
+test.each([1700, 390].flatMap(width => ['light', 'dark'].map(theme => ({width, theme}))))(
+  'dependency rows stay compact at $width px in $theme',
+  async ({width, theme}) => {
+    await resizeViewport(width);
+    document.documentElement.className = theme;
+    onTestFinished(() => {
+      document.documentElement.className = '';
+    });
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: TEXT}});
+    const dependencies: Dependencies = {
+      label: 'Dependencies',
+      nodes: [],
+      rows: Array.from({length: 61}, (_, index) => ({
+        source: 'cran',
+        name: index === 0 ? 'base64enc' : `package-${index}`,
+        version: '1.0.0',
+        cellNames: [],
+        failure: undefined,
+        from: undefined,
+        origin: 'resolved',
+        isUnused: false,
+        neededBy: ['plotly']
+      }))
+    };
+    const host: EditorHost = {
+      ...base,
+      slots: {
+        draftAction: (_api, open) => ({id: 'tools', label: 'Tools', onAction: open}),
+        draftPanel: props => (
+          <DependenciesPanel
+            {...props}
+            dependencies={dependencies}
+            store={base.store}
+            readNodePath={() => undefined}
+          />
+        )
+      }
+    };
+    const screen = await renderDraft(host, ID);
+    const tools = screen.getByRole('button', {name: 'Tools', exact: true});
+    if (tools.query() === null) {
+      await screen.getByRole('button', {name: 'More actions', exact: true}).click();
+      await page.getByRole('menuitem', {name: 'Tools', exact: true}).click();
+    } else {
+      await tools.click();
+    }
+    await page.getByRole('button', {name: '61 sub-dependencies', exact: true}).click();
+    const list = page.getByRole('list', {name: 'R sub-dependencies'});
+    const first = list.getByRole('listitem').nth(0).element();
+    const second = list.getByRole('listitem').nth(1).element();
+    const name = list.getByText('base64enc', {exact: true});
+    await name.hover();
+    const pitch = second.getBoundingClientRect().top - first.getBoundingClientRect().top;
+    const metadata = first.querySelector('p')!.getBoundingClientRect();
+    const nameBox = name.element().getBoundingClientRect();
+    const innerGap = metadata.top - nameBox.bottom;
+    const outerGap = second.getBoundingClientRect().top - metadata.bottom;
+    expect(pitch).toBeLessThanOrEqual(60);
+    expect(innerGap).toBeGreaterThanOrEqual(2);
+    expect(innerGap).toBeLessThanOrEqual(4);
+    expect(outerGap).toBeGreaterThan(innerGap);
+    expect(name.element().hasAttribute('title')).toBe(false);
+    const panel = list.element().closest('section[aria-labelledby], [role="dialog"]')!;
+    expect((await axe.run(panel)).violations).toEqual([]);
+  }
+);
 
 test('the core and host panels open one at a time and keep the active opener', async () => {
   const {screen} = await openPanelDraft('host');
