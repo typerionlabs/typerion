@@ -57,7 +57,7 @@ export function formatUnit(ucum: string): string {
 /** Keeps source and value status together in the article and its Markdown view. */
 export function formatConstantSource(constant: ConstantDefinition): string {
   const {provenance} = constant;
-  return `${provenance.edition}, ${provenance.entry}. ${formatValueStatus(constant)}`;
+  return `${provenance.edition}, ${provenance.entryLabel ?? provenance.entry}. ${formatValueStatus(constant)}`;
 }
 
 function formatValueStatus(constant: ConstantDefinition): string {

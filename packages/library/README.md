@@ -12,7 +12,9 @@ The catalog holds 47 constants: 14 mathematical, 23 physical and 10 astronomical
 Each entry records `status.kind`: `mathematical`, `defined`, `nominal`, `derived` or `measured`.
 Measured entries require `status.uncertainty` in the entry's unit. Derived entries require
 `status.expression`. Exact entries cannot carry an uncertainty. `provenance` records the source edition,
-entry and decimal text, including any printed ellipsis. A dated source fetch also records `retrieved`.
+entry and decimal text, including any printed ellipsis. An optional `entryLabel` spells out an abbreviated
+entry for the article and Markdown while `entry` retains the official key for source checks.
+A dated source fetch also records `retrieved`.
 Exactness describes the quantity, not its binary64 encoding. Imports remain plain numbers in every language.
 
 The article and its Markdown view show the status beside the source. Offline source checks use the

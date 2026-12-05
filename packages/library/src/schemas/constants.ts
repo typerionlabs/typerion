@@ -35,6 +35,7 @@ const ConstantDefinitionSchema = v.strictObject({
   provenance: v.strictObject({
     edition: v.pipe(v.string(), v.nonEmpty()),
     entry: v.pipe(v.string(), v.nonEmpty()),
+    entryLabel: v.optional(v.pipe(v.string(), v.nonEmpty())),
     decimal: v.pipe(v.string(), v.nonEmpty()),
     retrieved: v.optional(v.pipe(v.string(), v.isoDate()))
   })

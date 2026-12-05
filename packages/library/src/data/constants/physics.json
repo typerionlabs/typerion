@@ -335,6 +335,7 @@
       "provenance": {
         "edition": "CODATA 2022",
         "entry": "vacuum mag. permeability",
+        "entryLabel": "vacuum magnetic permeability",
         "decimal": "1.256 637 061 27 e-6",
         "retrieved": "2026-12-05"
       }
