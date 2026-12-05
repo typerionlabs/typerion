@@ -3,6 +3,7 @@ import type {LuaPackageEnvironment} from '@typerionlabs/lua';
 import type {LuaEngine, LuaFactory} from 'wasmoon';
 import wasmUrl from 'wasmoon/dist/glue.wasm?url';
 
+import {createEngineLoading} from '#/sandbox/engineLoading.ts';
 import {computeChartDisplay, computeSvgDisplay, describeOversizedFigure} from '#/sandbox/figures.ts';
 import {createLaneDataFiles} from '#/sandbox/laneDataFiles.ts';
 import type {LaneDataFileSystem} from '#/sandbox/laneDataFiles.ts';
@@ -27,6 +28,7 @@ import type {LaneInput, LaneNotebookFiles, LaneReply, LaneRunRequest} from '#/sa
 import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import type {FigureValue} from '#/schemas/displays.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
+import type {RunLoading} from '#/schemas/messages.ts';
 
 type Engine = {
   factory: LuaFactory;
@@ -94,6 +96,7 @@ const logs = createLogQueue((cellName, generation, entries, omitted) =>
 const packageSources = new Map<string, Promise<Readonly<Record<string, string>>>>();
 const packageOwners = new Map<string, string>();
 const NO_PACKAGE_SOURCES: Readonly<Record<string, string>> = {};
+const engineLoading = createEngineLoading('Lua');
 
 answerLaneRuns(runCell, dropCell, undefined, undefined, undefined, readEngine);
 
@@ -231,9 +234,12 @@ function isMissingFileError(error: unknown): boolean {
 
 async function readEngine(): Promise<Engine> {
   state.engine ??= (async () => {
+    engineLoading.download();
     // Keep the Lua engine in its worker's lazy chunk, away from pages without Lua.
     const {LuaFactory} = await import('wasmoon');
     const factory = new LuaFactory(wasmUrl);
+    await factory.getLuaModule();
+    engineLoading.start();
     const lua = await factory.createEngine({enableProxy: false});
     const fs = (await factory.getLuaModule()).module.FS;
     const exists = (path: string): boolean => {
@@ -304,6 +310,7 @@ async function readEngine(): Promise<Engine> {
     });
     runEncoded(lua, `package.path='/?.lua;'..package.path\n${RUN_CELL}\nreturn 'n'`);
     state.lua = lua;
+    engineLoading.finish();
     return {factory, lua, files, readerFiles};
   })();
   return state.engine;
@@ -322,6 +329,10 @@ async function dropCell(request: {modulePath: string; generation: number}): Prom
 }
 
 async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
+  const reportLoading = (loading: RunLoading): void => {
+    postLaneReply({type: 'loading', id: request.id, loading});
+  };
+  const stopFollowing = engineLoading.follow(reportLoading);
   const controls = createNativeControls(request.valueStarts ?? [], (specJson, channels) =>
     requestVegaAxes(request.id, specJson, channels)
   );
@@ -337,7 +348,7 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
     if (ended !== undefined) {
       return ended;
     }
-    const packages = await readLuaPackageSources(request.languageInput.packages);
+    const packages = await readLuaPackageSources(request.languageInput.packages, reportLoading);
     capabilities.begin(request.generation, fileOwner, request.inputs);
     runState.scope = true;
     capabilities.own(() => readerFiles.drop(fileOwner, request.generation));
@@ -371,6 +382,7 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
         inputs: picks.toLua(fileValues.toLua(transportInputs, fileOwner, request.generation))
       })
     );
+    reportLoading({phase: 'executing'});
     const wire = runEncoded(lua, 'return __typerion_run(_wire)');
     runState.pending = true;
     const output = decode(wire) as {
@@ -406,6 +418,7 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
     await abortLuaRun(runState);
     return failedLuaRun(error, request, fileCalls, controls);
   } finally {
+    stopFollowing();
     logs.flush(request.cellName);
     state.host = undefined;
     table.end();
@@ -414,7 +427,8 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
 
 /** @sideEffect Fetches pinned sources once while cells retain their package environment. */
 async function readLuaPackageSources(
-  environment: LuaPackageEnvironment | undefined
+  environment: LuaPackageEnvironment | undefined,
+  onLoading: (loading: RunLoading) => void
 ): Promise<{readonly key: string; readonly sources: Readonly<Record<string, string>>}> {
   const packages = environment ?? [];
   const key = JSON.stringify(packages);
@@ -423,7 +437,7 @@ async function readLuaPackageSources(
   }
   const pending =
     packageSources.get(key) ??
-    loadLuaPackageFiles(packages)
+    loadPackageSources(packages, onLoading)
       .then(Object.fromEntries<string>)
       .catch(error => {
         packageSources.delete(key);
@@ -431,6 +445,12 @@ async function readLuaPackageSources(
       });
   packageSources.set(key, pending);
   return {key, sources: await pending};
+}
+
+/** @sideEffect Reports a known uncached batch before fetching its pinned sources. */
+function loadPackageSources(packages: LuaPackageEnvironment, onLoading: (loading: RunLoading) => void) {
+  onLoading({phase: 'packages', names: packages.map(pin => pin.name)});
+  return loadLuaPackageFiles(packages);
 }
 
 /** @sideEffect Releases source caches that no retained cell owns. */

@@ -66,6 +66,10 @@ const NODE_SUITES = [
 
 /** Adds Firefox conformance without changing other interpreters' established browser matrix. */
 const FIREFOX_SUITES = [
+  'src/firstRunLoading.test.ts',
+  'src/sandbox/workerLane.test.ts',
+  'src/sandbox/python/pythonPackages.test.ts',
+  'src/sandbox/r/rInstall.test.ts',
   'src/sandbox/lua/*.test.ts',
   'src/languageValues.test.ts',
   'src/capturedGraphRuntime.test.ts'

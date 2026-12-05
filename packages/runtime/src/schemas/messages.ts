@@ -704,6 +704,32 @@ export const missingPackageSchema = v.strictObject({
   name: textSchema
 });
 
+/** Structured preparation work, never inferred from an interpreter's console output. */
+export const runLoadingSchema = v.variant('phase', [
+  v.strictObject({
+    phase: v.picklist(['engine-download', 'engine-start']),
+    language: v.picklist(['Python', 'R', 'Lua'])
+  }),
+  v.strictObject({
+    phase: v.literal('packages'),
+    names: v.pipe(v.array(textSchema), v.minLength(1), v.maxLength(MAX_PACKAGES))
+  }),
+  v.strictObject({
+    phase: v.picklist(['wheel-download', 'wheel-install']),
+    name: textSchema,
+    completed: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+    total: v.pipe(v.number(), v.safeInteger(), v.minValue(1), v.maxValue(MAX_PACKAGES))
+  }),
+  v.strictObject({
+    phase: v.picklist(['archive-download', 'archive-install']),
+    name: textSchema,
+    installed: v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(MAX_PACKAGES))
+  }),
+  v.strictObject({phase: v.literal('executing')})
+]);
+
+export type RunLoading = v.InferOutput<typeof runLoadingSchema>;
+
 export const runtimeMessageSchema = v.variant('type', [
   v.strictObject({channel: channelSchema, type: v.literal('ready')}),
   v.strictObject({channel: channelSchema, type: v.literal('pong')}),
@@ -712,6 +738,13 @@ export const runtimeMessageSchema = v.variant('type', [
     type: v.literal('cell-started'),
     runId: runIdSchema,
     name: textSchema
+  }),
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-loading'),
+    runId: runIdSchema,
+    name: textSchema,
+    loading: runLoadingSchema
   }),
   v.strictObject({
     channel: channelSchema,

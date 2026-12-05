@@ -57,8 +57,11 @@ describe('installRPackages', () => {
     const beta = await writeArchive('beta', '2.0');
     const asked = serve({'alpha_1.0.tgz': alpha, 'beta_2.0.tgz': beta});
     const webR = createWebR();
+    const phases: unknown[] = [];
 
-    const result = await installRPackages(webR.webR, 'library(alpha)', {});
+    const result = await installRPackages(webR.webR, 'library(alpha)', {}, undefined, phase =>
+      phases.push(phase)
+    );
 
     expect(result).toEqual({
       installed: {
@@ -73,11 +76,22 @@ describe('installRPackages', () => {
       `${REPO_URL}alpha_1.0.tgz`,
       `${REPO_URL}beta_2.0.tgz`
     ]);
-    expect(await installRPackages(webR.webR, 'alpha::f()', {})).toEqual({
+    expect(phases).toEqual([
+      {phase: 'packages', names: ['alpha']},
+      {phase: 'archive-download', name: 'alpha', installed: 0},
+      {phase: 'archive-install', name: 'alpha', installed: 0},
+      {phase: 'archive-download', name: 'beta', installed: 1},
+      {phase: 'archive-install', name: 'beta', installed: 1}
+    ]);
+    phases.length = 0;
+    expect(
+      await installRPackages(webR.webR, 'alpha::f()', {}, undefined, phase => phases.push(phase))
+    ).toEqual({
       installed: {},
       bytes: 0,
       error: undefined
     });
+    expect(phases).toEqual([]);
   });
 
   test("refuses an archive that isn't the pin's bytes, before R sees it", async () => {

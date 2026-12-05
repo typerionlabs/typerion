@@ -258,7 +258,16 @@ test(
       requests.set(requests.size, url);
       return networkFetch(input, init);
     });
-    await installPythonPackages(python, 'from dacite import from_dict', admitted);
+    const phases: unknown[] = [];
+    await installPythonPackages(python, 'from dacite import from_dict', admitted, phase =>
+      phases.push(phase)
+    );
+    expect(phases).toEqual([
+      {phase: 'wheel-download', name: 'dacite', completed: 0, total: 1},
+      {phase: 'wheel-download', name: 'dacite', completed: 1, total: 1},
+      {phase: 'wheel-install', name: 'dacite', completed: 0, total: 1},
+      {phase: 'wheel-install', name: 'dacite', completed: 1, total: 1}
+    ]);
     expect(
       python.runPython(`
 from dataclasses import dataclass
@@ -271,7 +280,9 @@ from_dict(PackageFixture, {'count': 3}).count
     ).toBe(3);
     const requestCount = requests.size;
     expect([...requests.values()]).toEqual([DACITE.url]);
-    await installPythonPackages(python, 'import dacite', admitted);
+    const repeated: unknown[] = [];
+    await installPythonPackages(python, 'import dacite', admitted, phase => repeated.push(phase));
+    expect(repeated).toEqual([]);
     expect(requests.size).toBe(requestCount);
     await expect(installPythonPackages(python, 'import dacite', undefined)).rejects.toMatchObject({
       code: 'unlocked'
@@ -312,8 +323,15 @@ test(
     expect(checkHasBrokenPythonPackages(python)).toBe(false);
     checkNoStagingArchives(python);
 
-    const complete = {...direct, wheels: [SLUGIFY, TEXT_UNIDECODE]};
-    await installPythonPackages(python, 'from slugify import slugify', complete);
+    const complete = {...direct, wheels: [TEXT_UNIDECODE, SLUGIFY]};
+    const phases: unknown[] = [];
+    await installPythonPackages(python, 'from slugify import slugify', complete, phase => phases.push(phase));
+    expect(phases).toEqual([
+      {phase: 'wheel-download', name: 'python-slugify', completed: 0, total: 1},
+      {phase: 'wheel-download', name: 'python-slugify', completed: 1, total: 1},
+      {phase: 'wheel-install', name: 'python-slugify', completed: 0, total: 1},
+      {phase: 'wheel-install', name: 'python-slugify', completed: 1, total: 1}
+    ]);
     expect(python.runPython("from slugify import slugify\nslugify('déjà vu')")).toBe('deja-vu');
     await expect(
       installPythonPackages(python, 'import wrong_root', {

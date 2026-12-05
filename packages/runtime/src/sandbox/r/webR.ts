@@ -95,7 +95,8 @@ const REPO_PATH = 'repo/';
 export async function loadWebR(
   onCrash: (reason: string) => void,
   signal: AbortSignal,
-  readFile: (file: PinnedFile) => Promise<ArrayBuffer> = fetchPinnedFile
+  readFile: (file: PinnedFile) => Promise<ArrayBuffer> = fetchPinnedFile,
+  onStarting?: () => void
 ): Promise<WebR> {
   signal.throwIfAborted();
   const fetched = await Promise.all(
@@ -105,6 +106,7 @@ export async function loadWebR(
     })
   );
   signal.throwIfAborted();
+  onStarting?.();
   const blobUrls = new Map(
     fetched.map(([file, bytes]) => [
       file,

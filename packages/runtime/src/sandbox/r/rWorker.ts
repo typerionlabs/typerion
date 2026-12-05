@@ -5,6 +5,7 @@
 
 import {listRExports, SHARE_HINTS} from '@typerionlabs/format/cells';
 
+import {createEngineLoading} from '#/sandbox/engineLoading.ts';
 import {createLaneDataFiles, describeLaneFailure} from '#/sandbox/laneDataFiles.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {truncateEntry} from '#/sandbox/logQueue.ts';
@@ -41,7 +42,7 @@ import {
   MAX_TEXT_LENGTH
 } from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
-import type {MissingPackage, RAnswer, RQuestion} from '#/schemas/messages.ts';
+import type {MissingPackage, RAnswer, RQuestion, RunLoading} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, SEQUENTIAL_COLORS} from '#/theme.ts';
 
 /*
@@ -88,6 +89,7 @@ const loaded: {
 const lifetime = new AbortController();
 
 const runtimeFiles = receiveRuntimeFiles();
+const engineLoading = createEngineLoading('R');
 
 answerLaneRuns(runCell, dropCell, lifetime, undefined, askR);
 
@@ -108,6 +110,10 @@ async function dropCell(request: {readonly modulePath: string; readonly generati
 
 /** @sideEffect Loads webR and the cell's packages, runs the cell, and posts its printing and packages. */
 async function runCell(request: LaneRunRequest<'r'>): Promise<LaneReply> {
+  const reportLoading = (loading: RunLoading): void => {
+    postLaneReply({type: 'loading', id: request.id, loading});
+  };
+  const stopFollowing = engineLoading.follow(reportLoading);
   try {
     const webR = await readWebR();
     lifetime.signal.throwIfAborted();
@@ -129,6 +135,7 @@ async function runCell(request: LaneRunRequest<'r'>): Promise<LaneReply> {
       request.inputs,
       request.fileOccurrences
     );
+    reportLoading({phase: 'executing'});
     return await runInR(webR, request);
   } catch (error) {
     const interpreter = readCleanupInterpreter();
@@ -136,6 +143,8 @@ async function runCell(request: LaneRunRequest<'r'>): Promise<LaneReply> {
       await readFileStager(await interpreter).drop(request.modulePath);
     }
     return createRFailureReply(request.id, error, 'bridge');
+  } finally {
+    stopFollowing();
   }
 }
 
@@ -149,15 +158,15 @@ async function installPackages(webR: WebR, request: LaneRunRequest<'r'>): Promis
     bytes,
     error,
     package: missingPackage
-  } = await installRPackages(webR, request.source, request.pins, request.packageStore).catch(
-    (error: unknown) => {
-      // The packages placed before one failed stay in webR, so a later run never installs them again.
-      if (error instanceof RPackageInstallError && !lifetime.signal.aborted) {
-        postInstalled(request.id, error.installed, error.bytes);
-      }
-      throw error;
+  } = await installRPackages(webR, request.source, request.pins, request.packageStore, loading => {
+    postLaneReply({type: 'loading', id: request.id, loading});
+  }).catch((error: unknown) => {
+    // The packages placed before one failed stay in webR, so a later run never installs them again.
+    if (error instanceof RPackageInstallError && !lifetime.signal.aborted) {
+      postInstalled(request.id, error.installed, error.bytes);
     }
-  );
+    throw error;
+  });
   lifetime.signal.throwIfAborted();
   postInstalled(request.id, installed, bytes);
   return error === undefined
@@ -270,7 +279,10 @@ async function prepareRun(webR: WebR, request: LaneRunRequest<'r'>): Promise<Lan
  * @sideEffect Loads webR on first use, and R's helpers into it.
  */
 function readWebR(): Promise<WebR> {
-  loaded.r ??= loadWebR(reportCrash, lifetime.signal, runtimeFiles.readPinnedFile).then(
+  if (loaded.r === undefined) {
+    engineLoading.download();
+  }
+  loaded.r ??= loadWebR(reportCrash, lifetime.signal, runtimeFiles.readPinnedFile, engineLoading.start).then(
     async webR => {
       lifetime.signal.throwIfAborted();
       await webR.evalRVoid(RUN_CELL);
@@ -288,10 +300,12 @@ function readWebR(): Promise<WebR> {
       );
       await waitForChartFont(webR);
       lifetime.signal.throwIfAborted();
+      engineLoading.finish();
       return webR;
     },
     (error: unknown) => {
       loaded.r = undefined;
+      engineLoading.finish();
       throw error;
     }
   );

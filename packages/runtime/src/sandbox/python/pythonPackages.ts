@@ -6,6 +6,7 @@ import {createPythonWheelClient} from '@typerionlabs/python/wheels';
 import * as v from 'valibot';
 
 import INSTALL_PACKAGES from '#/sandbox/python/installPackages.py?raw';
+import type {RunLoading} from '#/schemas/messages.ts';
 
 type NativeHandle = {readonly destroy: () => void};
 type NativeFunction<Args extends readonly unknown[], Result> = ((...args: Args) => Result) & NativeHandle;
@@ -14,7 +15,10 @@ type PackageHelpers = NativeHandle & {
   readonly plan: NativeFunction<[string, string, string], unknown>;
   readonly stage: NativeFunction<[], unknown>;
   readonly validate: NativeFunction<[string], unknown>;
-  readonly install: NativeFunction<[], NativeAwaitable>;
+  readonly install: NativeFunction<
+    [(name: string, completed: number, total: number) => void],
+    NativeAwaitable
+  >;
   readonly close: NativeFunction<[], NativeAwaitable | undefined>;
 };
 type NativeOwner = <T extends NativeHandle>(handle: T) => T;
@@ -68,7 +72,8 @@ export function checkHasBrokenPythonPackages(python: Pyodide): boolean {
 export async function installPythonPackages(
   python: Pyodide,
   source: string,
-  environment: PythonPackageEnvironment | undefined
+  environment: PythonPackageEnvironment | undefined,
+  onLoading?: (loading: RunLoading) => void
 ): Promise<void> {
   if (checkHasBrokenPythonPackages(python)) {
     throw new PythonPackageError(
@@ -100,11 +105,11 @@ export async function installPythonPackages(
     if (planned.skip) {
       return;
     }
-    await loadSdkPackages(python, planned.sdk);
+    await loadSdkPackages(python, planned.sdk, onLoading);
     if (admitted.wheels.length === 0) {
       return;
     }
-    const paths = await stageWheelFiles(python, helpers, own, admitted.wheels, planned.downloads);
+    const paths = await stageWheelFiles(python, helpers, own, admitted.wheels, planned.downloads, onLoading);
     const validate = own(helpers.validate);
     readNativeResult(
       validationSchema,
@@ -113,7 +118,7 @@ export async function installPythonPackages(
     if (paths.size === 0) {
       return;
     }
-    await commitNativeInstallation(python, helpers, own, installed, planned.pins);
+    await commitNativeInstallation(python, helpers, own, installed, planned.pins, onLoading);
   } catch (cause) {
     if (cause instanceof PythonPackageError && cause.code === 'version-conflict') {
       brokenInterpreters.add(python);
@@ -139,7 +144,8 @@ async function stageWheelFiles(
   helpers: PackageHelpers,
   own: NativeOwner,
   wheels: readonly PythonWheel[],
-  downloads: readonly number[]
+  downloads: readonly number[],
+  onLoading: ((loading: RunLoading) => void) | undefined
 ): Promise<ReadonlyMap<string, string>> {
   const paths = new Map<string, string>();
   if (downloads.length === 0) {
@@ -156,6 +162,12 @@ async function stageWheelFiles(
         'Python returned an invalid locked wheel installation plan.'
       );
     }
+    onLoading?.({
+      phase: 'wheel-download',
+      name: wheel.name,
+      completed: paths.size,
+      total: downloads.length
+    });
     const bytes = await client.downloadVerified(wheel).catch((cause: unknown) => {
       const recovery =
         cause instanceof PythonPackageError && cause.code === 'network' ? 'run-cell' : 'change-pin';
@@ -174,6 +186,14 @@ async function stageWheelFiles(
     const path = `${directory}/${readWheelFilename(wheel)}`;
     python.FS.writeFile(path, bytes, {canOwn: true});
     paths.set(wheel.name, path);
+    if (paths.size === downloads.length) {
+      onLoading?.({
+        phase: 'wheel-download',
+        name: wheel.name,
+        completed: paths.size,
+        total: downloads.length
+      });
+    }
   }
   return paths;
 }
@@ -184,11 +204,16 @@ async function commitNativeInstallation(
   helpers: PackageHelpers,
   own: NativeOwner,
   installed: InstalledPins | undefined,
-  pins: readonly v.InferOutput<typeof pinSchema>[]
+  pins: readonly v.InferOutput<typeof pinSchema>[],
+  onLoading: ((loading: RunLoading) => void) | undefined
 ): Promise<void> {
   const install = own(helpers.install);
   brokenInterpreters.add(python);
-  const installation = own(install());
+  const installation = own(
+    install((name, completed, total) => {
+      onLoading?.({phase: 'wheel-install', name, completed, total});
+    })
+  );
   await installation;
   const next = installed ?? new Map();
   for (const pin of pins) {
@@ -199,10 +224,16 @@ async function commitNativeInstallation(
 }
 
 /** @sideEffect Loads hash-checked SDK packages and retires incomplete native package state. */
-async function loadSdkPackages(python: Pyodide, names: readonly string[]): Promise<void> {
+async function loadSdkPackages(
+  python: Pyodide,
+  requested: readonly string[],
+  onLoading: ((loading: RunLoading) => void) | undefined
+): Promise<void> {
+  const names = requested.filter(name => !Object.hasOwn(python.loadedPackages, name));
   if (names.length === 0) {
     return;
   }
+  onLoading?.({phase: 'packages', names});
   const errors = new Set<string>();
   try {
     await python.loadPackage(names, {

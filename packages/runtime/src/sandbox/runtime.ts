@@ -3082,25 +3082,37 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
     const files = prepareReaderFileInputs(inputs, cellRun.nativeFileStarts, step.language);
     const notebookFiles = await readLaneNotebookFiles(step, cellRun.execution);
     assertCurrentNativeRun(step.name, cellRun);
-    return await lane.run({
-      cellName: step.name,
-      modulePath: computeLaneModulePath(step.language, step.name),
-      generation: cellRun.generation,
-      source: step.source,
-      inputs,
-      livePaths: [...cellsInWorker].map(name => computeLaneModulePath(step.language, name)),
-      languageInput: readLaneRequestInput(step.language, step, imported, inputs, cellRun.execution),
-      pins: readLanePins(step.language, step),
-      packageStore: info.readPackageStore?.(cellRun.execution),
-      fileControls: files.controls,
-      // Every kept control, files too, so a label's nth use counts as the runtime's replay counts it.
-      valueStarts: cellRun.nativeFileStarts,
-      inputFileReferences: files.inputReferences,
-      fileReferences: files.references,
-      fileOccurrences: files.occurrences,
-      tablePicks: cellRun.nativeTablePicks,
-      notebookFiles
-    });
+    return await lane.run(
+      {
+        cellName: step.name,
+        modulePath: computeLaneModulePath(step.language, step.name),
+        generation: cellRun.generation,
+        source: step.source,
+        inputs,
+        livePaths: [...cellsInWorker].map(name => computeLaneModulePath(step.language, name)),
+        languageInput: readLaneRequestInput(step.language, step, imported, inputs, cellRun.execution),
+        pins: readLanePins(step.language, step),
+        packageStore: info.readPackageStore?.(cellRun.execution),
+        fileControls: files.controls,
+        // Every kept control, files too, so a label's nth use counts as the runtime's replay counts it.
+        valueStarts: cellRun.nativeFileStarts,
+        inputFileReferences: files.inputReferences,
+        fileReferences: files.references,
+        fileOccurrences: files.occurrences,
+        tablePicks: cellRun.nativeTablePicks,
+        notebookFiles
+      },
+      loading => {
+        if (checkIsCurrentNativeRun(step.name, cellRun)) {
+          postToHost({
+            type: 'cell-loading',
+            runId: cellRun.execution.runId,
+            name: step.name,
+            loading
+          });
+        }
+      }
+    );
   } catch (error) {
     cellRun.endBody();
     return {kind: 'failed', error: describeError(error)};

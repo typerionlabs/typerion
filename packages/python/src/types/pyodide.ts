@@ -1,5 +1,6 @@
 /** The pinned interpreter operations used by package resolution and notebook execution. */
 export type Pyodide = {
+  readonly loadedPackages: Readonly<Record<string, string>>;
   readonly globals: {
     readonly get: (name: string) => unknown;
     readonly set: (name: string, value: unknown) => void;

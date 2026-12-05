@@ -8,6 +8,7 @@ import type {Pyodide} from '@typerionlabs/python/pyodide';
 import chartRegularFont from '@typerionlabs/ui/fonts/typerion-sans-latin-400.woff?url';
 import chartSemiboldFont from '@typerionlabs/ui/fonts/typerion-sans-latin-600.woff?url';
 
+import {createEngineLoading} from '#/sandbox/engineLoading.ts';
 import {computeChartDisplay, describeOversizedFigure, VEGA_LITE_SCHEMA} from '#/sandbox/figures.ts';
 import {createLaneDataFiles, describeLaneFailure} from '#/sandbox/laneDataFiles.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
@@ -54,7 +55,7 @@ import {
   MAX_TEXT_LENGTH
 } from '#/schemas/limits.ts';
 import {MAX_ERROR_LENGTH, MAX_LOG_ENTRIES, readMissingPackage} from '#/schemas/messages.ts';
-import type {MissingPackage} from '#/schemas/messages.ts';
+import type {MissingPackage, RunLoading} from '#/schemas/messages.ts';
 import {CATEGORY_COLORS, CHART_FONT_FAMILY, CHART_FONT_STACK, SEQUENTIAL_COLORS} from '#/theme.ts';
 
 /*
@@ -138,6 +139,7 @@ const printedByGeneration = new Map<number, Printed>();
 const flush = {isQueued: false};
 
 const runtimeFiles = receiveRuntimeFiles();
+const engineLoading = createEngineLoading('Python');
 
 answerLaneRuns(runCell, dropCell, undefined, redrawChart, undefined, readPython);
 // An error a cell's callback or task threw after its code returned is the cell's to read, not the
@@ -177,6 +179,10 @@ async function dropCell(request: {
 
 /** @sideEffect Loads Pyodide and the cell's packages, runs the cell, and posts its printing. */
 async function runCell(request: LaneRunRequest<'python'>): Promise<LaneReply> {
+  const reportLoading = (loading: RunLoading): void => {
+    postLaneReply({type: 'loading', id: request.id, loading});
+  };
+  const stopFollowing = engineLoading.follow(reportLoading);
   running.cellName = request.cellName;
   running.generation = request.generation;
   let fileControls: readonly NativeFileControl[] | undefined;
@@ -185,7 +191,7 @@ async function runCell(request: LaneRunRequest<'python'>): Promise<LaneReply> {
   try {
     python = await readPython();
     pythonDiagnostics?.mark('package admission started', request.cellName);
-    await installPythonPackages(python, request.source, request.languageInput.packages);
+    await installPythonPackages(python, request.source, request.languageInput.packages, reportLoading);
     pythonDiagnostics?.mark('packages installed', request.cellName);
     const ended = await readDataFiles(python).sync(request.id, request.notebookFiles);
     if (ended !== undefined) {
@@ -204,6 +210,7 @@ async function runCell(request: LaneRunRequest<'python'>): Promise<LaneReply> {
       request.inputs,
       request.fileOccurrences
     );
+    reportLoading({phase: 'executing'});
     const outcome = await runInPython(python, request);
     fileControls = outcome.fileControls;
     valueControls = outcome.valueControls;
@@ -254,6 +261,7 @@ async function runCell(request: LaneRunRequest<'python'>): Promise<LaneReply> {
     }
     return reply;
   } finally {
+    stopFollowing();
     flushPrinted();
     running.cellName = undefined;
     running.generation = undefined;
@@ -408,7 +416,13 @@ function forgetCell(python: Pyodide, request: LaneRunRequest<'python'>): void {
  * @sideEffect Loads Pyodide on first use, and sends what cells print to the runtime.
  */
 function readPython(): Promise<Pyodide> {
-  loaded.python ??= loadPyodide(fetch, runtimeFiles.readCheckedFile(), pythonDiagnostics?.mark).then(
+  if (loaded.python === undefined) {
+    engineLoading.download();
+  }
+  loaded.python ??= loadPyodide(fetch, runtimeFiles.readCheckedFile(), stage => {
+    pythonDiagnostics?.mark(stage);
+    engineLoading.start();
+  }).then(
     python => {
       pythonDiagnostics?.mark('Pyodide started');
       pythonDiagnostics?.observeInterpreter(python);
@@ -428,10 +442,12 @@ function readPython(): Promise<Pyodide> {
       configureReaderFiles(python);
       configureCharts(python);
       configureUrlReads(python);
+      engineLoading.finish();
       return python;
     },
     (error: unknown) => {
       loaded.python = undefined;
+      engineLoading.finish();
       throw error;
     }
   );

@@ -36,12 +36,14 @@ import {
   MAX_EXPORTS,
   MAX_LOG_ENTRY_LENGTH,
   laneInstalledPackagesSchema,
+  runLoadingSchema,
   missingPackageSchema,
   rAnswerSchema,
   rSharesSchema,
   rQuestionSchema
 } from '#/schemas/messages.ts';
 import type {MissingPackage, PackageEcosystem, PackagePin, RAnswer, RQuestion} from '#/schemas/messages.ts';
+import type {RunLoading} from '#/schemas/messages.ts';
 import {tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
@@ -141,7 +143,10 @@ export type LaneResult = (
 };
 
 export type Lane = {
-  readonly run: (request: Omit<LaneRunRequest, 'id'>) => Promise<LaneResult>;
+  readonly run: (
+    request: Omit<LaneRunRequest, 'id'>,
+    onLoading?: (loading: RunLoading) => void
+  ) => Promise<LaneResult>;
   /**
    * Ends the Worker when it is running `cellName`, as a cell that never ends needs, which fails that
    * run. False when it runs another cell or none.
@@ -201,6 +206,7 @@ type PendingRun = {
   readonly modulePath: string;
   readonly generation: number;
   readonly resolve: (result: LaneResult) => void;
+  readonly onLoading: ((loading: RunLoading) => void) | undefined;
 };
 
 export type LaneEvents = {
@@ -466,6 +472,7 @@ export function createWorkerLane<
     const handlers: {
       readonly [Type in LaneReply['type']]: (reply: Extract<LaneReply, {readonly type: Type}>) => void;
     } = {
+      loading: ({id, loading}) => pending.get(id)?.onLoading?.(loading),
       log: ({cellName, generation, entries, omitted}) => {
         if (generationByCell.get(cellName) === generation) {
           events.onLog(cellName, generation, entries, omitted);
@@ -633,7 +640,10 @@ export function createWorkerLane<
     return started;
   };
 
-  const runNow = (request: Omit<LaneRunRequest, 'id'>): Promise<LaneResult> =>
+  const runNow = (
+    request: Omit<LaneRunRequest, 'id'>,
+    onLoading: ((loading: RunLoading) => void) | undefined
+  ): Promise<LaneResult> =>
     new Promise(resolve => {
       letGoQuestions();
       const id = state.nextId;
@@ -643,6 +653,7 @@ export function createWorkerLane<
         cellName: request.cellName,
         modulePath: request.modulePath,
         generation: request.generation,
+        onLoading,
         resolve
       });
       try {
@@ -678,7 +689,7 @@ export function createWorkerLane<
     });
 
   const lane: Lane = {
-    run: request => {
+    run: (request, onLoading) => {
       const cellName = request.cellName;
       cancelQueuedRedraws(cellName);
       const queuedCell = queuedByCell.get(cellName);
@@ -701,7 +712,7 @@ export function createWorkerLane<
         if (queued.isRetired) {
           return {kind: 'failed', error: retiredMessage};
         }
-        return runNow(request);
+        return runNow(request, onLoading);
       });
       state.tail = result;
       return result;
@@ -963,6 +974,7 @@ function settleLaneWork(
 function createReplySchema(sharedNamePattern: RegExp) {
   const sharedNameSchema = v.pipe(v.string(), v.regex(sharedNamePattern), v.maxLength(MAX_TEXT_LENGTH));
   return v.variant('type', [
+    v.strictObject({type: v.literal('loading'), id: idSchema, loading: runLoadingSchema}),
     v.strictObject({
       type: v.literal('log'),
       cellName: cellNameSchema,

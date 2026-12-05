@@ -24,7 +24,7 @@ import {
 import type {PackageIndex} from '#/sandbox/r/rPackages.ts';
 import type {WebR} from '#/sandbox/r/webR.ts';
 import type {LanePackages} from '#/sandbox/workerLane.ts';
-import type {MissingPackage, PackagePin} from '#/schemas/messages.ts';
+import type {MissingPackage, PackagePin, RunLoading} from '#/schemas/messages.ts';
 
 /*
  * Types.
@@ -94,7 +94,8 @@ export async function installRPackages(
   webR: WebR,
   source: string,
   pins: Readonly<Record<string, PackagePin>>,
-  store?: string
+  store?: string,
+  onLoading?: (loading: RunLoading) => void
 ): Promise<{
   readonly installed: LanePackages;
   /** The bytes of every archive this run downloaded and installed. */
@@ -105,13 +106,23 @@ export async function installRPackages(
   const used = listRPackages(source);
   const lockMode: LockMode = used.every(name => pins[name]?.sha256 !== undefined) ? 'locked' : 'open';
   const installed: LanePackages = {};
+  const requested = used.filter(name => {
+    const had = installedPackages.get(name);
+    return had === undefined || !checkMeetsPin(had, pins[name]);
+  });
+  if (requested.length > 0) {
+    onLoading?.({phase: 'packages', names: requested});
+  }
+  const progress = {installed: 0};
   // `let` for the bytes the run has downloaded so far, which each new archive adds to.
   let bytes = 0;
   const wanted: Wanted[] = used.map(name => ({name, neededBy: undefined}));
   const seen = new Set(used);
   // A work list, since each package names what it needs only once its archive is read.
   for (let next = wanted.shift(); next !== undefined; next = wanted.shift()) {
-    const done = await installPackage(webR, next, pins, lockMode, store).catch((error: unknown) => {
+    const done = await installPackage(webR, next, pins, lockMode, store, phase => {
+      onLoading?.({phase, name: next.name, installed: progress.installed});
+    }).catch((error: unknown) => {
       throw readRunFailure(error, installed, bytes);
     });
     if ('error' in done) {
@@ -120,6 +131,7 @@ export async function installRPackages(
         : {installed, bytes, error: done.error, package: {ecosystem: 'cran', name: next.name}};
     }
     if (done.isNew) {
+      progress.installed += 1;
       installed[next.name] = {
         version: done.package.version,
         sha256: done.package.sha256,
@@ -145,7 +157,8 @@ async function installPackage(
   {name, neededBy}: Wanted,
   pins: Readonly<Record<string, PackagePin>>,
   lockMode: LockMode,
-  store: string | undefined
+  store: string | undefined,
+  onPhase: (phase: 'archive-download' | 'archive-install') => void
 ): Promise<
   {readonly package: InstalledPackage; readonly isNew: boolean; readonly bytes: number} | InstallFailure
 > {
@@ -158,7 +171,7 @@ async function installPackage(
   if (typeof version !== 'string') {
     return version;
   }
-  return installCheckedArchive(webR, name, version, pin, store);
+  return installCheckedArchive(webR, name, version, pin, store, onPhase);
 }
 
 /** @sideEffect Checks and mounts one archive, attributing exceptions only after its version is known. */
@@ -167,15 +180,18 @@ async function installCheckedArchive(
   name: string,
   version: string,
   pin: PackagePin | undefined,
-  store: string | undefined
+  store: string | undefined,
+  onPhase: (phase: 'archive-download' | 'archive-install') => void
 ): Promise<
   {readonly package: InstalledPackage; readonly isNew: boolean; readonly bytes: number} | InstallFailure
 > {
   try {
+    onPhase('archive-download');
     const checked = await readCheckedArchive(name, version, pin, store);
     if ('error' in checked) {
       return checked;
     }
+    onPhase('archive-install');
     await placeArchive(webR, {name, version, ...checked});
     const placed = {version, sha256: checked.sha256, needs: checked.needs};
     installedPackages.set(name, placed);

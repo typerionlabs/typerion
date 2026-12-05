@@ -279,18 +279,20 @@ def _create_typerion_package_installer():
                                 pending.append(dependency)
             return {'ok': True}
 
-        async def install(self):
+        async def install(self, on_progress):
             import micropip
 
             self.task_owner = contextvars.ContextVar('typerion_package_installer', default=None)
             token = self.task_owner.set(self)
             try:
-                for name, path in self.paths.items():
+                for completed, (name, path) in enumerate(self.paths.items()):
+                    on_progress(self.wheels[name]['name'], completed, len(self.paths))
                     wheel = self.wheels[name]
                     try:
                         await micropip.install('emfs:' + path, deps=False)
                     except Exception as cause:
                         raise RuntimeError(f'Cannot install locked Python package {name}@{wheel["version"]}: {cause}') from cause
+                on_progress(self.wheels[name]['name'], len(self.paths), len(self.paths))
             finally:
                 self.task_owner.reset(token)
 

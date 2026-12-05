@@ -54,7 +54,10 @@ self.addEventListener('message', event => {
   post({type: 'packages', cellName: 'other', installed});
   post({type: 'packages', id: id + 1, installed});
   post({type: 'packages', id, installed, bytes: 5120});
+  post({type: 'loading', id: id + 1, loading: {phase: 'engine-download', language: 'R'}});
+  post({type: 'loading', id, loading: {phase: 'engine-start', language: 'R'}});
   post({type: 'finished', id, exports: {}, code: {}});
+  post({type: 'loading', id, loading: {phase: 'engine-download', language: 'R'}});
 });
 `;
 
@@ -161,10 +164,18 @@ describe('createWorkerLane', () => {
 
     await startLane(undefined).run(request);
     expect(reported).toEqual([]);
-    await startLane('cran').run(request);
+    const loading: unknown[] = [];
+    const lane = startLane('cran');
+    await lane.run(request, phase => loading.push(phase));
     expect(reported).toEqual([
       ['reader', 0, 'cran', {glue: {version: '1.8.1', sha256: SHA_256, needs: []}}, 5120]
     ]);
+    await lane.run(request, phase => loading.push(phase));
+    expect(loading).toEqual([
+      {phase: 'engine-start', language: 'R'},
+      {phase: 'engine-start', language: 'R'}
+    ]);
+    lane.stop(request.cellName);
   });
 
   test('admits Vega-Lite backing without granting a chart table selection authority', async () => {
