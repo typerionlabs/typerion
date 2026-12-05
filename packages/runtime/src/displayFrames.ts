@@ -23,6 +23,8 @@ import {
 } from '#/schemas/messages.ts';
 import type {FrameTheme} from '#/schemas/messages.ts';
 
+type PickMessageHeader = {readonly channel?: unknown; readonly type?: unknown} | null | undefined;
+
 /*
  * Schemas.
  */
@@ -268,6 +270,7 @@ export function listenForChartPick(
   onPick: (pick: readonly ChartPickPart[]) => void,
   source: 'live' | 'recorded' = 'live'
 ): () => void {
+  const messageType = source === 'recorded' ? 'recorded-legend-pick' : 'chart-pick';
   const state = {
     control: structuredClone(readControl()),
     windowStart: performance.now(),
@@ -275,7 +278,11 @@ export function listenForChartPick(
     pending: 0,
     isReleased: false,
     receiver: undefined as ReturnType<typeof createChartPickReceiver> | undefined,
-    loading: undefined as Promise<void> | undefined
+    loading: undefined as Promise<ReturnType<typeof createChartPickReceiver>> | undefined
+  };
+  const readSnapshot = (control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>) => {
+    state.control = state.control?.bindingId === control.bindingId ? state.control : structuredClone(control);
+    return state.control;
   };
   const receivePick = (
     data: unknown,
@@ -289,15 +296,14 @@ export function listenForChartPick(
       return;
     }
     state.pending += 1;
-    state.loading ??= import('#/chartPickReceiver.ts').then(({createChartPickReceiver}) => {
-      if (!state.isReleased) {
-        state.receiver = createChartPickReceiver(source, onPick);
-      }
-    });
-    void state.loading.then(() => {
+    state.loading ??= import('#/chartPickReceiver.ts').then(({createChartPickReceiver}) =>
+      createChartPickReceiver(source, onPick)
+    );
+    void state.loading.then(receiver => {
       state.pending -= 1;
       if (!state.isReleased && readControl()?.bindingId === control.bindingId) {
-        state.receiver?.(data, control);
+        state.receiver = receiver;
+        receiver(data, control);
       }
     });
   };
@@ -309,14 +315,11 @@ export function listenForChartPick(
     if (control === undefined) {
       return;
     }
-    const data: unknown = event.data;
-    if (!checkIsPickMessage(data, control, source) || !admitPickMessage(data)) {
+    const data = event.data as PickMessageHeader;
+    if (data?.channel !== RUNTIME_CHANNEL || data.type !== messageType || !admitPickMessage(data)) {
       return;
     }
-    const snapshot =
-      state.control?.bindingId === control.bindingId ? state.control : structuredClone(control);
-    state.control = snapshot;
-    receivePick(data, snapshot);
+    receivePick(data, readSnapshot(control));
   };
   window.addEventListener('message', receive);
   return () => {
@@ -364,23 +367,4 @@ function checkIsTrustedFrameEvent(
   sandboxOrigin: string
 ): boolean {
   return event.isTrusted && event.origin === sandboxOrigin && event.source === frame.contentWindow;
-}
-
-/** Rejects unrelated traffic before loading selection validation. */
-function checkIsPickMessage(
-  data: unknown,
-  control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>,
-  source: 'live' | 'recorded'
-): boolean {
-  if (!checkHasPickHeader(data) || data.channel !== RUNTIME_CHANNEL) {
-    return false;
-  }
-  const type = source === 'recorded' ? 'recorded-legend-pick' : 'chart-pick';
-  const identity = source === 'recorded' ? data.controlId : data.bindingId;
-  const expected = source === 'recorded' ? control.id : control.bindingId;
-  return data.type === type && identity === expected;
-}
-
-function checkHasPickHeader(data: unknown): data is Record<string, unknown> {
-  return typeof data === 'object' && data !== null && 'channel' in data && 'type' in data;
 }
