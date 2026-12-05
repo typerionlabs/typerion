@@ -23,6 +23,12 @@ guard in the public factory. Vite shares worker output between environments and 
 module. If the constructor lives in a module SSR includes, its worker and checker WebAssembly can
 enter the server output even though the server never starts that worker.
 
+A crashed reply retires the browser worker and settles its other requests as unavailable. The next
+edit or explicit check starts a fresh worker, so a trapped WebAssembly checker cannot leave later
+checks using poisoned native state. Python workspace cleanup preserves the original query error
+when a native trap also prevents releasing a borrowed Rust value. The editor keeps its existing
+failed-check message visible, rather than reporting an empty diagnostic result as success.
+
 ## npm declarations
 
 Runtime module resolution and declaration downloads have separate outcomes. Once the registry

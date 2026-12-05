@@ -294,10 +294,11 @@ export const exact: 42 = answer;
 
   it('answers a check whose compilers failed to load as crashed, and loads them again for the next', async () => {
     const loads = [() => Promise.reject(new Error('tsrs.wasm answered 503.')), () => Promise.resolve(tools)];
-    const worker = startChannelWorker(() =>
-      (loads.shift() ?? (() => Promise.reject(new Error('Loaded too often.'))))()
+    checker = createCheckerClient(
+      () =>
+        startChannelWorker(() => (loads.shift() ?? (() => Promise.reject(new Error('Loaded too often.'))))()),
+      resolveConstants
     );
-    checker = createCheckerClient(() => worker, resolveConstants);
 
     const first = await checker.check(NOTEBOOK);
     const second = await checker.check(NOTEBOOK);
@@ -375,7 +376,6 @@ export const exact: 42 = answer;
       silent.reply({kind: 'crashed', id: 0, message: 'Done at last.'});
 
       expect(await held).toEqual({kind: 'crashed', message: 'Done at last.'});
-      expect(silent.readIsTerminated()).toBe(false);
     } finally {
       vi.useRealTimers();
     }

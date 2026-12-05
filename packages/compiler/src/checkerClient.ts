@@ -186,6 +186,9 @@ export function createCheckerClient(
     pinnedHash: string | undefined
   ): Promise<void> => {
     const resolution = await resolveSafely(resolve, specifier, pinnedHash);
+    if (current !== worker) {
+      return;
+    }
     try {
       current.postMessage({kind: 'resolved', id, resolution});
     } catch (error) {
@@ -201,11 +204,17 @@ export function createCheckerClient(
     }
     const started = startWorker();
     started.addEventListener('message', ({data}: {readonly data: CheckerReply}) => {
+      if (worker !== started) {
+        return;
+      }
       if (data.kind === 'resolve') {
         void answerResolve(started, data.id, data.specifier, data.pinnedHash);
       } else if (data.kind !== 'progress') {
         const settle = pending.get(data.id);
         pending.delete(data.id);
+        if (data.kind === 'crashed') {
+          stop(data.message);
+        }
         settle?.(data);
       }
       rearm();

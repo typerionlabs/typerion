@@ -20,6 +20,35 @@ export function withPythonWorkspace<T>(
     environment: {'python-version': PYTHON_VERSION}
   });
   const handles = new Map<string, FileHandle>();
+  const outcome = readWorkspace(project, workspace, handles, read);
+  try {
+    for (const handle of handles.values()) {
+      handle.free();
+    }
+    workspace.free();
+  } catch (error) {
+    // A native trap can retain a borrow. Keep its query error, not the destructor's error.
+    if (outcome.kind === 'read') {
+      throw error;
+    }
+  }
+  if (outcome.kind === 'failed') {
+    throw outcome.error;
+  }
+  return outcome.value;
+}
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Opens the project's files and captures the query's result before native cleanup. */
+function readWorkspace<T>(
+  project: PythonProject,
+  workspace: Workspace,
+  handles: Map<string, FileHandle>,
+  read: (workspace: Workspace, handles: ReadonlyMap<string, FileHandle>) => T
+): {readonly kind: 'read'; readonly value: T} | {readonly kind: 'failed'; readonly error: unknown} {
   try {
     for (const [path, source] of project.files) {
       handles.set(path, workspace.openFile(path, source));
@@ -32,18 +61,11 @@ export function withPythonWorkspace<T>(
         }
       });
     }
-    return read(workspace, handles);
-  } finally {
-    for (const handle of handles.values()) {
-      handle.free();
-    }
-    workspace.free();
+    return {kind: 'read', value: read(workspace, handles)};
+  } catch (error) {
+    return {kind: 'failed', error};
   }
 }
-
-/*
- * Helpers.
- */
 
 export function computePythonLines(source: string): readonly CellSpan[] {
   const lines: CellSpan[] = [];

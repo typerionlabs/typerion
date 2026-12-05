@@ -84,6 +84,7 @@ export default defineConfig({
       name: 'webkit',
       testMatch: [
         'executionAnnouncements.spec.ts',
+        'checkerRecovery.spec.ts',
         'chartDetails.spec.ts',
         'graphics.spec.ts',
         'chartZoom.spec.ts',
@@ -126,6 +127,7 @@ export default defineConfig({
         'largeTable.spec.ts',
         'nativePackages.spec.ts',
         'nativePackageLoad.spec.ts',
+        'checkerRecovery.spec.ts',
         'runaway.spec.ts',
         'testAssets.spec.ts',
         // A recorder is one desktop Chromium.
