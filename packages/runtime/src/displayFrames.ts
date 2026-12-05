@@ -280,16 +280,16 @@ export function listenForChartPick(
     receiver: undefined as ReturnType<typeof chartInteractions.createChartPickReceiver> | undefined,
     loading: undefined as Promise<typeof chartInteractions> | undefined
   };
-  const readSnapshot = (control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>) => {
-    state.control = state.control?.bindingId === control.bindingId ? state.control : structuredClone(control);
-    return state.control;
-  };
   const receivePick = (
     data: unknown,
     control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>
   ): void => {
+    if (state.control?.bindingId !== control.bindingId) {
+      state.control = structuredClone(control);
+    }
+    const snapshot = state.control;
     if (state.receiver !== undefined) {
-      state.receiver(data, control);
+      state.receiver(data, snapshot);
       return;
     }
     if (state.pending >= MAX_MESSAGES_PER_SECOND) {
@@ -299,9 +299,9 @@ export function listenForChartPick(
     state.loading ??= import('#/chartInteractions.ts');
     void state.loading.then(({createChartPickReceiver}) => {
       state.pending -= 1;
-      if (!state.isReleased && readControl()?.bindingId === control.bindingId) {
+      if (!state.isReleased && readControl()?.bindingId === snapshot.bindingId) {
         state.receiver ??= createChartPickReceiver(source, onPick);
-        state.receiver(data, control);
+        state.receiver(data, snapshot);
       }
     });
   };
@@ -317,7 +317,7 @@ export function listenForChartPick(
     if (data?.channel !== RUNTIME_CHANNEL || data.type !== messageType || !admitPickMessage(data)) {
       return;
     }
-    receivePick(data, readSnapshot(control));
+    receivePick(data, control);
   };
   window.addEventListener('message', receive);
   return () => {

@@ -567,7 +567,6 @@ daily high, with a series for each weather kind.
 Use the checkboxes under a chart to pick its series.
 
 In Vega-Lite, Matplotlib and ggplot2, clicking a legend entry also picks a series.
-Plotly's legend hides series instead, so use the checkboxes below that chart.
 Choose **wet** under **Kinds, ggplot2** to restrict the SQL table to wet days.
 With no series picked, the query includes every kind.
 
