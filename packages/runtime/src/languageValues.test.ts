@@ -2,7 +2,14 @@ import {CELL_LANGUAGES} from '@typerionlabs/format/languages';
 import type {CellLanguage} from '@typerionlabs/format/languages';
 import {afterEach, expect, test} from 'vite-plus/test';
 
-import {disposers, readExport, runAndWait, runFixture, startRuntime} from '#/runtimeHost.fixture.ts';
+import {
+  disposers,
+  readExport,
+  readFixture,
+  runAndWait,
+  runFixture,
+  startRuntime
+} from '#/runtimeHost.fixture.ts';
 
 /*
  * Constants.
@@ -324,6 +331,43 @@ export const rows = await query("select {'day': date '2026-11-03', 'days': [date
     expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'passed') ?? [])).toEqual([
       'true'
     ]);
+  },
+  NATIVE_TIMEOUT_MS
+);
+
+test.each(['python', 'r', 'sql'] as const)(
+  'refuses repeated column names before a %s table loses data',
+  async producer => {
+    const runtime = startRuntime();
+    const frameCell = readFixture('sql-schema-roundtrip').find(cell => cell.name === 'native-frames');
+    if (frameCell === undefined || !('language' in frameCell) || frameCell.language !== 'python') {
+      throw new Error('The frame fixture needs its Python package manifest.');
+    }
+    const origins = {
+      python: {
+        name: 'origin',
+        language: 'python' as const,
+        packages: frameCell.packages,
+        source: "import pandas as pd\nvalue = pd.DataFrame([[1, 2]], columns=['x', 'x'])\n__all__ = ['value']"
+      },
+      r: {
+        name: 'origin',
+        language: 'r' as const,
+        source: "#' @export\nvalue <- data.frame(x = 1, x = 2, check.names = FALSE)"
+      },
+      sql: {
+        name: 'origin',
+        language: 'sql' as const,
+        javascript:
+          "import {query} from 'typerion:sql';\nexport const value = await query('select 1 as x, 2 as x');"
+      }
+    };
+    await runAndWait(runtime, [origins[producer]]);
+    const failure = runtime.messages.find(message => message.type === 'cell-failed');
+    expect(failure).toMatchObject({type: 'cell-failed', name: 'origin'});
+    if (failure?.type === 'cell-failed') {
+      expect(failure.error).toContain('`x`');
+    }
   },
   NATIVE_TIMEOUT_MS
 );

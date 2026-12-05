@@ -157,6 +157,19 @@ describe('readRValue', () => {
     expect(computeRSharedType(scalar)).toBe('number');
   });
 
+  test('refuses repeated frame names before overwriting a row member', () => {
+    const frame = tag({
+      t: 'table',
+      count: 1,
+      names: ['x', 'x'],
+      columns: [
+        {t: 'num', v: [1]},
+        {t: 'num', v: [2]}
+      ]
+    });
+    expect(() => readRValue(frame)).toThrow('`x`');
+  });
+
   test('decodes an aliased native pick only through its checked tagged data', () => {
     const node = tag({
       t: 'pick',

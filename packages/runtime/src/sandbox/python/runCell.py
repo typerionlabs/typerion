@@ -1401,10 +1401,12 @@ def _python_moment(milliseconds):
 
 
 def _plain(value):
-    # A data frame crosses as its rows, each a dict of its columns, and an array as a list.
     if hasattr(value, 'to_dicts'):
         return value.to_dicts()
     if hasattr(value, 'to_dict') and hasattr(value, 'columns'):
+        if not getattr(value.columns, 'is_unique', True):
+            name = value.columns[value.columns.duplicated()][0]
+            raise ValueError(f"This table has repeated column name `{name}`. Give each column a different name before sharing it between languages.")
         rows = value.to_dict(orient='records')
         for name, column in value.items():
             for row, missing in zip(rows, column.isna()):

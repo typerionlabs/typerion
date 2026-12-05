@@ -60,6 +60,19 @@ const dateAliasesSchema = v.map(
  * Helpers.
  */
 
+/** Refuses names that would overwrite a table's columns when its rows become objects. */
+export function checkTableColumnNames(names: readonly string[]): void {
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (seen.has(name)) {
+      throw new TypeError(
+        `This table has repeated column name \`${name}\`. Give each column a different name before sharing it between languages.`
+      );
+    }
+    seen.add(name);
+  }
+}
+
 /**
  * Attaches schema to a newly owned result array without making it part of its public values.
  * @sideEffect Attaches `columnTypes` to `rows`.

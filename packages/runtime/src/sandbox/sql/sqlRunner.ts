@@ -39,7 +39,7 @@ import {
   toInputRows
 } from '#/sandbox/sql/sqlValues.ts';
 import type {ColumnPlan, InputColumn} from '#/sandbox/sql/sqlValues.ts';
-import {attachTableColumns} from '#/sandbox/tableColumns.ts';
+import {attachTableColumns, checkTableColumnNames} from '#/sandbox/tableColumns.ts';
 import type {TableRow} from '#/sandbox/tables.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
 import type {SqlCheckAnswer} from '#/schemas/messages.ts';
@@ -98,6 +98,7 @@ const OPERATOR_TOKEN: TokenType.OPERATOR = 3;
 const COMMENT_TOKEN: TokenType.COMMENT = 5;
 const MAX_PICK_SCRIPT_SIZE = 16 * 1024 * 1024;
 const DEFAULT_SQL_SCHEMA = 'main';
+const SQL_IDENTIFIER_ASCII_CASE_PATTERN = /[A-Z]/g;
 // Colons distinguish root data from every valid cell name without changing authored SQL paths.
 const PRIVATE_ROOT_SCHEMA = 'typerion:rows';
 const NON_SELECT_SERIALIZATION = {
@@ -691,9 +692,25 @@ async function prepareSourceStatements(
     if (hasPickPredicates && size.value > MAX_PICK_SCRIPT_SIZE) {
       throw new Error('This query is too large to filter with chart picks. Shorten it.');
     }
-    prepared.push(index === 0 ? `create or replace temp view __typerion_result as ${sql}` : sql);
+    prepared.push(index === 0 ? await prepareResultStatement(connection, sql, signal) : sql);
   }
   return prepared;
+}
+
+/** @sideEffect Binds the query before DuckDB disambiguates its view's column names. */
+async function prepareResultStatement(
+  connection: AsyncDuckDBConnection,
+  source: string,
+  signal: AbortSignal
+): Promise<string> {
+  const names: string[] = [];
+  await sendStatement(connection, `describe ${source}`, signal, row => {
+    names.push(
+      String(row.column_name).replace(SQL_IDENTIFIER_ASCII_CASE_PATTERN, character => character.toLowerCase())
+    );
+  });
+  checkTableColumnNames(names);
+  return `create or replace temp view __typerion_result as ${source}`;
 }
 
 /** @sideEffect Drains a statement's stream before releasing its place in the query queue. */

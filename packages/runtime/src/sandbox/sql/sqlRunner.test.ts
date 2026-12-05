@@ -41,6 +41,18 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('SQL with the checked DuckDB engine', () => {
   test(
+    'compares column names with DuckDB ASCII rules without merging Unicode names',
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const rows = await runner.run('select 1 as "Ä", 2 as "ä"', {}, {}, signal);
+      expect([...rows]).toEqual([{Ä: 1, ä: 2}]);
+      await expect(runner.run('select 1 as "X", 2 as "x"', {}, {}, signal)).rejects.toThrow('`x`');
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
     'preserves every byte through BLOB parameters, lists, table columns and nested results',
     async () => {
       const runner = start();

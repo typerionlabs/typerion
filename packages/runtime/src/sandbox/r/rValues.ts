@@ -25,7 +25,7 @@ import type {
   ReaderFileResolver,
   ReaderFileValue
 } from '#/sandbox/readerFiles.ts';
-import {attachTableColumns, readTableColumns} from '#/sandbox/tableColumns.ts';
+import {attachTableColumns, checkTableColumnNames, readTableColumns} from '#/sandbox/tableColumns.ts';
 import type {LaneInput} from '#/sandbox/workerLane.ts';
 import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
@@ -728,6 +728,7 @@ function readFrameColumns(
     throw new RangeError(`A table shows at most ${MAX_TABLE_COLUMNS} columns, and this R frame has more.`);
   }
   const names = readStrings(members.get('names'));
+  checkTableColumnNames(names);
   const columns = (members.get('columns')?.values ?? []).map(column => {
     const fields = readMembers(column as RJsNode);
     const kind = readText(fields.get('t'));

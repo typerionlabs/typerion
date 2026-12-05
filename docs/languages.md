@@ -190,6 +190,12 @@ Worker messages retain calendar identity and repeated Date references, including
 Their private metadata records occurrence positions because WebKit's native clone duplicates Date
 references. Equal timestamps alone never turn an instant into a calendar day.
 
+## Table column names
+
+Exported pandas and R data frames and SQL results need distinct column names. Repeated names fail the
+producing cell instead of dropping or renaming a column. SQL compares ASCII letters without regard to
+case, matching DuckDB. Polars already refuses repeated names when constructing a frame.
+
 ## SQL queries
 
 SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary
