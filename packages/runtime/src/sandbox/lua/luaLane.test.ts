@@ -1,4 +1,5 @@
-import {afterEach, describe, expect, test} from 'vite-plus/test';
+import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
+import {commands} from 'vitest/browser';
 
 import {createFirstRenderCapture} from '#/recordingCapture.ts';
 import {readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
@@ -11,6 +12,34 @@ afterEach(() => {
 });
 
 describe('Lua lane', () => {
+  test('preloads Lua only for a Lua manifest without executing its held cells', async () => {
+    await commands.watchRequests();
+    const runtime = startRuntime();
+    const plainRun = runtime.host.run([{name: 'plain', javascript: 'export const answer=1;'}], undefined, {
+      heldCells: ['plain']
+    });
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === plainRun);
+    runtime.host.preloadEngine('lua');
+    runtime.host.startCells(['plain']);
+    await runtime.waitFor(message => message.type === 'cell-finished' && message.name === 'plain');
+    expect((await commands.readRequests()).filter(url => /luaWorker|glue.*\.wasm/.test(url))).toEqual([]);
+    const runId = runtime.host.run(
+      [{name: 'held', language: 'lua', source: 'return {answer=42}'}],
+      undefined,
+      {heldCells: ['held']}
+    );
+    runtime.host.preloadEngine('lua');
+    runtime.host.preloadEngine('lua');
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    await vi.waitFor(async () => {
+      expect((await commands.readRequests()).filter(url => /glue.*\.wasm/.test(url))).toHaveLength(1);
+    });
+    expect(runtime.messages.filter(message => 'name' in message && message.name === 'held')).toEqual([]);
+    runtime.host.startCells(['held']);
+    await runtime.waitFor(message => readExport(message, 'held', 'answer') === '42');
+    expect((await commands.readRequests()).filter(url => /glue.*\.wasm/.test(url))).toHaveLength(1);
+  });
+
   test.each([
     {
       source: 'local actor = nil\nprint(actor.hp)',

@@ -7,7 +7,7 @@ import type {CellLanguage, RuntimeLanguage} from '@typerionlabs/format/languages
 type ReaderLanguage = {
   readonly shouldDeferRecordedEngine: true | undefined;
   readonly canStopReader: true | undefined;
-  readonly preloader: 'python' | undefined;
+  readonly preloader: 'python' | 'lua' | undefined;
 };
 
 /*
@@ -20,7 +20,7 @@ export const READING_LANGUAGES = {
   data: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   ts: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   py: {shouldDeferRecordedEngine: true, canStopReader: true, preloader: 'python'},
-  lua: {shouldDeferRecordedEngine: true, canStopReader: true, preloader: undefined},
+  lua: {shouldDeferRecordedEngine: true, canStopReader: true, preloader: 'lua'},
   r: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   sql: {shouldDeferRecordedEngine: true, canStopReader: undefined, preloader: undefined}
 } as const satisfies Readonly<Record<CellLanguage, ReaderLanguage>>;

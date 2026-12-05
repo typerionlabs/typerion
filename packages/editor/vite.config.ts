@@ -70,7 +70,7 @@ const NODE_SUITES = [
   'src/LibraryPage.test.tsx',
   'src/PageHeading.server.test.tsx',
   'src/dataGrid.test.ts',
-  'src/python/pythonPrestart.test.ts',
+  'src/enginePrestart.test.ts',
   'src/gridVim.test.ts',
   'src/dotWorkerClient.test.ts',
   'src/draftFollow.test.ts',

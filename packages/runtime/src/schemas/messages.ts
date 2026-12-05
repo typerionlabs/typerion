@@ -502,8 +502,9 @@ export const hostMessageSchema = v.variant('type', [
   ),
   v.strictObject({
     channel: channelSchema,
-    type: v.literal('preload-python'),
-    runId: runIdSchema
+    type: v.literal('preload-engine'),
+    runId: runIdSchema,
+    language: v.picklist(['python', 'lua'])
   }),
   v.strictObject({
     channel: channelSchema,

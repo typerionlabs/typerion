@@ -9,7 +9,7 @@ import {createDeferred} from '#/async.fixture.ts';
 import type {PythonPrestartScope} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import type {ArticleCell} from '#/types/reader.ts';
-import {usePythonPrestart} from '#/usePythonPrestart.ts';
+import {useEnginePrestart} from '#/useEnginePrestart.ts';
 
 /*
  * Types.
@@ -113,6 +113,20 @@ test('a fast connection starts Python once, when a cell that needs it is near', 
   await settleWatch();
 
   expect(onPreload).toHaveBeenCalledOnce();
+});
+
+test('Lua prestarts only after a real Lua cell exists', async () => {
+  setConnection(FAST);
+  const onPreload = vi.fn();
+  const noLua = [cell('source', 'ts', 'export const name = "Lua";')];
+  const screen = await render(<Article language="lua" cells={noLua} onPreload={onPreload} />);
+  await settleWatch();
+  expect(onPreload).not.toHaveBeenCalled();
+  await screen.rerender(
+    <Article language="lua" cells={[cell('source', 'lua', 'return {answer=42}')]} onPreload={onPreload} />
+  );
+  await expect.poll(() => onPreload.mock.calls.length).toBe(1);
+  expect(onPreload).toHaveBeenCalledWith('lua');
 });
 
 test('a nearby TypeScript cell that imports Python schedules prestart', async () => {
@@ -315,7 +329,7 @@ test(
     );
     phases.add('held manifest admitted');
     await finished.promise;
-    const preload = vi.fn(() => runtime.preloadPython());
+    const preload = vi.fn(() => runtime.preloadEngine('python'));
     evidence.requestedRuntimeUrl = frame.src;
     phases.add('render');
     await render(<Article cells={PYTHON_CELLS} onPreload={preload} />);
@@ -403,16 +417,18 @@ function Article({
   cells,
   imports,
   onPreload,
-  distance = 'near'
+  distance = 'near',
+  language = 'python'
 }: {
   cells: readonly ArticleCell[];
   imports?: ReaderImports;
   onPreload: () => void;
   distance?: 'near' | 'far' | 'fourScreens';
+  language?: 'python' | 'lua';
 }) {
   const root = useRef<HTMLElement>(null);
   const heights = {near: 0, far: '1000vh', fourScreens: '2000px'};
-  usePythonPrestart(root, cells, imports, onPreload);
+  useEnginePrestart(language, root, cells, imports, onPreload, 0);
   return (
     <article ref={root}>
       <div style={{height: heights[distance]}} />

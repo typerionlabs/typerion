@@ -113,13 +113,13 @@ export type RuntimeHost = {
     }
   ) => number;
   /**
-   * Prepares only the pinned Python engine and standard library, without installing author packages,
-   * running a cell or releasing held roots. Repeated requests reuse the current engine.
+   * Prepares a pinned engine without installing author packages, running cells or releasing held roots.
+   * Repeated requests reuse the current engine. Lua requires a Lua cell in the admitted manifest.
    * A request waits for readiness and is discarded if its manifest is replaced or the host is disposed.
    * Does nothing without a current manifest or after disposal.
-   * @sideEffect Queues or starts the current manifest's Python engine.
+   * @sideEffect Queues or starts the current manifest's engine.
    */
-  readonly preloadPython: () => void;
+  readonly preloadEngine: (language: 'python' | 'lua') => void;
   /**
    * Starts held root targets and their imports once, retaining unrelated live modules and controls.
    * Requests own their manifest and incarnations, so retired work cannot start a reused name.
@@ -540,7 +540,7 @@ export function createRuntimeHost(
       send(picks);
     }
     for (const waiting of state.waiting) {
-      if (waiting.type !== 'preload-python' || waiting.runId === state.manifest?.runId) {
+      if (waiting.type !== 'preload-engine' || waiting.runId === state.manifest?.runId) {
         send(waiting);
       }
     }
@@ -915,16 +915,19 @@ export function createRuntimeHost(
       const files = readRunFiles(options?.files);
       return admitRun(capturedCells, runCells, graph, rootNames, heldCells, execute, packages, files);
     },
-    preloadPython: () => {
+    preloadEngine: language => {
       const runId = state.manifest?.runId;
       if (state.isDisposed || runId === undefined) {
         return;
       }
-      const message: HostMessage = {channel: RUNTIME_CHANNEL, type: 'preload-python', runId};
+      const message: HostMessage = {channel: RUNTIME_CHANNEL, type: 'preload-engine', runId, language};
       if (state.isReady) {
         send(message);
       } else if (
-        !state.waiting.some(waiting => waiting.type === 'preload-python' && waiting.runId === runId)
+        !state.waiting.some(
+          waiting =>
+            waiting.type === 'preload-engine' && waiting.runId === runId && waiting.language === language
+        )
       ) {
         state.waiting = [...state.waiting, message];
       }

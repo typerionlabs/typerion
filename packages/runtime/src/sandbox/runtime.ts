@@ -108,7 +108,7 @@ import type {MountedView} from '#/sandbox/views.ts';
 import {readLaneInputs} from '#/sandbox/workerLane.ts';
 import type {
   ChartLane,
-  Lane,
+  PreloadLane,
   LaneEvents,
   LaneInput,
   LaneLanguage,
@@ -231,12 +231,12 @@ type PendingRun = {
   readonly moduleUrlByPackage: Readonly<Record<string, string>>;
   readonly packageStores: PackageStores | undefined;
   readonly files: Readonly<Record<string, string>>;
-  preloadPython: boolean;
+  preloads?: Set<'python' | 'lua'>;
 };
 
 type LaneStep = Extract<CellStep, LaneCell>;
 
-type LaneByLanguage = {readonly python: ChartLane; readonly r: RLane; readonly lua: Lane};
+type LaneByLanguage = {readonly python: ChartLane; readonly r: RLane; readonly lua: PreloadLane};
 
 type LaneImports = readonly {readonly cellName: string; readonly path: string}[];
 
@@ -424,7 +424,7 @@ const HOST_MESSAGE_HANDLERS: {
 } = {
   ping: () => postToHost({type: 'pong'}),
   run: message => queueNotebook(message),
-  'preload-python': message => preloadPython(message.runId),
+  'preload-engine': message => preloadEngine(message.runId, message.language),
   'start-cells': message => queueCellStart(message),
   'remount-views': message => queueViewRemount(message),
   tick: message => tickVisibleClocks(message.deltaMs),
@@ -1522,8 +1522,7 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
     dependencies: message.dependencies,
     moduleUrlByPackage: message.moduleUrlByPackage,
     packageStores: message.packageStores,
-    files: message.files,
-    preloadPython: false
+    files: message.files
   };
   admission.latest = pending;
   pendingRuns.add(pending);
@@ -1538,16 +1537,35 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
 }
 
 /** @sideEffect Starts only the latest admitted manifest's engine, or waits for its admission. */
-function preloadPython(runId: number): void {
+function preloadEngine(runId: number, language: 'python' | 'lua'): void {
   const pending = admission.latest;
-  if (pending?.runId !== runId) {
+  if (pending?.runId !== runId || !checkCanPreload(pending, language)) {
     return;
   }
-  if (notebook.runId === runId) {
-    lanes.python.lane.preload();
+  startOrQueueEnginePreload(pending, language);
+}
+
+function startOrQueueEnginePreload(pending: PendingRun, language: 'python' | 'lua'): void {
+  if (notebook.runId === pending.runId) {
+    lanes[language].lane.preload();
     return;
   }
-  pending.preloadPython = true;
+  pending.preloads ??= new Set();
+  pending.preloads.add(language);
+}
+
+function checkCanPreload(pending: PendingRun, language: 'python' | 'lua'): boolean {
+  if (language === 'python') {
+    return true;
+  }
+  if (pending.cells.some(cell => 'language' in cell && cell.language === language)) {
+    return true;
+  }
+  return (
+    pending.dependencies?.notebooks.some(notebook =>
+      notebook.cells.some(cell => cell.language === language)
+    ) === true
+  );
 }
 
 /** @sideEffect Coalesces this request's invalidations before earlier queued reactive work starts. */
@@ -1778,8 +1796,10 @@ async function runNotebook(pending: PendingRun): Promise<void> {
   const executing = readExecutingSteps(prepared);
   const execution = createExecutionAuthority(pending, prepared);
   commitNotebookRun(pending, prepared, execution);
-  if (pending.preloadPython && pending === admission.latest) {
-    lanes.python.lane.preload();
+  if (pending.preloads !== undefined) {
+    for (const language of pending.preloads) {
+      preloadEngine(pending.runId, language);
+    }
   }
   consumeAdmittedInvalidations(executing);
   void runSteps(execution, executing, 'source')

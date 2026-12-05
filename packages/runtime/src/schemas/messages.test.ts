@@ -47,9 +47,9 @@ describe('drop-cells messages', () => {
   });
 });
 
-describe('preload-python messages', () => {
-  test('accepts only a channel and a valid owning run ID', () => {
-    const message = {channel: RUNTIME_CHANNEL, type: 'preload-python', runId: 3};
+describe('preload-engine messages', () => {
+  test('accepts only a supported engine and a valid owning run ID', () => {
+    const message = {channel: RUNTIME_CHANNEL, type: 'preload-engine', runId: 3, language: 'python'};
     expect(v.is(hostMessageSchema, message)).toBe(true);
     for (const runId of [undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '3']) {
       expect(v.is(hostMessageSchema, {...message, runId})).toBe(false);
@@ -57,6 +57,10 @@ describe('preload-python messages', () => {
     expect(v.is(hostMessageSchema, {...message, source: 'print(1)'})).toBe(false);
     expect(v.is(hostMessageSchema, {...message, packages: []})).toBe(false);
     expect(v.is(hostMessageSchema, {...message, channel: 'other'})).toBe(false);
+    expect(v.is(hostMessageSchema, {...message, language: 'lua'})).toBe(true);
+    for (const language of [undefined, 'r', 'sql', 'typescript']) {
+      expect(v.is(hostMessageSchema, {...message, language})).toBe(false);
+    }
   });
 });
 

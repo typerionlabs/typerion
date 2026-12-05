@@ -2,7 +2,7 @@ import {isTextCell} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {computeCellAnchor} from '@typerionlabs/format/text-targets';
 import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
-import type {ReaderImports} from '@typerionlabs/runtime';
+import type {ReaderImports, RuntimeHost} from '@typerionlabs/runtime';
 import {Button, StatusNotice} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {MouseEvent, Ref} from 'react';
@@ -28,7 +28,7 @@ import type {
   ReaderNoteMark,
   ReaderRuntime
 } from '#/types/reader.ts';
-import {usePythonPrestart} from '#/usePythonPrestart.ts';
+import {useEnginePrestart} from '#/useEnginePrestart.ts';
 import {css} from '#styled-system/css/index.js';
 
 type CitationOrigin = {
@@ -47,7 +47,7 @@ export function NotebookArticle({
   problems,
   runtime,
   listRef,
-  pythonPrestart,
+  enginePrestart,
   linkedDefinition
 }: {
   readonly cells: readonly ArticleCell[];
@@ -55,9 +55,9 @@ export function NotebookArticle({
   readonly problems: ArticleProblems;
   readonly runtime: ReaderRuntime;
   readonly listRef: Ref<HTMLOListElement>;
-  readonly pythonPrestart?: {
+  readonly enginePrestart?: {
     readonly imports: ReaderImports | undefined;
-    readonly onPreload: () => void;
+    readonly onPreload: RuntimeHost['preloadEngine'];
   };
   /** A definition the page's address names, read once, as the article first renders. */
   readonly linkedDefinition?: LinkedDefinition;
@@ -78,12 +78,8 @@ export function NotebookArticle({
     reached: new Set<string>()
   });
   const reachCell = useEffectEvent(runtime.onReachCell);
-  usePythonPrestart(
-    root,
-    cells,
-    pythonPrestart?.imports,
-    runtime.runId === undefined ? undefined : pythonPrestart?.onPreload
-  );
+  useEnginePrestart('python', root, cells, enginePrestart?.imports, enginePrestart?.onPreload, runtime.runId);
+  useEnginePrestart('lua', root, cells, enginePrestart?.imports, enginePrestart?.onPreload, runtime.runId);
 
   useEffect(() => {
     const article = root.current;

@@ -71,7 +71,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
       const host = {
         readRetainedRunIds: () => new Set([1]),
         run: vi.fn(() => 1),
-        preloadPython: vi.fn(),
+        preloadEngine: vi.fn(),
         startCells: vi.fn(),
         dispose: vi.fn(),
         dropCells: vi.fn(),

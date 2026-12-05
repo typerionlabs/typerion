@@ -1215,11 +1215,11 @@ export function NotebookView({
     },
     onRetry: () => void retryRuntime()
   };
-  const preloadDraftPython = (): void => {
+  const preloadDraftEngine = (language: Parameters<RuntimeHost['preloadEngine']>[0]): void => {
     const current = runtimeRef.current;
     const owner = checkingRef.current;
     if (owner.isOpen && current !== undefined && owner.admittedRuntime === current) {
-      current.preloadPython();
+      current.preloadEngine(language);
     }
   };
   const cellContent = (
@@ -1230,7 +1230,7 @@ export function NotebookView({
       reader={{
         runtime: readerRuntime,
         listRef,
-        pythonPrestart: {imports: article?.imports, onPreload: preloadDraftPython}
+        enginePrestart: {imports: article?.imports, onPreload: preloadDraftEngine}
       }}
     />
   );

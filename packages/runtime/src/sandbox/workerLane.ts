@@ -112,7 +112,7 @@ export type LaneRunRequest<Language extends LaneLanguage = LaneLanguage> = {
 /** A private request to end a Worker after it closes the interpreter it owns. */
 export type LaneDisposeRequest = {readonly type: 'dispose'};
 
-/** A private request to prepare the Python engine without running a cell. */
+/** A private request to prepare a native engine without running a cell. */
 export type LanePreloadRequest = {readonly type: 'preload'};
 
 /**
@@ -151,8 +151,9 @@ export type Lane = {
   readonly dropCell: (cellName: string, modulePath: string) => void;
 };
 
-export type ChartLane = Lane & {
-  readonly preload: () => void;
+export type PreloadLane = Lane & {readonly preload: () => void};
+
+export type ChartLane = PreloadLane & {
   readonly redrawChart: (
     cellName: string,
     generation: number,
@@ -176,12 +177,14 @@ export type RLane = Lane & {
   readonly askR: (namespace: string, question: RQuestion) => Promise<RAnswer | undefined>;
 };
 
-/** The lane a config makes: one that redraws charts, one that asks R, or a plain one. */
+/** The capabilities each worker configuration exposes. */
 export type LaneFor<Config> = Config extends {readonly chartRedraw: 'supported'}
   ? ChartLane
   : Config extends {readonly rQuestions: 'supported'}
     ? RLane
-    : Lane;
+    : Config extends {readonly preload: 'supported'}
+      ? PreloadLane
+      : Lane;
 
 type PendingRedraw = {
   readonly cellName: string;
@@ -303,7 +306,7 @@ export type LaneRQuestion = v.InferOutput<typeof laneRQuestionSchema>;
 
 export type NativeTable = v.InferOutput<typeof nativeTableSchema>;
 
-/** @sideEffect The lane starts its Worker on its first run or Python preload. */
+/** @sideEffect The lane starts its Worker on its first run or engine preload. */
 export function createWorkerLane<
   const Config extends {
     /** Starts the lane's Worker, which Vite finds and builds by its `new Worker(new URL(…))`. */
@@ -321,6 +324,7 @@ export function createWorkerLane<
     readonly packageEcosystem: PackageEcosystem | undefined;
     readonly chartRedraw?: 'supported';
     readonly rQuestions?: 'supported';
+    readonly preload?: 'supported';
     /** A port to ask for runtime files on, for each Worker the lane starts, or undefined for none. */
     readonly openRuntimeFilesPort?: () => MessagePort | undefined;
   }
@@ -760,8 +764,17 @@ export function createWorkerLane<
     };
     return {...lane, askR} as LaneFor<Config>;
   }
-  if (redraws === undefined) {
+  if (redraws === undefined && config.preload !== 'supported') {
     return lane as LaneFor<Config>;
+  }
+  const preload: PreloadLane['preload'] = () => {
+    if (state.isDisposed || state.worker !== undefined) {
+      return;
+    }
+    readWorker().postMessage(prepareTableClone({type: 'preload'} satisfies LanePreloadRequest));
+  };
+  if (redraws === undefined) {
+    return {...lane, preload} as LaneFor<Config>;
   }
   // Cancelled queries retain their callback until the shared tail drains it.
   let scheduledRedrawCount = 0;
@@ -806,12 +819,7 @@ export function createWorkerLane<
   return {
     ...lane,
     redrawChart,
-    preload: () => {
-      if (state.isDisposed || state.worker !== undefined) {
-        return;
-      }
-      readWorker().postMessage(prepareTableClone({type: 'preload'} satisfies LanePreloadRequest));
-    },
+    preload,
     reset: () => {
       if (state.worker !== undefined && (state.hasPostedBody || state.queuedRuns > 0)) {
         end(state.worker, 'Python packages changed.', 'dispose');

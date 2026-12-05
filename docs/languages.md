@@ -208,18 +208,6 @@ The runtime verifies wheel bytes before installation, installs only the admitted
 dependency resolution, and refuses unlocked or conflicting requirements. Changing the wheel set
 retires Python's installed-package state and retained objects before the replacement notebook runs.
 
-`RuntimeHost.preloadPython()` prepares the current admitted manifest's pinned interpreter and standard
-library without installing author packages, running cells or releasing held roots. It waits for
-readiness and discards queued requests when their manifest or host retires. Package adoption can reuse
-an interpreter that has never posted a body and has no queued body. Used interpreters still reset when
-the admitted wheel environment changes.
-
-Library articles and Preview preload Python after page load and idle, once a cell that needs it is
-within three screen heights. The margin follows viewport resizing. Only a reported `4g` connection
-without data saving permits this speculative download. Slow or unknown connections wait until reached
-output needs Python, and R never preloads. Core readers run reached output live rather than showing a
-recorded first render. Draft editors run the whole notebook on opening, regardless of connection speed.
-
 Compiler source admission is limited to 8,000,000 expanded bytes per file, 32,000,000 per wheel,
 5,000 archive entries per wheel and 64,000,000 expanded source bytes per acquisition. Entries are
 checked before inflation. These source limits are not a browser or process memory cap.
@@ -250,6 +238,23 @@ Each notebook owns its pinned module environment. `require` caches within that e
 while retained Lua closures keep their original modules across repins. Removing a provider does
 not expose its old module to a new cell. The runtime verifies the dependency versions before
 loading any package code.
+
+## Engine preloading
+
+`RuntimeHost.preloadEngine('python' | 'lua')` prepares the current admitted manifest's interpreter and
+standard library without installing author packages, running cells or releasing held roots. A Lua
+request is ignored unless the manifest contains a Lua cell, directly or in a captured notebook.
+Requests queue behind host readiness and retire with their manifest or host.
+
+Python package adoption can reuse an interpreter that has never posted a body and has no queued body.
+Used interpreters still reset when the admitted wheel environment changes.
+
+Library articles and Preview preload Python and Lua after page load and idle, once a cell that needs
+the engine is within three screen heights. The margin follows viewport resizing. Only a reported `4g`
+connection without data saving permits this speculative download. Slow or unknown connections wait
+until reached output needs the engine, and R never preloads. Core readers run reached output live
+rather than showing a recorded first render. Draft editors run the whole notebook on opening,
+regardless of connection speed.
 
 ## R exports
 

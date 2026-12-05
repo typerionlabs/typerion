@@ -1,7 +1,7 @@
 import type {ReaderImports} from '@typerionlabs/runtime';
 import {expect, test} from 'vitest';
 
-import {listPythonCells} from '#/python/pythonPrestart.ts';
+import {listEngineCells} from '#/enginePrestart.ts';
 import type {ArticleCell} from '#/types/reader.ts';
 
 /*
@@ -29,7 +29,7 @@ test('a cell needs Python when it is Python or reads one, however indirectly', (
     cell('unrelated', 'ts', 'export const a = 1;')
   ];
 
-  expect([...listPythonCells(cells, undefined)]).toEqual(['orbits', 'chart', 'summary']);
+  expect([...listEngineCells(cells, undefined, 'python')]).toEqual(['orbits', 'chart', 'summary']);
 });
 
 test('a cell importing a notebook that runs Python, itself or through what it imports, needs Python', () => {
@@ -47,7 +47,7 @@ test('a cell importing a notebook that runs Python, itself or through what it im
     [article, plots, fits]
   );
 
-  expect([...listPythonCells(cells, imports)]).toEqual(['direct', 'through', 'distant', 'use']);
+  expect([...listEngineCells(cells, imports, 'python')]).toEqual(['direct', 'through', 'distant', 'use']);
 });
 
 test('plain prose outside the runtime graph does not hide Python cells', () => {
@@ -59,7 +59,7 @@ test('plain prose outside the runtime graph does not hide Python cells', () => {
   ];
   const imports = graph({orbits: [], reader: ['typerion:lab/fits']}, [fits]);
 
-  expect([...listPythonCells(cells, imports)]).toEqual(['orbits', 'reader']);
+  expect([...listEngineCells(cells, imports, 'python')]).toEqual(['orbits', 'reader']);
 });
 
 test('a notebook importing only a constants set or a TypeScript notebook needs no Python', () => {
@@ -70,8 +70,26 @@ test('a notebook importing only a constants set or a TypeScript notebook needs n
   ];
   const imports = graph({light: ['typerion:constants/physics'], rows: ['typerion:lab/tables']}, [tables]);
 
-  expect([...listPythonCells(cells, imports)]).toEqual([]);
-  expect([...listPythonCells(cells, undefined)]).toEqual([]);
+  expect([...listEngineCells(cells, imports, 'python')]).toEqual([]);
+  expect([...listEngineCells(cells, undefined, 'python')]).toEqual([]);
+});
+
+test('Lua reaches downstream native and browser consumers without starting an unrelated engine', () => {
+  const cells = [
+    cell('source', 'lua', 'return {rows={}}'),
+    cell('native', 'lua', 'return require("cell.source")'),
+    cell('python', 'py', 'from cell.native import rows'),
+    cell('browser', 'ts', 'import {rows} from "cell:python";'),
+    cell('r', 'r', 'n <- length(cell.browser::rows)'),
+    cell('unrelated', 'ts', 'export const answer = 1;')
+  ];
+  expect([...listEngineCells(cells, undefined, 'lua')]).toEqual([
+    'source',
+    'native',
+    'python',
+    'browser',
+    'r'
+  ]);
 });
 
 /*

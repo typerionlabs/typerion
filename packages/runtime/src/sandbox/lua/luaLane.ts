@@ -1,9 +1,9 @@
 import {createWorkerLane} from '#/sandbox/workerLane.ts';
-import type {Lane, LaneEvents} from '#/sandbox/workerLane.ts';
+import type {LaneEvents, PreloadLane} from '#/sandbox/workerLane.ts';
 
 const SHARED_NAME_PATTERN = /^[^\p{Cc}]+$/u;
 
-export function createLuaLane(events: LaneEvents): Lane {
+export function createLuaLane(events: LaneEvents): PreloadLane {
   return createWorkerLane(
     {
       startWorker: () =>
@@ -11,7 +11,8 @@ export function createLuaLane(events: LaneEvents): Lane {
       disposal: 'terminate',
       languageName: 'Lua',
       sharedNamePattern: SHARED_NAME_PATTERN,
-      packageEcosystem: undefined
+      packageEcosystem: undefined,
+      preload: 'supported'
     },
     events
   );

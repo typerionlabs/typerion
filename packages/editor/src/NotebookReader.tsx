@@ -361,9 +361,9 @@ function ReaderSession({
         problems={lookups.problems}
         runtime={runtime}
         listRef={listRef}
-        pythonPrestart={{
+        enginePrestart={{
           imports: source.program.imports,
-          onPreload: () => admitted.current?.runtime.preloadPython()
+          onPreload: language => admitted.current?.runtime.preloadEngine(language)
         }}
         linkedDefinition={linkedDefinition}
       />
