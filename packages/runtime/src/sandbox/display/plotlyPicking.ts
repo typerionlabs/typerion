@@ -6,7 +6,7 @@
  */
 
 import {checkIsSamePick, clampPick, computeBinRange} from '#/lib/chartPick.ts';
-import {UNPICKED_OPACITY} from '#/sandbox/display/chartPicking.ts';
+import {pickCategory, UNPICKED_OPACITY} from '#/sandbox/display/chartPicking.ts';
 import type {ChartPicking} from '#/sandbox/display/chartPicking.ts';
 import type {PlotlyElement, PlotlyRelayout} from '#/sandbox/display/plotlyGestures.ts';
 import type {PlotlyPointIdentity} from '#/sandbox/display/plotlyPointIdentity.ts';
@@ -41,6 +41,8 @@ type SelectedEvent =
       readonly range?: Readonly<Record<string, readonly [unknown, unknown]>>;
     }
   | undefined;
+
+type LegendEvent = {readonly curveNumber: number};
 
 /** plotly.js's restyle: an update to each trace in `traces`, by its index. */
 export type PlotlyRestyle = (
@@ -169,7 +171,7 @@ export function attachPlotlyPicking(
       clampPick(
         pick.axes,
         pick.channels.map((channel, index) => {
-          // A drag takes no series, which only the pills pick, so a series pick stays as it is.
+          // A drag takes no series, so the legend and chips keep their current color pick.
           if (channel === 'color') {
             return state.shown[index] ?? {kind: 'all'};
           }
@@ -185,6 +187,23 @@ export function attachPlotlyPicking(
       )
     );
   };
+  const legendClicked = (event: LegendEvent): false | undefined => {
+    const next = computeLegendPick(plot.data, pick, state.shown, event);
+    if (next === undefined) {
+      return undefined;
+    }
+    if (!state.isDisposed) {
+      state.shown = next;
+      state.pending = next;
+      void drawPending();
+      report(next);
+    }
+    return false;
+  };
+  const legendDoubleClicked = (event: LegendEvent): false | undefined =>
+    computeLegendPick(plot.data, pick, state.shown, event) === undefined ? undefined : false;
+  plot.on('plotly_legendclick', legendClicked);
+  plot.on('plotly_legenddoubleclick', legendDoubleClicked);
   const paintLegend = (): void => {
     if (state.isDisposed) {
       return;
@@ -220,8 +239,35 @@ export function attachPlotlyPicking(
       plot.removeListener('plotly_selected', selected);
       plot.removeListener('plotly_deselect', deselected);
       plot.removeListener('plotly_afterplot', paintLegend);
+      plot.removeListener('plotly_legendclick', legendClicked);
+      plot.removeListener('plotly_legenddoubleclick', legendDoubleClicked);
     }
   };
+}
+
+/** A bound legend toggles the same category as its chip, leaving other picked axes unchanged. */
+function computeLegendPick(
+  traces: readonly unknown[],
+  pick: DisplayPick,
+  shown: readonly ChartPickPart[],
+  event: LegendEvent
+): readonly ChartPickPart[] | undefined {
+  const index = pick.channels.indexOf('color');
+  const axis = pick.axes[index];
+  const trace = traces[event.curveNumber];
+  if (axis?.kind !== 'category' || typeof trace !== 'object' || trace === null || !('name' in trace)) {
+    return undefined;
+  }
+  const category = axis.categories.find(category => String(category) === String(trace.name));
+  if (category === undefined) {
+    return undefined;
+  }
+  const current = shown[index] ?? {kind: 'all'};
+  const part = pickCategory(current, category, current.kind === 'all' ? 'replace' : 'add', axis.categories);
+  return clampPick(
+    pick.axes,
+    shown.map((value, at) => (at === index ? part : value))
+  );
 }
 
 /** @sideEffect Dims native legend groups without changing Plotly's visibility controls. */

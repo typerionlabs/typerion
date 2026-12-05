@@ -24,6 +24,7 @@ describe('Plotly picking', () => {
       {width: 400, height: 240, showlegend: true},
       {displayModeBar: false, responsive: false}
     );
+    const report = vi.fn<(pick: readonly ChartPickPart[]) => void>();
     const picking = attachPlotlyPicking(
       plot,
       library,
@@ -36,11 +37,18 @@ describe('Plotly picking', () => {
         ]
       },
       '#ff0000',
-      () => undefined,
+      report,
       undefined
     );
     const readLegend = (): readonly string[] =>
       [...plot.querySelectorAll('.legend .traces')].map(entry => getComputedStyle(entry).opacity);
+    const finalDrawing = vi.fn();
+    const finishDrawing = (): void => {
+      if (getComputedStyle(plot.querySelectorAll('.scatterlayer .trace')[1]!).opacity === '0.35') {
+        finalDrawing();
+      }
+    };
+    plot.on('plotly_relayout', finishDrawing);
     try {
       picking.show([{kind: 'categories', categories: ['snow']}]);
       await vi.waitFor(() => expect(readLegend()).toEqual(['0.35', '1']));
@@ -50,7 +58,26 @@ describe('Plotly picking', () => {
       picking.show([{kind: 'all'}]);
       await vi.waitFor(() => expect(readLegend()).toEqual(['1', '1']));
       expect(getComputedStyle(plot.querySelector('.scatterlayer .trace')!).opacity).toBe('1');
+      const snow = plot.querySelectorAll('.legendtoggle')[1]!;
+      const box = snow.getBoundingClientRect();
+      mouse(snow, 'mousedown', box.x + box.width / 2, box.y + box.height / 2, 1);
+      mouse(snow, 'mouseup', box.x + box.width / 2, box.y + box.height / 2, 0);
+      await vi.waitFor(() =>
+        expect(report).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['snow']}])
+      );
+      await vi.waitFor(() => expect(readLegend()).toEqual(['0.35', '1']));
+      expect(plot.querySelectorAll('.scatterlayer .trace')).toHaveLength(2);
+      picking.show([{kind: 'categories', categories: ['clear', 'snow']}]);
+      await vi.waitFor(() => expect(readLegend()).toEqual(['1', '1']));
+      const nextSnow = plot.querySelectorAll('.legendtoggle')[1]!;
+      mouse(nextSnow, 'mousedown', box.x + box.width / 2, box.y + box.height / 2, 1);
+      mouse(nextSnow, 'mouseup', box.x + box.width / 2, box.y + box.height / 2, 0);
+      await vi.waitFor(() =>
+        expect(report).toHaveBeenLastCalledWith([{kind: 'categories', categories: ['clear']}])
+      );
+      await vi.waitFor(() => expect(finalDrawing).toHaveBeenCalled());
     } finally {
+      plot.removeListener('plotly_relayout', finishDrawing);
       picking.dispose();
       library.purge(plot);
       plot.remove();

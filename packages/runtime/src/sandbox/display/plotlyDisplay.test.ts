@@ -92,7 +92,7 @@ describe('Plotly display', () => {
     }
   );
 
-  test('Escape clears an axis range and a retired graph stops handling keys', async () => {
+  test('axis picks keep native legend toggling and isolation while Escape clears their range', async () => {
     const root = createRoot();
     const onPick = vi.fn();
     const drawing = await showPlotly(
@@ -100,7 +100,13 @@ describe('Plotly display', () => {
       {
         kind: 'plotly',
         plotlyVersion: '4.1.1',
-        figureJson: JSON.stringify({data: [{x: [0, 100], y: [0, 100]}], layout: {height: 300}})
+        figureJson: JSON.stringify({
+          data: [
+            {name: 'First', x: [0, 100], y: [0, 100]},
+            {name: 'Second', x: [0, 100], y: [100, 0]}
+          ],
+          layout: {height: 300}
+        })
       },
       'light',
       () => true,
@@ -127,6 +133,17 @@ describe('Plotly display', () => {
       onPick.mockClear();
       await userEvent.keyboard('{Escape}');
       expect(onPick).toHaveBeenLastCalledWith([{kind: 'all'}]);
+      const graph = root.querySelector('.js-plotly-plot') as unknown as {
+        readonly data: readonly {readonly visible?: boolean | 'legendonly'}[];
+      };
+      const readVisibility = (): readonly (boolean | 'legendonly')[] =>
+        graph.data.map(trace => trace.visible ?? true);
+      await userEvent.click(root.querySelector('.legendtoggle')!);
+      await vi.waitFor(() => expect(readVisibility()).toEqual(['legendonly', true]));
+      await userEvent.click(root.querySelector('.legendtoggle')!);
+      await vi.waitFor(() => expect(readVisibility()).toEqual([true, true]));
+      await userEvent.dblClick(root.querySelector('.legendtoggle')!);
+      await vi.waitFor(() => expect(readVisibility()).toEqual([true, 'legendonly']));
       drawing.release();
       onPick.mockClear();
       root.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
