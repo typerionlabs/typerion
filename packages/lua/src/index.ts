@@ -39,6 +39,8 @@ const DIGEST = /^[a-f0-9]{64}$/;
 const encoder = new TextEncoder();
 const LUA_VERSION = '5.4';
 
+class LuaResolutionError extends Error {}
+
 export async function loadLuaPackageFiles(
   environment: LuaPackageEnvironment,
   fetchFile: FetchFile = fetch
@@ -281,7 +283,7 @@ async function selectCandidate(
   if (versions.length === 0) {
     throw new Error(`No source rock satisfies LuaRocks ${current.name} ${current.constraints.join(', ')}.`);
   }
-  const errors: string[] = [];
+  const errors: {message: string; failure: LuaResolutionError | undefined}[] = [];
   for (const version of versions) {
     try {
       const candidate = await rock(current.name, version);
@@ -289,10 +291,19 @@ async function selectCandidate(
       next.set(current.name, candidate);
       return await solve([...candidate.dependencies.map(requirement), ...rest], next, manifest, rock);
     } catch (error) {
-      errors.push(`${version}: ${error instanceof Error ? error.message : String(error)}`);
+      errors.push({
+        message: `${version}: ${error instanceof Error ? error.message : String(error)}`,
+        failure: error instanceof LuaResolutionError ? error : undefined
+      });
     }
   }
-  throw new Error(`Could not resolve LuaRocks ${current.name}: ${errors.join('; ')}`);
+  const failedDependency = errors.findLast(error => error.failure !== undefined)?.failure;
+  if (failedDependency !== undefined) {
+    throw failedDependency;
+  }
+  throw new LuaResolutionError(
+    `Could not resolve LuaRocks ${current.name}: ${errors.map(error => error.message).join('; ')}`
+  );
 }
 
 function requirement(input: string): Requirement {

@@ -138,6 +138,28 @@ describe('LuaRocks resolution', () => {
     ).rejects.toThrow('compiled C code');
   });
 
+  it('names only the failing root after a working package was already pinned', async () => {
+    const {fetchFile} = fixtureFetch();
+    const resolver = createLuaPackageResolver(fetchFile);
+    const first = await resolver.prepare({
+      packages: {luarocks: {alpha: {version: '1.0-1', sha256: undefined}}},
+      resolved: {}
+    });
+    const failure = await resolver
+      .prepare({
+        packages: {
+          luarocks: {...first.packages, native: {version: '1.0-1', sha256: undefined}}
+        },
+        resolved: {luarocks: first.resolved}
+      })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    const message = (failure as Error).message;
+    expect(message).toMatch(/^Could not resolve LuaRocks native: 1\.0-1:/);
+    expect(message).not.toContain('LuaRocks alpha:');
+    expect(message.match(/Could not resolve LuaRocks/g)).toHaveLength(1);
+  });
+
   it('rejects an incompatible saved dependency despite valid archive and file hashes', async () => {
     const fixture = fixtureFetch();
     const resolver = createLuaPackageResolver(fixture.fetchFile);
