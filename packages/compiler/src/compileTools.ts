@@ -98,7 +98,7 @@ export type CompileTools = {
     ) => Promise<readonly SourceProblem[]>;
     readonly checkLua: (notebook: Notebook, stubs?: readonly LuaStub[]) => Promise<LuaResult | undefined>;
     readonly readLuaAnalyzer: () => Promise<LuaAnalyzer>;
-    readonly readLuaStubs: () => readonly LuaStub[];
+    readonly readLuaStubs: (notebook: Notebook) => readonly LuaStub[];
     readonly readLuaTypes: (notebook: Notebook) => PythonSharedTypes | undefined;
     /**
      * The npm packages acquired so far, pinned to `lockedVersions`. A lock the acquisition can't serve
@@ -199,6 +199,8 @@ export function createCompileTools(
     snapshot?: {
       readonly cells: readonly Pick<Cell, 'name' | 'language' | 'source'>[];
       readonly types: PythonSharedTypes;
+      readonly sourceCells: Notebook['cells'];
+      readonly lock: string;
     };
   } = {stubs: []};
   const luaPackages: {
@@ -235,13 +237,15 @@ export function createCompileTools(
       return undefined;
     }
     const {analyzeLua, luaSharedTypes} = await import('#/luaChecker/luaChecker.ts');
-    luaState.stubs = stubs;
     const result = analyzeLua(await readLuaAnalyzer(), notebook, [], stubs);
+    luaState.stubs = stubs;
     luaState.snapshot = {
       cells: notebook.cells
         .filter(cell => CHECKING_LANGUAGES[cell.language].checker === 'lua')
         .map(({name, language, source}) => ({name, language, source})),
-      types: luaSharedTypes(result)
+      types: luaSharedTypes(result),
+      sourceCells: notebook.cells,
+      lock: JSON.stringify(notebook.lock)
     };
     return result;
   };
@@ -560,7 +564,7 @@ export function createCompileTools(
       readPythonProblems,
       checkLua,
       readLuaAnalyzer,
-      readLuaStubs: () => luaState.stubs,
+      readLuaStubs: notebook => (checkLuaStubDraft(luaState.snapshot, notebook) ? luaState.stubs : []),
       readLuaTypes: notebook =>
         luaState.snapshot !== undefined &&
         checkSamePythonDraft(
@@ -700,5 +704,25 @@ function checkSamePythonSources(
 ): boolean {
   return (
     previous.size === current.size && [...current].every(([path, source]) => previous.get(path) === source)
+  );
+}
+
+function checkLuaStubDraft(
+  previous: {readonly sourceCells: Notebook['cells']; readonly lock: string} | undefined,
+  notebook: Notebook
+): boolean {
+  if (previous === undefined || previous.lock !== JSON.stringify(notebook.lock)) {
+    return false;
+  }
+  return (
+    previous.sourceCells.length === notebook.cells.length &&
+    notebook.cells.every((cell, index) => {
+      const before = previous.sourceCells[index];
+      return (
+        before?.name === cell.name &&
+        before.language === cell.language &&
+        (CHECKING_LANGUAGES[cell.language].checker === 'lua' || before.source === cell.source)
+      );
+    })
   );
 }

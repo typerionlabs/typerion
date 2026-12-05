@@ -580,7 +580,13 @@ async function readLuaTypeScriptStubs(
   cells: readonly Cell[],
   layout: NotebookProgram
 ): Promise<readonly LuaStub[]> {
-  const modules = new Map<string, string>();
+  const lastLua = cells.findLastIndex(cell => CHECKING_LANGUAGES[cell.language].checker === 'lua');
+  const modules = new Map<string, string>(
+    cells
+      .slice(0, Math.max(0, lastLua))
+      .filter(cell => CHECKING_LANGUAGES[cell.language].checker !== 'lua')
+      .map(cell => [`${CELL_PREFIX}${cell.name}`, `cell.${cell.name}`] as const)
+  );
   for (const cell of cells) {
     if (CHECKING_LANGUAGES[cell.language].checker !== 'lua') {
       continue;

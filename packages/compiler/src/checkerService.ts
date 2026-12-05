@@ -573,7 +573,7 @@ async function askLuaCell(tools: CompileTools, question: LanguageQuestion): Prom
   const {askLua} = await import('#/luaChecker/luaLanguage.ts');
   const compilers = readCompilers(tools);
   const analyzer = await compilers.readLuaAnalyzer();
-  const answer = askLua(analyzer, question, compilers.readLuaStubs());
+  const answer = askLua(analyzer, question, compilers.readLuaStubs(question.notebook));
   if (
     question.feature !== 'rename' &&
     question.feature !== 'references' &&

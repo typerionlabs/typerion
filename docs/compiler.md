@@ -39,6 +39,11 @@ Lua completion details include the analyzer's LuaCATS Markdown and parameter des
 Resolution rechecks the current source and discards stale items. Signature help uses native callable
 types and overload resolution, including method receivers and the parameter at the caret.
 
+Bare-name completions include earlier cells' checked exports. Accepting one inserts a local
+`require("cell.<name>").<export>` binding. Visible locals, parameters, globals and a shadowed
+`require` or `_ENV` prevent conflicting imports. Items retain their exporting cell and the current
+cell/stub snapshot, including when names repeat across cells.
+
 ## npm declarations
 
 Runtime module resolution and declaration downloads have separate outcomes. Once the registry

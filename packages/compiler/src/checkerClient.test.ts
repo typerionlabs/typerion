@@ -170,6 +170,58 @@ describe('createCheckerClient', () => {
     expect(outcome).toMatchObject({checkMs: expect.any(Number)});
   });
 
+  it.each([
+    ['ts', 'export const total=42;', 'total'],
+    ['py', 'total=42\n__all__ = ["total"]', 'total'],
+    ['r', "#' @export\ntotal <- 42", 'total'],
+    ['csv', 'value\n42', 'rows'],
+    ['sql', 'SELECT 42 AS value', 'rows']
+  ])(
+    'auto-imports a %s cell export into Lua without a pre-existing require',
+    async (language, source, name) => {
+      checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+      const prefix = name.slice(0, -1);
+      const notebook = readNotebook(
+        `---\ntyperion: 1\n---\n\`\`\`${language} {#producer}\n${source}\n\`\`\`\n\`\`\`lua {#consumer}\nreturn {answer=${prefix}}\n\`\`\`\n`
+      );
+      await checker.check(notebook);
+      const cell = notebook.cells.find(cell => cell.name === 'consumer')!;
+      const offered = await checker.complete({
+        notebook,
+        cell: cell.name,
+        offset: cell.source.lastIndexOf(prefix) + prefix.length
+      });
+      if (offered.kind !== 'answered') {
+        throw new Error(`Expected Lua auto-import candidates, not ${offered.kind}.`);
+      }
+      const completion = offered.value?.items.find(
+        item => item.label === name && item.source === 'cell.producer'
+      );
+      expect(completion).toBeDefined();
+      const resolved = await checker.resolveCompletion({notebook, cell: cell.name}, completion!.item);
+      expect(resolved).toMatchObject({
+        kind: 'answered',
+        value: {
+          additionalEdits: [{insert: `local ${name} = require("cell.producer").${name}\n`, from: 0, to: 0}]
+        }
+      });
+      const changed = {
+        ...notebook,
+        cells: notebook.cells.map(cell => (cell.name === 'producer' ? {...cell, source: ''} : cell))
+      };
+      const expired = await checker.resolveCompletion({notebook: changed, cell: cell.name}, completion!.item);
+      expect(expired).toMatchObject({kind: 'answered', value: {additionalEdits: []}});
+      const refreshed = await checker.complete({
+        notebook: changed,
+        cell: cell.name,
+        offset: cell.source.lastIndexOf(prefix) + prefix.length
+      });
+      expect(
+        refreshed.kind === 'answered' && refreshed.value?.items.some(item => item.source === 'cell.producer')
+      ).toBe(false);
+    }
+  );
+
   it('answers SQL catalogs from current emitted exports and Python checked types', async () => {
     checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
     const notebook = readNotebook(`---

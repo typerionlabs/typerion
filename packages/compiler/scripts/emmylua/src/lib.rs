@@ -28,7 +28,7 @@ pub fn start() {
 struct Cell { name: String, source: String }
 
 #[derive(Deserialize)]
-struct Query { name: String, cell: String, offset: u32, new_name: String, #[serde(default)] feature: Option<String> }
+struct Query { name: String, cell: String, offset: u32, new_name: String, #[serde(default)] feature: Option<String>, #[serde(default)] imports: Vec<String> }
 
 #[derive(Deserialize)]
 struct Request {
@@ -321,6 +321,9 @@ fn query(analysis: &EmmyLuaAnalysis, cells: &[Cell], query: &Query) -> Value {
             Some(json!({"name": name, "type": humanize_type(model.get_db(), &member.typ, RenderLevel::Detailed),
                 "documentation": editor::documentation(&model, member.property_owner_id.as_ref(), &member.typ)}))
         }).collect();
+    let auto_imports = if query.feature.as_deref() == Some("complete") {
+        editor::auto_imports(analysis, &model, &token, &query.imports)
+    } else { Vec::new() };
     let target = decl.as_ref().and_then(|decl| definition(analysis, decl, selected_name));
     let mut references = Vec::new();
     let mut quoted = Vec::new();
@@ -368,7 +371,7 @@ fn query(analysis: &EmmyLuaAnalysis, cells: &[Cell], query: &Query) -> Value {
         edit
     }).collect();
     json!({"name": query.name, "token": selected_name, "token_range": location(analysis, id, token.text_range()), "decl": format!("{decl:?}"),
-           "hover": hover, "completion": completion, "definition": target,
+           "hover": hover, "completion": completion, "autoImports": auto_imports, "definition": target,
            "references": references, "rename": edits,
            "member": matches!(decl, Some(LuaSemanticDeclId::Member(_))), "dynamic_keys": dynamic_keys})
 }

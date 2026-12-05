@@ -1,8 +1,8 @@
 use emmylua_code_analysis::{
-    collect_callable_overload_groups, humanize_type, LuaFunctionType, LuaSemanticDeclId,
+    collect_callable_overload_groups, humanize_type, EmmyLuaAnalysis, LuaFunctionType, LuaSemanticDeclId,
     LuaType, RenderLevel, SemanticDeclLevel, SemanticModel,
 };
-use emmylua_parser::{LuaAstNode, LuaCallExpr, LuaTokenKind};
+use emmylua_parser::{LuaAstNode, LuaCallExpr, LuaNameExpr, LuaSyntaxToken, LuaTokenKind};
 use rowan::{NodeOrToken, TextSize};
 use serde_json::{json, Value};
 
@@ -30,6 +30,30 @@ pub(super) fn documentation(model: &SemanticModel<'_>, owner: Option<&LuaSemanti
         }
     }
     if parts.is_empty() { None } else { Some(parts.join("\n\n")) }
+}
+
+pub(super) fn auto_imports(analysis: &EmmyLuaAnalysis, model: &SemanticModel<'_>, token: &LuaSyntaxToken, modules: &[String]) -> Vec<Value> {
+    if token.parent().and_then(LuaNameExpr::cast).is_none() { return Vec::new(); }
+    let db = model.get_db();
+    let Some(scope) = db.get_decl_index().get_decl_tree(&model.get_file_id()) else { return Vec::new(); };
+    let at = token.text_range().start();
+    if scope.find_local_decl("require", at).is_some() || scope.find_local_decl("_ENV", at).is_some() {
+        return Vec::new();
+    }
+    modules.iter().flat_map(|name| {
+        let Some(module) = db.get_module_index().find_module(name) else { return Vec::new(); };
+        let Some(typ) = &module.export_type else { return Vec::new(); };
+        let Some(owner) = analysis.compilation.get_semantic_model(module.file_id) else { return Vec::new(); };
+        owner.get_member_infos(typ).unwrap_or_default().iter().filter_map(|member| {
+            let field = member.key.get_name()?;
+            if scope.find_local_decl(&field, at).is_some() || db.get_global_index().is_exist_global_decl(&field) {
+                return None;
+            }
+            Some(json!({"name": field, "module": name,
+                "type": humanize_type(db, &member.typ, RenderLevel::Detailed),
+                "documentation": documentation(&owner, member.property_owner_id.as_ref(), &member.typ)}))
+        }).collect::<Vec<_>>()
+    }).collect()
 }
 
 pub(super) fn signature_help(model: &SemanticModel<'_>, at: TextSize, source: &str) -> Option<Value> {

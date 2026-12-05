@@ -1,3 +1,4 @@
+import type {Notebook} from '@typerionlabs/format';
 import {checkIsLuaName} from '@typerionlabs/format/cells';
 import * as v from 'valibot';
 
@@ -7,26 +8,46 @@ import {createLuaPositionMap} from '#/luaChecker/luaPositions.ts';
 import {planLuaRename} from '#/luaChecker/luaRename.ts';
 import type {LuaRenameAnswer} from '#/luaChecker/luaRename.ts';
 import type {LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
-import type {CellReferences, CellSignatureHelp, CellSpan, DefinitionTarget} from '#/types/language.ts';
+import type {
+  CellCompletion,
+  CellEdit,
+  CellReferences,
+  CellSignatureHelp,
+  CellSpan,
+  DefinitionTarget
+} from '#/types/language.ts';
 
 type Location = {readonly uri: string; readonly from: number; readonly to: number};
+type CompletionMember = {
+  readonly name: string;
+  readonly type: string;
+  readonly documentation?: string;
+  readonly module?: string;
+};
+type CompletionScope = {
+  readonly notebook: Notebook;
+  readonly stubs: readonly LuaStub[];
+  readonly token: string;
+};
 type QueryAnswer = LuaRenameAnswer & {
   readonly token?: string;
   readonly token_range?: Location;
   readonly hover?: {readonly display: string};
-  readonly completion?: readonly {
-    readonly name: string;
-    readonly type: string;
-    readonly documentation?: string;
-  }[];
+  readonly completion?: readonly CompletionMember[];
+  readonly autoImports?: readonly CompletionMember[];
   readonly signatureHelp?: CellSignatureHelp;
   readonly definition?: Location;
 };
 
 const completionDataSchema = v.object({
+  cell: v.string(),
+  scope: v.string(),
+  module: v.optional(v.string()),
   cellSource: v.string(),
   offset: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
 });
+
+const completionScopes = new WeakMap<LuaAnalyzer, CompletionScope>();
 
 export function askLua(
   analyzer: LuaAnalyzer,
@@ -45,7 +66,16 @@ export function askLua(
     cell: question.cell,
     feature: question.feature,
     offset: offset ?? 0,
-    new_name: question.feature === 'rename' ? question.newName : ''
+    new_name: question.feature === 'rename' ? question.newName : '',
+    imports:
+      question.feature === 'complete'
+        ? question.notebook.cells
+            .slice(
+              0,
+              question.notebook.cells.findIndex(candidate => candidate.name === question.cell)
+            )
+            .map(candidate => `cell.${candidate.name}`)
+        : []
   };
   const answer =
     offset === undefined
@@ -106,7 +136,7 @@ function answerLuaQuestion(
     case 'hover':
       return answerLuaHover(cell, answer, place);
     case 'complete':
-      return answerLuaCompletion(question.offset, cell, answer);
+      return answerLuaCompletion(analyzer, question, stubs, cell, answer);
     case 'signatureHelp':
       return {feature: 'signatureHelp', value: answer?.signatureHelp ?? undefined};
   }
@@ -157,21 +187,25 @@ function answerLuaHover(
 }
 
 function answerLuaCompletion(
-  offset: number,
+  analyzer: LuaAnalyzer,
+  question: Extract<LanguageQuestion, {feature: 'complete'}>,
+  stubs: readonly LuaStub[],
   cell: {readonly name: string; readonly source: string} | undefined,
   answer: QueryAnswer | undefined
 ): LanguageAnswer {
   if (cell === undefined || answer === undefined) {
     return {feature: 'complete', value: undefined};
   }
+  const {offset} = question;
+  const scope = readCompletionScope(analyzer, question.notebook, stubs);
   const prefix = cell.source.slice(0, offset).match(/[A-Za-z_][A-Za-z_0-9]*$/)?.[0] ?? '';
   const from = offset - prefix.length;
-  const items = (answer.completion ?? [])
+  const items = [...(answer.completion ?? []), ...(answer.autoImports ?? [])]
     .filter(member => checkIsLuaName(member.name))
     .map(member => ({
       label: member.name,
       labelDetail: undefined,
-      source: undefined,
+      source: member.module,
       kind: undefined,
       detail: member.type,
       sortText: member.name,
@@ -180,10 +214,13 @@ function answerLuaCompletion(
         label: member.name,
         detail: member.type,
         documentation: member.documentation ?? undefined,
-        data: {cellSource: cell.source, offset}
+        data: {cell: cell.name, cellSource: cell.source, offset, scope, module: member.module}
       }
     }));
-  return {feature: 'complete', value: {cellSource: cell.source, from, isIncomplete: false, items}};
+  return {
+    feature: 'complete',
+    value: {cellSource: cell.source, from, isIncomplete: items.some(item => item.source !== undefined), items}
+  };
 }
 
 function resolveLuaCompletion(
@@ -199,8 +236,12 @@ function resolveLuaCompletion(
   if (cell === undefined) {
     return empty;
   }
-  const offset = readCompletionOffset(question.item.data, cell.source);
-  if (offset === undefined) {
+  const data = readCompletionData(
+    question,
+    cell.source,
+    readCompletionScope(analyzer, question.notebook, stubs)
+  );
+  if (data === undefined) {
     return empty;
   }
   const answer = askLua(
@@ -209,7 +250,7 @@ function resolveLuaCompletion(
       feature: 'complete',
       notebook: question.notebook,
       cell: cell.name,
-      offset,
+      offset: data.offset,
       triggerCharacter: undefined
     },
     stubs
@@ -217,25 +258,76 @@ function resolveLuaCompletion(
   if (answer.feature !== 'complete') {
     return empty;
   }
-  const item = answer.value?.items.find(item => item.label === question.item.label);
+  const item = answer.value?.items.find(
+    item => item.label === question.item.label && item.source === data.module
+  );
   return {
     feature: 'resolveCompletion',
     value: {
       cellSource: cell.source,
       detail: item?.detail,
       documentation: typeof item?.item.documentation === 'string' ? item.item.documentation : undefined,
-      additionalEdits: []
+      additionalEdits: computeLuaImportEdits(cell.source, item)
     }
   };
 }
 
-function readCompletionOffset(data: unknown, source: string): number | undefined {
-  const parsed = v.safeParse(completionDataSchema, data);
+function computeLuaImportEdits(source: string, item: CellCompletion | undefined): readonly CellEdit[] {
+  if (item?.source === undefined) {
+    return [];
+  }
+  const insertion = source.match(/^#![^\n]*\n/)?.[0].length ?? 0;
+  return [
+    {
+      from: insertion,
+      to: insertion,
+      insert: `local ${item.label} = require("${item.source}").${item.label}\n`
+    }
+  ];
+}
+
+function readCompletionData(
+  question: Extract<LanguageQuestion, {feature: 'resolveCompletion'}>,
+  source: string,
+  scope: string
+): v.InferOutput<typeof completionDataSchema> | undefined {
+  const parsed = v.safeParse(completionDataSchema, question.item.data);
   if (!parsed.success) {
     return undefined;
   }
-  if (parsed.output.cellSource !== source || parsed.output.offset > source.length) {
+  const data = parsed.output;
+  if (
+    data.cell !== question.cell ||
+    data.cellSource !== source ||
+    data.offset > source.length ||
+    data.scope !== scope
+  ) {
     return undefined;
   }
-  return parsed.output.offset;
+  return data;
+}
+
+/** Keeps only the current source and package environment, so cloned items cannot switch owners. */
+function readCompletionScope(analyzer: LuaAnalyzer, notebook: Notebook, stubs: readonly LuaStub[]): string {
+  const current = completionScopes.get(analyzer);
+  const hasSameCells =
+    current?.notebook.cells.length === notebook.cells.length &&
+    notebook.cells.every((cell, index) => {
+      const previous = current.notebook.cells[index];
+      return (
+        previous?.name === cell.name && previous.language === cell.language && previous.source === cell.source
+      );
+    });
+  const hasSameStubs =
+    current?.stubs.length === stubs.length &&
+    stubs.every(
+      (stub, index) =>
+        current.stubs[index]?.name === stub.name && current.stubs[index]?.source === stub.source
+    );
+  if (current !== undefined && hasSameCells && hasSameStubs) {
+    return current.token;
+  }
+  const token = crypto.randomUUID();
+  completionScopes.set(analyzer, {notebook, stubs, token});
+  return token;
 }
