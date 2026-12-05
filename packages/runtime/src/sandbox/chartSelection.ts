@@ -402,7 +402,7 @@ function computeAxisValue(
 }
 
 function readXField(spec: ChartSpec): string | undefined {
-  const field = readVegaEncoding(spec, 'x')?.field;
+  const field = readVegaEncoding(spec, 'x')?.definition.field;
   return typeof field === 'string' ? field : undefined;
 }
 

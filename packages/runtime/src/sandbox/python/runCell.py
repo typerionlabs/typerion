@@ -259,6 +259,9 @@ def _between(value, low, high, open_end):
     closed = {'start': 'right', 'end': 'left'}.get(open_end, 'both')
     library = _library(value)
     if library == 'polars':
+        if type(value).__name__ == 'Expr' and isinstance(low, datetime.datetime):
+            # An expression has no sample dtype, so normalize its timestamp column to UTC.
+            value = value.dt.convert_time_zone('UTC')
         return value.is_between(low, high, closed=closed)
     if library == 'pandas':
         import pandas as pd
@@ -293,10 +296,12 @@ def _sample(value):
 
 
 def _like(sample, bound):
+    """Keeps public UTC bounds intact while matching the sample's comparison type."""
     if not isinstance(bound, (datetime.date, datetime.datetime)):
         return bound
     if isinstance(sample, str):
-        return bound.isoformat()
+        moment = bound.replace(tzinfo=None) if isinstance(bound, datetime.datetime) else bound
+        return moment.isoformat()
     if isinstance(sample, datetime.datetime):
         moment = bound if isinstance(bound, datetime.datetime) else datetime.datetime(bound.year, bound.month, bound.day)
         if sample.tzinfo is not None and sample.utcoffset() is not None:
@@ -306,7 +311,8 @@ def _like(sample, bound):
         return moment.replace(tzinfo=None)
     if type(sample).__name__ == 'datetime64':
         import numpy as np
-        return np.datetime64(bound)
+        moment = bound.replace(tzinfo=None) if isinstance(bound, datetime.datetime) else bound
+        return np.datetime64(moment)
     return bound
 
 
@@ -357,7 +363,7 @@ class _AxisPick(_ChartPick):
             moments = [_python_moment(end) for end in ends]
             if axis.get('isDays'):
                 return tuple(moment.date() if moment is not None else None for moment in moments)
-            return tuple(moment.replace(tzinfo=None) if moment is not None else None for moment in moments)
+            return tuple(moments)
         return tuple(ends)
 
     @property

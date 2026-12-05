@@ -37,9 +37,17 @@ timestamp column metadata rather than calendar-day metadata.
 Calendar days and timestamps in one data column are an error. Separate them into columns so a native
 table cannot silently promote a calendar day to a timestamp.
 
+Vega picks use the source field's calendar kind, not whether the scale ends happen to fall at midnight.
+Clock components in an authored time unit remain times. Python pick ranges expose calendar days as
+`date` and timestamps as aware UTC `datetime`, including midnight timestamps.
+
 Clock times retain their textual precision in `{__typerionTime: string}`, Python `datetime.time` and
 SQL `TIME`. R receives text because base R has no time-of-day value. Clock-only values have no date
 attached.
+
+Aware Python clocks keep their numeric offset through TypeScript and back into Python. R keeps the
+same text. SQL `TIME WITH TIME ZONE` currently returns text with its offset, while binding an aware
+clock as SQL `TIME` drops the offset. These are separate limitations, not a timezone conversion.
 
 Old chart records retain their captured JSON, including midnight ISO timestamps without calendar
 identity. A reader cannot infer whether those represented days or instants, or restore omitted keys.

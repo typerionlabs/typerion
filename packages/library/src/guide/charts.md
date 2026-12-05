@@ -66,6 +66,8 @@ In TypeScript, with `pick`, a reader's pick is the chart's value, in the data's 
 `label` names the pick, as a control's label does: `chart(spec, {pick: 'x', label: 'Days'})`.
 In Python, use keyword options: `chart(figure, pick='x', label='Days')`. A Python pick uses
 `is_picked` instead of `isPicked`.
+Calendar-axis ranges contain Python `date` values. Timestamp-axis ranges contain aware UTC `datetime`
+values, even when their ends fall at midnight.
 
 Observable Plot supports `x`, `y`, `xy` and `points`. Its `point` and `color` picks are refused.
 
