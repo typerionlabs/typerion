@@ -1,4 +1,4 @@
-import {afterAll, expect, test} from 'vite-plus/test';
+import {afterEach, expect, test} from 'vite-plus/test';
 
 import {disposers, readExport, runAndWait, runFixture, startRuntime} from '#/runtimeHost.fixture.ts';
 
@@ -22,8 +22,8 @@ const NATIVE_TIMEOUT_MS = 180_000;
  * Tests.
  */
 
-afterAll(() => {
-  for (const dispose of disposers) {
+afterEach(() => {
+  for (const dispose of disposers.splice(0)) {
     dispose();
   }
 });
