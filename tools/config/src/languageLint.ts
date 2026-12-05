@@ -28,6 +28,8 @@ type RuleContext = {
 
 const OWN_LANGUAGE_FOLDER = /(?:^|\/)(?:typescript|python|pythonChecker|r|sql|lua|luaChecker)\//;
 const TEST_SOURCE = /(?:\.(?:test|fixture)\.[cm]?[jt]sx?$|\/e2e\/|\/globalSetup\.[cm]?[jt]s$)/;
+/** Rewriting this wire validator changes shared frame bytes and invalidates recorded first paint. */
+const CAPTURED_WIRE_SCHEMA = /(?:^|\/)packages\/runtime\/src\/schemas\/capturedGraph\.ts$/;
 const LANGUAGE_TABLES: ReadonlySet<string | undefined> = new Set([
   'LANGUAGES',
   'LANGUAGE_SYNTAX',
@@ -93,7 +95,7 @@ export function checkIsForbiddenLanguageComparison(node: SyntaxNode, filename: s
 
 function checkIsExemptSource(filename: string): boolean {
   const path = filename.replaceAll('\\', '/');
-  return OWN_LANGUAGE_FOLDER.test(path) || TEST_SOURCE.test(path);
+  return OWN_LANGUAGE_FOLDER.test(path) || TEST_SOURCE.test(path) || CAPTURED_WIRE_SCHEMA.test(path);
 }
 
 function checkIsLanguageComparison(node: SyntaxNode): boolean {

@@ -41,9 +41,11 @@ below the usage line in secondary text. Constants do not repeat their path or or
 
 `EDITING_LANGUAGES` is complete over cell languages and the embedded BibTeX, HTML and CSS editors.
 Each row declares grammar, completion, symbol actions, starter, prompt, accessible editor label,
-wrapping, line numbers and Run-and-advance support. Documentation, highlighting, reader engine
-deferral, stopping and preloading use the same rows. An unavailable grammar or feature is
-explicitly `undefined`.
+wrapping, line numbers and Run-and-advance support. Documentation and highlighting use the same rows.
+An unavailable grammar or feature is explicitly `undefined`.
+
+`READING_LANGUAGES` owns reader engine deferral, stopping and preloading. It is complete over notebook
+cell languages and carries no editor grammar loaders or authoring actions into the first view.
 
 Grammar identifiers keep CodeMirror behind the editor's existing on-demand import. Source grammar
 loaders stay lazy, and Python and Markdown use original patterns to retain their closing-delimiter
@@ -143,6 +145,11 @@ read-only and inert, and drops values, handlers, IDs and resource addresses. Pen
 so attempted typing cannot change a field before the live grid replaces it. Other input types keep
 only their visual boxes. Drafts with data cells prepare the grid module before replacing that snapshot,
 so reloads never swap it for CSV.
+
+The pending header shows a known edited time with the title, using the same admitted list cache and
+its existing pre-hydration painter. Unknown times stay blank. The save claim waits for the existing
+draft opening and recovery checks, with its word slot reserved so the edited time stays still.
+No additional request, storage read or loader work runs for the status.
 
 In Edit, live and cached check-status rows reserve a small action's height, including its touch target
 on coarse pointers. Their text shares the title and cell column's left edge. **Check again** and

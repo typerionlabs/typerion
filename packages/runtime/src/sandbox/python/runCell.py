@@ -1033,11 +1033,14 @@ def _word_unanswered_send(module_name, error_type):
 
     def send_or_word(request, *args, **options):
         try:
-            return send(request, *args, **options)
+            response = send(request, *args, **options)
         except JsException as error:
             if error.name != 'NetworkError':
                 raise
             raise error_type(_describe_unread_url(getattr(request, 'url', request))) from None
+        if response.status_code == 0:
+            raise error_type(_describe_unread_url(getattr(request, 'url', request)))
+        return response
 
     module.send = send_or_word
 
@@ -1406,7 +1409,8 @@ def _python_moment(milliseconds):
 def _add_index_columns(frame):
     import pandas as pd
     index = frame.index
-    if isinstance(index, pd.RangeIndex) and index.name is None and index.equals(pd.RangeIndex(len(frame))):
+    if (isinstance(index, pd.RangeIndex) and index.name is None
+            and index.start == 0 and index.step == 1 and index.stop == len(frame)):
         return frame
     fallback = 'index' if 'index' not in frame.columns else 'level_0'
     names = list(index.names)

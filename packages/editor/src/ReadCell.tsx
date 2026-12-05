@@ -17,13 +17,13 @@ import {
   readFigure,
   useIsLongRunning
 } from '#/cellRuntimeView.tsx';
-import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {OutputOverlay} from '#/OutputOverlay.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
+import {READING_LANGUAGES} from '#/readerLanguages.ts';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
@@ -81,7 +81,7 @@ export function ReadCell({
   const showsOutput = checkCanShowOutput(cell, run, parts);
   const isShown = showsCode || showsOutput;
   const view = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
-  const canStop = useIsLongRunning(run) && EDITING_LANGUAGES[cell.language].canStopReader === true;
+  const canStop = useIsLongRunning(run) && READING_LANGUAGES[cell.language].canStopReader === true;
   const shownProblems = listReaderProblems(problems);
 
   return (

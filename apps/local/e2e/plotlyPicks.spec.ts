@@ -172,6 +172,11 @@ ${PLOTLY_LOCK}`
     timeout: LANGUAGE_LOAD_MS
   });
   const kinds = page.getByRole('group', {name: 'Kinds', exact: true});
+  await figure(page, 'groups').locator('.legendtoggle').first().click();
+  await expect(kinds.getByRole('checkbox', {name: 'B', exact: true})).toBeChecked();
+  await expect(readout).toHaveText("['B']:[False, True]", {timeout: RERUN_MS});
+  await kinds.getByRole('checkbox', {name: 'B', exact: true}).click();
+  await expect(readout).toHaveText("['B', 'A']:[True, True]", {timeout: RERUN_MS});
   await kinds.getByRole('checkbox', {name: 'B', exact: true}).click();
   await expect(readout).toHaveText("['B']:[False, True]", {timeout: RERUN_MS});
   await figure(page, 'groups').locator('[data-display]').focus();

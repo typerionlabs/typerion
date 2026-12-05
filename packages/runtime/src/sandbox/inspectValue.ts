@@ -41,8 +41,8 @@ export const UNREADABLE_PREVIEW = 'a value that throws as it is read';
  */
 
 /**
- * Whether the inspector can open `value`, from its size or its first enumerable key, so a huge object
- * costs about what a small one does. Any value whose children can't be read is a leaf.
+ * Whether the inspector can open `value`, without reading its child values. Any value whose keys
+ * can't be read is a leaf.
  */
 export function checkIsExpandable(value: unknown): boolean {
   try {
@@ -105,7 +105,7 @@ function describePreview(value: unknown): string {
   }
 }
 
-/** The cheap half of `listChildren`: a size, or the first own key, never the whole list of keys. */
+/** Uses collection sizes or stops at the first enumerable key without allocating a key array. */
 function checkHasChildren(value: unknown): boolean {
   if (typeof value !== 'object' || value === null || checkIsWhole(value)) {
     return false;
@@ -120,9 +120,8 @@ function checkHasChildren(value: unknown): boolean {
 }
 
 /**
- * Reads only the first enumerable key, rather than listing them all as `Object.keys` would. `for…in`
- * lists an object's own keys before any it inherits, so when the first is inherited, none is its own,
- * and the walk stops there rather than going on up the prototype chain.
+ * Own keys precede inherited ones, so an inherited first key means there are no own enumerable keys.
+ * Engines may inspect all proxy descriptors before entering the loop.
  */
 function checkHasOwnKey(value: object): boolean {
   for (const key in value) {

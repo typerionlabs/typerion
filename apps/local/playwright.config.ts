@@ -32,6 +32,7 @@ export const BUILT_APP_SPECS = [
   '**/about.spec.ts',
   '**/largeNotebook.spec.ts',
   '**/firstLoad.spec.ts',
+  '**/saveStatus.spec.ts',
   '**/modifierKeys.spec.ts',
   '**/dialogPreparation.spec.ts',
   '**/partLoading.spec.ts'

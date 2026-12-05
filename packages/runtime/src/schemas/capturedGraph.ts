@@ -256,8 +256,9 @@ function claimModules(
   return true;
 }
 
-function checkIsNativeCell(cell: RunDependencies['notebooks'][number]['cells'][number]): boolean {
-  return 'source' in cell;
+/** New wire languages must update ownership validation before they can cross this boundary. */
+function checkIsNativeCell(cell: {readonly language?: 'python' | 'r' | 'sql'}): boolean {
+  return cell.language === 'python' || cell.language === 'r';
 }
 
 function notebookCellNames(notebook: RunDependencies['notebooks'][number]): Set<string> | undefined {
@@ -318,7 +319,7 @@ function checkModuleImports(
 function checkNativeImports(notebook: ReaderImports['notebooks'][number]): boolean {
   const names = new Set(notebook.cells.map(cell => cell.cell.name));
   return notebook.cells.every(cell => {
-    if (!('source' in cell)) {
+    if (cell.language !== 'python' && cell.language !== 'r') {
       return true;
     }
     return cell.imports.every(target => checkIsNativeImport(target, names, notebook.imports));

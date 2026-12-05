@@ -117,6 +117,14 @@ test.each(['cached edit', 'cached preview', 'missing'] as const)(
     container.append(script);
     expect(heading.checkVisibility({visibilityProperty: true})).toBe(true);
     const cells = container.querySelector('[data-pending-cells]')!;
+    const time = container.querySelector('[data-save-time="shown"]')!;
+    expect(time.checkVisibility({visibilityProperty: true})).toBe(true);
+    expect(time.textContent).toContain('edited');
+    expect(
+      container.querySelector('[data-save-state]')!.firstElementChild!.checkVisibility({
+        visibilityProperty: true
+      })
+    ).toBe(false);
     const placeholders = cells.nextElementSibling!;
     if (snapshot !== 'missing') {
       expect(cells.querySelector('article')?.textContent).toBe(SOURCE);
@@ -145,6 +153,7 @@ test.each(['denied', 'revoked'] as const)(
     const store = {
       ...base.store,
       draftSnapshotKey: 'private-pending-paint',
+      keptListStorageKey: 'private-pending-list',
       snapshotAdmissionScript: '(() => localStorage.getItem("pending-admission") === "allowed")'
     };
     const key = computeDraftHeadingKey(store, SAMPLE_ID)!;
@@ -156,10 +165,15 @@ test.each(['denied', 'revoked'] as const)(
       sessionStorage.removeItem(key);
       sessionStorage.removeItem(`${key}:cells`);
       localStorage.removeItem('pending-admission');
+      localStorage.removeItem('private-pending-list');
     });
     sessionStorage.setItem(key, JSON.stringify({title: TITLE, summary: 'Private summary'}));
     sessionStorage.setItem(`${key}:cells`, `<article>${SOURCE}</article>`);
     localStorage.setItem('pending-admission', admission === 'denied' ? 'denied' : 'allowed');
+    localStorage.setItem(
+      'private-pending-list',
+      JSON.stringify([{id: SAMPLE_ID, title: TITLE, editedAt: Date.now()}])
+    );
     container.innerHTML = renderToString(
       <AppProvider host={{...base, store}} queryClient={query}>
         <DraftPending notebookId={SAMPLE_ID} store={store} />
@@ -176,11 +190,21 @@ test.each(['denied', 'revoked'] as const)(
     if (admission === 'revoked') {
       expect(container.querySelector('h1')!.textContent).toBe(TITLE);
       expect(container.querySelector('[data-pending-cells]')!.textContent).toContain(SOURCE);
+      expect(
+        container.querySelector('[data-save-time="shown"]')!.checkVisibility({
+          visibilityProperty: true
+        })
+      ).toBe(true);
       localStorage.setItem('pending-admission', 'denied');
       window.dispatchEvent(new StorageEvent('storage', {key: 'pending-admission'}));
     }
     expect(container.querySelector('h1')!.textContent).not.toContain(TITLE);
     expect(container.querySelector('[data-pending-cells]')!.textContent).not.toContain(SOURCE);
+    expect(
+      container.querySelector('[data-save-time="shown"]')!.checkVisibility({
+        visibilityProperty: true
+      })
+    ).toBe(false);
   }
 );
 

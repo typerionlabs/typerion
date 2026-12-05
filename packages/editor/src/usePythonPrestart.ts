@@ -2,8 +2,8 @@ import type {ReaderImports} from '@typerionlabs/runtime';
 import {useEffect, useEffectEvent, useRef} from 'react';
 import type {RefObject} from 'react';
 
-import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {readConnectionSpeed} from '#/lib/connection.ts';
+import {READING_LANGUAGES} from '#/readerLanguages.ts';
 import type {ArticleCell} from '#/types/reader.ts';
 
 /*
@@ -36,7 +36,7 @@ export function usePythonPrestart(
     onPreload !== undefined &&
     cells.some(
       ({cell}) =>
-        EDITING_LANGUAGES[cell.language].preloader === 'python' || MAY_REACH_PYTHON.test(cell.source)
+        READING_LANGUAGES[cell.language].preloader === 'python' || MAY_REACH_PYTHON.test(cell.source)
     );
   useEffect(() => {
     const article = articleRef.current;

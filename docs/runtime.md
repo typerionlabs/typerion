@@ -14,6 +14,10 @@ or R's imported namespace origins. Host messages and saved recordings retain the
 `python`, `r`, `lua`, `sql` and `typescript` identities. Captured notebook cells use the complete
 `CAPTURED_LANGUAGES` table to restore the same run inputs as root cells.
 
+View and display frames share captured-message validation. Its emitted code contributes to their
+recorded frame identity, even when a rewrite accepts the same messages. Keep those wire guards
+unchanged during capability-only refactors so admitted native drawings retain their first paint.
+
 ## Missing data
 
 Present-but-missing data crosses as `null`: SQL `NULL`, data-cell blanks, Python `None` and R `NA`.
@@ -70,6 +74,16 @@ Old chart records retain their captured JSON, including midnight ISO timestamps 
 identity. A reader cannot infer whether those represented days or instants, or restore omitted keys.
 Rebuild affected library records with `bun run records:write <names>` against the current app.
 Old table records retain their already-formatted text and missing-display sentinels.
+
+## Python URL reads
+
+Unanswered reads keep each library's catchable error type: urllib's `URLError`, requests'
+`ConnectionError` and pyfetch's `AbortError`. Firefox can return XHR status zero instead of throwing
+`NetworkError`. Both mean no HTTP response and receive the same wording. Real HTTP statuses,
+including 404, retain the library's behavior.
+
+The pyfetch start bound ends when the browser exposes its response. Reading that response's body
+has no added timeout. A server flushing headers does not guarantee the browser has exposed them.
 
 ## Sandbox origins and credentials
 
