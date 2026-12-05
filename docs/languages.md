@@ -65,8 +65,12 @@ Read cells with `require("cell.name")`, displays with `require("typerion.view")`
 The wasmoon 1.16.0 runtime and EmmyLua 0.25.1 checker load only for notebooks with Lua cells.
 Ordinary rows, numbers, strings and tables need no value helper.
 An array of records with the same keys is a table without a helper.
-Lua strings have a `string | Uint8Array` shared type because encoding selects text or bytes at run time.
-Lua's general `number` and `integer` types share as `number | bigint`; known floats and safe integer literals stay `number`.
+Lua strings share as `string`, and general `number` and `integer` types share as `number`, like Python's
+`str`, `float` and `int`. Known unsafe integer literals share as `bigint` in both languages.
+At run time, integers outside JavaScript's safe range arrive as exact `bigint`, not rounded numbers.
+Python distinguishes `str` from `bytes`, declared as `string` and `Uint8Array`. Lua's `value.bytes`
+also declares `Uint8Array`. An invalid-UTF-8 Lua string automatically arrives as bytes despite its
+`string` declaration, since Lua has no separate native bytes type.
 Dates and column schemas received from another language survive a return without a helper.
 
 | Value                 | Crossing rule                                                                                                                                                                                     |

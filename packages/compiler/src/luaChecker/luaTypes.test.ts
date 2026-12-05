@@ -52,7 +52,7 @@ return {values = values, choice = choice}
       ]
     };
     expect(formatLuaDataType(type)).toBe(
-      '{"maybe"?: number; "choice": string | Uint8Array | number; "values": (number | null)[]; "box": {"value": string | Uint8Array}; "quoted-key": boolean}'
+      '{"maybe"?: number; "choice": string | number; "values": (number | null)[]; "box": {"value": string}; "quoted-key": boolean}'
     );
   });
 
@@ -62,7 +62,7 @@ return {values = values, choice = choice}
     [{kind: 'codec', name: 'calendar'}, '(Date & Readonly<{__typerionCalendarDate: true}>)'],
     [{kind: 'codec', name: 'bytes'}, 'Uint8Array'],
     [{kind: 'codec', name: 'rows'}, 'Record<string, unknown>[]'],
-    [{kind: 'integer'}, 'number | bigint'],
+    [{kind: 'integer'}, 'number'],
     [{kind: 'bigint'}, 'bigint'],
     [{kind: 'function'}, 'unknown']
   ] as const)('maps %s to %s', (type, expected) => {

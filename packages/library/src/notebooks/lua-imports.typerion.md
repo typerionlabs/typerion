@@ -39,7 +39,7 @@ Plain data can cross languages. The TypeScript cell reads the value Lua returned
 ```ts {#check read="code output"}
 import {squared} from 'cell:squared';
 
-export const rounded = typeof squared === 'bigint' ? squared : Math.round(squared * 1000) / 1000;
+export const rounded = Math.round(squared * 1000) / 1000;
 ```
 
 ## Missing values

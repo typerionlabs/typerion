@@ -205,3 +205,76 @@ export const passed = rows.length === 2 && rows.every(row => row.missing === tru
   },
   NATIVE_TIMEOUT_MS
 );
+
+test(
+  'matches Python scalar delivery for Lua numbers, text and explicit or invalid-UTF-8 bytes',
+  async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'python-origin',
+        language: 'python',
+        source: `count: int = 3
+wide: int = 9007199254740993
+text: str = 'π\\0🌙'
+binary: bytes = b'ready'
+__all__ = ['count', 'wide', 'text', 'binary']`
+      },
+      {
+        name: 'lua-origin',
+        language: 'lua',
+        source: `local value = require("typerion.value")
+return {count=3, wide=9007199254740993, text="π\\0🌙",
+  binary=value.bytes("ready"), invalid=string.char(255)}`
+      },
+      {
+        name: 'ts-reader',
+        javascript: `import * as py from 'cell:python-origin';
+import * as lua from 'cell:lua-origin';
+export const passed = py.count + 1 === 4 && lua.count + 1 === 4
+  && py.wide === 9007199254740993n && lua.wide === py.wide
+  && py.text === 'π\\0🌙' && lua.text === py.text
+  && py.binary instanceof Uint8Array && lua.binary instanceof Uint8Array
+  && new TextDecoder().decode(py.binary) === 'ready'
+  && new TextDecoder().decode(lua.binary) === 'ready'
+  && lua.invalid instanceof Uint8Array && lua.invalid[0] === 255;`
+      },
+      {
+        name: 'python-reader',
+        language: 'python',
+        source: `from cell.lua_origin import count, wide, text, binary, invalid
+assert type(count) is int and count + 1 == 4
+assert type(wide) is int and wide == 9007199254740993
+assert type(text) is str and text == 'π\\0🌙'
+assert type(binary) is bytes and binary == b'ready'
+assert type(invalid) is bytes and invalid == bytes([255])
+passed = True
+__all__ = ['passed']`
+      },
+      {
+        name: 'lua-reader',
+        language: 'lua',
+        source: `local py = require("cell.python-origin")
+assert(py.count + 1 == 4 and py.wide == 9007199254740993)
+assert(py.text == "π\\0🌙" and py.binary.value == "ready")
+return {wide=py.wide, text=py.text, binary=py.binary}`
+      },
+      {
+        name: 'relay-verifier',
+        javascript: `import {wide, text, binary} from 'cell:lua-reader';
+export const passed = wide === 9007199254740993n && text === 'π\\0🌙'
+  && binary instanceof Uint8Array && new TextDecoder().decode(binary) === 'ready';`
+      }
+    ]);
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-failed' || message.type === 'cell-skipped')
+    ).toEqual([]);
+    for (const cell of ['ts-reader', 'python-reader', 'relay-verifier']) {
+      expect(
+        runtime.messages.flatMap(message => readExport(message, cell, 'passed') ?? []),
+        cell
+      ).toEqual(['true']);
+    }
+  },
+  NATIVE_TIMEOUT_MS
+);

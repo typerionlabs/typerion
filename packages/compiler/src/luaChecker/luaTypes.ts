@@ -28,11 +28,11 @@ export type LuaType =
 const SCALAR_TYPES = {
   nil: 'null',
   boolean: 'boolean',
-  // Text and binary share Lua's string type.
-  string: 'string | Uint8Array',
+  // Match Python's ordinary scalar declarations despite rare runtime bigint/binary values.
+  string: 'string',
   number: 'number',
-  numeric: 'number | bigint',
-  integer: 'number | bigint',
+  numeric: 'number',
+  integer: 'number',
   bigint: 'bigint',
   unknown: 'unknown',
   function: 'unknown'

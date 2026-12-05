@@ -59,32 +59,20 @@ export const wrong: string = value;
 });
 
 it.each([
-  [
-    'string-or-bytes',
-    'return {raw = string.char(255)}',
-    'raw.toUpperCase()',
-    'typeof raw === "string" ? raw.length : raw.byteLength'
-  ],
-  [
-    'number-or-bigint',
-    '---@return number\nlocal function read() return 9223372036854775807 end\nreturn {raw = read()}',
-    'raw.toFixed(0)',
-    'typeof raw === "number" ? raw.toFixed(0) : raw.toString()'
-  ]
-] as const)('requires %s narrowing for Lua primitive consumers', async (_kind, source, unsafe, narrowed) => {
+  ['text', 'return {raw = "ready"}', 'raw.toUpperCase()'],
+  ['number', '---@return number\nlocal function read() return 3 end\nreturn {raw = read()}', 'raw + 1'],
+  ['integer', '---@return integer\nlocal function read() return 3 end\nreturn {raw = read()}', 'raw + 1'],
+  ['bytes', 'return {raw = require("typerion.value").bytes("ready")}', 'raw.byteLength']
+] as const)('supports ordinary %s operations across Lua and TypeScript', async (_kind, source, operation) => {
   const read = readNotebookFile(`---
 typerion: 1
 ---
 \`\`\`lua {#producer}
 ${source}
 \`\`\`
-\`\`\`ts {#unsafe}
+\`\`\`ts {#consumer}
 import {raw} from "cell:producer";
-export const value = ${unsafe};
-\`\`\`
-\`\`\`ts {#narrowed}
-import {raw} from "cell:producer";
-export const value = ${narrowed};
+export const value = ${operation};
 \`\`\`
 `);
   if (read.notebook === undefined) {
@@ -92,16 +80,7 @@ export const value = ${narrowed};
   }
   const tools = await loadCompileTools({fetch: createFakeFetch({})});
   const result = await buildNotebook(tools, read.notebook, async () => ({kind: 'missing'}));
-  expect(
-    result.problems.some(
-      problem => problem.kind === 'cell' && problem.cell === 'unsafe' && problem.severity === 'error'
-    )
-  ).toBe(true);
-  expect(
-    result.problems.filter(
-      problem => problem.kind === 'cell' && problem.cell !== 'unsafe' && problem.severity === 'error'
-    )
-  ).toEqual([]);
+  expect(result.problems.filter(problem => problem.severity === 'error')).toEqual([]);
 });
 
 it('checks Lua data imported by Python', async () => {
@@ -170,7 +149,7 @@ describe('Lua analyzer integration', () => {
     const fields = luaSharedTypes(result).get('producer');
     expect(fields?.get('count')).toBe('number');
     expect(fields?.get('ratio')).toBe('number');
-    expect(fields?.get('title')).toBe('string | Uint8Array');
+    expect(fields?.get('title')).toBe('string');
   });
 
   it('preserves unknown callable alternatives without losing known return types', async () => {
@@ -210,9 +189,9 @@ return {
       '---@class Box<T>\n---@field value T\n---@class Data\n---@field maybe? number\n---@field choice string|number\n---@field values number[]\n---@field box Box<string>\n---@type Data\nlocal data={choice="x",values={1,2},box={value="x"}}\nreturn {data=data,make=function() return data end}';
     const fields = luaSharedTypes(analyzeLua(await analyzer(), notebook(source))).get('producer');
     expect(fields?.get('data')).toContain('"maybe"?:');
-    expect(fields?.get('data')).toContain('string | Uint8Array | number');
-    expect(fields?.get('data')).toContain('number | bigint | null');
-    expect(fields?.get('data')).toContain('"value": string | Uint8Array');
+    expect(fields?.get('data')).toContain('string | number');
+    expect(fields?.get('data')).toContain('number | null');
+    expect(fields?.get('data')).toContain('"value": string');
     expect(fields?.get('make')).toBe('R');
   });
 
