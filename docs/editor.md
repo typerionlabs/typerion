@@ -45,7 +45,10 @@ wrapping, line numbers and Run-and-advance support. Documentation and highlighti
 An unavailable grammar or feature is explicitly `undefined`.
 
 `READING_LANGUAGES` owns reader engine deferral, stopping and preloading. It is complete over notebook
-cell languages and carries no editor grammar loaders or authoring actions into the first view.
+cell languages. Wire identities reuse those policies through `READING_RUNTIME_LANGUAGES`.
+Reader badges and source headings use format's `LANGUAGE_NAMES`. File fences, lock metadata and
+wire-to-file aliases live under `@typerionlabs/format/file-languages`. Readers never import that module,
+editor grammar loaders or authoring actions.
 Recorded Lua cells defer their engine until reader intent and expose Stop for long-running work.
 Lua has no speculative preloader.
 
@@ -95,6 +98,12 @@ action keep their own surfaces.
 
 Use the [session validation rules](../AGENTS.md#toolchain) for editor changes.
 The [development reference](development.md) lists the full suites reserved for CI.
+
+`OpenNotebookRow.action` adds an alternate action beside New notebook and Open…, replacing the static
+drop hint. On phones the file actions share two columns and the alternate action spans both.
+During a file drag, the hint appears over the page without moving its content. Its live region stays
+mounted and empty between drags. File-only rows, including the local home, retain the static hint and
+their existing phone layout.
 
 New notebook opens one empty cell in the language last added or switched to in this browser.
 TypeScript is the default on the first visit. Focus is ready for typing.
@@ -254,18 +263,22 @@ that width before first paint. `typerion:sidebar` accepts the old `open` and `cl
 default width and extends them as `open:232` or `closed:420`. Resizing uses the design system's
 `ResizeHandle`: arrow keys move 16 px, and Home and End select the limits. A pointer drag holds at
 232 px, then collapses below one third of that width. Docking and collapsing are instantaneous,
-including when docking interrupts a peek's slide.
+including when docking interrupts a peek's fade.
 
 The before-paint parser lives in `sidebarBootstrap.ts`, separate from the app-only persistence and
 resize helpers. Reader bundle guards keep those helpers, the handle and peek interactions deferred.
 The handle loads from `@typerionlabs/ui/resize-handle` when a hover-capable column is shown.
 Its code stays outside the local article's first-load preloads.
 
-On a hover-capable desktop, hovering Show sidebar peeks over the page at the remembered width.
+On a hover-capable desktop, hovering Show sidebar peeks the same sidebar over the page at its
+remembered width, from the window's top to its bottom. Its existing brand row covers the header's
+left side. The sidebar toggle occupies the header toggle's exact box; clicking it docks the column
+without moving the panel. Its tooltip stays disabled while peeked, keeping the notebook rows clear.
+The closed header toggle still shows its shortcut on keyboard focus.
 Leaving both the toggle and panel starts a 180 ms close delay. Returning cancels it. The peek fades
-for 140 ms and slides 4 px for 180 ms, with no motion under reduced motion. It is `aria-hidden`
-and removes its controls from tab order while keeping pointer actions available. Keyboard and
-screen-reader users dock the column with the toggle or Mod+B. Escape, page focus and navigation
+for 140 ms without translating, so its button is aligned even during entry. Reduced motion removes
+the fade. It exposes one navigation landmark but keeps its controls outside tab order and never takes focus. The fully closed panel is
+`aria-hidden`; docking restores its controls' original tab order. Escape, page focus and navigation
 close a peek. Phones retain the existing sheet and never offer resizing or peeking.
 
 `SidebarToggle` is the page trigger. `SidebarColumnToggle` contains the column's native hide
@@ -275,8 +288,8 @@ close button. `SidebarContents` receives its control as content, not a placement
 Pressing a sidebar toggle moves focus to its visible counterpart. Mod+B keeps focus in the page.
 The quiet sidebar toggle stays at the far left of the top row, centered over the New notebook and
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
-The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
-title follows the toggle instead. The real toggle and brand keep their final places from first paint.
+The mark and uppercase wordmark sit to its right while the sidebar is docked or peeked. Closed, the
+notebook title follows the toggle instead. The real toggle and brand keep their final places from first paint.
 Hover and keyboard focus belong to each control: the logo link underlines its wordmark on hover
 and keeps its link focus ring. Neither state brightens the neighbouring sidebar toggle.
 The toggle keeps its own button feedback and a separate 44 px touch target.

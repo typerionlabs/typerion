@@ -1,5 +1,5 @@
 import type {CellLanguage} from '@typerionlabs/format';
-import {LANGUAGES} from '@typerionlabs/format/languages';
+import {LANGUAGE_NAMES} from '@typerionlabs/format/languages';
 
 import {css} from '#styled-system/css/index.js';
 
@@ -9,7 +9,7 @@ import {css} from '#styled-system/css/index.js';
 
 /** The same language name and badge in author headings and visible reader source. */
 export function CellLanguageLabel({language}: {readonly language: CellLanguage}) {
-  const names = LANGUAGES[language];
+  const names = LANGUAGE_NAMES[language];
   return (
     <abbr className={languageBadge} title={names.full} aria-label={names.full}>
       <span className={centeredCaps}>{names.short}</span>

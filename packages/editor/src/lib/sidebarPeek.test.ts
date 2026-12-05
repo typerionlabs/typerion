@@ -29,10 +29,11 @@ test('peek opens immediately, bridges trigger and panel, and cancels the leave t
   expect(trigger.hasAttribute('data-selected')).toBe(false);
 });
 
-test('peek hides its pointer-only controls from assistive technology and restores them when docked', () => {
+test('peek exposes its landmark without adding tab stops, then restores controls when docked', () => {
   const {store, trigger, panel, link} = preparePeek();
-  dispatchPointer(trigger, 'pointerover');
   expect(panel.getAttribute('aria-hidden')).toBe('true');
+  dispatchPointer(trigger, 'pointerover');
+  expect(panel.hasAttribute('aria-hidden')).toBe(false);
   expect(panel.hasAttribute('inert')).toBe(false);
   expect(link.tabIndex).toBe(-1);
   store.dispatch(sidebarToggled());

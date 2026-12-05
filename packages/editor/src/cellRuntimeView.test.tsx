@@ -5,6 +5,7 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {computeFigure, computeViewFrame, ConsoleLogList} from '#/cellRuntimeView.tsx';
+import {rememberCopiedCellSizing} from '#/lib/frameHeights.ts';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
@@ -25,7 +26,7 @@ const PLOTTED: FigureValue = {
 
 test("an SVG chart backed by its plotted values offers its data, as a Vega chart's does", async () => {
   const screen = await render(
-    computeFigure({name: 'plot', language: 'ts'}, IDLE_RUN, window.location.origin, PLOTTED, {
+    computeFigure({name: 'plot', language: 'ts', source: ''}, IDLE_RUN, window.location.origin, PLOTTED, {
       onQueryTable: vi.fn(async () => undefined),
       onRedrawChart: vi.fn(async () => undefined),
       onPickRows: vi.fn(() => 'refused' as const),
@@ -43,7 +44,7 @@ test.each([
 ] as const)('%s tables keep the precision their source requires', async (language, expected) => {
   const screen = await render(
     computeFigure(
-      {name: 'values', language},
+      {name: 'values', language, source: ''},
       {
         ...IDLE_RUN,
         display: {
@@ -73,6 +74,16 @@ test('a console past its cap counts the lines it left out in groups of thousands
     <ConsoleLogList run={{...IDLE_RUN, logs: [{level: 'log', text: 'last'}], omittedLogs: 99_501}} />
   );
   await expect.element(screen.getByRole('listitem').first()).toHaveTextContent('… 99,501 earlier lines');
+});
+
+test('a copied custom view reserves its recorded drawing before its first run', async () => {
+  const cell = {name: 'copied-view', language: 'ts', source: 'draw()', shell: {html: '', css: ''}} as const;
+  const sandboxOrigin = `http://copied-view.localhost:${SANDBOX_PORT}`;
+  const height = 240;
+  rememberCopiedCellSizing(sandboxOrigin, cell, {view: [{fromWidth: 0, height, slope: 0}]});
+  const screen = await render(computeViewFrame(cell, IDLE_RUN, sandboxOrigin, 0, 'run-hint'));
+  const picture = screen.container.querySelector('[data-output-card]')!;
+  expect(picture.getBoundingClientRect().height).toBe(height);
 });
 
 test('a lost view stops claiming to load while its body is held idle', async () => {

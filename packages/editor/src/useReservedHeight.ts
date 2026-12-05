@@ -1,4 +1,4 @@
-import {useEffect, useEffectEvent, useRef} from 'react';
+import {useEffect, useEffectEvent, useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
 
 import {readFrameHeight, rememberFrameHeight} from '#/lib/frameHeights.ts';
@@ -39,7 +39,7 @@ export function useReservedHeight(
       boxRef.current?.style.setProperty(variable, `${height}px`);
     }
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     reserve();
   }, [frame.cellName, isRecorded]);
   const remember = useEffectEvent((settled: number) => {

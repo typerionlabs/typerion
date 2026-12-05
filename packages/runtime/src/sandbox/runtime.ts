@@ -16,12 +16,8 @@ import {
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
-import {
-  CELL_LANGUAGE_BY_RUNTIME,
-  isQueryCell,
-  LANGUAGES,
-  type RuntimeLanguage
-} from '@typerionlabs/format/languages';
+import {CELL_LANGUAGE_BY_RUNTIME} from '@typerionlabs/format/file-languages';
+import {isQueryCell, LANGUAGES, LANGUAGE_NAMES, type RuntimeLanguage} from '@typerionlabs/format/languages';
 import {describePackageFailure} from '@typerionlabs/format/package-failure';
 import * as v from 'valibot';
 
@@ -468,7 +464,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
       replace: replacePythonPackages
     },
     readShareReport: undefined,
-    name: LANGUAGES.py.name,
+    name: LANGUAGE_NAMES.py.name,
     start: events => createPythonLane(events, openWorkerRuntimeFiles),
     computeModulePath: computePythonModulePath,
     computeNotebookPath: computeNativeNotebookPath,
@@ -486,7 +482,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     readShareReport(step, shares) {
       return shares === undefined ? undefined : {source: step.source, shares};
     },
-    name: LANGUAGES.r.name,
+    name: LANGUAGE_NAMES.r.name,
     start: events => createRLane(events, openWorkerRuntimeFiles),
     computeModulePath: computeRNamespace,
     computeNotebookPath: computeNativeNotebookPath,
@@ -508,7 +504,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     canQueryNativeCharts: undefined,
     packageTransition: undefined,
     readShareReport: undefined,
-    name: LANGUAGES.lua.name,
+    name: LANGUAGE_NAMES.lua.name,
     start: events => createLuaLane(events),
     computeModulePath: cellName => `cell.${cellName}`,
     computeNotebookPath: computeLuaNotebookInputPath,
@@ -4659,7 +4655,11 @@ function explainMissingNameError(execution: ExecutionAuthority, cellName: string
         source: step.source
       };
     }
-    return {name: step.name, language: LANGUAGES.ts.id, source: 'javascript' in step ? step.javascript : ''};
+    return {
+      name: step.name,
+      language: CELL_LANGUAGE_BY_RUNTIME[LANGUAGES.ts.runtimeName],
+      source: 'javascript' in step ? step.javascript : ''
+    };
   });
   const line = findMissingNameImport(cells, cellName, name);
   return line === undefined

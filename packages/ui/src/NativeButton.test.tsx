@@ -133,6 +133,31 @@ test('an icon-only button takes a press before hydration, and once hydrated show
   await expect.element(button).not.toHaveAttribute('aria-describedby');
 });
 
+test('holding back an icon tooltip closes it without disabling the action', async () => {
+  const onPress = vi.fn();
+  const draw = (tooltip: 'available' | 'held') => (
+    <NativeIconButton
+      glyph={playGlyph}
+      label="Play clock"
+      isTooltipDisabled={tooltip === 'held'}
+      onPress={onPress}
+    />
+  );
+  const screen = await render(draw('available'));
+  const button = screen.getByRole('button', {name: 'Play clock'});
+  const tip = page.getByRole('tooltip', {includeHidden: true});
+  await userEvent.hover(button);
+  await expect.element(tip).toBeVisible();
+  await screen.rerender(draw('held'));
+  await expect.element(tip).not.toBeInTheDocument();
+  await button.click();
+  expect(onPress).toHaveBeenCalledOnce();
+  await screen.rerender(draw('available'));
+  await userEvent.unhover(button);
+  await userEvent.hover(button);
+  await expect.element(tip).toBeVisible();
+});
+
 /*
  * Helpers.
  */

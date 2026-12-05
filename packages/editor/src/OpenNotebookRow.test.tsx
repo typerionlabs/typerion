@@ -1,6 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
+import {ButtonLink} from '@typerionlabs/ui';
 import axe from 'axe-core';
 import {act, StrictMode} from 'react';
 import {hydrateRoot} from 'react-dom/client';
@@ -40,6 +41,8 @@ const PAGE_HEIGHT = 640;
 
 /** A pointer that hovers and is precise, as a mouse is, which is one that can drag files in. */
 const DROP_POINTER = '(hover: hover) and (pointer: fine)';
+
+const EDGE_TOLERANCE_PX = 1;
 
 /*
  * Tests.
@@ -147,28 +150,57 @@ test('a dropped file that isn’t a notebook says why under the row, and opens n
   expect(await host.store.list()).toEqual(before);
 });
 
-test('the file actions share a row, with the host action below the drop hint', async () => {
+test('the alternate action shares the file row and fills its own phone row', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const screen = await render(
     <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookRow host={host} action={<a href="/agents">Agent</a>} />
+      <OpenNotebookRow host={host} action={<ButtonLink href="/agents">Agent</ButtonLink>} />
     </AppProvider>
   );
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
-  await page.viewport(WIDE_WIDTH, PAGE_HEIGHT);
   const newNotebook = screen.getByRole('button', {name: 'New notebook', exact: true}).element();
   const action = screen.getByRole('link', {name: 'Agent', exact: true}).element();
   const open = screen.getByRole('button', {name: 'Open…', exact: true}).element();
+  await page.viewport(WIDE_WIDTH, PAGE_HEIGHT);
+  for (const control of [open, action]) {
+    const box = control.getBoundingClientRect();
+    const first = newNotebook.getBoundingClientRect();
+    expect(box.top + box.height / 2).toBe(first.top + first.height / 2);
+  }
+  await page.viewport(PHONE_WIDTH, PAGE_HEIGHT);
   const newBox = newNotebook.getBoundingClientRect();
   const openBox = open.getBoundingClientRect();
-  expect(newBox.top + newBox.height / 2).toBe(openBox.top + openBox.height / 2);
-  expect(action.getBoundingClientRect().top).toBeGreaterThan(open.getBoundingClientRect().bottom);
-  if (window.matchMedia(DROP_POINTER).matches) {
-    const hint = screen.getByText('or drop a .typerion.md file anywhere on this page.').element();
-    expect(hint.getBoundingClientRect().top).toBeGreaterThanOrEqual(open.getBoundingClientRect().bottom);
-    expect(action.getBoundingClientRect().top).toBeGreaterThanOrEqual(hint.getBoundingClientRect().bottom);
+  const actionBox = action.getBoundingClientRect();
+  expect(openBox.top + openBox.height / 2).toBe(newBox.top + newBox.height / 2);
+  expect(openBox.left).toBeGreaterThanOrEqual(newBox.right);
+  expect(actionBox.top).toBeGreaterThanOrEqual(openBox.bottom);
+  expect(actionBox.left).toBe(newBox.left);
+  expect(Math.abs(actionBox.right - openBox.right)).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
+});
+
+test('the drop guide survives nested file drags without moving the actions', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookRow host={host} action={<ButtonLink href="/agents">Agent</ButtonLink>} />
+    </AppProvider>
+  );
+  const action = screen.getByRole('link', {name: 'Agent', exact: true});
+  const before = action.element().getBoundingClientRect().toJSON();
+  const guide = screen.getByRole('status');
+  await expect.element(guide).toBeEmptyDOMElement();
+  const region = guide.element();
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(new File([''], 'notebook.typerion.md'));
+  for (const type of ['dragenter', 'dragenter', 'dragleave']) {
+    document.body.dispatchEvent(new DragEvent(type, {bubbles: true, dataTransfer}));
   }
+  await expect.element(guide).toHaveTextContent('or drop a .typerion.md file anywhere on this page.');
+  expect(action.element().getBoundingClientRect().toJSON()).toEqual(before);
+  document.body.dispatchEvent(new DragEvent('dragleave', {bubbles: true, dataTransfer}));
+  await expect.element(guide).toBeEmptyDOMElement();
+  expect(guide.element()).toBe(region);
 });
 
 test('the drop hint shows only where a pointer can drag files', async () => {

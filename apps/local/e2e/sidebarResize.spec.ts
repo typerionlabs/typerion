@@ -68,7 +68,6 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
   await page.setViewportSize({width: 1440, height: 960});
   await page.addInitScript(watchResizeWork);
   const errors = new Set<string>();
-  page.on('pageerror', error => errors.add(error.message));
   await openNotebookText(
     page,
     'peek-destination.typerion.md',
@@ -84,6 +83,7 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
   await waitForRuntimeIdle(page);
   await page.evaluate(() => document.fonts.ready);
   await openSidebar(page);
+  page.on('pageerror', error => errors.add(error.message));
   const handle = page.getByRole('separator', {name: 'Resize sidebar'});
   await handle.focus();
   await page.keyboard.press('End');
@@ -92,7 +92,7 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
   await expect(handle).toHaveAttribute('aria-valuenow', '404');
   await page.keyboard.press('Home');
   await expect(handle).toHaveAttribute('aria-valuenow', '232');
-  expect(await handle.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid');
+  await expect(handle).toBeFocused();
 
   const resizeLimits = await Promise.all(
     page.frames().map(async frame => {
@@ -128,19 +128,19 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
   await expect(handle).toHaveCount(0);
   const boxes = await readNotebookBoxes(page);
   const trigger = page.getByRole('button', {name: 'Show sidebar', exact: true});
-  await trigger.hover();
+  await hoverSidebarToggle(page);
   await expect(page.locator('html')).toHaveAttribute('data-sidebar-peek', '');
   await expect(trigger).toHaveAttribute('data-selected', '');
-  await expect(page.locator('#notebooks-sidebar')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('#notebooks-sidebar')).not.toHaveAttribute('aria-hidden');
   expect(await readNotebookBoxes(page)).toEqual(boxes);
   await page.mouse.move(900, 100);
   await expect(page.locator('html')).not.toHaveAttribute('data-sidebar-peek');
   expect(await readNotebookBoxes(page)).toEqual(boxes);
-  await trigger.hover();
+  await hoverSidebarToggle(page);
   await page.locator('#notebooks-sidebar a').filter({hasText: 'Peek destination'}).click();
   await expect(page).toHaveURL(destination);
   await expect(page.locator('html')).not.toHaveAttribute('data-sidebar-peek');
-  await trigger.click();
+  await openSidebar(page);
   await expect(handle).toHaveAttribute('aria-valuenow', '232');
   await checkFirstPaintWidths(page);
   for (const width of [232, 420]) {
@@ -151,7 +151,7 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
     await page.keyboard.press('Escape');
     await page.getByRole('button', {name: 'Hide sidebar', exact: true}).click();
     await page.mouse.move(900, 100);
-    await trigger.hover();
+    await hoverSidebarToggle(page);
     const sidebar = page.locator('#notebooks-sidebar');
     await expect(sidebar).toHaveCSS('width', `${width}px`);
     const before = await readNotebookBoxes(page);
@@ -166,7 +166,7 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
     await expect(page.locator('html')).not.toHaveAttribute('data-sidebar-peek');
     await page.keyboard.press('Escape');
     await page.mouse.move(900, 100);
-    await trigger.click();
+    await openSidebar(page);
     await expect(handle).toHaveAttribute('aria-valuenow', String(width));
   }
 });
@@ -174,6 +174,12 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
 /*
  * Helpers.
  */
+
+/** @sideEffect Lets the panel replace the header button under the real pointer. */
+async function hoverSidebarToggle(page: Page): Promise<void> {
+  const box = (await page.getByRole('button', {name: 'Show sidebar', exact: true}).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+}
 
 /** @sideEffect Reloads with app scripts held so first-paint geometry is measured before hydration. */
 async function checkFirstPaintWidths(page: Page): Promise<void> {

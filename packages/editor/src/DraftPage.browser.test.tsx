@@ -611,7 +611,7 @@ export const value = 1;
     '[data-page-bar] [data-sidebar-toggle][aria-expanded="false"]'
   );
   if (closedToggle !== null) {
-    await userEvent.click(closedToggle);
+    await screen.getByRole('button', {name: 'Show sidebar', exact: true}).click();
   }
   const group = screen.getByRole('region', {name: 'Selected', exact: true});
   await userEvent.hover(group.getByRole('link', {name: 'Menu source', exact: true}));
@@ -855,7 +855,7 @@ export const owner = 'selected';
     '[data-page-bar] [data-sidebar-toggle][aria-expanded="false"]'
   );
   if (closedToggle !== null) {
-    await userEvent.click(closedToggle);
+    await screen.getByRole('button', {name: 'Show sidebar', exact: true}).click();
   }
   const defaultGroup = screen.getByRole('region', {name: 'Default', exact: true});
   await userEvent.hover(defaultGroup.getByRole('link', {name: id, exact: true}));

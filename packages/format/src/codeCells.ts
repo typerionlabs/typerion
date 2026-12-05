@@ -12,6 +12,7 @@ import type {Braces} from '#/attributes.ts';
 import {findCsvProblem} from '#/csv.ts';
 import {mapDataSourcePoint} from '#/dataFileSource.ts';
 import type {DataSourceMapping} from '#/dataFileSource.ts';
+import {FILE_LANGUAGES} from '#/fileLanguages.ts';
 import {CELL_LANGUAGES, LANGUAGES} from '#/languages.ts';
 import {decodeMetadataName, decodePercentPart} from '#/metadataNames.ts';
 import {NotebookFileError} from '#/problems.ts';
@@ -45,7 +46,7 @@ export type CellFence = {
 
 const LANGUAGE_BY_TAG: Readonly<Record<string, CodeLanguage>> = Object.fromEntries(
   CELL_LANGUAGES.flatMap(language =>
-    LANGUAGES[language].fenceTags.map(tag => [tag, language as CodeLanguage])
+    FILE_LANGUAGES[language].fenceTags.map(tag => [tag, language as CodeLanguage])
   )
 );
 

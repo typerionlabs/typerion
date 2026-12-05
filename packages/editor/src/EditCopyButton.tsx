@@ -2,7 +2,9 @@ import {Button, Icon, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import {rememberCopiedCellSizing} from '#/lib/frameHeights.ts';
 import {EDIT_COPY_LABEL} from '#/notebookWords.ts';
+import type {ReaderBuildRecord} from '#/schemas/readerBuild.ts';
 import type {EditorHost, LibraryCopyTarget} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -22,7 +24,7 @@ type CopyState = {readonly isPending: boolean; readonly problem?: string};
  * notebook outside its article. It copies as the article's own Edit a copy does.
  */
 export function EditCopyButton({text}: {readonly text: string}) {
-  const copy = useNotebookCopy(text, undefined);
+  const copy = useNotebookCopy(text, undefined, undefined);
   return (
     <>
       <Button variant="secondary" isPending={copy.isPending} onPress={() => void copy.editCopy()}>
@@ -58,18 +60,31 @@ const problem = css({fontSize: 'note', color: 'danger'});
 
 /**
  * Makes an editable copy of a library notebook's `text` and opens it in the editor.
- * @sideEffect Creates a notebook in the copy's store and navigates to it.
+ * @sideEffect Creates a notebook and retains its layout hints before navigation.
  */
-export function useNotebookCopy(text: string, captureCopyTarget: (() => LibraryCopyTarget) | undefined) {
+export function useNotebookCopy(
+  text: string,
+  captureCopyTarget: (() => LibraryCopyTarget) | undefined,
+  record: ReaderBuildRecord | undefined
+) {
   const {host} = useApp();
   const [state, setState] = useState<CopyState>({isPending: false});
   const editCopy = async (): Promise<void> => {
     setState({isPending: true});
     try {
       const target = captureCopyTarget === undefined ? captureHostCopyTarget(host) : captureCopyTarget();
+      const computeSandboxOrigin = host.sandboxOrigin;
       // Reading the notebook file loads its YAML and TOML parsers, which only a copy needs.
       const {computeNotebookCopy} = await import('#/notebookCopy.ts');
-      const {id} = await target.store.create(computeNotebookCopy(text));
+      const notebook = computeNotebookCopy(text);
+      const {id} = await target.store.create(notebook);
+      const cells = new Map(notebook.cells.map(cell => [cell.name, cell]));
+      for (const [name, result] of record?.cells ?? []) {
+        const cell = cells.get(name);
+        if (cell !== undefined && result.sizing !== undefined) {
+          rememberCopiedCellSizing(computeSandboxOrigin(id, target.store), cell, result.sizing);
+        }
+      }
       target.navigateToCopy(id);
     } catch (error) {
       setState({

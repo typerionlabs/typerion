@@ -1,5 +1,5 @@
 import type {ThemedToken} from '@shikijs/core';
-import {CELL_LANGUAGES, LANGUAGES} from '@typerionlabs/format/languages';
+import {CELL_LANGUAGES, LANGUAGE_NAMES as CELL_NAMES} from '@typerionlabs/format/languages';
 import {escapeHtml} from '@typerionlabs/format/text-html';
 import {useEffect, useRef, useState} from 'react';
 import type {CSSProperties, ReactNode} from 'react';
@@ -31,8 +31,8 @@ type MarkStyle = CSSProperties & {'--marked-line': number};
 
 const LANGUAGE_NAMES = {
   ...(Object.fromEntries(
-    CELL_LANGUAGES.map(language => [language, LANGUAGES[language].sourceName])
-  ) as Record<keyof typeof LANGUAGES, string>),
+    CELL_LANGUAGES.map(language => [language, CELL_NAMES[language].sourceName])
+  ) as Record<keyof typeof CELL_NAMES, string>),
   html: 'HTML',
   css: 'CSS'
 };

@@ -43,8 +43,8 @@ test('a copy captures its destination before the lazy parser resolves across an 
   const first = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const next = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const targets: Readonly<Record<'first' | 'next', LibraryCopyTarget>> = {
-    first: {store: {create}, navigateToCopy: id => first.navigate(first.paths.edit(id))},
-    next: {store: {create}, navigateToCopy: id => next.navigate(next.paths.edit(id))}
+    first: {store: {...browser, create}, navigateToCopy: id => first.navigate(first.paths.edit(id))},
+    next: {store: {...browser, create}, navigateToCopy: id => next.navigate(next.paths.edit(id))}
   };
   const ownership = configureStore({
     reducer: (owner: 'first' | 'next' = 'first', action) =>

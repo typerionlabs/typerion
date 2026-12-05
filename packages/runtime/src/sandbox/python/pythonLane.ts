@@ -3,7 +3,7 @@
  * loads it.
  */
 
-import {LANGUAGES} from '@typerionlabs/format/languages';
+import {LANGUAGES, LANGUAGE_NAMES} from '@typerionlabs/format/languages';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
 import {type ExecutionCell, type RerunCause, planRerun} from '#/sandbox/cellModules.ts';
@@ -35,7 +35,7 @@ export function createPythonLane(
         return worker;
       },
       disposal: 'terminate',
-      languageName: LANGUAGES.py.name,
+      languageName: LANGUAGE_NAMES.py.name,
       sharedNamePattern: IDENTIFIER_PATTERN,
       packageEcosystem: undefined,
       chartRedraw: 'supported',

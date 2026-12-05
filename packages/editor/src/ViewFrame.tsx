@@ -122,6 +122,11 @@ export function ViewFrame({
     >
       <div className={picture} data-output-card="" {...HELD_OUTPUT}>
         <div className={surfaceStack} style={stackStyle}>
+          <RecordedHeight
+            sizingKey={`${cellName}:view`}
+            sizing={sizing}
+            reportedHeight={surfaces.live.height}
+          />
           {savedImage !== undefined && (
             <img className={savedView} src={savedImage.url} alt={savedImage.description} />
           )}
@@ -144,11 +149,6 @@ export function ViewFrame({
             sandboxOrigin={sandboxOrigin}
             placeholder={savedImage === undefined ? placeholder : 'none'}
             onHeight={reportHeight}
-          />
-          <RecordedHeight
-            sizingKey={`${cellName}:view`}
-            sizing={sizing}
-            reportedHeight={surfaces.live.height}
           />
         </div>
         <ViewLegend cellName={cellName} entries={legend} />
