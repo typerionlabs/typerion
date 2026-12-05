@@ -1,6 +1,6 @@
 import {describeImportedCranLock, findCranLockProblem} from '@typerionlabs/format';
 import type {LockEntry, Notebook} from '@typerionlabs/format';
-import {LANGUAGES} from '@typerionlabs/format/languages';
+import {FILE_LANGUAGES} from '@typerionlabs/format/file-languages';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
@@ -19,7 +19,7 @@ export function computeNotebookPackageConflicts(
 ): readonly CompileProblem[] {
   const owners = readOwners(root, nodes);
   return findConflicts(owners, 'cran', owner => {
-    if (!owner.notebook.cells.some(cell => LANGUAGES[cell.language].lockEcosystem === 'cran')) {
+    if (!owner.notebook.cells.some(cell => FILE_LANGUAGES[cell.language].lockEcosystem === 'cran')) {
       return new Map();
     }
     return packageEntries(owner.notebook);

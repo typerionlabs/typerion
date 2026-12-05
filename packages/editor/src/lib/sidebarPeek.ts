@@ -20,7 +20,7 @@ const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, [tabindex]
  */
 
 const peek = css({
-  // Docking cancels an in-flight peek rather than carrying its slide into the column.
+  // Docking cancels an in-flight fade without changing the panel's box.
   ':root[data-sidebar-ready][data-sidebar="open"] &': {
     sidebar: {transition: 'none'}
   },
@@ -29,22 +29,21 @@ const peek = css({
       display: 'flex',
       position: 'fixed',
       insetInlineStart: 'none',
-      top: '{sizes.pageBar}',
-      height: 'calc(100dvh - token(sizes.pageBar))',
+      top: 'none',
+      height: 'fullHeight',
       zIndex: 'panel',
       boxShadow: 'popover',
       visibility: 'hidden',
       opacity: 'hidden',
-      transform: 'translateX(calc(-1 * token(spacing.peekSlide)))',
       pointerEvents: 'none'
     }
   },
   ':root[data-sidebar-ready][data-sidebar-peek-motion][data-sidebar="closed"] &': {
     sidebar: {
-      transitionProperty: 'opacity, transform, visibility',
-      transitionDuration: 'token(durations.peekFade), token(durations.slide), token(durations.immediate)',
+      transitionProperty: 'opacity, visibility',
+      transitionDuration: 'token(durations.peekFade), token(durations.immediate)',
       transitionTimingFunction: 'out',
-      transitionDelay: 'token(durations.immediate), token(durations.immediate), token(durations.slide)',
+      transitionDelay: 'token(durations.immediate), token(durations.slide)',
       _motionReduce: {transition: 'none'}
     }
   },
@@ -52,7 +51,6 @@ const peek = css({
     sidebar: {
       visibility: 'visible',
       opacity: 'visible',
-      transform: 'none',
       pointerEvents: 'auto',
       transitionDelay: 'immediate'
     }
@@ -148,7 +146,7 @@ export function connectSidebarPeek(
       event.target instanceof Node &&
       panel?.contains(event.target)
     ) {
-      // Keep pointer actions working without moving focus into an assistive-technology-hidden panel.
+      // Keep pointer actions from moving keyboard focus into the nonmodal peek.
       event.preventDefault();
     }
   };
@@ -177,8 +175,9 @@ export function connectSidebarPeek(
     } else if (!isPointerOnly) {
       root.removeAttribute('data-sidebar-peek-motion');
     }
-    setPanelAccess(panel, tabStops, isPointerOnly ? 'pointer-only' : 'docked');
-    for (const trigger of document.querySelectorAll(TRIGGER_SELECTOR)) {
+    const closedAccess = isSidebarPeeked ? 'peek' : 'closed';
+    setPanelAccess(panel, tabStops, isPointerOnly ? closedAccess : 'docked');
+    for (const trigger of document.querySelectorAll('[data-sidebar-toggle]')) {
       trigger.toggleAttribute('data-selected', isSidebarPeeked);
     }
   };
@@ -243,7 +242,7 @@ export function connectSidebarPeek(
     root.removeAttribute('data-sidebar-peek-motion');
     setPanelAccess(panel, tabStops, 'docked');
     panel?.classList.remove(...peekClasses);
-    for (const trigger of document.querySelectorAll(TRIGGER_SELECTOR)) {
+    for (const trigger of document.querySelectorAll('[data-sidebar-toggle]')) {
       trigger.removeAttribute('data-selected');
     }
   };
@@ -253,10 +252,14 @@ export function connectSidebarPeek(
 function setPanelAccess(
   panel: HTMLElement | null,
   tabStops: Map<HTMLElement, string | undefined>,
-  access: 'pointer-only' | 'docked'
+  access: 'peek' | 'closed' | 'docked'
 ): void {
-  if (access === 'pointer-only') {
-    panel?.setAttribute('aria-hidden', 'true');
+  if (access !== 'docked') {
+    if (access === 'closed') {
+      panel?.setAttribute('aria-hidden', 'true');
+    } else {
+      panel?.removeAttribute('aria-hidden');
+    }
     for (const element of panel?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []) {
       if (!tabStops.has(element)) {
         tabStops.set(element, element.getAttribute('tabindex') ?? undefined);

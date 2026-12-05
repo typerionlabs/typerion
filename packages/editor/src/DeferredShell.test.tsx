@@ -1,6 +1,7 @@
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import {windowGlyph} from '@typerionlabs/ui';
+import {hoverMouse} from '@typerionlabs/ui/testing/pointer';
 import {lazy} from 'react';
 import {renderToString} from 'react-dom/server';
 import {beforeAll, expect, onTestFinished, test, vi} from 'vitest';
@@ -219,7 +220,7 @@ test.each(['hover', 'focus', 'touch', 'idle', 'pending-dialog'] as const)(
     const before = note.element().getBoundingClientRect().toJSON();
     const trigger = screen.getByRole('button', {name: 'Show sidebar', exact: true});
     if (intent === 'hover') {
-      await userEvent.hover(trigger);
+      await hoverMouse(trigger.element());
     } else if (intent === 'focus') {
       trigger.element().focus();
     } else if (intent === 'touch') {
@@ -236,7 +237,7 @@ test.each(['hover', 'focus', 'touch', 'idle', 'pending-dialog'] as const)(
     expect(note.element().getBoundingClientRect().toJSON()).toEqual(before);
     if (intent === 'hover') {
       await expect.element(sidebar).toBeVisible();
-      await expect.element(sidebar).toHaveAttribute('aria-hidden', 'true');
+      await expect.element(sidebar).not.toHaveAttribute('aria-hidden');
       expect(document.documentElement.hasAttribute('data-sidebar-peek')).toBe(true);
     } else {
       await expect.element(sidebar).not.toBeVisible();
@@ -244,6 +245,7 @@ test.each(['hover', 'focus', 'touch', 'idle', 'pending-dialog'] as const)(
     if (intent === 'focus') {
       await userEvent.keyboard('{Enter}');
     } else {
+      await hoverMouse(trigger.element());
       await trigger.click();
     }
     await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).toBeVisible();

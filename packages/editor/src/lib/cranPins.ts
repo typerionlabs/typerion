@@ -1,7 +1,7 @@
 import type {Lock, LockEntry, Notebook} from '@typerionlabs/format';
 import {quoteAuthorText} from '@typerionlabs/format/author-text';
 import {listRPackages} from '@typerionlabs/format/cells';
-import {LANGUAGES} from '@typerionlabs/format/languages';
+import {FILE_LANGUAGES} from '@typerionlabs/format/file-languages';
 import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {cranPinsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
@@ -67,7 +67,7 @@ export function readCranPins(
 ):
   | {readonly kind: 'pins'; readonly pins: v.InferOutput<typeof cranPinsSchema> | undefined}
   | {readonly kind: 'refused'; readonly reason: string} {
-  if (!notebook.cells.some(cell => LANGUAGES[cell.language].lockEcosystem === 'cran')) {
+  if (!notebook.cells.some(cell => FILE_LANGUAGES[cell.language].lockEcosystem === 'cran')) {
     return {kind: 'pins', pins: undefined};
   }
   const parsed = v.safeParse(cranPinsSchema, {
