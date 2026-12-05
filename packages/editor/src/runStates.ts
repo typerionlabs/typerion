@@ -18,6 +18,7 @@ import {
 } from '@typerionlabs/runtime';
 import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
+import type {RunLoading} from '@typerionlabs/runtime/schemas';
 
 import {applyControlValue} from '#/controlValues.ts';
 import type {ResultInputs} from '#/resultFreshness.ts';
@@ -40,6 +41,8 @@ export type CellRun = {
   readonly status: 'idle' | 'running' | 'finished' | 'failed' | 'skipped';
   /** The host's monotonic execution start, shared by author and reader Stop deadlines. */
   readonly startedAtMs: number | undefined;
+  readonly loadingRunId: number | undefined;
+  readonly loading: RunLoading | undefined;
   /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
   readonly completedRevision: number;
   /** A successful published recording stays identifiable until a live result replaces it. */
@@ -170,6 +173,8 @@ type PreviousControls = {
 export const IDLE_RUN: CellRun = {
   status: 'idle',
   startedAtMs: undefined,
+  loadingRunId: undefined,
+  loading: undefined,
   completedRevision: 0,
   hasRecordedResult: false,
   resultInputs: undefined,
@@ -293,6 +298,8 @@ export function holdUnfinishedCells(
         ...cell,
         status: cause === 'unfinished' ? 'failed' : 'idle',
         startedAtMs: undefined,
+        loadingRunId: undefined,
+        loading: undefined,
         error: cause === 'unfinished' ? FROZEN_NOTICE : LOST_NOTICE,
         waitingOn: undefined,
         next: undefined,
@@ -319,11 +326,15 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         ...cell,
         status: 'running',
         startedAtMs: performance.now(),
+        loadingRunId: message.runId,
+        loading: undefined,
         stop: 'none',
         waitingOn: undefined,
         textSource: readRequestTextSource(run, message, cell),
         next: FRESH_NEXT
       }));
+    case 'cell-loading':
+      return applyRunLoading(run, message);
     case 'cell-finished': {
       const previous = readPreviousControls(run, message.name);
       return drawSentControls(
@@ -332,6 +343,8 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
             ...settleNext(cell),
             status: 'finished',
             startedAtMs: undefined,
+            loadingRunId: undefined,
+            loading: undefined,
             completedRevision: cell.completedRevision + 1,
             hasRecordedResult: false,
             durationMs: message.durationMs,
@@ -359,6 +372,8 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         ...settleNext(cell),
         status: 'failed',
         startedAtMs: undefined,
+        loadingRunId: undefined,
+        loading: undefined,
         stop: cell.stop === 'asked' ? 'stopped' : 'none',
         durationMs: message.durationMs,
         leakedGlobals: [],
@@ -388,6 +403,8 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         status: 'skipped',
         controls: [],
         startedAtMs: undefined,
+        loadingRunId: undefined,
+        loading: undefined,
         error: undefined,
         waitingOn: undefined,
         stop: 'none',
@@ -460,9 +477,26 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
   }
 }
 
+function applyRunLoading(
+  run: NotebookRun,
+  message: Extract<RuntimeMessage, {readonly type: 'cell-loading'}>
+): NotebookRun {
+  const cell = run.cells.get(message.name);
+  if (cell?.status !== 'running' || cell.stop !== 'none' || cell.loadingRunId !== message.runId) {
+    return run;
+  }
+  return updateCell(run, message.name, current =>
+    message.loading.phase === 'executing'
+      ? {...current, loadingRunId: undefined, loading: undefined}
+      : {...current, loading: message.loading}
+  );
+}
+
 /** `run` with the reader's Stop of a cell's run under way, which its failure then reports. */
 export function askToStop(run: NotebookRun, cellName: string): NotebookRun {
-  return updateCell(run, cellName, cell => (cell.status === 'running' ? {...cell, stop: 'asked'} : cell));
+  return updateCell(run, cellName, cell =>
+    cell.status === 'running' ? {...cell, stop: 'asked', loadingRunId: undefined, loading: undefined} : cell
+  );
 }
 
 /** The cells whose controls a reader moved while no ready runtime could take the move. */

@@ -6,6 +6,7 @@ import {useEffect, useId, useRef} from 'react';
 import type {ReactNode} from 'react';
 
 import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
+import {describeRunLoading} from '#/runLoading.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 import {css, cx} from '#styled-system/css/index.js';
@@ -65,7 +66,7 @@ export function OutputFrame({
   const state = hasOutput
     ? describeResultOutput(run, reason, turn, language, prepared, runtimeLoad)
     : undefined;
-  const description = state?.description;
+  const description = useLoadingDescription(cellName, run, state?.description);
   const content = hasOutput ? 'shown' : 'empty';
   const {flag, hasLabel, sweep} = computeOutputSigns(state, caption, language, content);
   useSpokenFreshness(cellName, state?.freshness);
@@ -90,11 +91,9 @@ export function OutputFrame({
         </span>
       )}
       <OutputSweep sweep={sweep} />
-      {description !== undefined && (
-        <span id={descriptionId} className={heardOnly}>
-          {description}
-        </span>
-      )}
+      <span id={descriptionId} className={heardOnly}>
+        {description}
+      </span>
       {children}
     </section>
   );
@@ -144,6 +143,22 @@ const sweepPlace = css({insetBlockStart: 'none', insetInline: 'output', zIndex: 
 /*
  * Hooks.
  */
+
+/** @sideEffect Announces phase and package-name changes through the shared polite region. */
+function useLoadingDescription(cellName: string, run: CellRun, resultDescription: string | undefined) {
+  const loading = run.status === 'running' && run.stop === 'none' ? run.loading : undefined;
+  const detail = describeRunLoading(loading, 'description');
+  const description = [resultDescription, detail].filter(part => part !== undefined).join(' ') || undefined;
+  const speech = describeRunLoading(loading, 'speech');
+  const heard = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (speech !== undefined && speech !== heard.current) {
+      announce(`Cell ${cellName}. ${speech}`);
+    }
+    heard.current = speech;
+  }, [cellName, speech]);
+  return description;
+}
 
 /**
  * Run progress and outcomes already use the page announcer. Source changes have no runtime message.

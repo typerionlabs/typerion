@@ -40,6 +40,7 @@ import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {OutputOverlay} from '#/OutputOverlay.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
 import {ResultOutput} from '#/ResultOutput.tsx';
+import {describeRunLoading} from '#/runLoading.ts';
 import type {CellRun, CellTurn, PackageCost} from '#/runStates.ts';
 import {useRuntimeLoad} from '#/runtimeLoadContext.tsx';
 import type {ChangeMark} from '#/state/cells.ts';
@@ -849,7 +850,7 @@ function RunExports({
     return undefined;
   }
   if (run.status === 'running' && figure === undefined) {
-    return <EmptyOutputHint />;
+    return <EmptyOutputHint text={describeRunLoading(run.loading, 'visible')} />;
   }
   return run.status === 'finished' && figure === undefined ? (
     <div role="group" aria-label="Exports">
@@ -1114,7 +1115,10 @@ const outputBody = css({
 
 const outputPlaceholder = css({
   fontSize: 'note',
-  color: 'text.muted'
+  height: 'calc(2em * {lineHeights.body})',
+  color: 'text.muted',
+  lineClamp: 2,
+  overflowWrap: 'anywhere'
 });
 
 const outputSlot = css({

@@ -53,6 +53,7 @@ const WEBKIT_SUITES = [
   'src/NotebookHero.test.tsx',
   'src/PageHeading.test.tsx',
   'src/CellView.test.tsx',
+  'src/CellView.loading.test.tsx',
   'src/DraftPage.browser.test.tsx',
   'src/DraftPending.browser.test.tsx',
   'src/DependenciesPanel.browser.test.tsx',
@@ -229,6 +230,7 @@ export default defineConfig({
                 browser: 'firefox',
                 name: 'firefox',
                 include: [
+                  'src/CellView.loading.test.tsx',
                   'src/DependenciesPanel.browser.test.tsx',
                   'src/languageFeatures.test.tsx',
                   'src/RecordedHeight.test.tsx',

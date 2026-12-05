@@ -30,6 +30,24 @@ an author cell named `probe` remains visible.
 Table paging, JSON export, value inspection and last-run column requests share validation and
 request dispatch. Keep these authoring queries within the published reader's first-load budget.
 
+## Run preparation
+
+Workers report engine download, engine startup and package preparation as structured `loading`
+replies tied to their lane request ID. The lane keeps the callback with that pending request. The
+runtime forwards `cell-loading` only while the original cell run is current. The editor accepts it
+only for its active run, and clears it at authored execution, failure or Stop.
+
+Python SDK batches describe the names passed to `loadPackage`, excluding installed packages.
+Wheel counts measure completed downloads or installations in the current plan, including
+dependencies but excluding installed wheels. Installation starts its own counter. R reports
+completed installations without a total, since archive metadata can discover more dependencies.
+Lua reports its engine boundaries and uncached package batches.
+
+The editor uses the empty output's muted hint and existing reservation. Two-line clipping keeps
+long names inside that box. The accessible output description retains full package names and
+counts. Phase and package-name changes use the shared polite announcer; counter changes stay
+quiet. Existing results and recorded pictures keep their place.
+
 ## Declared control defaults
 
 Author runs keep reader moves while a control's declared default stays unchanged and its kept value
