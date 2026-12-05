@@ -73,8 +73,18 @@ export async function openSidebar(page: Page): Promise<Locator> {
       0
     );
   }
-  if (!(await sidebar.isVisible())) {
-    await page.getByRole('button', {name: 'Show sidebar', exact: true}).click();
+  const isOpen = isPhone
+    ? await sidebar.isVisible()
+    : (await page.locator('html').getAttribute('data-sidebar')) === 'open';
+  if (!isOpen) {
+    const toggle = page.getByRole('button', {name: 'Show sidebar', exact: true});
+    if (isPhone) {
+      await toggle.click();
+    } else {
+      const box = (await toggle.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.locator('html')).toHaveAttribute('data-sidebar', 'open');
+    }
   }
   await expect(sidebar).toBeVisible();
   if (isPhone) {

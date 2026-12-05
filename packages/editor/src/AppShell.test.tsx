@@ -2,7 +2,7 @@ import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import {LinkProvider, NavigationProgress} from '@typerionlabs/ui';
-import {moveMouse} from '@typerionlabs/ui/testing/pointer';
+import {hoverMouse, moveMouse} from '@typerionlabs/ui/testing/pointer';
 import {act, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -144,7 +144,9 @@ test.each([DESKTOP, PHONE])(
     );
     const screen = await render(draw('pending'));
     await screen.rerender(draw('ready'));
-    await screen.getByRole('button', {name: 'Show sidebar', exact: true}).click();
+    const opener = screen.getByRole('button', {name: 'Show sidebar', exact: true});
+    await hoverMouse(opener.element());
+    await opener.click();
     const role = viewport === PHONE ? 'dialog' : 'navigation';
     await expect.element(screen.getByRole(role, {name: 'Your notebooks', exact: true})).toBeVisible();
   }
@@ -173,7 +175,7 @@ test.each([{width: 1440, height: 960}, PHONE])(
     await expect.poll(readDrift).toBeLessThanOrEqual(1);
     const show = screen.getByRole('button', {name: 'Show sidebar', exact: true});
     if (viewport !== PHONE) {
-      await userEvent.hover(show);
+      await hoverMouse(show.element());
       await expect.element(document.documentElement).toHaveAttribute('data-sidebar-peek', '');
       await expect.poll(readDrift).toBeLessThanOrEqual(1);
     }
@@ -230,7 +232,9 @@ test('button and shortcut sidebar choices survive a fresh shell', async () => {
   const screen = await render(<ShellPage currentId={undefined} />);
   const sidebar = screen.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
   await expect.element(sidebar).not.toBeVisible();
-  await screen.getByRole('button', {name: 'Show sidebar'}).click();
+  const opener = screen.getByRole('button', {name: 'Show sidebar', exact: true});
+  await hoverMouse(opener.element());
+  await opener.click();
   await expect.element(sidebar).toBeVisible();
   delete document.documentElement.dataset.sidebar;
   await screen.rerender(<ShellPage key="reopened" currentId={undefined} />);

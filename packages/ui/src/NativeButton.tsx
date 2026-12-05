@@ -51,7 +51,7 @@ export type NativeIconButtonProps = Pick<ButtonLook, 'size' | 'variant'> &
     | 'aria-pressed'
     | 'ref'
     | 'suppressHydrationWarning'
-  > & {glyph: Glyph; label: string; shortcut?: HotkeyChord};
+  > & {glyph: Glyph; label: string; shortcut?: HotkeyChord; isTooltipDisabled?: boolean};
 
 /*
  * Constants.
@@ -114,6 +114,7 @@ export function NativeIconButtonFace({
   label,
   shortcut,
   onPress,
+  isTooltipDisabled,
   isDisabled = false,
   variant,
   size,
@@ -125,7 +126,7 @@ export function NativeIconButtonFace({
 }) {
   const platform = useKeyboardPlatform();
   return (
-    <Tooltip label={label} shortcut={shortcut}>
+    <Tooltip label={label} shortcut={shortcut} isDisabled={isTooltipDisabled}>
       {/* Told when its button can't take focus, which it otherwise expects of it. */}
       <Focusable isDisabled={isDisabled}>
         <IconFace
