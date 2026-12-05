@@ -6,17 +6,18 @@ import type {Cell} from '#/types/notebook.ts';
  */
 
 /** A missing name's remedy, only when another cell provides evidence for it. */
-export function findMissingNameImport(
+export async function findMissingNameImport(
   cells: readonly Pick<Cell, 'name' | 'language' | 'source'>[],
   cellName: string,
   name: string
-):
+): Promise<
   | {
       readonly line: string;
       readonly move?: string;
       readonly share?: {readonly cell: string; readonly name: string; readonly instruction: string};
     }
-  | undefined {
+  | undefined
+> {
   const index = cells.findIndex(cell => cell.name === cellName);
   const cell = cells[index];
   if (cell === undefined) {
@@ -32,7 +33,7 @@ export function findMissingNameImport(
     return {line: packageImport};
   }
   const owner =
-    others.find(candidate => listExports(candidate).includes(name)) ??
+    (await findExportingCell(others, name)) ??
     others.find(candidate => LANGUAGE_SYNTAX[candidate.language].checkDefinesName?.(candidate.source, name));
   if (owner === undefined) {
     return undefined;
@@ -42,7 +43,7 @@ export function findMissingNameImport(
     return undefined;
   }
   const move = above.includes(owner) ? {} : {move: owner.name};
-  if (listExports(owner).includes(name)) {
+  if ((await listExports(owner)).includes(name)) {
     return {line, ...move};
   }
   return {
@@ -78,6 +79,18 @@ export function readMissingName(message: string): string | undefined {
     .find(name => name !== undefined);
 }
 
-function listExports(cell: Pick<Cell, 'language' | 'source'>): readonly string[] {
-  return LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source) ?? [];
+async function listExports(cell: Pick<Cell, 'language' | 'source'>): Promise<readonly string[]> {
+  return (await LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source)) ?? [];
+}
+
+async function findExportingCell(
+  cells: readonly Pick<Cell, 'name' | 'language' | 'source'>[],
+  name: string
+): Promise<Pick<Cell, 'name' | 'language' | 'source'> | undefined> {
+  for (const cell of cells) {
+    if ((await listExports(cell)).includes(name)) {
+      return cell;
+    }
+  }
+  return undefined;
 }

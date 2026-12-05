@@ -19,7 +19,7 @@ const RENAME_JSX = '\nexport const element = <p>{velocity}</p>;';
  * Tests.
  */
 
-test("a rename rewrites each language's reads of the cell, and leaves strings, comments and lookalikes", () => {
+test("a rename rewrites each language's reads of the cell, and leaves strings, comments and lookalikes", async () => {
   const cases: readonly (readonly [CellLanguage, string, string])[] = [
     [
       'ts',
@@ -51,16 +51,16 @@ test("a rename rewrites each language's reads of the cell, and leaves strings, c
   for (const [language, before, after] of cases) {
     const cell = {name: 'reader', language, source: before} as Cell;
 
-    expect(applyEdits(before, computeCellRenameEdits(cell, 'old-name', 'fresh')), language).toBe(after);
+    expect(applyEdits(before, await computeCellRenameEdits(cell, 'old-name', 'fresh')), language).toBe(after);
   }
 });
 
 test.each([
   "import {a} from 'cell:old-name';\nexport const element = <p>{a}</p>;",
   "import {a} from 'cell:old-name';\nconst unfinished = `still typing"
-])('a rename keeps imports connected even when the lexer cannot parse the reader: %s', source => {
+])('a rename keeps imports connected even when the lexer cannot parse the reader: %s', async source => {
   const cell = {name: 'reader', language: 'ts', source} as Cell;
-  expect(applyEdits(source, computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
+  expect(applyEdits(source, await computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
     source.replace('cell:old-name', 'cell:fresh')
   );
 });
@@ -76,10 +76,10 @@ test.each([
   ['JSX expression string', `<p>{"from 'cell:old-name'"}{velocity}</p>;`],
   ['default export value', "export default 'cell:old-name';"],
   ['namespace export name', 'export * as "cell:old-name" from "cell:other";']
-])('a recovery-mode rename preserves authored %s while updating genuine imports', (_name, data) => {
+])('a recovery-mode rename preserves authored %s while updating genuine imports', async (_name, data) => {
   const source = RENAME_IMPORTS + data + RENAME_JSX;
   const cell = {name: 'reader', language: 'ts', source} as Cell;
-  expect(applyEdits(source, computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
+  expect(applyEdits(source, await computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
     RENAMED_IMPORTS + data + RENAME_JSX
   );
 });
@@ -99,9 +99,9 @@ test.each([
   ]
 ])(
   'a recovery-mode rename distinguishes unfinished template text from an actual import expression',
-  (source, expected) => {
+  async (source, expected) => {
     expect(
-      applyEdits(source, computeCellRenameEdits({language: 'ts', source} as Cell, 'old-name', 'fresh'))
+      applyEdits(source, await computeCellRenameEdits({language: 'ts', source} as Cell, 'old-name', 'fresh'))
     ).toBe(expected);
   }
 );
@@ -120,10 +120,10 @@ test.each([
   "const load = () => import(('cell:old-name'));",
   "const view = <p>{import('cell:old-name')}</p>;",
   "import {broken from 'cell:old-name';"
-])('a recovery-mode rename follows the real specifier in %s', declaration => {
+])('a recovery-mode rename follows the real specifier in %s', async declaration => {
   const source = declaration + RENAME_JSX;
   const cell = {name: 'reader', language: 'ts', source} as Cell;
-  expect(applyEdits(source, computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
+  expect(applyEdits(source, await computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
     declaration.replace('cell:old-name', 'cell:fresh') + RENAME_JSX
   );
 });
@@ -153,11 +153,13 @@ test.each([
   ["const loading = import('cell:old\\\r\n-name');", "const loading = import('cell:fresh');"],
   ['import {speed} from "cell:old\\\r\n-name";', 'import {speed} from "cell:fresh";'],
   ["const loading = import('cell:old\\\n-name');", "const loading = import('cell:fresh');"]
-])('a rename decodes the entire specifier and preserves its quotes in %s', (declaration, renamed) => {
+])('a rename decodes the entire specifier and preserves its quotes in %s', async (declaration, renamed) => {
   for (const suffix of ['', RENAME_JSX]) {
     const source = declaration + suffix;
     const cell = {name: 'reader', language: 'ts', source} as Cell;
-    expect(applyEdits(source, computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(renamed + suffix);
+    expect(applyEdits(source, await computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
+      renamed + suffix
+    );
   }
 });
 
@@ -166,11 +168,11 @@ test.each([
   'const loading = import(`cell:old-name${suffix}`);',
   "const loading = import(`cell:${'old-name'}`);",
   'const note = `cell:old-name`;'
-])('a rename preserves computed imports and authored template data in %s', declaration => {
+])('a rename preserves computed imports and authored template data in %s', async declaration => {
   for (const suffix of ['', RENAME_JSX]) {
     const source = RENAME_IMPORTS + declaration + suffix;
     const cell = {name: 'reader', language: 'ts', source} as Cell;
-    expect(applyEdits(source, computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
+    expect(applyEdits(source, await computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
       RENAMED_IMPORTS + declaration + suffix
     );
   }
@@ -197,19 +199,19 @@ test.each([
     'SELECT * FROM CELL.OLD_NAME.rows WHERE value > $CELL.OLD_NAME.limit',
     'SELECT * FROM CELL.fresh.rows WHERE value > $CELL.fresh.limit'
   ]
-] as const)('a %s rename leaves non-cell mentions intact', (language, source, expected) => {
-  expect(applyEdits(source, computeCellRenameEdits({language, source} as Cell, 'old-name', 'fresh'))).toBe(
-    expected
-  );
+] as const)('a %s rename leaves non-cell mentions intact', async (language, source, expected) => {
+  expect(
+    applyEdits(source, await computeCellRenameEdits({language, source} as Cell, 'old-name', 'fresh'))
+  ).toBe(expected);
 });
 
 test.each(['\n', '\r\n'])(
   'a Python rename preserves a backslash-continued string with %j line endings',
-  newline => {
+  async newline => {
     const continued = `note = 'first\\${newline}from cell.old_name import a\\${newline}last'`;
     const source = `${continued}${newline}from cell.old_name import actual`;
     const cell = {language: 'py', source} as Cell;
-    expect(applyEdits(source, computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
+    expect(applyEdits(source, await computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
       `${continued}${newline}from cell.fresh import actual`
     );
   }
@@ -221,10 +223,10 @@ test.each([
   '"$cell.old_name.limit"',
   '"--from cell.old_name"',
   '"value ""from cell.old_name"""'
-])('a SQL rename preserves quoted identifier %s while rewriting real reads', identifier => {
+])('a SQL rename preserves quoted identifier %s while rewriting real reads', async identifier => {
   const source = `select value as ${identifier}, '"' as quote from cell.old_name.rows where value > $cell.old_name.limit`;
   const cell = {language: 'sql', source} as Cell;
-  expect(applyEdits(source, computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
+  expect(applyEdits(source, await computeCellRenameEdits(cell, 'old-name', 'fresh'))).toBe(
     `select value as ${identifier}, '"' as quote from cell.fresh.rows where value > $cell.fresh.limit`
   );
 });

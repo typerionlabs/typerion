@@ -1956,7 +1956,7 @@ describe('buildNotebook across builds', () => {
       cell: 'cell-1',
       offset: source.lastIndexOf('speedOfLight') + 1
     };
-    const checked = answerLanguageQuestion(tools, question);
+    const checked = await answerLanguageQuestion(tools, question);
     expect(checked).toMatchObject({
       feature: 'hover',
       value: {markdown: expect.stringContaining('299792458')}
@@ -1970,7 +1970,7 @@ describe('buildNotebook across builds', () => {
     await entered.promise;
 
     try {
-      expect(answerLanguageQuestion(tools, question)).toEqual(checked);
+      expect(await answerLanguageQuestion(tools, question)).toEqual(checked);
     } finally {
       released.resolve({kind: 'found', source: 'export const speedOfLight = 299_792_458;\n'});
       await rebuilding;
@@ -2035,7 +2035,7 @@ describe('buildNotebook across builds', () => {
     expect(result.problems).toMatchObject([{cell: 'reader', code: 'ts2322'}]);
     const reader = notebook.cells.find(cell => cell.name === 'reader')!;
     expect(
-      answerLanguageQuestion(tools, {
+      await answerLanguageQuestion(tools, {
         feature: 'hover',
         notebook,
         cell: reader.name,

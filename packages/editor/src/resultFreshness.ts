@@ -42,10 +42,15 @@ export function trackResultSources(run: NotebookRun, cells: readonly Cell[]): No
 }
 
 /** Captures the checked program, not edits made while its check or execution was pending. */
-export function prepareResultInputs(cells: readonly RunCell[], sources: readonly Cell[]): ResultInputs {
+export async function prepareResultInputs(
+  cells: readonly RunCell[],
+  sources: readonly Cell[]
+): Promise<ResultInputs> {
   return {
     sources: readResultSources(sources),
-    imports: new Map(cells.map(cell => [cell.name, listCellReads(cell)])),
+    imports: new Map(
+      await Promise.all(cells.map(async cell => [cell.name, await listCellReads(cell)] as const))
+    ),
     describeChanged: describeChangedResult
   };
 }

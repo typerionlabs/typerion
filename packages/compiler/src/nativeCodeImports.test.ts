@@ -21,28 +21,28 @@ const TYPE_ONLY = 2693;
  */
 
 describe('code import probes', () => {
-  it('probes only names a Python or R cell takes from a TypeScript-exports notebook, that JavaScript can name', () => {
+  it('probes only names a Python or R cell takes from a TypeScript-exports notebook, that JavaScript can name', async () => {
     const cells = readCells(
       '```python {#reader}\nfrom typerion.lab.peaks import scale, peak\nfrom typerion.lab.fits import slope\n```\n\n' +
         '```r {#plot}\nx <- typerion.lab.peaks::my.value + typerion.lab.peaks::scale\n```\n\n' +
         "```ts {#typed}\nimport {scale} from 'typerion:lab/peaks';\n```\n"
     );
 
-    const probes = computeCodeImportProbes(cells, readAcquisition());
+    const probes = await computeCodeImportProbes(cells, readAcquisition());
 
     expect(probes?.probes.map(({cell, language, name}) => [cell, language, name])).toEqual([
       ['reader', 'python', 'scale'],
       ['reader', 'python', 'peak'],
       ['plot', 'r', 'scale']
     ]);
-    expect(computeCodeImportProbes(readCells('```python {#reader}\nx = 1\n```\n'), readAcquisition())).toBe(
-      undefined
-    );
+    expect(
+      await computeCodeImportProbes(readCells('```python {#reader}\nx = 1\n```\n'), readAcquisition())
+    ).toBe(undefined);
   });
 
-  it("turns only the checker's not-assignable answer at a name's own probe into a problem, and drops the probe's other diagnostics", () => {
+  it("turns only the checker's not-assignable answer at a name's own probe into a problem, and drops the probe's other diagnostics", async () => {
     const cells = readCells('```python {#reader}\nfrom typerion.lab.peaks import scale, Shape\n```\n');
-    const probes = computeCodeImportProbes(cells, readAcquisition());
+    const probes = await computeCodeImportProbes(cells, readAcquisition());
     if (probes === undefined) {
       throw new Error('The fixture has probes.');
     }

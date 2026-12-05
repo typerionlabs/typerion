@@ -1,7 +1,6 @@
 // Node recording tools load this entry without a source-alias resolver.
 import {computeNativeNotebookPath, readNativeNotebookSpecifier} from '@typerionlabs/format/node-specifier';
-import {parse} from 'luaparse';
-import type {Chunk, Expression, Node, Statement, StringLiteral, Token} from 'luaparse';
+import type {Chunk, Expression, Node, Statement, StringLiteral, Token, parse as parseLua} from 'luaparse';
 
 import type {NativeImportedName, NativeNotebookImport} from '#/cells/nativeNotebookImports.ts';
 import type {SourceEdit} from '#/types/source.ts';
@@ -11,6 +10,7 @@ import type {SourceEdit} from '#/types/source.ts';
  */
 
 type LuaExport = {readonly name: string; readonly from: number; readonly to: number};
+type LuaParser = typeof parseLua;
 type LuaRequire = {
   readonly module: string;
   readonly from: number;
@@ -43,6 +43,7 @@ const MAX_LUA_BYTE = 255;
 const MAX_UNICODE_POINT = 0x10ffff;
 const SURROGATE_START = 0xd800;
 const SURROGATE_END = 0xdfff;
+const luaParser: {loaded: Promise<LuaParser> | undefined} = {loaded: undefined};
 const LINE_FEED_BYTE = 10;
 const LUA_STRING_PART =
   /[^\\]+|\\(?:z[ \t\n\r\v\f]*|\r\n?|\n\r?|x[\da-fA-F]{2}|u\{[\da-fA-F]+\}|\d{1,3}|.)/gu;
@@ -65,26 +66,24 @@ const ESCAPES: Readonly<Record<string, string>> = {
  */
 
 /** Literal global `require` calls, excluding local shadows, comments and member calls. */
-export function listLuaImports(
+export async function listLuaImports(
   source: string
-): readonly {readonly module: string; readonly from: number; readonly to: number}[] {
-  return readLuaSyntax(source).requires.map(({module, from, to}) => ({module, from, to}));
+): Promise<readonly {readonly module: string; readonly from: number; readonly to: number}[]> {
+  return (await readLuaSyntax(source)).requires.map(({module, from, to}) => ({module, from, to}));
 }
 
 /** Removes literal module loads from an effect scan while retaining dynamic calls and source lines. */
-export function blankLuaImports(source: string): string {
-  return readLuaSyntax(source)
-    .requires.toReversed()
-    .reduce((text, {callFrom, callTo}) => {
-      const blank = text.slice(callFrom, callTo).replace(/[^\r\n]/g, ' ');
-      return text.slice(0, callFrom) + blank + text.slice(callTo);
-    }, source);
+export async function blankLuaImports(source: string): Promise<string> {
+  return (await readLuaSyntax(source)).requires.toReversed().reduce((text, {callFrom, callTo}) => {
+    const blank = text.slice(callFrom, callTo).replace(/[^\r\n]/g, ' ');
+    return text.slice(0, callFrom) + blank + text.slice(callTo);
+  }, source);
 }
 
-export function listLuaCellImports(source: string): readonly string[] {
+export async function listLuaCellImports(source: string): Promise<readonly string[]> {
   return [
     ...new Set(
-      listLuaImports(source).flatMap(({module}) => {
+      (await listLuaImports(source)).flatMap(({module}) => {
         const match = /^cell\.([a-z][a-z0-9-]*)$/.exec(module);
         return match?.[1] === undefined ? [] : [match[1]];
       })
@@ -92,46 +91,46 @@ export function listLuaCellImports(source: string): readonly string[] {
   ];
 }
 
-export function listLuaNotebookImports(source: string): readonly NativeNotebookImport[] {
-  return listLuaImports(source).flatMap(({module: path, from, to}) => {
+export async function listLuaNotebookImports(source: string): Promise<readonly NativeNotebookImport[]> {
+  return (await listLuaImports(source)).flatMap(({module: path, from, to}) => {
     const specifier = readNativeNotebookSpecifier(path);
     return specifier === undefined ? [] : [{specifier, path, from, to}];
   });
 }
 
 /** Names selected directly from a literal import. Whole-module imports name none here. */
-export function listLuaImportedNames(source: string): readonly NativeImportedName[] {
-  return readLuaSyntax(source).importedNames;
+export async function listLuaImportedNames(source: string): Promise<readonly NativeImportedName[]> {
+  return (await readLuaSyntax(source)).importedNames;
 }
 
 /** Replaces only the module string's contents, retaining its quote delimiters. */
-export function renameLuaCellImports(
+export async function renameLuaCellImports(
   source: string,
   oldName: string,
   newName: string
-): readonly SourceEdit[] {
-  return listLuaImports(source).flatMap(({module, from, to}) =>
+): Promise<readonly SourceEdit[]> {
+  return (await listLuaImports(source)).flatMap(({module, from, to}) =>
     module === `cell.${oldName}` ? [{from, to, insert: `cell.${newName}`}] : []
   );
 }
 
 /** Semantic inference remains the checker's job. Unresolved return expressions stay dynamic. */
-export function readLuaExports(source: string): {
+export async function readLuaExports(source: string): Promise<{
   readonly names: readonly string[];
   readonly isDynamic: boolean;
-} {
-  const exported = readExportTable(source);
+}> {
+  const exported = await readExportTable(source);
   return {names: [...exported.names.keys()], isDynamic: exported.isDynamic};
 }
 
-export function listLuaExports(source: string): readonly string[] {
-  return readLuaExports(source).names;
+export async function listLuaExports(source: string): Promise<readonly string[]> {
+  return (await readLuaExports(source)).names;
 }
 
-export function listLuaExportPositions(
+export async function listLuaExportPositions(
   source: string
-): readonly {readonly name: string; readonly from: number; readonly to: number}[] {
-  return [...readExportTable(source).names.values()];
+): Promise<readonly {readonly name: string; readonly from: number; readonly to: number}[]> {
+  return [...(await readExportTable(source)).names.values()];
 }
 
 export function checkIsLuaName(name: string): boolean {
@@ -164,22 +163,28 @@ export function writeLuaStarterImport(
     .join('\n')}\n\n`;
 }
 
-export function listLuaStarterShares(
+export async function listLuaStarterShares(
   source: string
-): readonly {readonly name: string; readonly kind: 'value'}[] {
-  return listLuaExports(source).map(name => ({name, kind: 'value'}));
+): Promise<readonly {readonly name: string; readonly kind: 'value'}[]> {
+  return (await listLuaExports(source)).map(name => ({name, kind: 'value'}));
 }
 
 export function describeLuaShare(cellName: string, name: string): string {
   return `Return ${name} in the table at the end of ${cellName}.`;
 }
 
-function readLuaSyntax(source: string): LuaSyntax {
+/** @sideEffect Loads Lua syntax only for work that contains a Lua cell. */
+export function loadLuaParser(): Promise<typeof parseLua> {
+  return (luaParser.loaded ??= import('luaparse').then(module => module.parse));
+}
+
+async function readLuaSyntax(source: string): Promise<LuaSyntax> {
+  const parse = await loadLuaParser();
   const requires: LuaRequire[] = [];
   const importedNames: NativeImportedName[] = [];
   const calls = new Map<Node, LuaRequire>();
   try {
-    const chunk = parse(blankLuaAttributes(source), {
+    const chunk = parse(blankLuaAttributes(source, parse), {
       luaVersion: '5.3',
       encodingMode: 'none',
       scope: true,
@@ -256,8 +261,8 @@ function readCallArgument(
 }
 
 /** Lua 5.4 adds local attributes to the 5.3 grammar. Only syntax discovery strips them. */
-function blankLuaAttributes(source: string): string {
-  const tokens = readLuaTokens(source);
+function blankLuaAttributes(source: string, parse: LuaParser): string {
+  const tokens = readLuaTokens(source, parse);
   const edits = tokens.flatMap((token, index) =>
     token.value === 'local' && tokens[index + 1]?.value !== 'function'
       ? listLocalAttributes(source, tokens, index + 1)
@@ -268,7 +273,7 @@ function blankLuaAttributes(source: string): string {
     .reduce((text, {from, to, insert}) => text.slice(0, from) + insert + text.slice(to), source);
 }
 
-function readLuaTokens(source: string): readonly Token[] {
+function readLuaTokens(source: string, parse: LuaParser): readonly Token[] {
   const tokens: Token[] = [];
   const parser = parse(source, {wait: true, luaVersion: '5.3', encodingMode: 'none', comments: false});
   try {
@@ -317,8 +322,8 @@ function readLocalAttribute(
   return {from, to, insert: source.slice(from, to).replace(/[^\r\n]/g, ' ')};
 }
 
-function readExportTable(source: string): LuaTable {
-  const chunk = readLuaSyntax(source).chunk;
+async function readExportTable(source: string): Promise<LuaTable> {
+  const chunk = (await readLuaSyntax(source)).chunk;
   return chunk === undefined ? createLuaTable('dynamic') : readRootStatements(chunk.body);
 }
 

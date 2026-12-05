@@ -38,23 +38,26 @@ import type {SourceEdit} from '#/types/source.ts';
  */
 
 type ImportShares = {readonly values: readonly string[]; readonly types: readonly string[]};
+type SyntaxResult<Value> = Value | Promise<Value>;
 
 type LanguageSyntax = {
   readonly writeNotebookImport: (specifier: string, shares: ImportShares) => string;
   readonly listSharedTypes: ((source: string) => readonly string[]) | undefined;
-  readonly listCellImports: ((source: string) => readonly string[]) | undefined;
-  readonly listNotebookImports: ((source: string) => readonly NativeNotebookImport[]) | undefined;
-  readonly listValueExports: ((source: string) => readonly string[]) | undefined;
+  readonly listCellImports: ((source: string) => SyntaxResult<readonly string[]>) | undefined;
+  readonly listNotebookImports:
+    | ((source: string) => SyntaxResult<readonly NativeNotebookImport[]>)
+    | undefined;
+  readonly listValueExports: ((source: string) => SyntaxResult<readonly string[]>) | undefined;
   readonly listStarterShares:
-    | ((source: string) => readonly {readonly name: string; readonly kind: 'value' | 'type'}[])
+    | ((source: string) => SyntaxResult<readonly {readonly name: string; readonly kind: 'value' | 'type'}[]>)
     | undefined;
   readonly writeCellImport: ((owner: string, name: string) => string) | undefined;
   readonly describeShare: (cellName: string, name: string) => string;
   readonly renameCellImports:
-    | ((source: string, oldName: string, newName: string) => readonly SourceEdit[])
+    | ((source: string, oldName: string, newName: string) => SyntaxResult<readonly SourceEdit[]>)
     | undefined;
   readonly readSharedExports:
-    | ((source: string) => {readonly names: readonly string[]; readonly isDynamic: boolean})
+    | ((source: string) => SyntaxResult<{readonly names: readonly string[]; readonly isDynamic: boolean}>)
     | undefined;
   readonly writeStarterImport:
     | ((owner: string, shares: readonly {readonly name: string; readonly kind: 'value' | 'type'}[]) => string)
@@ -252,12 +255,12 @@ export function writeImportLine(
 }
 
 /** Rewrites only cell references, preserving strings, comments and the authored spelling around them. */
-export function computeCellRenameEdits(
+export async function computeCellRenameEdits(
   cell: Pick<Cell, 'language' | 'source'>,
   oldName: string,
   newName: string
-): readonly SourceEdit[] {
-  return LANGUAGE_SYNTAX[cell.language].renameCellImports?.(cell.source, oldName, newName) ?? [];
+): Promise<readonly SourceEdit[]> {
+  return (await LANGUAGE_SYNTAX[cell.language].renameCellImports?.(cell.source, oldName, newName)) ?? [];
 }
 
 function readRExports(source: string): {readonly names: readonly string[]; readonly isDynamic: boolean} {

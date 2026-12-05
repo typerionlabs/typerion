@@ -36,13 +36,13 @@ const EMPTY_PYTHON_ENVIRONMENT: PythonPackageEnvironment = {wheels: [], pyodide:
  */
 
 /** Package ownership comes from the checked environment, never an editor's source scan. */
-export function computeDependencyUsage(
+export async function computeDependencyUsage(
   notebook: Notebook,
   imports: readonly NotebookSourceImport[],
   python: PythonPackageCheck,
   acquired: NotebookImportAcquisition,
   lua?: LuaPackageCheck
-): NonNullable<BuildResult['dependencies']> {
+): Promise<NonNullable<BuildResult['dependencies']>> {
   const npm: PackageUse[] = imports.flatMap(entry =>
     listPackageSpecifiers([entry.specifier]).map(specifier => ({
       source: 'npm',
@@ -101,15 +101,17 @@ export function computeDependencyUsage(
     title: readNodeTitle(acquired.imports.get(specifier)),
     failure: acquired.failures.get(specifier)?.message
   }));
-  const luaUses: PackageUse[] = readLuaPackageImports(notebook).map(({module, cell, source, from, to}) => {
-    const provider = lua?.resolution?.environment.find(pin => Object.hasOwn(pin.lua.modules, module));
-    return {
-      source: 'luarocks',
-      name: provider?.name ?? module,
-      cellNames: [cell],
-      at: {cell, source, span: {from, to}}
-    };
-  });
+  const luaUses: PackageUse[] = (await readLuaPackageImports(notebook)).map(
+    ({module, cell, source, from, to}) => {
+      const provider = lua?.resolution?.environment.find(pin => Object.hasOwn(pin.lua.modules, module));
+      return {
+        source: 'luarocks',
+        name: provider?.name ?? module,
+        cellNames: [cell],
+        at: {cell, source, span: {from, to}}
+      };
+    }
+  );
   return {packages: [...npm, ...native, ...luaUses, ...brought], nodes, pythonUsers: python.packageUsers};
 }
 

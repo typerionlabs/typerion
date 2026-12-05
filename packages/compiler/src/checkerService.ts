@@ -42,7 +42,7 @@ type SqlQuestion = Extract<LanguageQuestion, {readonly feature: SqlFeature}>;
 type SqlFeature = 'hover' | 'definition' | 'references' | 'rename';
 
 /** Asks the checker about a query's shared name where the query's module imports it, if it does. */
-type AskAtImport = (feature: 'hover' | 'definition' | 'references') => LanguageAnswer | undefined;
+type AskAtImport = (feature: 'hover' | 'definition' | 'references') => Promise<LanguageAnswer | undefined>;
 
 /*
  * Constants.
@@ -129,7 +129,7 @@ export function serveNotebookChecker(
       const current = await readTools();
       const compilers = readCompilers(current);
       const pythonTypes = await compilers.checkPython(request.notebook);
-      const program = computeNotebookProgram(
+      const program = await computeNotebookProgram(
         request.notebook.cells,
         [],
         pythonTypes,
@@ -142,14 +142,16 @@ export function serveNotebookChecker(
           return [cell.name, javascript === undefined ? undefined : readEmittedModule(javascript)] as const;
         })
       );
-      const exports = computeNotebookExportCatalog(
-        request.notebook.cells,
-        modules,
-        new Map(),
-        [],
-        program.sharedModules
+      const exports = (
+        await computeNotebookExportCatalog(
+          request.notebook.cells,
+          modules,
+          new Map(),
+          [],
+          program.sharedModules
+        )
       ).cells;
-      const value = readSqlCompletionCatalog(request.notebook, request.cell, exports, pythonTypes);
+      const value = await readSqlCompletionCatalog(request.notebook, request.cell, exports, pythonTypes);
       port.postMessage({kind: 'sqlCatalog', id: request.id, value});
     } catch (error) {
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
@@ -258,7 +260,7 @@ async function askSqlCell(tools: CompileTools, question: LanguageQuestion): Prom
   const pythonTypes = await readCompilers(tools).checkPython(question.notebook);
   const askAtImport = createImportAsker(tools, question, symbol, pythonTypes);
   if (question.feature === 'hover') {
-    return {feature: 'hover', value: answerSqlHover(symbol, askAtImport)};
+    return {feature: 'hover', value: await answerSqlHover(symbol, askAtImport)};
   }
   if (question.feature === 'definition') {
     return answerSqlDefinition(symbol, askAtImport);
@@ -281,31 +283,37 @@ function createImportAsker(
   symbol: SqlSymbol | undefined,
   pythonTypes: PythonSharedTypes | undefined
 ): AskAtImport {
-  return feature => {
+  return async feature => {
     const offset = checkIsShared(symbol) ? readImportOffset(question, symbol) : undefined;
     if (offset === undefined) {
       return undefined;
     }
     const at = {feature, notebook: question.notebook, cell: question.cell, offset};
-    return answerSqlImport(tools, at, pythonTypes);
+    return await answerSqlImport(tools, at, pythonTypes);
   };
 }
 
-function answerSqlHover(symbol: SqlSymbol | undefined, askAtImport: AskAtImport): CellHover | undefined {
+async function answerSqlHover(
+  symbol: SqlSymbol | undefined,
+  askAtImport: AskAtImport
+): Promise<CellHover | undefined> {
   if (symbol === undefined) {
     return undefined;
   }
-  const typed = askAtImport('hover');
+  const typed = await askAtImport('hover');
   const typeHover = typed?.feature === 'hover' ? typed.value?.markdown : undefined;
   return {...symbol.span, markdown: describeSqlSymbol(symbol, typeHover)};
 }
 
-function answerSqlDefinition(symbol: SqlSymbol | undefined, askAtImport: AskAtImport): LanguageAnswer {
+async function answerSqlDefinition(
+  symbol: SqlSymbol | undefined,
+  askAtImport: AskAtImport
+): Promise<LanguageAnswer> {
   const own = readOwnDefinition(symbol);
   if (own !== undefined) {
     return {feature: 'definition', value: own};
   }
-  return askAtImport('definition') ?? {feature: 'definition', value: []};
+  return (await askAtImport('definition')) ?? {feature: 'definition', value: []};
 }
 
 /**
@@ -313,27 +321,27 @@ function answerSqlDefinition(symbol: SqlSymbol | undefined, askAtImport: AskAtIm
  * so it reaches every language that reads it. R has no checker to follow its names, so a search for an
  * R cell's name lists only the cells that read it from R's share.
  */
-function followSharedName(
+async function followSharedName(
   tools: CompileTools,
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
   symbol: SqlSymbol | undefined,
   askAtImport: AskAtImport
-): Promise<LanguageAnswer> | LanguageAnswer {
+): Promise<LanguageAnswer> {
   if (!checkIsShared(symbol) || readSharedName(symbol) === undefined) {
     return answerNothing(question.feature);
   }
   const features = CHECKING_LANGUAGES[readSymbolCell(symbol).language].features;
   if (features.definition !== undefined && features.references === undefined) {
-    return askAtImport('references') ?? answerNothing(question.feature);
+    return (await askAtImport('references')) ?? answerNothing(question.feature);
   }
-  const definition = askAtImport('definition');
-  const owner = readOwnerOffset(question, definition);
+  const definition = await askAtImport('definition');
+  const owner = await readOwnerOffset(question, definition);
   if (owner !== undefined) {
     return askCell(tools, {...question, cell: owner.cell, offset: owner.offset}, owner.language);
   }
   // A name from outside the notebook can't be renamed, but its readers here can still be listed.
   if (question.feature === 'references') {
-    return askAtImport('references') ?? answerNothing(question.feature);
+    return (await askAtImport('references')) ?? answerNothing(question.feature);
   }
   return refuseOutside(definition);
 }
@@ -400,10 +408,10 @@ function readSymbolCell(symbol: SharedSymbolRead): SqlReadCell {
 }
 
 /** Where the cell a definition names writes the name, as a question there would place it. */
-function readOwnerOffset(
+async function readOwnerOffset(
   question: CellOffset,
   definition: LanguageAnswer | undefined
-): {readonly cell: string; readonly offset: number; readonly language: CellLanguage} | undefined {
+): Promise<{readonly cell: string; readonly offset: number; readonly language: CellLanguage} | undefined> {
   const target = definition?.feature === 'definition' ? definition.value[0] : undefined;
   const owner = question.notebook.cells.find(
     cell => (target?.kind === 'cell' || target?.kind === 'export') && cell.name === target.cell
@@ -411,23 +419,24 @@ function readOwnerOffset(
   if (owner === undefined || target === undefined) {
     return undefined;
   }
-  const offset = target.kind === 'cell' ? target.from : readShareOffset(owner.source, owner.language, target);
+  const offset =
+    target.kind === 'cell' ? target.from : await readShareOffset(owner.source, owner.language, target);
   return offset === undefined ? undefined : {cell: owner.name, offset, language: owner.language};
 }
 
 /** Where another kind of cell writes a name it shares, which TypeScript reads through Typerion's module. */
-function readShareOffset(
+async function readShareOffset(
   source: string,
   language: CellLanguage,
   target: DefinitionTarget
-): number | undefined {
+): Promise<number | undefined> {
   const name = target.kind === 'export' ? target.name : undefined;
   if (name === undefined) {
     return undefined;
   }
   return (
-    CHECKING_LANGUAGES[language].readRenameExports?.(source).find(entry => entry.name === name)?.from ??
-    findShareDefinition(source, name)?.from
+    (await CHECKING_LANGUAGES[language].readRenameExports?.(source))?.find(entry => entry.name === name)
+      ?.from ?? findShareDefinition(source, name)?.from
   );
 }
 
@@ -444,7 +453,12 @@ async function askPythonCell(tools: CompileTools, question: LanguageQuestion): P
   if (shared === undefined) {
     return answer;
   }
-  const other = answerSharedSymbol(tools, question, shared, await compilers.checkPython(question.notebook));
+  const other = await answerSharedSymbol(
+    tools,
+    question,
+    shared,
+    await compilers.checkPython(question.notebook)
+  );
   const readers = listRReaders(question.notebook.cells, shared.cell, shared.name);
   const combined = mergeAnswers(question, answer, withReaders(question, other, readers));
   return addLuaImporters(tools, question, shared, combined);
@@ -459,27 +473,27 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
   const compilers = readCompilers(tools);
   const pythonTypes = await compilers.checkPython(question.notebook);
   if (question.feature !== 'rename' && question.feature !== 'references') {
-    return answerLanguageQuestion(tools, question, pythonTypes);
+    return await answerLanguageQuestion(tools, question, pythonTypes);
   }
   // A name a Python cell shares is asked about where Python writes it, so the search or rename reaches
   // every language from whichever cell it starts in.
-  const shared = readPythonShareAt(tools, question, pythonTypes);
+  const shared = await readPythonShareAt(tools, question, pythonTypes);
   if (shared !== undefined) {
     return askPythonCell(tools, {...question, ...shared});
   }
-  const luaDefinition = readLuaExportDefinition(tools, question, pythonTypes);
+  const luaDefinition = await readLuaExportDefinition(tools, question, pythonTypes);
   if (luaDefinition !== undefined) {
     return askLuaCell(tools, {...question, ...luaDefinition});
   }
   return answerCodeImporters(tools, question, pythonTypes);
 }
 
-function readLuaExportDefinition(
+async function readLuaExportDefinition(
   tools: CompileTools,
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
   pythonTypes: PythonSharedTypes | undefined
-): {readonly cell: string; readonly offset: number} | undefined {
-  const definition = readFirstDefinition(tools, question, pythonTypes);
+): Promise<{readonly cell: string; readonly offset: number} | undefined> {
+  const definition = await readFirstDefinition(tools, question, pythonTypes);
   if (definition?.kind !== 'export' || definition.name === undefined) {
     return undefined;
   }
@@ -489,8 +503,9 @@ function readLuaExportDefinition(
   const position =
     owner === undefined
       ? undefined
-      : CHECKING_LANGUAGES.lua.readRenameExports(owner.source).find(entry => entry.name === definition.name)
-          ?.from;
+      : (await CHECKING_LANGUAGES.lua.readRenameExports(owner.source)).find(
+          entry => entry.name === definition.name
+        )?.from;
   return owner === undefined || position === undefined ? undefined : {cell: owner.name, offset: position};
 }
 
@@ -500,12 +515,12 @@ async function answerCodeImporters(
   pythonTypes: PythonSharedTypes | undefined
 ): Promise<LanguageAnswer> {
   const compilers = readCompilers(tools);
-  const answer = answerLanguageQuestion(tools, question, pythonTypes);
+  const answer = await answerLanguageQuestion(tools, question, pythonTypes);
   const places =
     answer.feature === 'rename' && answer.value.kind === 'refused' && answer.value.unfollowed !== undefined
-      ? answerLanguageQuestion(tools, {...question, feature: 'references'}, pythonTypes)
+      ? await answerLanguageQuestion(tools, {...question, feature: 'references'}, pythonTypes)
       : answer;
-  const exported = readExportAt(question, places);
+  const exported = await readExportAt(question, places);
   if (exported === undefined) {
     return answer;
   }
@@ -582,12 +597,12 @@ async function askLuaCell(tools: CompileTools, question: LanguageQuestion): Prom
   return answerLuaOwner(tools, question, symbol, answer);
 }
 
-function answerLuaOwner(
+async function answerLuaOwner(
   tools: CompileTools,
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references' | 'definition'}>,
   symbol: {readonly cell: string; readonly name: string},
   answer: LanguageAnswer
-): Promise<LanguageAnswer> | LanguageAnswer {
+): Promise<LanguageAnswer> {
   const owner = question.notebook.cells.find(cell => cell.name === symbol.cell);
   if (owner === undefined) {
     return answer;
@@ -601,11 +616,11 @@ function answerLuaOwner(
         };
   }
   if (CHECKING_LANGUAGES[owner.language].checker !== 'lua') {
-    const position =
-      CHECKING_LANGUAGES[owner.language]
-        .readRenameExports?.(owner.source)
-        .find(entry => entry.name === symbol.name)?.from ??
-      findShareDefinition(owner.source, symbol.name)?.from;
+    const position = await readShareOffset(owner.source, owner.language, {
+      kind: 'export',
+      cell: owner.name,
+      name: symbol.name
+    });
     return position === undefined
       ? answer
       : askCell(tools, {...question, cell: owner.name, offset: position}, owner.language);
@@ -637,7 +652,7 @@ async function answerLuaSharedSymbol(
 ): Promise<LanguageAnswer> {
   const compilers = readCompilers(tools);
   const pythonTypes = await compilers.checkPython(question.notebook);
-  const other = answerSharedSymbol(tools, question, symbol, pythonTypes);
+  const other = await answerSharedSymbol(tools, question, symbol, pythonTypes);
   const python = await compilers.askPythonImporters(question.notebook, symbol.cell, symbol.name);
   const readers = listRReaders(question.notebook.cells, symbol.cell, symbol.name);
   const extra: LanguageAnswer =
@@ -690,19 +705,19 @@ function withReaders(
 }
 
 /** The TypeScript cell and the name it defines at the question's place, when it defines one there. */
-function readExportAt(
+async function readExportAt(
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
   answer: LanguageAnswer
-): {readonly cell: string; readonly name: string} | undefined {
+): Promise<{readonly cell: string; readonly name: string} | undefined> {
   const places = readAnswerPlaces(answer);
   for (const place of places) {
     const owner = question.notebook.cells.find(cell => cell.name === place.cell);
     if (owner === undefined) {
       continue;
     }
-    const exported = CHECKING_LANGUAGES[owner.language]
-      .readRenameExports?.(owner.source)
-      .find(name => place.spans.some(span => span.from <= name.from && span.to >= name.to));
+    const exported = (await CHECKING_LANGUAGES[owner.language].readRenameExports?.(owner.source))?.find(
+      name => place.spans.some(span => span.from <= name.from && span.to >= name.to)
+    );
     if (exported !== undefined) {
       return {cell: owner.name, name: exported.name};
     }
@@ -724,12 +739,12 @@ function readAnswerPlaces(answer: LanguageAnswer): readonly {
 }
 
 /** The Python cell and the place it writes the name TypeScript reads at the question's place, if any. */
-function readPythonShareAt(
+async function readPythonShareAt(
   tools: CompileTools,
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
   pythonTypes: PythonSharedTypes | undefined
-): {readonly cell: string; readonly offset: number} | undefined {
-  const target = readFirstDefinition(tools, question, pythonTypes);
+): Promise<{readonly cell: string; readonly offset: number} | undefined> {
+  const target = await readFirstDefinition(tools, question, pythonTypes);
   const owner = question.notebook.cells.find(cell => target?.kind === 'export' && cell.name === target.cell);
   if (
     target?.kind !== 'export' ||
@@ -744,12 +759,12 @@ function readPythonShareAt(
 }
 
 /** Where the checker first says the name at the question's place is defined. */
-function readFirstDefinition(
+async function readFirstDefinition(
   tools: CompileTools,
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
   pythonTypes: PythonSharedTypes | undefined
-): DefinitionTarget | undefined {
-  const definition = answerLanguageQuestion(
+): Promise<DefinitionTarget | undefined> {
+  const definition = await answerLanguageQuestion(
     tools,
     {feature: 'definition', notebook: question.notebook, cell: question.cell, offset: question.offset},
     pythonTypes

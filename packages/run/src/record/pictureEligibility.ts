@@ -21,13 +21,14 @@ type PictureEligibility =
   | {readonly isEligible: true}
   | {readonly isEligible: false; readonly reason: 'live-data' | 'unverified-execution'};
 
+type PictureResult<Value> = Value | Promise<Value>;
 type PictureLanguage = {
-  readonly compute: (cell: PictureCell, cells: PictureSource['cells']) => PictureEligibility;
-  readonly normalize: ((source: string) => string) | undefined;
+  readonly compute: (cell: PictureCell, cells: PictureSource['cells']) => PictureResult<PictureEligibility>;
+  readonly normalize: ((source: string) => PictureResult<string>) | undefined;
   readonly checkState: ((source: string) => boolean) | undefined;
-  readonly checkImports: ((source: string) => boolean) | undefined;
+  readonly checkImports: ((source: string) => PictureResult<boolean>) | undefined;
   readonly readInputs:
-    | ((source: string, cells: PictureSource['cells']) => readonly string[] | undefined)
+    | ((source: string, cells: PictureSource['cells']) => PictureResult<readonly string[] | undefined>)
     | undefined;
   readonly hasQueryLineage: true | undefined;
 };
@@ -126,23 +127,24 @@ const PICTURE_LANGUAGES = {
  * Unknown effects keep pending. A declarative cell checks only its SQL input lineage, leaving
  * non-SQL declarative figures to the independent drawing guard.
  */
-export function computePictureEligibility(
+export async function computePictureEligibility(
   source: PageRecorder['pictureSource'],
   target?: {readonly cellName: string; readonly drawingKind: string}
-):
+): Promise<
   | {readonly isEligible: true}
-  | {readonly isEligible: false; readonly reason: 'live-data' | 'unverified-execution'} {
+  | {readonly isEligible: false; readonly reason: 'live-data' | 'unverified-execution'}
+> {
   if (source === undefined) {
     return {isEligible: false, reason: 'unverified-execution'};
   }
   if (target?.drawingKind === 'vega-lite') {
-    return computeDeclarativeEligibility(source, target.cellName);
+    return await computeDeclarativeEligibility(source, target.cellName);
   }
   if (source.hasImports) {
     return {isEligible: false, reason: 'unverified-execution'};
   }
   for (const cell of source.cells) {
-    const admission = computeCellEligibility(cell, source.cells);
+    const admission = await computeCellEligibility(cell, source.cells);
     if (!admission.isEligible) {
       return admission;
     }
@@ -150,18 +152,24 @@ export function computePictureEligibility(
   return {isEligible: true};
 }
 
-function computeDeclarativeEligibility(source: PictureSource, target: string): PictureEligibility {
+async function computeDeclarativeEligibility(
+  source: PictureSource,
+  target: string
+): Promise<PictureEligibility> {
   if (!source.cells.some(cell => readPictureLanguage(cell.language)?.hasQueryLineage === true)) {
     return {isEligible: true};
   }
-  const cells = listFigureInputs(source.cells, target);
+  const cells = await listFigureInputs(source.cells, target);
   if (!cells.some(cell => readPictureLanguage(cell.language)?.hasQueryLineage === true)) {
     return {isEligible: true};
   }
-  return computePictureEligibility({...source, cells});
+  return await computePictureEligibility({...source, cells});
 }
 
-function computeCellEligibility(cell: PictureCell, cells: PictureSource['cells']): PictureEligibility {
+async function computeCellEligibility(
+  cell: PictureCell,
+  cells: PictureSource['cells']
+): Promise<PictureEligibility> {
   const language = readPictureLanguage(cell.language);
   return (language?.compute ?? computeCodePictureEligibility)(cell, cells);
 }
@@ -170,25 +178,25 @@ function computeStaticPictureEligibility(): PictureEligibility {
   return {isEligible: true};
 }
 
-function computeCodePictureEligibility(cell: PictureCell): PictureEligibility {
-  const normalized = readPictureLanguage(cell.language)?.normalize?.(cell.source) ?? cell.source;
+async function computeCodePictureEligibility(cell: PictureCell): Promise<PictureEligibility> {
+  const normalized = (await readPictureLanguage(cell.language)?.normalize?.(cell.source)) ?? cell.source;
   const code = normalized.replace(/\bread_csv\s*\(\s*StringIO\s*\(/g, 'read_saved_csv(StringIO(');
   if (LIVE_DATA.test(code)) {
     return {isEligible: false, reason: 'live-data'};
   }
-  if (!checkHasKnownExecution(cell, code)) {
+  if (!(await checkHasKnownExecution(cell, code))) {
     return {isEligible: false, reason: 'unverified-execution'};
   }
   return {isEligible: true};
 }
 
-function checkHasKnownExecution(cell: PictureCell, code: string): boolean {
+async function checkHasKnownExecution(cell: PictureCell, code: string): Promise<boolean> {
   const language = readPictureLanguage(cell.language);
   return (
     !DYNAMIC_CODE.test(code) &&
     !NONDETERMINISTIC.test(code) &&
     language?.checkState?.(code) !== false &&
-    language?.checkImports?.(cell.source) === true &&
+    (await language?.checkImports?.(cell.source)) === true &&
     checkHasKnownCalls(code)
   );
 }
@@ -207,11 +215,14 @@ function checkHasKnownCalls(code: string): boolean {
   );
 }
 
-function listFigureInputs(cells: PictureSource['cells'], target: string): PictureSource['cells'] {
+async function listFigureInputs(
+  cells: PictureSource['cells'],
+  target: string
+): Promise<PictureSource['cells']> {
   const names = new Set([target]);
   for (const name of names) {
     const cell = cells.find(cell => cell.name === name);
-    const inputs = cell === undefined ? undefined : readCellInputs(cell, cells);
+    const inputs = cell === undefined ? undefined : await readCellInputs(cell, cells);
     if (inputs === undefined) {
       return cells;
     }
@@ -222,7 +233,10 @@ function listFigureInputs(cells: PictureSource['cells'], target: string): Pictur
   return cells.filter(cell => cell.name !== undefined && names.has(cell.name));
 }
 
-function readCellInputs(cell: PictureCell, cells: PictureSource['cells']): readonly string[] | undefined {
+async function readCellInputs(
+  cell: PictureCell,
+  cells: PictureSource['cells']
+): Promise<readonly string[] | undefined> {
   const readInputs = readPictureLanguage(cell.language)?.readInputs;
   return readInputs === undefined ? [] : readInputs(cell.source, cells);
 }
@@ -319,8 +333,8 @@ function checkHasRImports(source: string): boolean {
   );
 }
 
-function checkHasLuaImports(source: string): boolean {
-  return listLuaImports(source).every(({module}) =>
+async function checkHasLuaImports(source: string): Promise<boolean> {
+  return (await listLuaImports(source)).every(({module}) =>
     /^(?:typerion\.(?:view|input|value)|cell\.[a-z][a-z0-9-]*)$/.test(module)
   );
 }

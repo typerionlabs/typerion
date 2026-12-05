@@ -107,5 +107,5 @@ async function findLinked(
   }
   const cells = article.reading.kind === 'read' ? article.reading.source.page.cells : [];
   const {findDefinitionPlace} = await import('@typerionlabs/editor/linked-definition');
-  return {name, place: findDefinitionPlace(cells, name)};
+  return {name, place: await findDefinitionPlace(cells, name)};
 }

@@ -52,9 +52,15 @@ export function useChangedInputs(
         ])
       )
     }));
-    void import('#/readerFreshness.ts').then(({trackChangedInputs}) => {
-      if (!current.isUnmounted) {
-        current.stop = trackChangedInputs(runs, cells, recorded);
+    void import('#/readerFreshness.ts').then(async ({trackChangedInputs}) => {
+      if (current.isUnmounted) {
+        return;
+      }
+      const stop = await trackChangedInputs(runs, cells, recorded);
+      if (current.isUnmounted) {
+        stop();
+      } else {
+        current.stop = stop;
       }
     });
   };

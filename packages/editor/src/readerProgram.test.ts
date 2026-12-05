@@ -23,22 +23,22 @@ const CELLS: readonly RunCell[] = [
  * Tests.
  */
 
-test('prose waits for every code input, then joins its reached dependency closure once', () => {
-  const reach = createReaderCellAdmission(CELLS, ['summary', 'both']);
+test('prose waits for every code input, then joins its reached dependency closure once', async () => {
+  const reach = await createReaderCellAdmission(CELLS, ['summary', 'both']);
   expect(reach('catalog')).toEqual(['catalog']);
   expect(reach('chart')).toEqual(['chart', 'summary']);
   expect(reach('chart')).toEqual(['chart']);
   expect(reach('other')).toEqual(['other', 'both']);
 });
 
-test('reaching prose admits its code closure without releasing an unrelated prose branch', () => {
-  const reach = createReaderCellAdmission(CELLS, ['summary', 'both']);
+test('reaching prose admits its code closure without releasing an unrelated prose branch', async () => {
+  const reach = await createReaderCellAdmission(CELLS, ['summary', 'both']);
   expect(reach('summary')).toEqual(['summary']);
   expect(reach('other')).toEqual(['other', 'both']);
 });
 
-test('prose with no cell inputs keeps its own deferred execution', () => {
-  const reach = createReaderCellAdmission(
+test('prose with no cell inputs keeps its own deferred execution', async () => {
+  const reach = await createReaderCellAdmission(
     [...CELLS, {name: 'independent', javascript: 'display(Date.now());'}],
     ['summary', 'independent']
   );

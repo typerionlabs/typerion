@@ -79,7 +79,7 @@ export async function prepareNotebookReader({
   if (build.problems.some(checkStopsRun)) {
     throw new NotebookReaderRefusal(describeRunStop(build.problems));
   }
-  const program = planRun({kind: 'checked', result: build}, notebook, 'captured', 'every cell');
+  const program = await planRun({kind: 'checked', result: build}, notebook, 'captured', 'every cell');
   if (program.kind === 'blocked') {
     throw new NotebookReaderRefusal(program.reason);
   }

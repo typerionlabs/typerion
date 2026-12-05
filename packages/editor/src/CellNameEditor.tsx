@@ -1,5 +1,5 @@
 import {EarlyButton} from '@typerionlabs/ui';
-import {useId, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 import type {KeyboardEvent} from 'react';
 
 import {normalizeCellNameInput} from '#/cellNames.ts';
@@ -41,7 +41,7 @@ export function CellNameEditor({
   readonly isEditing: boolean;
   readonly onEditingChange: (editing: 'open' | 'closed') => void;
   readonly validate: (name: string) => string | undefined;
-  readonly onRename: (name: string) => string | undefined;
+  readonly onRename: (name: string, signal: AbortSignal) => string | undefined | Promise<string | undefined>;
 }) {
   const hintId = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -83,14 +83,22 @@ function NameField({
 }: {
   name: string;
   validate: (name: string) => string | undefined;
-  onRename: (name: string) => string | undefined;
+  onRename: (name: string, signal: AbortSignal) => string | undefined | Promise<string | undefined>;
   onClose: (focus: 'heading' | 'leave') => void;
   hintId: string;
 }) {
   const errorId = useId();
   const [keepError, setKeepError] = useState<string | undefined>(undefined);
-  const keep = (kept: string, focus: 'heading' | 'leave'): DraftCommit => {
-    const refusal = onRename(kept);
+  const pendingRename = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => pendingRename.current?.abort(), []);
+  const keep = async (kept: string, focus: 'heading' | 'leave'): Promise<DraftCommit> => {
+    const pending = new AbortController();
+    pendingRename.current = pending;
+    const refusal = await onRename(kept, pending.signal);
+    if (pending.signal.aborted) {
+      return 'open';
+    }
+    pendingRename.current = undefined;
     setKeepError(refusal);
     if (refusal === undefined || focus === 'leave') {
       onClose(focus);
@@ -101,12 +109,16 @@ function NameField({
   const {draft, fieldProps} = useDraftText({
     initial: name,
     change: typed => {
+      pendingRename.current?.abort();
       setKeepError(undefined);
       return normalizeCellNameInput(typed);
     },
     readKey: readNameKey,
     commit: (kept, via) => keep(kept, via === 'blur' ? 'leave' : 'heading'),
-    cancel: () => onClose('heading')
+    cancel: () => {
+      pendingRename.current?.abort();
+      onClose('heading');
+    }
   });
   const error = (draft.length > 0 ? validate(draft) : undefined) ?? keepError;
   return (

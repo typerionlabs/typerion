@@ -12,7 +12,7 @@ import {
  */
 
 describe('native notebook imports', () => {
-  it("spells a person's notebook under handle and the library's by its workspace, both ways", () => {
+  it("spells a person's notebook under handle and the library's by its workspace, both ways", async () => {
     const source = [
       'from typerion.handle.milo.my_data import readings',
       'from typerion.examples.stars import stars',
@@ -36,7 +36,7 @@ describe('native notebook imports', () => {
     expect(found.map(({from, to}) => source.slice(from, to))).toEqual(found.map(({path}) => path));
   });
 
-  it('lists the cells a cell reads first, then each notebook it imports once, in the order it first names them', () => {
+  it('lists the cells a cell reads first, then each notebook it imports once, in the order it first names them', async () => {
     const python = [
       'from typerion.lab.fits import peak',
       'from cell.base import base',
@@ -45,19 +45,19 @@ describe('native notebook imports', () => {
       'from cell.other import x'
     ].join('\n');
 
-    expect(listNativeImports(python, 'python')).toEqual([
+    expect(await listNativeImports(python, 'python')).toEqual([
       'cell:base',
       'cell:other',
       'typerion:lab/fits',
       'typerion:@milo/data'
     ]);
-    expect(listNativeImports('x <- typerion.lab.fits::peak + cell.base::base', 'r')).toEqual([
+    expect(await listNativeImports('x <- typerion.lab.fits::peak + cell.base::base', 'r')).toEqual([
       'cell:base',
       'typerion:lab/fits'
     ]);
   });
 
-  it('lists the names a cell always takes from a notebook, never one a comment or a branch names', () => {
+  it('lists the names a cell always takes from a notebook, never one a comment or a branch names', async () => {
     const python = [
       'from typerion.lab.peaks import (peak,  # scale later (maybe)',
       '    rows as data)',
@@ -86,7 +86,7 @@ describe('native notebook imports', () => {
     expect(rNames.map(({name, from, to}) => [name, r.slice(from, to)])).toEqual([['peak', 'peak']]);
   });
 
-  it("lists the names a cell takes from another cell, by that cell's address", () => {
+  it("lists the names a cell takes from another cell, by that cell's address", async () => {
     const python = 'from cell.peak_fits import (peak,\n    rows as data)\nfrom cell import peak_fits';
     const r = 'x <- cell.peak_fits::peak';
 
@@ -105,7 +105,7 @@ describe('native notebook imports', () => {
     ]);
   });
 
-  it('never judges an import a string holds, and still judges a real one right after it', () => {
+  it('never judges an import a string holds, and still judges a real one right after it', async () => {
     const python = [
       '"""How this cell uses the notebook:',
       'from typerion.lab.peaks import scale',
@@ -119,7 +119,7 @@ describe('native notebook imports', () => {
     ).toEqual([['peak', 'peak']]);
   });
 
-  it("never judges an R read in a function's body on the line after its head", () => {
+  it("never judges an R read in a function's body on the line after its head", async () => {
     const r = ['f <- function(v)', '  typerion.lab.peaks::scale(v)', 'x <- typerion.lab.peaks::peak'].join(
       '\n'
     );
@@ -127,7 +127,7 @@ describe('native notebook imports', () => {
     expect(listNativeImportedNames(r, 'r').map(({name}) => name)).toEqual(['peak']);
   });
 
-  it("reads an R cell's notebook reads where they are, never in a string or a comment", () => {
+  it("reads an R cell's notebook reads where they are, never in a string or a comment", async () => {
     const source = [
       'x <- typerion.examples.stars::stars',
       '# typerion.examples.hidden::nope',

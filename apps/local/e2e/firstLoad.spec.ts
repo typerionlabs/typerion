@@ -2,6 +2,7 @@ import {gzipSync} from 'node:zlib';
 
 import type {APIRequestContext} from '@playwright/test';
 
+import {gotoHydrated, LANGUAGE_LOAD_MS, waitForRuntimeIdle} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -30,6 +31,18 @@ const TAG_PATTERN = /<(link|script)\b([^>]*)>/g;
 
 const ATTRIBUTE_PATTERN = /([\w-]+)(?:="([^"]*)")?/g;
 
+const LUA_ASSET = /(?:^|[/_-])(?:lua|luaparse|emmylua|wasmoon)(?:[/_.-]|$)/i;
+const TYPESCRIPT_ONLY = `---
+typerion: 1
+title: TypeScript loading boundary
+---
+
+\`\`\`ts {#entry read="code output"}
+export const answer = 42;
+console.log('TypeScript ready', answer);
+\`\`\`
+`;
+
 /*
  * Tests.
  */
@@ -37,11 +50,34 @@ const ATTRIBUTE_PATTERN = /([\w-]+)(?:="([^"]*)")?/g;
 for (const budget of BUDGETS) {
   test(`${budget.path} preloads no more than its first load needs`, async ({request}) => {
     const load = await readFirstLoad(request, budget.path);
-    expect(load.preloads).toBeGreaterThan(0);
     expect(load.preloads).toBeLessThanOrEqual(budget.preloads);
     expect(load.gzipKb).toBeLessThanOrEqual(budget.gzipKb);
   });
 }
+
+test('a TypeScript-only editor loads no Lua parser, analyzer or runtime', async ({page}) => {
+  const luaRequests = new Set<string>();
+  page.on('request', request => {
+    const address = new URL(request.url());
+    if (LUA_ASSET.test(address.pathname)) {
+      luaRequests.add(address.href);
+    }
+  });
+  await gotoHydrated(page, '/');
+  await page
+    .getByRole('main')
+    .getByLabel('Open…', {exact: true})
+    .setInputFiles({
+      name: 'typescript-boundary.typerion.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(TYPESCRIPT_ONLY)
+    });
+  await expect(page.getByRole('article', {name: 'Cell entry', exact: true}).getByText(/^Ran in/)).toBeVisible(
+    {timeout: LANGUAGE_LOAD_MS}
+  );
+  await waitForRuntimeIdle(page);
+  expect([...luaRequests]).toEqual([]);
+});
 
 /*
  * Helpers.

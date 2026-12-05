@@ -94,22 +94,33 @@ const CODE_IMPORT_CODES = {notebook: 'typescript-code-import', cell: CELL_CODE_I
  * exports cell is TypeScript, or `undefined` when no cell takes one, so a check without such an import
  * carries no extra file.
  */
-export function computeCodeImportProbes(
+export async function computeCodeImportProbes(
   cells: readonly Cell[],
   acquired: NotebookImportAcquisition
-): CodeImportProbes | undefined {
-  const imported = cells.flatMap(cell => {
-    if (!isWorkerCell(cell)) {
-      return [];
-    }
-    const language: CodeImportProbe['language'] = LANGUAGES[cell.language].runtimeName;
-    return listNativeImportedNames(cell.source, language)
-      .filter(
-        entry =>
-          JAVASCRIPT_NAME_PATTERN.test(entry.name) && checkIsCompiledModule(cells, acquired, entry.specifier)
-      )
-      .map(({specifier, name, from, to}) => ({cell: cell.name, language, specifier, name, span: {from, to}}));
-  });
+): Promise<CodeImportProbes | undefined> {
+  const imported = (
+    await Promise.all(
+      cells.map(async cell => {
+        if (!isWorkerCell(cell)) {
+          return [];
+        }
+        const language: CodeImportProbe['language'] = LANGUAGES[cell.language].runtimeName;
+        return (await listNativeImportedNames(cell.source, language))
+          .filter(
+            entry =>
+              JAVASCRIPT_NAME_PATTERN.test(entry.name) &&
+              checkIsCompiledModule(cells, acquired, entry.specifier)
+          )
+          .map(({specifier, name, from, to}) => ({
+            cell: cell.name,
+            language,
+            specifier,
+            name,
+            span: {from, to}
+          }));
+      })
+    )
+  ).flat();
   return imported.length === 0 ? undefined : computeProbes(imported);
 }
 

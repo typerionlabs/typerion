@@ -35,7 +35,10 @@ const DATA_STARTER = 'name,value\nfirst,1';
  */
 
 /** A new cell's first lines in `language`, from the cells above it, nearest last. */
-export function computeCellStarter(language: CellLanguage, cellsAbove: readonly StarterCell[]): string {
+export async function computeCellStarter(
+  language: CellLanguage,
+  cellsAbove: readonly StarterCell[]
+): Promise<string> {
   const {starter} = EDITING_LANGUAGES[language];
   switch (starter) {
     case 'data':
@@ -53,18 +56,16 @@ export function computeCellStarter(language: CellLanguage, cellsAbove: readonly 
   if (syntax.writeStarterImport === undefined) {
     return '';
   }
-  const source = cellsAbove
-    .toReversed()
-    .filter(cell => !cell.isInError)
-    .map(cell => ({
-      name: cell.name,
-      exports: LANGUAGE_SYNTAX[cell.language].listStarterShares?.(cell.source) ?? []
-    }))
-    .find(cell => cell.exports.some(shared => syntax.canImportTypes || shared.kind === 'value'));
-  if (source === undefined) {
-    return '';
+  for (const cell of cellsAbove.toReversed()) {
+    if (cell.isInError) {
+      continue;
+    }
+    const shares = (await LANGUAGE_SYNTAX[cell.language].listStarterShares?.(cell.source)) ?? [];
+    if (shares.some(shared => syntax.canImportTypes || shared.kind === 'value')) {
+      return syntax.writeStarterImport(cell.name, shares);
+    }
   }
-  return syntax.writeStarterImport(source.name, source.exports);
+  return '';
 }
 
 /** A query that reads the nearest table above, a data cell's or another query's, whole. */

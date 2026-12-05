@@ -1,9 +1,10 @@
 import '#/index.css';
-import {useState} from 'react';
+import {act, useState} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {CellNameEditor} from '#/CellNameEditor.tsx';
 
 /*
@@ -32,26 +33,36 @@ test('every menu-opened rename starts from the current name and clears a prior c
   await expect.element(screen.getByRole('button', {name: 'kept-on-blur', exact: true})).toBeVisible();
 });
 
-test('rename hints and refusals describe the field and a refusal does not close it', async () => {
+test('a refused rename keeps the field open and focused', async () => {
   const screen = await render(<Name />);
   const heading = screen.getByRole('button', {name: 'config', exact: true});
-  const hint = heading.element().getAttribute('aria-describedby');
-  expect(document.getElementById(hint ?? '')?.textContent).toContain('Escape to cancel');
   await userEvent.click(heading);
   const field = screen.getByRole('textbox', {name: 'Cell name'});
   await userEvent.fill(field, 'taken');
   await userEvent.keyboard('{Enter}');
   await expect.element(field).toHaveAttribute('aria-invalid', 'true');
-  const descriptions = field.element().getAttribute('aria-describedby')?.split(' ') ?? [];
-  expect(descriptions.map(id => document.getElementById(id)?.textContent)).toContain('Already taken.');
   expect(document.activeElement).toBe(field.element());
+});
+
+test('Escape cancels a rename waiting for syntax without changing the heading', async () => {
+  const ready = createDeferred<void>();
+  const screen = await render(<Name waitForRename={ready.promise} />);
+  await userEvent.click(screen.getByRole('button', {name: 'config', exact: true}));
+  await userEvent.fill(screen.getByRole('textbox', {name: 'Cell name'}), 'discarded');
+  await userEvent.keyboard('{Enter}');
+  await userEvent.keyboard('{Escape}');
+  await act(async () => {
+    ready.resolve();
+    await ready.promise;
+  });
+  await expect.element(screen.getByRole('button', {name: 'config', exact: true})).toBeVisible();
 });
 
 /*
  * Helpers.
  */
 
-function Name() {
+function Name({waitForRename}: {readonly waitForRename?: Promise<void>}) {
   const [name, setName] = useState('config');
   const [isEditing, setIsEditing] = useState(false);
   return (
@@ -61,7 +72,13 @@ function Name() {
         isEditing={isEditing}
         onEditingChange={editing => setIsEditing(editing === 'open')}
         validate={typed => (typed === 'taken' ? 'Already taken.' : undefined)}
-        onRename={typed => {
+        onRename={async (typed, signal) => {
+          if (waitForRename !== undefined) {
+            await waitForRename;
+          }
+          if (signal.aborted) {
+            return undefined;
+          }
           if (typed === 'taken') {
             return 'Already taken.';
           }

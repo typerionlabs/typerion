@@ -34,15 +34,15 @@ export type SqlCompletionCatalog = {
 const SQL_PARAMETER_TYPES: readonly string[] = ['number', 'bigint', 'boolean', 'string', 'null', 'Date'];
 
 /** Reads only cells above the named cell. Unclassified exports remain names, not tables or values. */
-export function readSqlCompletionCatalog(
+export async function readSqlCompletionCatalog(
   notebook: Notebook,
   cellName: string,
   exportsByCell?: ReadonlyMap<string, ValueExports>,
   pythonTypes?: PythonSharedTypes
-): SqlCompletionCatalog {
+): Promise<SqlCompletionCatalog> {
   const index = notebook.cells.findIndex(cell => cell.name === cellName);
   const above = index < 0 ? [] : notebook.cells.slice(0, index);
-  const entries = above.flatMap(cell => readNames(cell, exportsByCell));
+  const entries = (await Promise.all(above.map(cell => readNames(cell, exportsByCell)))).flat();
   const values = entries.flatMap(entry => readScalar(entry, pythonTypes) ?? []);
   const valueNames = new Set(values.map(value => value.name));
   return {
@@ -85,15 +85,15 @@ function readTable(cell: Cell): readonly SqlCompletionTable[] {
   return [];
 }
 
-function readNames(
+async function readNames(
   cell: Cell,
   exportsByCell: ReadonlyMap<string, ValueExports> | undefined
-): readonly SqlCompletionName[] {
+): Promise<readonly SqlCompletionName[]> {
   if (!isCompiledCell(cell) && !isWorkerCell(cell)) {
     return [];
   }
   const kind = cell.language;
-  return readExportNames(cell, exportsByCell).map(exportName => ({
+  return (await readExportNames(cell, exportsByCell)).map(exportName => ({
     name: `cell.${computeSqlTableName(cell.name)}.${exportName}`,
     cellName: cell.name,
     exportName,
@@ -101,13 +101,14 @@ function readNames(
   }));
 }
 
-function readExportNames(
+async function readExportNames(
   cell: Cell,
   exportsByCell: ReadonlyMap<string, ValueExports> | undefined
-): readonly string[] {
-  return isWorkerCell(cell)
-    ? (LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source) ?? [])
-    : (exportsByCell?.get(cell.name)?.names ?? []);
+): Promise<readonly string[]> {
+  if (isWorkerCell(cell)) {
+    return (await LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source)) ?? [];
+  }
+  return exportsByCell?.get(cell.name)?.names ?? [];
 }
 
 function readScalar(

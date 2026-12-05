@@ -20,7 +20,7 @@ const speed = 1;
 \`\`\`
 `).notebook?.cells;
 
-const PROGRAM = computeNotebookProgram(CELLS ?? [], []);
+const PROGRAM = await computeNotebookProgram(CELLS ?? [], []);
 
 const PATH = PROGRAM.cells[0]?.path ?? '';
 

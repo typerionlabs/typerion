@@ -35,7 +35,10 @@ type CheckingLanguage = {
       | undefined;
   };
   readonly readExports:
-    | ((source: string, module: EmittedModule | undefined) => ValueExportInput | undefined)
+    | ((
+        source: string,
+        module: EmittedModule | undefined
+      ) => ValueExportInput | undefined | Promise<ValueExportInput | undefined>)
     | undefined;
   readonly declarations:
     | {
@@ -62,7 +65,11 @@ type CheckingLanguage = {
   readonly packageResolver: 'npm' | 'pypi' | 'cran' | 'luarocks' | undefined;
   readonly readSourceImports: typeof listTypeScriptImports | undefined;
   readonly readRenameExports:
-    | ((source: string) => readonly {readonly name: string; readonly from: number; readonly to: number}[])
+    | ((
+        source: string
+      ) =>
+        | readonly {readonly name: string; readonly from: number; readonly to: number}[]
+        | Promise<readonly {readonly name: string; readonly from: number; readonly to: number}[]>)
     | undefined;
   readonly describeRenameRefusal: ((owner: string, name: string) => string) | undefined;
   readonly frameCompletion: 'py' | 'r' | undefined;
@@ -154,8 +161,8 @@ export const CHECKING_LANGUAGES = {
       resolveCompletion: undefined, // Lua completions already contain their details.
       signatureHelp: undefined // The analyzer adapter does not expose signature help.
     },
-    readExports: (source: string) => {
-      const exports = readLuaExports(source);
+    readExports: async (source: string) => {
+      const exports = await readLuaExports(source);
       return exports.isDynamic ? undefined : {names: exports.names, stars: []};
     },
     declarations: {

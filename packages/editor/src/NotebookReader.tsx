@@ -264,9 +264,9 @@ function ReaderSession({
     if (runtime !== runtimeRef.current) {
       return;
     }
-    const restore = admitted.current?.runtime === runtime ? NO_RESTORED_CELLS : 'all';
+    const restore = readReaderRestoreMode(runtime, admitted.current);
     const program = restoreReaderState(runtime, source.program.cells, runs.read(), restore);
-    const plan = holdRuns({
+    const plan = await holdRuns({
       cells: program,
       moduleUrlByPackage: lookups.moduleUrlByPackage,
       imports: source.program.imports,
@@ -275,6 +275,13 @@ function ReaderSession({
       waitingOnByCell: new Map(),
       signatureByCell: new Map()
     });
+    const reach = await createReaderCellAdmission(
+      program,
+      source.page.cells.filter(cell => isTextCell(cell)).map(cell => cell.name)
+    );
+    if (runtime !== runtimeRef.current) {
+      return;
+    }
     const nextRunId = runReaderProgram(
       session,
       program,
@@ -296,10 +303,6 @@ function ReaderSession({
     recording?.begin(runs, nextRunId, cellName => runtime.exportTable(cellName));
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
     const names = new Set(plan.executed);
-    const reach = createReaderCellAdmission(
-      program,
-      source.page.cells.filter(cell => isTextCell(cell)).map(cell => cell.name)
-    );
     admitted.current = {runtime, names, reach};
     reachMovedCells(admitted.current, runs.read());
     setAdmittedRun({frameKey, runId: nextRunId});
@@ -561,13 +564,20 @@ function readTextMarks({citations, notes, idPrefix, noteOwners, noteBacklinks}: 
   };
 }
 
+function readReaderRestoreMode(
+  runtime: RuntimeHost,
+  admitted: ReaderAdmission | undefined
+): 'all' | ReadonlySet<string> {
+  return admitted?.runtime === runtime ? NO_RESTORED_CELLS : 'all';
+}
+
 /**
  * What holds back the readers of frozen cells. Only frozen cells need each cell's imports read, so a run
  * with none admits at once and never loads that parser.
  */
 async function loadRunHolds(
   readFrozen: () => ReadonlySet<string>
-): Promise<(plan: RunAdmission) => RunAdmission> {
+): Promise<(plan: RunAdmission) => RunAdmission | Promise<RunAdmission>> {
   if (readFrozen().size === 0) {
     return plan => plan;
   }

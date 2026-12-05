@@ -19,12 +19,14 @@ export const CELL_PREFIX = 'cell:';
  */
 
 /** Retains unfinished owners and their readers without discarding the complete manifest. */
-export function holdFrozenRuns(plan: RunAdmission, frozen: ReadonlySet<string>): RunAdmission {
+export async function holdFrozenRuns(plan: RunAdmission, frozen: ReadonlySet<string>): Promise<RunAdmission> {
   if (frozen.size === 0) {
     return plan;
   }
   const order = plan.cells.map(cell => cell.name);
-  const reads = new Map(plan.cells.map(cell => [cell.name, listCellReads(cell)]));
+  const reads = new Map(
+    await Promise.all(plan.cells.map(async cell => [cell.name, await listCellReads(cell)] as const))
+  );
   const readImports = (name: string): readonly string[] => reads.get(name) ?? [];
   const stopped = new Set([...plan.satOut, ...order.filter(name => frozen.has(name))]);
   const sittingOut = collectClosure([...stopped], name =>
@@ -49,8 +51,8 @@ export function holdFrozenRuns(plan: RunAdmission, frozen: ReadonlySet<string>):
 }
 
 /** The cells of this notebook a run cell reads, by name. */
-export function listCellReads(cell: RunCell): readonly string[] {
-  return listRunCellImports(cell).flatMap(specifier =>
+export async function listCellReads(cell: RunCell): Promise<readonly string[]> {
+  return (await listRunCellImports(cell)).flatMap(specifier =>
     specifier.startsWith(CELL_PREFIX) ? [specifier.slice(CELL_PREFIX.length)] : []
   );
 }

@@ -16,7 +16,7 @@ export type CellAuthoring = {
   /** Why a name can't be used, as it's typed, or `undefined` when it can. */
   readonly validateName: (name: string) => string | undefined;
   /** Applies a new name. Returns why it was refused, or `undefined` once it's applied. */
-  readonly onRename: (name: string) => string | undefined;
+  readonly onRename: (name: string, signal: AbortSignal) => string | undefined | Promise<string | undefined>;
   readonly actions: CellActions;
 };
 

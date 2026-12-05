@@ -31,7 +31,7 @@ const PYTHON: PythonPackageCheck = {
  */
 
 describe('dependency usage', () => {
-  test('uses project ownership for Python, source imports for R, and package roots for npm subpaths', () => {
+  test('uses project ownership for Python, source imports for R, and package roots for npm subpaths', async () => {
     const read = readNotebookFile(
       `---\ntyperion: 1\n---\n\n\`\`\`py {#fit}\nimport sklearn\nimport numpy\nimport os\nimport js\nimport pyodide\n\`\`\`\n\n\`\`\`r {#labels}\nx <- glue::glue("x")\nlibrary(stats)\n# library(comment)\n\`\`\`\n\n\`\`\`toml {.lock}\n[npm]\n"@scope/pkg" = "1.0.0"\nidle = "1.0.0"\n[cran]\nglue = "1.0.0"\nunused = "1.0.0"\n\`\`\`\n`
     );
@@ -39,7 +39,7 @@ describe('dependency usage', () => {
       throw new Error('The ownership fixture must read.');
     }
     const imports = [{cell: 'client', source: '', specifier: '@scope/pkg/subpath', span: undefined}];
-    const usage = computeDependencyUsage(read.notebook, imports, PYTHON, ACQUIRED);
+    const usage = await computeDependencyUsage(read.notebook, imports, PYTHON, ACQUIRED);
     expect(usage.packages).toMatchObject([
       {source: 'npm', name: '@scope/pkg', cellNames: ['client']},
       {source: 'pypi', name: 'scikit-learn', cellNames: ['fit']},
@@ -57,7 +57,7 @@ describe('dependency usage', () => {
     });
   });
 
-  test('retains exact import locations for scoped npm subpaths and Python distribution providers', () => {
+  test('retains exact import locations for scoped npm subpaths and Python distribution providers', async () => {
     const source = 'import sklearn\nfrom sklearn.metrics import score';
     const read = readNotebookFile(`---\ntyperion: 1\n---\n\n\`\`\`py {#fit}\n${source}\n\`\`\`\n`);
     if (read.notebook === undefined) {
@@ -65,7 +65,7 @@ describe('dependency usage', () => {
     }
     const client = 'import {value} from "@scope/pkg/subpath";';
     const span = {from: client.indexOf('"'), to: client.lastIndexOf('"') + 1};
-    const usage = computeDependencyUsage(
+    const usage = await computeDependencyUsage(
       read.notebook,
       [{cell: 'client', source: client, specifier: '@scope/pkg/subpath', span}],
       PYTHON,

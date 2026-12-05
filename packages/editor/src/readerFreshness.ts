@@ -36,12 +36,12 @@ type Move = {readonly name: string; readonly by: 'controls' | 'picks'};
  * it or the inputs return to their recorded values.
  * @sideEffect Subscribes to `runs` and updates it until the returned function stops it.
  */
-export function trackChangedInputs(
+export async function trackChangedInputs(
   runs: RunStore,
   cells: readonly RunCell[],
   recorded: NotebookRun
-): () => void {
-  const graph = computeInputGraph(cells);
+): Promise<() => void> {
+  const graph = await computeInputGraph(cells);
   const played = new Set<string>();
   const mark = (): void => {
     notePlayedClocks(runs.read(), played);
@@ -52,8 +52,10 @@ export function trackChangedInputs(
 }
 
 /** The cells each cell's result depends on, through every cell it imports. */
-export function computeInputGraph(cells: readonly RunCell[]): InputGraph {
-  const reads = new Map(cells.map(cell => [cell.name, listCellReads(cell)]));
+export async function computeInputGraph(cells: readonly RunCell[]): Promise<InputGraph> {
+  const reads = new Map(
+    await Promise.all(cells.map(async cell => [cell.name, await listCellReads(cell)] as const))
+  );
   const readImports = (name: string): readonly string[] => reads.get(name) ?? [];
   return {
     order: cells.map(cell => cell.name),

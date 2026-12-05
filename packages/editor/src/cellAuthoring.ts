@@ -55,7 +55,11 @@ export type AuthoringPage = {
 /** An author's changes to the notebook's cells. */
 export type NotebookAuthoring = {
   /** Adds and focuses a cell, with suggested source unless supplied, or returns why it cannot. */
-  readonly add: (afterId: string | undefined, language: CellLanguage, source?: string) => string | undefined;
+  readonly add: (
+    afterId: string | undefined,
+    language: CellLanguage,
+    source?: string
+  ) => Promise<string | undefined>;
   /** Removes the cell and focuses its neighbour. */
   readonly remove: (row: CellRow) => void;
   readonly move: (row: CellRow, step: CellStep) => void;
@@ -71,7 +75,7 @@ export type NotebookAuthoring = {
    * Renames the cell, and points every other cell's reads of it at the new name. Returns why it
    * couldn't, or `undefined` once it has.
    */
-  readonly rename: (row: CellRow, typed: string) => string | undefined;
+  readonly rename: (row: CellRow, typed: string, signal: AbortSignal) => Promise<string | undefined>;
   readonly setReadParts: (row: CellRow, parts: readonly ReadPart[]) => void;
   readonly togglePreview: (row: CellRow) => void;
 };
@@ -87,6 +91,18 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
     return selectShape(state, page.notebookId) === undefined ? [] : selectRows(state);
   };
   const readNames = (): readonly string[] => readRows().map(row => row.cell.name);
+  const readCells = (rows: readonly CellRow[]): readonly Cell[] =>
+    rows.map(row => ({...row.cell, source: page.readSource(row.cell.name) ?? row.cell.source}));
+  const checkSameCells = (rows: readonly CellRow[], cells: readonly Cell[]): boolean => {
+    const current = readRows();
+    return (
+      current.length === rows.length &&
+      current.every(
+        (row, index) =>
+          row === rows[index] && (page.readSource(row.cell.name) ?? row.cell.source) === cells[index]?.source
+      )
+    );
+  };
   const drop = (row: CellRow): void => {
     page.dispatch(cellRemoved({id: row.id, name: row.cell.name}));
     page.writeSource(row.cell.name, undefined);
@@ -94,8 +110,9 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
   };
 
   return {
-    add: (afterId, language, suppliedSource): string | undefined => {
+    add: async (afterId, language, suppliedSource): Promise<string | undefined> => {
       const rows = readRows();
+      const cells = readCells(rows);
       const shape = selectShape(page.readState(), page.notebookId);
       const names = rows.map(row => row.cell.name);
       const name = computeNextCellName(names, shape?.highestIssued ?? '0');
@@ -107,17 +124,20 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
       }
       const source =
         suppliedSource ??
-        computeCellStarter(
+        (await computeCellStarter(
           language,
           (afterId === undefined ? [] : rows.slice(0, rows.findIndex(row => row.id === afterId) + 1)).map(
-            row => ({
+            (row, index) => ({
               name: row.cell.name,
               language: row.cell.language,
-              source: page.readSource(row.cell.name) ?? row.cell.source,
+              source: cells[index]?.source ?? row.cell.source,
               isInError: page.checkIsInError(row.cell.name)
             })
           )
-        );
+        ));
+      if (!checkSameCells(rows, cells)) {
+        return 'The notebook changed. Try adding the cell again.';
+      }
       page.writeSource(name, source);
       page.dispatch(cellAdded({afterId, cell: computeNewCell(language, name, source)}));
       rememberCellLanguage(language);
@@ -151,18 +171,30 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
     },
     validateName: (row: CellRow, typed: string): string | undefined =>
       validateCellName(normalizeCellNameInput(typed), readNames(), row.cell.name),
-    rename: (row: CellRow, typed: string): string | undefined => {
+    rename: async (row: CellRow, typed: string, signal: AbortSignal): Promise<string | undefined> => {
       const from = row.cell.name;
       const to = normalizeCellNameInput(typed);
       const refusal = validateCellName(to, readNames(), from);
       if (refusal !== undefined || to === from) {
         return refusal;
       }
-      const editsByCell = readRows().flatMap(other => {
-        const cell = {...other.cell, source: page.readSource(other.cell.name) ?? other.cell.source};
-        const edits = other.id === row.id ? [] : computeCellRenameEdits(cell, from, to);
-        return edits.length === 0 ? [] : [{cellName: other.cell.name, edits}];
-      });
+      const rows = readRows();
+      const cells = readCells(rows);
+      const editsByCell = (
+        await Promise.all(
+          rows.map(async (other, index) => {
+            const cell = cells[index]!;
+            const edits = other.id === row.id ? [] : await computeCellRenameEdits(cell, from, to);
+            return edits.length === 0 ? [] : [{cellName: other.cell.name, edits}];
+          })
+        )
+      ).flat();
+      if (signal.aborted) {
+        return undefined;
+      }
+      if (!checkSameCells(rows, cells)) {
+        return 'The notebook changed. Try renaming the cell again.';
+      }
       const history = createEditHistoryGroup();
       history.join({
         kind: 'external',

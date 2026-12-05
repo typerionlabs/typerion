@@ -95,11 +95,11 @@ export function runReaderProgram(
  * Prose follows reached inputs without admitting unrelated offscreen code.
  * @sideEffect Retains the input closure reached by this admission.
  */
-export function createReaderCellAdmission(
+export async function createReaderCellAdmission(
   cells: readonly RunCell[],
   proseNames: readonly string[]
-): (cellName: string) => readonly string[] {
-  const {inputsByCell} = computeInputGraph(cells);
+): Promise<(cellName: string) => readonly string[]> {
+  const {inputsByCell} = await computeInputGraph(cells);
   const reached = new Set<string>();
   const pendingProse = new Set(proseNames.filter(name => (inputsByCell.get(name)?.size ?? 0) > 1));
   return cellName => {

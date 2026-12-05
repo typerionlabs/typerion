@@ -28,7 +28,7 @@ export const period = 365.25;
 A year lasts \${cell.orbit.period} days.
 `).notebook;
 
-const PROGRAM = computeNotebookProgram(NOTEBOOK?.cells ?? [], []);
+const PROGRAM = await computeNotebookProgram(NOTEBOOK?.cells ?? [], []);
 
 /*
  * Tests.

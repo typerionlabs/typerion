@@ -155,7 +155,7 @@ class OrderingDriver {
 
   async plan(targets: RunTargets = 'every cell') {
     const result = await buildNotebook(tools, this.notebook, async () => ({kind: 'missing'}));
-    return planRun({kind: 'checked', result}, this.notebook, 'left out', targets);
+    return await planRun({kind: 'checked', result}, this.notebook, 'left out', targets);
   }
 
   async readiness() {
@@ -218,7 +218,7 @@ class OrderingDriver {
       {
         cells: plan.executed,
         signatureByCell: plan.signatureByCell,
-        resultInputs: prepareResultInputs(plan.cells, this.notebook.cells)
+        resultInputs: await prepareResultInputs(plan.cells, this.notebook.cells)
       }
     );
     assert.notEqual(id, undefined);

@@ -23,26 +23,29 @@ const LUA_BUILTINS: Readonly<Record<string, true>> = {
   utf8: true
 };
 
-export function readLuaPackageImports(notebook: Notebook) {
-  return notebook.cells.flatMap(cell => {
-    if (cell.language !== 'lua') {
-      return [];
-    }
-    return listLuaImports(cell.source)
-      .filter(
-        ({module}) =>
-          !Object.hasOwn(LUA_BUILTINS, module) &&
-          !module.startsWith('cell.') &&
-          !module.startsWith('typerion.')
-      )
-      .map(entry => ({...entry, cell: cell.name, source: cell.source}));
-  });
+export async function readLuaPackageImports(notebook: Notebook) {
+  return (
+    await Promise.all(
+      notebook.cells
+        .filter(cell => cell.language === 'lua')
+        .map(async cell => {
+          return (await listLuaImports(cell.source))
+            .filter(
+              ({module}) =>
+                !Object.hasOwn(LUA_BUILTINS, module) &&
+                !module.startsWith('cell.') &&
+                !module.startsWith('typerion.')
+            )
+            .map(entry => ({...entry, cell: cell.name, source: cell.source}));
+        })
+    )
+  ).flat();
 }
 
-export function readLuaAdmissionProblems(
+export async function readLuaAdmissionProblems(
   notebook: Notebook,
   check: LuaPackageCheck
-): readonly SourceProblem[] {
+): Promise<readonly SourceProblem[]> {
   if (check.failures.length > 0) {
     return [];
   }
@@ -52,7 +55,7 @@ export function readLuaAdmissionProblems(
       providers.set(module, [...(providers.get(module) ?? []), pin.name]);
     }
   }
-  return readLuaPackageImports(notebook).flatMap(({module, cell, from, to}) => {
+  return (await readLuaPackageImports(notebook)).flatMap(({module, cell, from, to}) => {
     const names = providers.get(module) ?? [];
     if (names.length === 1) {
       return [];

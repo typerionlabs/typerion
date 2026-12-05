@@ -50,9 +50,9 @@ export function CellList({
   >(undefined);
   const addRowId = useId();
 
-  const add = (afterId: string | undefined, language: CellLanguage): void => {
+  const add = async (afterId: string | undefined, language: CellLanguage): Promise<void> => {
     setChoosingAfter(undefined);
-    const refusal = authoring().add(afterId, language);
+    const refusal = await authoring().add(afterId, language);
     setAddRefusal(refusal === undefined ? undefined : {afterId, reason: refusal});
   };
 
@@ -60,8 +60,8 @@ export function CellList({
     isRenaming: renamingId === row.id,
     onRenamingChange: renaming => setRenamingId(renaming === 'open' ? row.id : undefined),
     validateName: typed => authoring().validateName(row, typed),
-    onRename: typed => {
-      const refusal = authoring().rename(row, typed);
+    onRename: async (typed, signal) => {
+      const refusal = await authoring().rename(row, typed, signal);
       if (refusal === undefined) {
         setAddRefusal(undefined);
       }

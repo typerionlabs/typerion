@@ -6,6 +6,7 @@ import {expect, test} from 'vitest';
 
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
+import type {RunPlan} from '#/runPlan.ts';
 
 /*
  * Types.
@@ -184,8 +185,8 @@ const INVALID_CRAN_CASES: readonly CranCase[] = [
  * Tests.
  */
 
-test('a Run sends Python cells from their source, in the notebook’s order among the TypeScript ones', () => {
-  const plan = planRun(
+test('a Run sends Python cells from their source, in the notebook’s order among the TypeScript ones', async () => {
+  const plan = await planRun(
     {
       kind: 'checked',
       result: {
@@ -218,11 +219,11 @@ test('a Run sends Python cells from their source, in the notebook’s order amon
   });
 });
 
-test('a Run sends Lua cells from their source', () => {
+test('a Run sends Lua cells from their source', async () => {
   const notebook = readNotebookFile(
     '---\ntyperion: 1\ntitle: Lua\nsummary: Lua\n---\n\n```lua {#answer}\nreturn {answer = 42}\n```\n'
   ).notebook!;
-  const plan = planRun(
+  const plan = await planRun(
     {
       kind: 'checked',
       result: {
@@ -247,8 +248,8 @@ test('a Run sends Lua cells from their source', () => {
   });
 });
 
-test('a Run retains R source and pins, compiled SQL mode and views, and notebook order', () => {
-  const plan = planRun(
+test('a Run retains R source and pins, compiled SQL mode and views, and notebook order', async () => {
+  const plan = await planRun(
     {
       kind: 'checked',
       result: {
@@ -299,8 +300,8 @@ test('a Run retains R source and pins, compiled SQL mode and views, and notebook
 });
 
 for (const {name, pins} of INVALID_CRAN_CASES) {
-  test(`a Run refuses ${name} before sending any R cell`, () => {
-    const plan = planRun(
+  test(`a Run refuses ${name} before sending any R cell`, async () => {
+    const plan = await planRun(
       {
         kind: 'checked',
         result: {
@@ -327,8 +328,8 @@ for (const {name, pins} of INVALID_CRAN_CASES) {
   });
 }
 
-test('a Run leaves unused CRAN metadata alone when there is no R source', () => {
-  const plan = planRun(
+test('a Run leaves unused CRAN metadata alone when there is no R source', async () => {
+  const plan = await planRun(
     {
       kind: 'checked',
       result: {
@@ -353,8 +354,8 @@ test('a Run leaves unused CRAN metadata alone when there is no R source', () => 
   expect(plan.kind).toBe('run');
 });
 
-test('a Run refuses an unbuilt notebook or a crashed check', () => {
-  const blocked = planRun(
+test('a Run refuses an unbuilt notebook or a crashed check', async () => {
+  const blocked = await planRun(
     {
       kind: 'checked',
       result: {problems: [], built: undefined, lockAdditions: {}, packageFailures: []}
@@ -363,7 +364,7 @@ test('a Run refuses an unbuilt notebook or a crashed check', () => {
     'captured',
     'every cell'
   );
-  const crashed = planRun(
+  const crashed = await planRun(
     {kind: 'crashed', message: 'The checker stopped.'},
     NOTEBOOK,
     'captured',
@@ -374,14 +375,14 @@ test('a Run refuses an unbuilt notebook or a crashed check', () => {
   expect(crashed).toMatchObject({kind: 'blocked'});
 });
 
-test("a Run refuses a check the checker never answered in the checker's own words, and an error it answered as one that couldn't be checked", () => {
-  const unanswered = planRun(
+test("a Run refuses a check the checker never answered in the checker's own words, and an error it answered as one that couldn't be checked", async () => {
+  const unanswered = await planRun(
     {kind: 'unanswered', message: 'The checker stopped unexpectedly.'},
     NOTEBOOK,
     'captured',
     'every cell'
   );
-  const crashed = planRun(
+  const crashed = await planRun(
     {kind: 'crashed', message: 'tsrs.wasm answered 503.'},
     NOTEBOOK,
     'captured',
@@ -395,7 +396,7 @@ test("a Run refuses a check the checker never answered in the checker's own word
   });
 });
 
-test('an unbuilt notebook says type errors only when a type checker found every error that stopped it', () => {
+test('an unbuilt notebook says type errors only when a type checker found every error that stopped it', async () => {
   const typeError = {
     kind: 'cell',
     cell: 'a',
@@ -406,18 +407,18 @@ test('an unbuilt notebook says type errors only when a type checker found every 
   } as const;
   const importError = {...typeError, code: 'import-from-below'};
 
-  expect(planBlocked([typeError])).toEqual({
+  expect(await planBlocked([typeError])).toEqual({
     kind: 'blocked',
     reason: 'The notebook has type errors. Fix them to run it.'
   });
-  expect(planBlocked([typeError, importError])).toEqual({
+  expect(await planBlocked([typeError, importError])).toEqual({
     kind: 'blocked',
     reason: 'The notebook has errors. Fix them to run it.'
   });
 });
 
-test('a Run of every cell with no errors runs every built cell and holds none', () => {
-  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell');
+test('a Run of every cell with no errors runs every built cell and holds none', async () => {
+  const plan = await planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell');
 
   expect(plan).toMatchObject({
     kind: 'run',
@@ -427,11 +428,11 @@ test('a Run of every cell with no errors runs every built cell and holds none', 
   });
 });
 
-test('static prose has no executable owner and does not hold back code beside it', () => {
+test('static prose has no executable owner and does not hold back code beside it', async () => {
   const notebook = readNotebookFile(
     '---\ntyperion: 1\n---\n\n<!-- cell intro -->\nPlain prose.\n\n```ts {#a}\nexport const a = 1;\n```\n'
   ).notebook!;
-  const plan = planRun(
+  const plan = await planRun(
     checkWith(new Map([['a', 'export const a = 1;']]), []),
     notebook,
     'captured',
@@ -446,16 +447,16 @@ test('static prose has no executable owner and does not hold back code beside it
   });
 });
 
-test('a Run in a cell after an edit above it plans exactly the edited cell, the target and what reads them', () => {
+test('a Run in a cell after an edit above it plans exactly the edited cell, the target and what reads them', async () => {
   const lastRunSignatureByCell = readSignatures(
-    planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
+    await planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
   );
   const editedAbove = new Map(CHAIN_JAVASCRIPT).set(
     'upper',
     "import {top} from 'cell:top';\nexport const upper = top + 2;"
   );
 
-  const plan = planRun(checkWith(editedAbove, []), CHAIN, 'captured', {
+  const plan = await planRun(checkWith(editedAbove, []), CHAIN, 'captured', {
     cells: ['edited'],
     lastRunSignatureByCell
   });
@@ -463,16 +464,16 @@ test('a Run in a cell after an edit above it plans exactly the edited cell, the 
   expect(plan).toMatchObject({kind: 'run', executed: ['upper', 'edited', 'down']});
 });
 
-test('a package resolved to another version makes the cell importing it, above a Run, run again', () => {
+test('a package resolved to another version makes the cell importing it, above a Run, run again', async () => {
   const withPackage = new Map(CHAIN_JAVASCRIPT).set(
     'top',
     "import {max} from 'd3';\nexport const top = max([1]);"
   );
   const lastRunSignatureByCell = readSignatures(
-    planRun(checkWith(withPackage, [], D3_7_9_0), CHAIN, 'captured', 'every cell')
+    await planRun(checkWith(withPackage, [], D3_7_9_0), CHAIN, 'captured', 'every cell')
   );
 
-  const plan = planRun(checkWith(withPackage, [], D3_7_9_1), CHAIN, 'captured', {
+  const plan = await planRun(checkWith(withPackage, [], D3_7_9_1), CHAIN, 'captured', {
     cells: ['edited'],
     lastRunSignatureByCell
   });
@@ -480,8 +481,8 @@ test('a package resolved to another version makes the cell importing it, above a
   expect(plan).toMatchObject({kind: 'run', executed: ['top', 'upper', 'edited', 'down']});
 });
 
-test('new wheel bytes and interpreter package pins invalidate an unchanged Python input, not an unrelated target', () => {
-  const initial = planRun(
+test('new wheel bytes and interpreter package pins invalidate an unchanged Python input, not an unrelated target', async () => {
+  const initial = await planRun(
     checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, PYTHON_ENVIRONMENT),
     NATIVE_SIGNATURE_NOTEBOOK,
     'captured',
@@ -493,14 +494,14 @@ test('new wheel bytes and interpreter package pins invalidate an unchanged Pytho
     wheels: PYTHON_ENVIRONMENT.wheels.map(wheel => ({...wheel, sha256: REPINNED_SHA256}))
   };
   const wheelCheck = checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, newWheel);
-  const wheelPlan = planRun(wheelCheck, NATIVE_SIGNATURE_NOTEBOOK, 'captured', {
+  const wheelPlan = await planRun(wheelCheck, NATIVE_SIGNATURE_NOTEBOOK, 'captured', {
     cells: ['python-reader'],
     lastRunSignatureByCell
   });
 
   expect(wheelPlan).toMatchObject({kind: 'run', executed: ['python', 'python-reader']});
   expect(
-    planRun(wheelCheck, NATIVE_SIGNATURE_NOTEBOOK, 'captured', {
+    await planRun(wheelCheck, NATIVE_SIGNATURE_NOTEBOOK, 'captured', {
       cells: ['apart'],
       lastRunSignatureByCell
     })
@@ -510,7 +511,7 @@ test('new wheel bytes and interpreter package pins invalidate an unchanged Pytho
     ...newWheel,
     pyodide: newWheel.pyodide.map(pin => ({...pin, sha256: REPINNED_SHA256}))
   };
-  const interpreterPlan = planRun(
+  const interpreterPlan = await planRun(
     checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, newInterpreterPin),
     NATIVE_SIGNATURE_NOTEBOOK,
     'captured',
@@ -520,7 +521,7 @@ test('new wheel bytes and interpreter package pins invalidate an unchanged Pytho
   expect(interpreterPlan).toMatchObject({kind: 'run', executed: ['python', 'python-reader']});
 });
 
-test('a changed CRAN archive pin invalidates an unchanged R input before its reader runs', () => {
+test('a changed CRAN archive pin invalidates an unchanged R input before its reader runs', async () => {
   const notebook = {
     ...NATIVE_SIGNATURE_NOTEBOOK,
     lock: {
@@ -530,7 +531,7 @@ test('a changed CRAN archive pin invalidates an unchanged R input before its rea
     }
   };
   const check = checkWith(NATIVE_SIGNATURE_JAVASCRIPT, [], undefined, PYTHON_ENVIRONMENT);
-  const initial = planRun(check, notebook, 'captured', 'every cell');
+  const initial = await planRun(check, notebook, 'captured', 'every cell');
   const repinned = {
     ...notebook,
     lock: {
@@ -538,7 +539,7 @@ test('a changed CRAN archive pin invalidates an unchanged R input before its rea
       packages: {cran: {glue: {version: '1.8.0', sha256: REPINNED_SHA256}}}
     }
   };
-  const plan = planRun(check, repinned, 'captured', {
+  const plan = await planRun(check, repinned, 'captured', {
     cells: ['r-reader'],
     lastRunSignatureByCell: readSignatures(initial)
   });
@@ -546,12 +547,12 @@ test('a changed CRAN archive pin invalidates an unchanged R input before its rea
   expect(plan).toMatchObject({kind: 'run', executed: ['r', 'r-reader']});
 });
 
-test('a Run of a cell nothing else reads, with every cell as it last ran, plans that cell alone', () => {
+test('a Run of a cell nothing else reads, with every cell as it last ran, plans that cell alone', async () => {
   const lastRunSignatureByCell = readSignatures(
-    planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
+    await planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
   );
 
-  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', {
+  const plan = await planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', {
     cells: ['apart'],
     lastRunSignatureByCell
   });
@@ -559,12 +560,12 @@ test('a Run of a cell nothing else reads, with every cell as it last ran, plans 
   expect(plan).toMatchObject({kind: 'run', executed: ['apart']});
 });
 
-test('an unfinished cell and its transitive readers sit out while independent cells run', () => {
-  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell');
+test('an unfinished cell and its transitive readers sit out while independent cells run', async () => {
+  const plan = await planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell');
   if (plan.kind !== 'run') {
     throw new Error('The complete fixture must build.');
   }
-  const held = holdFrozenRuns(plan, new Set(['upper', 'removed']));
+  const held = await holdFrozenRuns(plan, new Set(['upper', 'removed']));
   expect(held.executed).toEqual(['top', 'apart', 'stars', 'reads-stars']);
   expect(held.satOut).toEqual(['upper', 'edited', 'down']);
   expect(held.waitingOnByCell).toEqual(
@@ -575,8 +576,8 @@ test('an unfinished cell and its transitive readers sit out while independent ce
   );
 });
 
-test('frozen holds preserve error holds and permit a complete zero-body admission', () => {
-  const plan = planRun(
+test('frozen holds preserve error holds and permit a complete zero-body admission', async () => {
+  const plan = await planRun(
     checkWith(CHAIN_JAVASCRIPT, [describeError('stars', 'data-misfit')]),
     CHAIN,
     'captured',
@@ -585,16 +586,16 @@ test('frozen holds preserve error holds and permit a complete zero-body admissio
   if (plan.kind !== 'run') {
     throw new Error('Independent cells must remain runnable.');
   }
-  const held = holdFrozenRuns(plan, new Set(['top', 'apart']));
+  const held = await holdFrozenRuns(plan, new Set(['top', 'apart']));
   expect(held.executed).toEqual([]);
   expect(held.satOut).toEqual(CHAIN.cells.map(cell => cell.name));
   expect(held.waitingOnByCell.get('reads-stars')).toBe('stars');
 });
 
-test('a cell with a type error and a data cell with misfit values sit out with their readers, which wait on them', () => {
+test('a cell with a type error and a data cell with misfit values sit out with their readers, which wait on them', async () => {
   const problems = [describeError('upper', 'ts2322'), describeError('stars', 'data-misfit')];
 
-  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, problems), CHAIN, 'captured', 'every cell');
+  const plan = await planRun(checkWith(CHAIN_JAVASCRIPT, problems), CHAIN, 'captured', 'every cell');
 
   expect(plan).toMatchObject({
     kind: 'run',
@@ -608,11 +609,11 @@ test('a cell with a type error and a data cell with misfit values sit out with t
   });
 });
 
-test('an unreadable cell keeps its manifest ownership while its readers sit out and independent cells run', () => {
+test('an unreadable cell keeps its manifest ownership while its readers sit out and independent cells run', async () => {
   const javascript = new Map(CHAIN_JAVASCRIPT);
   javascript.delete('upper');
 
-  const plan = planRun(
+  const plan = await planRun(
     checkWith(javascript, [describeError('upper', 'ts1109')]),
     CHAIN,
     'captured',
@@ -634,15 +635,20 @@ test('an unreadable cell keeps its manifest ownership while its readers sit out 
   expect(plan.cells.map(cell => cell.name)).toEqual(CHAIN.cells.map(cell => cell.name));
 });
 
-test('a Run in a cell reading an erring cell holds it back, though the erring cell is as it last ran', () => {
+test('a Run in a cell reading an erring cell holds it back, though the erring cell is as it last ran', async () => {
   const lastRunSignatureByCell = readSignatures(
-    planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
+    await planRun(checkWith(CHAIN_JAVASCRIPT, []), CHAIN, 'captured', 'every cell')
   );
 
-  const plan = planRun(checkWith(CHAIN_JAVASCRIPT, [describeError('upper', 'ts2322')]), CHAIN, 'captured', {
-    cells: ['edited'],
-    lastRunSignatureByCell
-  });
+  const plan = await planRun(
+    checkWith(CHAIN_JAVASCRIPT, [describeError('upper', 'ts2322')]),
+    CHAIN,
+    'captured',
+    {
+      cells: ['edited'],
+      lastRunSignatureByCell
+    }
+  );
 
   expect(plan).toMatchObject({
     kind: 'blocked',
@@ -659,10 +665,15 @@ test('a Run in a cell reading an erring cell holds it back, though the erring ce
   });
 });
 
-test('a cell reading two erring cells waits on the one nearer above it, and so does a cell reading it', () => {
+test('a cell reading two erring cells waits on the one nearer above it, and so does a cell reading it', async () => {
   const problems = [describeError('a', 'ts2322'), describeError('b', 'ts2322')];
 
-  const plan = planRun(checkWith(TWO_ERRORS_JAVASCRIPT, problems), TWO_ERRORS, 'captured', 'every cell');
+  const plan = await planRun(
+    checkWith(TWO_ERRORS_JAVASCRIPT, problems),
+    TWO_ERRORS,
+    'captured',
+    'every cell'
+  );
 
   expect(plan).toMatchObject({
     kind: 'run',
@@ -674,8 +685,8 @@ test('a cell reading two erring cells waits on the one nearer above it, and so d
   });
 });
 
-test('a held run names every cell at fault, and says errors once one is not a type error', () => {
-  const plan = planRun(
+test('a held run names every cell at fault, and says errors once one is not a type error', async () => {
+  const plan = await planRun(
     checkWith(TWO_ERRORS_JAVASCRIPT, [describeError('a', 'ts2322'), describeError('b', 'syntax')]),
     TWO_ERRORS,
     'captured',
@@ -689,7 +700,7 @@ test('a held run names every cell at fault, and says errors once one is not a ty
   });
 });
 
-test('an all-held data draft stays blocked while carrying a complete zero-body admission', () => {
+test('an all-held data draft stays blocked while carrying a complete zero-body admission', async () => {
   const notebook = readNotebookFile(
     "---\ntyperion: 1\ntitle: ''\nsummary: ''\n---\n\n" +
       '```csv {#data types="amount:number"}\nname,amount\nfirst,heavy\n```\n\n' +
@@ -699,7 +710,7 @@ test('an all-held data draft stays blocked while carrying a complete zero-body a
     ['data', "export const rows = [{name: 'first', amount: 'heavy'}];"],
     ['reader', "import {rows} from 'cell:data'; export const count = rows.length;"]
   ]);
-  const plan = planRun(
+  const plan = await planRun(
     checkWith(javascript, [describeError('data', 'data-misfit')]),
     notebook,
     'captured',
@@ -722,7 +733,7 @@ test('an all-held data draft stays blocked while carrying a complete zero-body a
   }
 });
 
-test('an import from below refuses admission even when an independent body could run', () => {
+test('an import from below refuses admission even when an independent body could run', async () => {
   const notebook = readNotebookFile(
     "---\ntyperion: 1\ntitle: ''\nsummary: ''\n---\n\n" +
       "```ts {#reader}\nimport {value} from 'cell:below';\nexport {value};\n```\n\n" +
@@ -732,7 +743,7 @@ test('an import from below refuses admission even when an independent body could
     ['reader', "import {value} from 'cell:below'; export {value};"],
     ['below', 'export const value = 1;']
   ]);
-  const plan = planRun(
+  const plan = await planRun(
     checkWith(javascript, [describeError('reader', 'import-from-below')]),
     notebook,
     'captured',
@@ -750,7 +761,7 @@ test('an import from below refuses admission even when an independent body could
   }
 });
 
-test('the cells edited after a run started waiting stay marked, and the rest clear', () => {
+test('the cells edited after a run started waiting stay marked, and the rest clear', async () => {
   const lastEditByCell = new Map([
     ['before', 2],
     ['during', 5]
@@ -791,14 +802,14 @@ function describeError(cell: string, code: string): CompileProblem {
   return {kind: 'cell', cell, range: undefined, severity: 'error', code, message: ''};
 }
 
-function readSignatures(plan: ReturnType<typeof planRun>): ReadonlyMap<string, string> {
+function readSignatures(plan: RunPlan): ReadonlyMap<string, string> {
   if (plan.kind !== 'run') {
     throw new Error(`Expected a run, not: ${plan.reason}`);
   }
   return plan.signatureByCell;
 }
 
-function planBlocked(problems: readonly CompileProblem[]): ReturnType<typeof planRun> {
+function planBlocked(problems: readonly CompileProblem[]): Promise<RunPlan> {
   return planRun(
     {kind: 'checked', result: {problems, built: undefined, lockAdditions: {}, packageFailures: []}},
     NOTEBOOK,

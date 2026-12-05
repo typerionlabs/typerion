@@ -24,12 +24,13 @@ type CompiledOwner = CompiledDependencies['notebooks'][number];
  * aliases are left out, since the runtime reaches each module by its canonical name.
  * @throws When the compiler's own output is malformed: an unreadable module or a cell it invented.
  */
-export function computeRuntimeDependencies(
+export async function computeRuntimeDependencies(
   graph: NonNullable<BuiltNotebook['dependencies']>,
   cells: readonly RunCell[]
-):
+): Promise<
   | {readonly kind: 'captured'; readonly dependencies: RunDependencies}
-  | {readonly kind: 'refused'; readonly reason: string} {
+  | {readonly kind: 'refused'; readonly reason: string}
+> {
   const notebooks: RunDependencies['notebooks'][number][] = [];
   for (const owner of graph.notebooks) {
     // The run's own guard. The check refuses a draft's bad import lock first, but a stored build reaches
@@ -46,7 +47,9 @@ export function computeRuntimeDependencies(
       specifier: owner.specifier,
       sha256: owner.snapshot.sha256,
       entryModule: owner.entryModule,
-      cells: [...owner.moduleByCell].map(([cellName, module]) => readOwnedCell(owner, cellName, module)),
+      cells: await Promise.all(
+        [...owner.moduleByCell].map(([cellName, module]) => readOwnedCell(owner, cellName, module))
+      ),
       imports: Object.fromEntries(owner.imports),
       moduleUrlByPackage: Object.fromEntries(owner.moduleUrlByPackage),
       moduleByBuiltIn: readBuiltIns(owner.moduleByBuiltIn),
@@ -59,7 +62,9 @@ export function computeRuntimeDependencies(
     kind: 'captured',
     dependencies: {
       imports: Object.fromEntries(graph.imports),
-      importsByCell: Object.fromEntries(cells.map(cell => [cell.name, listRunCellImports(cell)])),
+      importsByCell: Object.fromEntries(
+        await Promise.all(cells.map(async cell => [cell.name, await listRunCellImports(cell)] as const))
+      ),
       modules: listCapturedModules(graph),
       notebooks
     }
@@ -79,11 +84,11 @@ function listCapturedModules(graph: CompiledDependencies): RunDependencies['modu
   });
 }
 
-function readOwnedCell(
+async function readOwnedCell(
   owner: CompiledOwner,
   cellName: string,
   module: string
-): RunDependencies['notebooks'][number]['cells'][number] {
+): Promise<RunDependencies['notebooks'][number]['cells'][number]> {
   const cell = owner.notebook.cells.find(candidate => candidate.name === cellName);
   if (cell === undefined) {
     throw new Error(`The compiler captured ${owner.specifier}'s cell ${cellName}, which its notebook lacks.`);
@@ -93,7 +98,7 @@ function readOwnedCell(
     case 'lua':
     case 'r': {
       const language = LANGUAGES[cell.language].runtimeName;
-      const imports = listNativeImports(cell.source, language);
+      const imports = await listNativeImports(cell.source, language);
       return {module, cell: {name: cellName}, language, source: cell.source, imports};
     }
     case 'sql':

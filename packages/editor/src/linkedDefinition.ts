@@ -51,32 +51,32 @@ const PYTHON_ALIAS = /^\s+as\s+([A-Za-z_]\w*)/;
  * share of it, followed through each `cell:` import to the cell that writes it. `undefined` when the
  * notebook shares no such name.
  */
-export function findDefinitionPlace(
+export async function findDefinitionPlace(
   cells: readonly DefinitionCell[],
   name: string
-): DefinitionPlace | undefined {
+): Promise<DefinitionPlace | undefined> {
   const exportsCell = findExportsCell(cells);
   return exportsCell === undefined ? undefined : followShare(cells, exportsCell, name, new Set());
 }
 
-function followShare(
+async function followShare(
   cells: readonly DefinitionCell[],
   cell: DefinitionCell,
   name: string,
   followed: Set<string>
-): DefinitionPlace | undefined {
+): Promise<DefinitionPlace | undefined> {
   // An import cycle, which the checker refuses, would otherwise never end.
   const key = `${cell.name}\n${name}`;
   if (followed.has(key)) {
     return undefined;
   }
   followed.add(key);
-  for (const share of listShares(cell, name)) {
+  for (const share of await listShares(cell, name)) {
     if (share.kind === 'written') {
       return computePlace(cell, share);
     }
     const owner = findImportedCell(cells, share.specifier);
-    const place = owner === undefined ? undefined : followShare(cells, owner, share.name, followed);
+    const place = owner === undefined ? undefined : await followShare(cells, owner, share.name, followed);
     if (place !== undefined) {
       return place;
     }
@@ -84,14 +84,14 @@ function followShare(
   return undefined;
 }
 
-function listShares(cell: DefinitionCell, name: string): readonly Share[] {
+async function listShares(cell: DefinitionCell, name: string): Promise<readonly Share[]> {
   switch (cell.language) {
     case 'ts':
       return listTypeScriptShares(cell.source, name);
     case 'py':
       return listPythonShares(cell.source, name);
     case 'lua':
-      return listWrittenShare(listLuaExportPositions(cell.source).find(entry => entry.name === name));
+      return listWrittenShare((await listLuaExportPositions(cell.source)).find(entry => entry.name === name));
     case 'r':
       return listWrittenShare(listRExportPositions(cell.source).get(name));
     case 'data':

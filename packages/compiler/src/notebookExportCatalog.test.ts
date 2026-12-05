@@ -33,13 +33,18 @@ function tsCells(...names: string[]): readonly Cell[] {
 }
 
 describe('computeNotebookExportCatalog', () => {
-  it('follows sibling stars and retains an anonymous default only at its declaring cell', () => {
+  it('follows sibling stars and retains an anonymous default only at its declaring cell', async () => {
     const modules = new Map([
       ['base', parse('export default function() {}\nexport const value = 1;')],
       ['middle', parse("export * from 'cell:base';")],
       ['top', parse("export * from 'cell:middle'; export const own = 1;")]
     ]);
-    const result = computeNotebookExportCatalog(tsCells('base', 'middle', 'top'), modules, EMPTY_MODULES, []);
+    const result = await computeNotebookExportCatalog(
+      tsCells('base', 'middle', 'top'),
+      modules,
+      EMPTY_MODULES,
+      []
+    );
     expect(result.cells.get('base')).toEqual({names: ['default', 'value'], completeness: 'complete'});
     expect(result.cells.get('top')).toEqual({names: ['own', 'value'], completeness: 'complete'});
   });
@@ -75,7 +80,7 @@ describe('computeNotebookExportCatalog', () => {
       [entry, parse(`export * from '${base}';`)],
       [publicEntry, parse(`export * from '${entry}';`)]
     ]);
-    const result = computeNotebookExportCatalog([], EMPTY_MODULES, modules, [owner]);
+    const result = await computeNotebookExportCatalog([], EMPTY_MODULES, modules, [owner]);
     expect(result.modules.get(publicEntry)).toEqual({names: ['imported'], completeness: 'complete'});
   });
 
@@ -95,7 +100,7 @@ describe('computeNotebookExportCatalog', () => {
       },
       modules: [{cell: 'native', specifier, source: '', originalSource: '', sourceEdits: []}]
     };
-    const result = computeNotebookExportCatalog(
+    const result = await computeNotebookExportCatalog(
       [],
       EMPTY_MODULES,
       new Map([[specifier, parse('export {};')]]),
@@ -104,16 +109,16 @@ describe('computeNotebookExportCatalog', () => {
     expect(result.modules.get(specifier)).toEqual({names: ['value'], completeness: 'complete'});
   });
 
-  it('keeps direct names but treats external stars and possible collisions as partial', () => {
+  it('keeps direct names but treats external stars and possible collisions as partial', async () => {
     const modules = new Map([
       ['known', parse('export const known = 1;')],
       ['top', parse("export const direct = 1; export * from 'cell:known'; export * from 'external';")]
     ]);
-    const result = computeNotebookExportCatalog(tsCells('known', 'top'), modules, EMPTY_MODULES, []);
+    const result = await computeNotebookExportCatalog(tsCells('known', 'top'), modules, EMPTY_MODULES, []);
     expect(result.cells.get('top')).toEqual({names: ['direct'], completeness: 'partial'});
   });
 
-  it('deduplicates identical targets, omits ambiguous names, and honors direct exports', () => {
+  it('deduplicates identical targets, omits ambiguous names, and honors direct exports', async () => {
     const modules = new Map([
       ['one', parse('export const shared = 1, first = 2;')],
       ['two', parse('export const shared = 3, second = 4;')],
@@ -121,7 +126,7 @@ describe('computeNotebookExportCatalog', () => {
       ['ambiguous', parse("export * from 'cell:one'; export * from 'cell:two';")],
       ['resolved', parse("export const shared = 0; export * from 'cell:one'; export * from 'cell:two';")]
     ]);
-    const result = computeNotebookExportCatalog(
+    const result = await computeNotebookExportCatalog(
       tsCells('one', 'two', 'repeat', 'ambiguous', 'resolved'),
       modules,
       EMPTY_MODULES,
@@ -135,12 +140,12 @@ describe('computeNotebookExportCatalog', () => {
     });
   });
 
-  it('terminates cycles without claiming a complete catalog', () => {
+  it('terminates cycles without claiming a complete catalog', async () => {
     const modules = new Map([
       ['a', parse("export const a = 1; export * from 'cell:b';")],
       ['b', parse("export const b = 2; export * from 'cell:a';")]
     ]);
-    const result = computeNotebookExportCatalog(tsCells('a', 'b'), modules, EMPTY_MODULES, []);
+    const result = await computeNotebookExportCatalog(tsCells('a', 'b'), modules, EMPTY_MODULES, []);
     expect(result.cells.get('a')).toEqual({names: ['a', 'b'], completeness: 'partial'});
     expect(result.cells.get('b')).toEqual({names: ['b'], completeness: 'partial'});
   });
@@ -161,7 +166,7 @@ describe('computeNotebookExportCatalog', () => {
       ['data', dataModule],
       ['query', sqlModule]
     ]);
-    const result = computeNotebookExportCatalog(book.cells, modules, EMPTY_MODULES, []);
+    const result = await computeNotebookExportCatalog(book.cells, modules, EMPTY_MODULES, []);
     expect(result.cells.get('python')).toEqual({names: ['visible'], completeness: 'complete'});
     expect(result.cells.get('rvalues')).toEqual({names: ['result'], completeness: 'complete'});
     expect(result.cells.get('data')).toEqual({names: ['rows', 'byKey', 'byId'], completeness: 'complete'});

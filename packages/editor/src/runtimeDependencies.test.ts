@@ -77,8 +77,8 @@ const GRAPH: CompiledDependencies = {
  * Tests.
  */
 
-test("the graph the runtime takes passes the runtime's own schema, with text and SQL cells among an import's", () => {
-  const captured = computeRuntimeDependencies(GRAPH, [
+test("the graph the runtime takes passes the runtime's own schema, with text and SQL cells among an import's", async () => {
+  const captured = await computeRuntimeDependencies(GRAPH, [
     {name: 'root', javascript: `import {peak} from '${STARS}';\nexport const twice = peak * 2;`},
     {name: 'model', language: 'python', source: 'x = 1', packages: undefined}
   ]);
@@ -99,7 +99,7 @@ test("the graph the runtime takes passes the runtime's own schema, with text and
   expect(dependencies.notebooks[0]?.cells.find(cell => cell.module === BRIGHTEST)?.language).toBe('sql');
 });
 
-test('a run that imports a notebook takes its Python and R cells, with the cells and notebooks each one reads', () => {
+test('a run that imports a notebook takes its Python and R cells, with the cells and notebooks each one reads', async () => {
   const cells = [
     {name: 'root', javascript: `import {peak} from '${STARS}';\nexport const twice = peak * 2;`},
     {name: 'base', language: 'python', source: 'base = 20\n__all__ = ["base"]', packages: undefined},
@@ -116,7 +116,7 @@ test('a run that imports a notebook takes its Python and R cells, with the cells
       packages: undefined
     }
   ] as const;
-  const captured = computeRuntimeDependencies(GRAPH, cells);
+  const captured = await computeRuntimeDependencies(GRAPH, cells);
   if (captured.kind !== 'captured') {
     throw new Error(captured.reason);
   }
@@ -132,7 +132,7 @@ test('a run that imports a notebook takes its Python and R cells, with the cells
   );
 });
 
-test("an imported notebook's Python and R cells run from their source, with its own packages and pins", () => {
+test("an imported notebook's Python and R cells run from their source, with its own packages and pins", async () => {
   const notebook = readNotebook(`---
 typerion: 1
 ---
@@ -177,7 +177,7 @@ glue = "1.8.0"
       }
     ]
   };
-  const captured = computeRuntimeDependencies(graph, []);
+  const captured = await computeRuntimeDependencies(graph, []);
   if (captured.kind !== 'captured') {
     throw new Error(captured.reason);
   }
@@ -206,7 +206,7 @@ glue = "1.8.0"
 });
 
 // Its pair at check time is notebookImportPackages.test.ts's report of the same lock in the compiler.
-test("an imported notebook whose CRAN lock the run can't take refuses, naming the notebook", () => {
+test("an imported notebook whose CRAN lock the run can't take refuses, naming the notebook", async () => {
   const notebook = readNotebook(`---
 typerion: 1
 ---
@@ -228,7 +228,7 @@ glue = "not a version"
     notebooks: [{...owner, notebook, moduleByCell: new Map([['plot', plotModule]])}]
   };
 
-  expect(computeRuntimeDependencies(graph, [])).toMatchObject({
+  expect(await computeRuntimeDependencies(graph, [])).toMatchObject({
     kind: 'refused',
     reason: `\`${STARS}\`: The lock's CRAN version for \`glue\`, \`not a version\`, isn't a version, so its R cells can't run here. Its author needs to fix its lock. Import it again once they have.`
   });

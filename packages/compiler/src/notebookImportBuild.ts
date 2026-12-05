@@ -340,7 +340,7 @@ async function prepareImportedNotebook(
   );
   const luaResult = await readCompilers(tools).checkLua(node.notebook, luaPackages.resolution?.sources);
   const luaTypes = luaResult === undefined ? undefined : luaSharedTypes(luaResult);
-  const program = computeNotebookProgram(node.notebook.cells, [], pythonTypes, luaTypes);
+  const program = await computeNotebookProgram(node.notebook.cells, [], pythonTypes, luaTypes);
   const versions = readLockedVersions(node.notebook.lock);
   const react = readImportedReactModule(node, versions);
   const targets = readNotebookImportTargets(node.imports);
@@ -371,7 +371,11 @@ async function prepareImportedNotebook(
     }
   }
   appendImportedProblems(node.specifier, program.problems, problems);
-  appendImportedProblems(node.specifier, readLuaAdmissionProblems(node.notebook, luaPackages), problems);
+  appendImportedProblems(
+    node.specifier,
+    await readLuaAdmissionProblems(node.notebook, luaPackages),
+    problems
+  );
   for (const failure of luaPackages.failures) {
     problems.push({
       kind: 'notebook',

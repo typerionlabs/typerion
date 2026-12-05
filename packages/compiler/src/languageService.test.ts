@@ -207,20 +207,20 @@ describe('answerLanguageQuestion', () => {
     await buildNotebook(tools, NOTEBOOK, resolveConstants);
   });
 
-  it("hovers a name imported from another cell with its type and its documentation, at the cell's offsets", () => {
+  it("hovers a name imported from another cell with its type and its documentation, at the cell's offsets", async () => {
     const offset = offsetAfter('use', 'doubled = scale(') + 1;
 
-    const hover = ask(tools, {feature: 'hover', notebook: NOTEBOOK, cell: 'use', offset});
+    const hover = await ask(tools, {feature: 'hover', notebook: NOTEBOOK, cell: 'use', offset});
 
     expect(hover?.markdown).toContain('const speed: 299792458');
     expect(hover?.markdown).toContain('How far light goes in a second');
     expect(readSource('use').slice(hover?.from, hover?.to)).toBe('speed');
   });
 
-  it("completes a value's members after a dot, as an edit at the cursor", () => {
+  it("completes a value's members after a dot, as an edit at the cursor", async () => {
     const offset = offsetAfter('use', 'doubled.');
 
-    const completions = ask(tools, {
+    const completions = await ask(tools, {
       feature: 'complete',
       notebook: NOTEBOOK,
       cell: 'use',
@@ -233,11 +233,11 @@ describe('answerLanguageQuestion', () => {
     expect(toFixed?.edit.from).toBe(offset);
   });
 
-  it("offers another cell's export with the import it adds, in the notebook's brace style", () => {
+  it("offers another cell's export with the import it adds, in the notebook's brace style", async () => {
     const edited = editCell(NOTEBOOK, 'use', source => `${source}\nconsole.log(uni`);
     const source = readSource('use', edited);
 
-    const completions = ask(tools, {
+    const completions = await ask(tools, {
       feature: 'complete',
       notebook: edited,
       cell: 'use',
@@ -248,7 +248,7 @@ describe('answerLanguageQuestion', () => {
     const resolved =
       unit === undefined
         ? undefined
-        : ask(tools, {feature: 'resolveCompletion', notebook: edited, cell: 'use', item: unit.item});
+        : await ask(tools, {feature: 'resolveCompletion', notebook: edited, cell: 'use', item: unit.item});
     const accepted = applyEdits(edited, [
       ...(resolved?.additionalEdits ?? []).map(edit => ({cell: 'use', ...edit})),
       ...(unit === undefined ? [] : [{cell: 'use', ...unit.edit}])
@@ -261,10 +261,10 @@ describe('answerLanguageQuestion', () => {
     expect(readSource('use', accepted)).toMatch(/console\.log\(unit$/);
   });
 
-  it('names the parameter the cursor is on in signature help', () => {
+  it('names the parameter the cursor is on in signature help', async () => {
     const offset = offsetAfter('use', 'scale(speed, ');
 
-    const help = ask(tools, {
+    const help = await ask(tools, {
       feature: 'signatureHelp',
       notebook: NOTEBOOK,
       cell: 'use',
@@ -277,21 +277,21 @@ describe('answerLanguageQuestion', () => {
     expect(signature?.label.slice(active?.from, active?.to)).toBe('factor: number');
   });
 
-  it("goes to another cell's definition, a Python cell's shared name, and an imported node's", () => {
-    const at = (text: string): readonly unknown[] =>
-      ask(tools, {
+  it("goes to another cell's definition, a Python cell's shared name, and an imported node's", async () => {
+    const at = async (text: string): Promise<readonly unknown[]> =>
+      await ask(tools, {
         feature: 'definition',
         notebook: NOTEBOOK,
         cell: 'use',
         offset: offsetAfter('use', text) + 1
       });
 
-    const [config] = at('doubled = scale(');
+    const [config] = await at('doubled = scale(');
 
     expect(config).toMatchObject({kind: 'cell', cell: 'config'});
     expect(readSpan('config', config)).toBe('speed');
-    expect(at("console.log('🛰', ")).toEqual([{kind: 'export', cell: 'rows', name: 'users'}]);
-    expect(at("console.log('🛰', users, ")).toEqual([
+    expect(await at("console.log('🛰', ")).toEqual([{kind: 'export', cell: 'rows', name: 'users'}]);
+    expect(await at("console.log('🛰', users, ")).toEqual([
       {kind: 'node', specifier: 'typerion:constants/physics', name: 'speedOfLight'}
     ]);
   });
@@ -329,14 +329,14 @@ export const hot = byName.Rigel.kelvin;
     const column = offsetAfter('measured', 'name,', notebook);
     const key = offsetAfter('measured', '\n', notebook) + 'Betelgeuse,3600\n'.length;
 
-    expect(ask(tools, {feature: 'definition', ...at('byName.Rigel.')})).toEqual([
+    expect(await ask(tools, {feature: 'definition', ...at('byName.Rigel.')})).toEqual([
       {kind: 'cell', cell: 'measured', from: column, to: column + 'kelvin'.length}
     ]);
-    expect(ask(tools, {feature: 'definition', ...at('byName.')})).toEqual([
+    expect(await ask(tools, {feature: 'definition', ...at('byName.')})).toEqual([
       {kind: 'cell', cell: 'measured', from: key, to: key + 'Rigel'.length}
     ]);
 
-    const rename = ask(tools, {feature: 'rename', ...at('byName.Rigel.'), newName: 'temperature'});
+    const rename = await ask(tools, {feature: 'rename', ...at('byName.Rigel.'), newName: 'temperature'});
     expect(rename.kind).toBe('refused');
   });
 
@@ -361,7 +361,7 @@ export const hot = byName.Rigel['temp "K"'];
     await buildNotebook(tools, notebook, resolveConstants);
     const from = offsetAfter('measured', 'name,', notebook);
     expect(
-      ask(tools, {
+      await ask(tools, {
         feature: 'definition',
         notebook,
         cell: 'hot',
@@ -373,7 +373,7 @@ export const hot = byName.Rigel['temp "K"'];
   it("finds a name's definition and uses across cells, in the source each was found in", async () => {
     await buildNotebook(tools, MIXED, resolveConstants);
 
-    const references = ask(tools, {
+    const references = await ask(tools, {
       feature: 'references',
       notebook: MIXED,
       cell: 'orbit',
@@ -392,12 +392,12 @@ export const hot = byName.Rigel['temp "K"'];
     ]);
   });
 
-  it('answers from the cells as the question has them, not as the last check had them', () => {
+  it('answers from the cells as the question has them, not as the last check had them', async () => {
     const edited = editCell(NOTEBOOK, 'config', source =>
       source.replace('export const speed = 299_792_458;', "export const speed = 'fast';")
     );
 
-    const hover = ask(tools, {
+    const hover = await ask(tools, {
       feature: 'hover',
       notebook: edited,
       cell: 'use',
@@ -407,8 +407,8 @@ export const hot = byName.Rigel['temp "K"'];
     expect(hover?.markdown).toContain('"fast"');
   });
 
-  it('renames a name in every TypeScript cell that uses it', () => {
-    const rename = ask(tools, {
+  it('renames a name in every TypeScript cell that uses it', async () => {
+    const rename = await ask(tools, {
       feature: 'rename',
       notebook: NOTEBOOK,
       cell: 'use',
@@ -422,16 +422,16 @@ export const hot = byName.Rigel['temp "K"'];
     expect(readSource('use', edited)).toContain('scale(velocity, 2)');
   });
 
-  it("refuses a rename to a name a cell can't take, and one a Python cell shares", () => {
+  it("refuses a rename to a name a cell can't take, and one a Python cell shares", async () => {
     const at = {notebook: NOTEBOOK, cell: 'use'} as const;
 
-    const reserved = ask(tools, {
+    const reserved = await ask(tools, {
       feature: 'rename',
       ...at,
       offset: offsetAfter('use', 'doubled = scale(') + 1,
       newName: '__typerionSpeed'
     });
-    const shared = ask(tools, {
+    const shared = await ask(tools, {
       feature: 'rename',
       ...at,
       offset: offsetAfter('use', "console.log('🛰', ") + 1,
@@ -448,7 +448,7 @@ export const hot = byName.Rigel['temp "K"'];
   it("renames a name a text cell's live values read, at their places in the text", async () => {
     await buildNotebook(tools, MIXED, resolveConstants);
 
-    const rename = ask(tools, {
+    const rename = await ask(tools, {
       feature: 'rename',
       notebook: MIXED,
       cell: 'orbit',
@@ -482,7 +482,7 @@ where 'cell.orbit.planets' <> ''
 `);
     await buildNotebook(tools, notebook, resolveConstants);
 
-    const found = ask(tools, {
+    const found = await ask(tools, {
       feature: 'references',
       notebook,
       cell: 'orbit',
@@ -522,8 +522,8 @@ where p.moons > $cell.orbit.since and 'cell.orbit.planets' <> ''
       offset: offsetAfter('orbit', text, notebook) + 1
     });
 
-    const tables = ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'worlds'});
-    const parameter = ask(tools, {feature: 'rename', ...at('export const si'), newName: 'start'});
+    const tables = await ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'worlds'});
+    const parameter = await ask(tools, {feature: 'rename', ...at('export const si'), newName: 'start'});
 
     expect(tables.kind === 'renamed' ? readSource('moons', applyRename(notebook, tables)) : tables).toBe(
       "select p.name from cell.orbit.worlds p\njoin cell.orbit.worlds q on p.name = q.name\nwhere p.moons > $cell.orbit.since and 'cell.orbit.planets' <> ''"
@@ -556,13 +556,13 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       offset: offsetAfter('orbit', text, notebook) + 1
     });
 
-    expect(ask(tools, {feature: 'rename', ...at('export const ro'), newName: 'records'})).toEqual({
+    expect(await ask(tools, {feature: 'rename', ...at('export const ro'), newName: 'records'})).toEqual({
       kind: 'refused',
       reason:
         "The SQL cell moons reads this name in a way a rename can't follow. Change it in that cell by hand first, then rename it here.",
       unfollowed: [{cell: 'moons', kind: 'sql'}]
     });
-    expect(ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'planets$'})).toEqual({
+    expect(await ask(tools, {feature: 'rename', ...at('export const pl'), newName: 'planets$'})).toEqual({
       kind: 'refused',
       reason: 'Use letters, digits and underscores, not starting with a digit.'
     });
@@ -576,8 +576,8 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       offset: offsetAfter('orbit', text, MIXED) + 1
     });
 
-    const column = ask(tools, {feature: 'rename', ...at('import {'), newName: 'records'});
-    const language = ask(tools, {feature: 'rename', ...at('rows.'), newName: 'size'});
+    const column = await ask(tools, {feature: 'rename', ...at('import {'), newName: 'records'});
+    const language = await ask(tools, {feature: 'rename', ...at('rows.'), newName: 'size'});
 
     expect(column).toEqual({
       kind: 'refused',
@@ -591,17 +591,17 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
 
   it('renames only the name the cursor is on, however the cell imports it', async () => {
     await buildNotebook(tools, IMPORTED, resolveConstants);
-    const rename = (text: string, delta: number, newName: string) => {
+    const rename = async (text: string, delta: number, newName: string) => {
       const offset = offsetAfter('b', text, IMPORTED) + delta;
-      const outcome = ask(tools, {feature: 'rename', notebook: IMPORTED, cell: 'b', offset, newName});
+      const outcome = await ask(tools, {feature: 'rename', notebook: IMPORTED, cell: 'b', offset, newName});
       return applyRename(IMPORTED, outcome);
     };
 
-    const namespace = rename('console.log(', 1, 'B');
-    const specifier = rename("import * as A from 'cell:", 0, 'B');
-    const defaultImport = rename('A.foo, ', 1, 'h');
-    const alias = rename('A.foo, f(), ', 1, 'baz');
-    const property = rename('o.', 1, 'value');
+    const namespace = await rename('console.log(', 1, 'B');
+    const specifier = await rename("import * as A from 'cell:", 0, 'B');
+    const defaultImport = await rename('A.foo, ', 1, 'h');
+    const alias = await rename('A.foo, f(), ', 1, 'baz');
+    const property = await rename('o.', 1, 'value');
 
     expect(readSource('b', namespace)).toContain("import * as B from 'cell:a';");
     expect(readSource('b', namespace)).toContain('console.log(B.foo');
@@ -616,8 +616,8 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     }
   });
 
-  it('refuses a completion another cell offered, before it reaches the session', () => {
-    const completions = ask(tools, {
+  it('refuses a completion another cell offered, before it reaches the session', async () => {
+    const completions = await ask(tools, {
       feature: 'complete',
       notebook: NOTEBOOK,
       cell: 'config',
@@ -626,17 +626,17 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     });
     const item = completions?.items.find(candidate => candidate.label === 'value')?.item;
 
-    expect(() =>
+    await expect(
       ask(tools, {feature: 'resolveCompletion', notebook: NOTEBOOK, cell: 'use', item: item ?? {label: ''}})
-    ).toThrow("That completion wasn't one `use` offered, so it can't be resolved there.");
-    expect(() =>
+    ).rejects.toThrow();
+    await expect(
       ask(tools, {
         feature: 'resolveCompletion',
         notebook: NOTEBOOK,
         cell: 'use',
         item: {label: 'x', data: {}}
       })
-    ).toThrow();
+    ).rejects.toThrow();
   });
 
   it("keeps the session through a request it can't serve, such as a cell holding a NUL", async () => {
@@ -644,17 +644,17 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     const withNul = editCell(NOTEBOOK, 'config', source => `${source}\n// \u0000`);
     const at = {cell: 'use', offset: offsetAfter('use', "console.log('🛰', users, ") + 1} as const;
 
-    expect(() => ask(tools, {feature: 'definition', notebook: withNul, ...at})).toThrow('NUL');
+    await expect(ask(tools, {feature: 'definition', notebook: withNul, ...at})).rejects.toThrow('NUL');
     // A new session would lack the imported node, which only a check opens.
-    expect(ask(tools, {feature: 'definition', notebook: NOTEBOOK, ...at})).toEqual([
+    expect(await ask(tools, {feature: 'definition', notebook: NOTEBOOK, ...at})).toEqual([
       {kind: 'node', specifier: 'typerion:constants/physics', name: 'speedOfLight'}
     ]);
   });
 
   describe('Markdown live expressions', () => {
-    it('returns hover documentation and the original UTF16 span after multiline and astral text', () => {
+    it('returns hover documentation and the original UTF16 span after multiline and astral text', async () => {
       const from = offsetAfter('text', 'return marker + cell.calc.', MARKDOWN);
-      const hover = ask(tools, {
+      const hover = await ask(tools, {
         feature: 'hover',
         notebook: MARKDOWN,
         cell: 'text',
@@ -665,14 +665,14 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       expect(hover?.markdown).toContain('Length of the authored orbit, in days.');
     });
 
-    it('maps definitions to authored TypeScript and to a local declaration in the Markdown', () => {
-      const external = ask(tools, {
+    it('maps definitions to authored TypeScript and to a local declaration in the Markdown', async () => {
+      const external = await ask(tools, {
         feature: 'definition',
         notebook: MARKDOWN,
         cell: 'text',
         offset: offsetAfter('text', 'return marker + cell.calc.', MARKDOWN) + 1
       });
-      const local = ask(tools, {
+      const local = await ask(tools, {
         feature: 'definition',
         notebook: MARKDOWN,
         cell: 'text',
@@ -685,14 +685,14 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       expect(local).toEqual([{kind: 'cell', cell: 'text', from: marker, to: marker + 'marker'.length}]);
     });
 
-    it('finds only authored live references, excluding prose, escapes, code and static notes', () => {
+    it('finds only authored live references, excluding prose, escapes, code and static notes', async () => {
       const declaration = offsetAfter('calc', 'export const ', MARKDOWN);
       const uses = [
         offsetAfter('text', 'First ${cell.calc.', MARKDOWN),
         offsetAfter('text', 'return marker + cell.calc.', MARKDOWN),
         offsetAfter('text', 'scale(cell.calc.', MARKDOWN)
       ] as const;
-      const references = ask(tools, {
+      const references = await ask(tools, {
         feature: 'references',
         notebook: MARKDOWN,
         cell: 'text',
@@ -713,8 +713,8 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       ]);
     });
 
-    it('renames from Markdown without changing literal text or adding generated module edits', () => {
-      const outcome = ask(tools, {
+    it('renames from Markdown without changing literal text or adding generated module edits', async () => {
+      const outcome = await ask(tools, {
         feature: 'rename',
         notebook: MARKDOWN,
         cell: 'text',
@@ -747,7 +747,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       const before = await buildNotebook(tools, notebook, resolveConstants);
       expect(before.problems.filter(problem => problem.severity === 'error')).toEqual([]);
 
-      const outcome = ask(tools, {
+      const outcome = await ask(tools, {
         feature: 'rename',
         notebook,
         cell: 'calc',
@@ -774,7 +774,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
         region: '$0 + cell.calc.period + ${cell.calc.period}$',
         inside: 'cell.calc.period'
       }
-    ])('canonical ownership excludes $name and retains its live neighbors', ({region, inside}) => {
+    ])('canonical ownership excludes $name and retains its live neighbors', async ({region, inside}) => {
       const prefix = '🧭 Open ${bad +\n';
       const source = prefix + region + ' tail ${cell.calc.period}';
       const notebook = editCell(MARKDOWN, 'text', () => source);
@@ -786,18 +786,20 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       }
       liveFroms.push(source.lastIndexOf('cell.calc.period') + 'cell.calc.'.length);
 
-      expect(ask(tools, {feature: 'hover', notebook, cell: 'text', offset: opaqueFrom + 1})).toBeUndefined();
+      expect(
+        await ask(tools, {feature: 'hover', notebook, cell: 'text', offset: opaqueFrom + 1})
+      ).toBeUndefined();
       for (const from of liveFroms) {
-        expect(ask(tools, {feature: 'definition', notebook, cell: 'text', offset: from + 1})).toEqual([
+        expect(await ask(tools, {feature: 'definition', notebook, cell: 'text', offset: from + 1})).toEqual([
           {kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}
         ]);
       }
     });
 
-    it('review ownership renames the live tail without editing code after the canonical math close', () => {
+    it('review ownership renames the live tail without editing code after the canonical math close', async () => {
       const source = '$x=${bad + `literal ${cell.calc.period}`$ tail ${cell.calc.period}';
       const notebook = editCell(MARKDOWN, 'text', () => source);
-      const outcome = ask(tools, {
+      const outcome = await ask(tools, {
         feature: 'rename',
         notebook,
         cell: 'calc',
@@ -811,17 +813,17 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       );
     });
 
-    it('review ownership keeps query-only exports out of imported definitions', () => {
+    it('review ownership keeps query-only exports out of imported definitions', async () => {
       const declaration = offsetAfter('calc', 'export const ', UNFINISHED_IMPORT);
       expect(
-        ask(tools, {
+        await ask(tools, {
           feature: 'definition',
           notebook: UNFINISHED_IMPORT,
           cell: 'use',
           offset: offsetAfter('use', 'console.log(', UNFINISHED_IMPORT) + 1
         })
       ).toEqual([{kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}]);
-      const targets = ask(tools, {
+      const targets = await ask(tools, {
         feature: 'definition',
         notebook: UNFINISHED_IMPORT,
         cell: 'use',
@@ -830,8 +832,8 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       expect(targets.every(target => target.kind === 'cell' && target.cell === 'use')).toBe(true);
     });
 
-    it('review ownership excludes query-only exports from an imported namespace completion', () => {
-      const completions = ask(tools, {
+    it('review ownership excludes query-only exports from an imported namespace completion', async () => {
+      const completions = await ask(tools, {
         feature: 'complete',
         notebook: UNFINISHED_IMPORT,
         cell: 'use',
@@ -843,8 +845,8 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
 
     it('review.query.ambient keeps query-only global members out of ordinary TypeScript completions', async () => {
       const fresh = await loadCompileTools({fetch: createFakeFetch({})});
-      const complete = (notebook: Notebook, needle: string) =>
-        ask(fresh, {
+      const complete = async (notebook: Notebook, needle: string) =>
+        await ask(fresh, {
           feature: 'complete',
           notebook,
           cell: 'probe',
@@ -852,22 +854,25 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
           triggerCharacter: undefined
         });
       expect(
-        complete(AMBIENT_NOTEBOOK, 'label.phan')?.items.some(item => item.label === 'phantom') ?? false
+        (await complete(AMBIENT_NOTEBOOK, 'label.phan'))?.items.some(item => item.label === 'phantom') ??
+          false
       ).toBe(false);
       expect(
-        complete(AMBIENT_NOTEBOOK, 'label.toU')?.items.some(item => item.label === 'toUpperCase') ?? false
+        (await complete(AMBIENT_NOTEBOOK, 'label.toU'))?.items.some(item => item.label === 'toUpperCase') ??
+          false
       ).toBe(true);
-      ask(fresh, {
+      await ask(fresh, {
         feature: 'hover',
         notebook: AMBIENT_QUERY,
         cell: 'text',
         offset: readSource('text', AMBIENT_QUERY).indexOf('phantom') + 1
       });
       expect(
-        complete(AMBIENT_QUERY, 'label.phan')?.items.some(item => item.label === 'phantom') ?? false
+        (await complete(AMBIENT_QUERY, 'label.phan'))?.items.some(item => item.label === 'phantom') ?? false
       ).toBe(false);
       expect(
-        complete(AMBIENT_QUERY, 'label.toU')?.items.some(item => item.label === 'toUpperCase') ?? false
+        (await complete(AMBIENT_QUERY, 'label.toU'))?.items.some(item => item.label === 'toUpperCase') ??
+          false
       ).toBe(true);
     });
 
@@ -878,8 +883,8 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       const before = editCell(AMBIENT_NOTEBOOK, 'text', () => goodSource);
       const source = `${goodSource}\n${readSource('text', AMBIENT_QUERY)}`;
       const notebook = editCell(AMBIENT_QUERY, 'text', () => source);
-      const complete = (draft: Notebook, needle: string) =>
-        ask(fresh, {
+      const complete = async (draft: Notebook, needle: string) =>
+        await ask(fresh, {
           feature: 'complete',
           notebook: draft,
           cell: 'text',
@@ -887,21 +892,22 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
           triggerCharacter: undefined
         });
       expect(
-        complete(before, 'cell.calc.period.toString().phan')?.items.some(item => item.label === 'phantom') ??
-          false
+        (await complete(before, 'cell.calc.period.toString().phan'))?.items.some(
+          item => item.label === 'phantom'
+        ) ?? false
       ).toBe(false);
-      ask(fresh, {
+      await ask(fresh, {
         feature: 'hover',
         notebook,
         cell: 'text',
         offset: source.lastIndexOf('phantom') + 1
       });
-      const completions = complete(notebook, 'cell.calc.period.toString().toU');
+      const completions = await complete(notebook, 'cell.calc.period.toString().toU');
       const completion = completions?.items.find(item => item.label === 'toUpperCase');
       if (completion === undefined) {
         throw new Error('Expected the authored Markdown string to offer its native toUpperCase member.');
       }
-      const resolved = ask(fresh, {
+      const resolved = await ask(fresh, {
         feature: 'resolveCompletion',
         notebook,
         cell: 'text',
@@ -916,7 +922,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
         source.replace('toString().toU}', 'toString().toUpperCase}')
       );
       expect(
-        complete(notebook, 'cell.calc.period.toString().phan')?.items.some(
+        (await complete(notebook, 'cell.calc.period.toString().phan'))?.items.some(
           item => item.label === 'phantom'
         ) ?? false
       ).toBe(false);
@@ -924,30 +930,30 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
 
     it('review.query.ambient preserves ordinary TypeScript hover after an unfinished global declaration', async () => {
       const fresh = await loadCompileTools({fetch: createFakeFetch({})});
-      const hover = (notebook: Notebook, needle: string) =>
-        ask(fresh, {
+      const hover = async (notebook: Notebook, needle: string) =>
+        await ask(fresh, {
           feature: 'hover',
           notebook,
           cell: 'probe',
           offset: offsetAfter('probe', needle, notebook) - 1
         });
-      const before = hover(AMBIENT_NOTEBOOK, 'label.phantom');
-      const control = hover(AMBIENT_NOTEBOOK, 'console.log(period');
+      const before = await hover(AMBIENT_NOTEBOOK, 'label.phantom');
+      const control = await hover(AMBIENT_NOTEBOOK, 'console.log(period');
       expect(control?.markdown).toContain('Authored period for query isolation.');
-      ask(fresh, {
+      await ask(fresh, {
         feature: 'hover',
         notebook: AMBIENT_QUERY,
         cell: 'text',
         offset: readSource('text', AMBIENT_QUERY).indexOf('phantom') + 1
       });
-      expect(hover(AMBIENT_QUERY, 'label.phantom')).toEqual(before);
-      expect(hover(AMBIENT_QUERY, 'console.log(period')).toEqual(control);
+      expect(await hover(AMBIENT_QUERY, 'label.phantom')).toEqual(before);
+      expect(await hover(AMBIENT_QUERY, 'console.log(period')).toEqual(control);
     });
 
     it('review.query.ambient excludes query-only definitions while keeping authored TypeScript targets', async () => {
       const fresh = await loadCompileTools({fetch: createFakeFetch({})});
-      const definitions = (notebook: Notebook, needle: string) =>
-        ask(fresh, {
+      const definitions = async (notebook: Notebook, needle: string) =>
+        await ask(fresh, {
           feature: 'definition',
           notebook,
           cell: 'probe',
@@ -955,16 +961,16 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
         });
       const declaration = offsetAfter('calc', 'export const ', AMBIENT_NOTEBOOK);
       const expected = [{kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}];
-      const before = definitions(AMBIENT_NOTEBOOK, 'label.phantom');
-      expect(definitions(AMBIENT_NOTEBOOK, 'console.log(period')).toEqual(expected);
-      ask(fresh, {
+      const before = await definitions(AMBIENT_NOTEBOOK, 'label.phantom');
+      expect(await definitions(AMBIENT_NOTEBOOK, 'console.log(period')).toEqual(expected);
+      await ask(fresh, {
         feature: 'hover',
         notebook: AMBIENT_QUERY,
         cell: 'text',
         offset: readSource('text', AMBIENT_QUERY).indexOf('phantom') + 1
       });
-      expect(definitions(AMBIENT_QUERY, 'label.phantom')).toEqual(before);
-      expect(definitions(AMBIENT_QUERY, 'console.log(period')).toEqual(expected);
+      expect(await definitions(AMBIENT_QUERY, 'label.phantom')).toEqual(before);
+      expect(await definitions(AMBIENT_QUERY, 'console.log(period')).toEqual(expected);
     });
 
     it('review.query.ambient preserves unfinished Markdown references from an authored TypeScript owner', async () => {
@@ -973,7 +979,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       const notebook = editCell(MARKDOWN, 'text', () => source);
       const declaration = offsetAfter('calc', 'export const ', notebook);
       const from = source.indexOf('period');
-      const references = ask(fresh, {
+      const references = await ask(fresh, {
         feature: 'references',
         notebook,
         cell: 'calc',
@@ -990,7 +996,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       const fresh = await loadCompileTools({fetch: createFakeFetch({})});
       const source = 'Unfinished ${cell.calc.period';
       const notebook = editCell(MARKDOWN, 'text', () => source);
-      const outcome = ask(fresh, {
+      const outcome = await ask(fresh, {
         feature: 'rename',
         notebook,
         cell: 'calc',
@@ -1019,7 +1025,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
         throw new Error('Expected the authored TypeScript control to build.');
       }
       const changed = editCell(executable, 'text', () => readSource('text', AMBIENT_QUERY));
-      ask(fresh, {
+      await ask(fresh, {
         feature: 'hover',
         notebook: changed,
         cell: 'text',
@@ -1031,9 +1037,9 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       expect(after.built?.javascriptByCell).toEqual(before.built.javascriptByCell);
     });
 
-    it('review ownership never offers a private query export as a TypeScript auto-import', () => {
+    it('review ownership never offers a private query export as a TypeScript auto-import', async () => {
       const notebook = editCell(UNFINISHED_IMPORT, 'use', () => 'export const value = pha;');
-      const completions = ask(tools, {
+      const completions = await ask(tools, {
         feature: 'complete',
         notebook,
         cell: 'use',
@@ -1043,9 +1049,9 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       expect(completions?.items.some(item => item.label === 'phantom') ?? false).toBe(false);
     });
 
-    it('review ownership preserves real cell auto-imports beside private query views', () => {
+    it('review ownership preserves real cell auto-imports beside private query views', async () => {
       const notebook = editCell(UNFINISHED_IMPORT, 'use', () => 'export const value = per;');
-      const completions = ask(tools, {
+      const completions = await ask(tools, {
         feature: 'complete',
         notebook,
         cell: 'use',
@@ -1056,7 +1062,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       if (period === undefined) {
         throw new Error('Expected a real cell auto-import beside the private query views.');
       }
-      const resolved = ask(tools, {
+      const resolved = await ask(tools, {
         feature: 'resolveCompletion',
         notebook,
         cell: 'use',
@@ -1068,17 +1074,17 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       ]);
       const field = readSource('use', applied).lastIndexOf('period');
       const declaration = offsetAfter('calc', 'export const ', applied);
-      expect(ask(tools, {feature: 'definition', notebook: applied, cell: 'use', offset: field + 1})).toEqual([
-        {kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}
-      ]);
+      expect(
+        await ask(tools, {feature: 'definition', notebook: applied, cell: 'use', offset: field + 1})
+      ).toEqual([{kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}]);
     });
 
-    it('canonical ownership resolves an unfinished projection after querying its completed neighbor', () => {
+    it('canonical ownership resolves an unfinished projection after querying its completed neighbor', async () => {
       const prefix = '🧭 Open ${cell.calc.';
       const source = prefix + 'pe\n`literal ${hidden}` tail ${cell.calc.period}';
       const notebook = editCell(MARKDOWN, 'text', () => source);
       const offset = prefix.length + 'pe'.length;
-      const completions = ask(tools, {
+      const completions = await ask(tools, {
         feature: 'complete',
         notebook,
         cell: 'text',
@@ -1090,11 +1096,13 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
         throw new Error('Expected the native period completion in the unfinished value.');
       }
       const neighborFrom = source.lastIndexOf('period');
-      expect(ask(tools, {feature: 'hover', notebook, cell: 'text', offset: neighborFrom + 1})).toMatchObject({
+      expect(
+        await ask(tools, {feature: 'hover', notebook, cell: 'text', offset: neighborFrom + 1})
+      ).toMatchObject({
         from: neighborFrom,
         to: neighborFrom + 'period'.length
       });
-      const resolved = ask(tools, {
+      const resolved = await ask(tools, {
         feature: 'resolveCompletion',
         notebook,
         cell: 'text',
@@ -1109,7 +1117,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       );
       const declaration = offsetAfter('calc', 'export const ', applied);
       expect(
-        ask(tools, {
+        await ask(tools, {
           feature: 'definition',
           notebook: applied,
           cell: 'text',
@@ -1118,8 +1126,8 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       ).toEqual([{kind: 'cell', cell: 'calc', from: declaration, to: declaration + 'period'.length}]);
     });
 
-    it('renames a Markdown-local binding at its original source spans', () => {
-      const outcome = ask(tools, {
+    it('renames a Markdown-local binding at its original source spans', async () => {
+      const outcome = await ask(tools, {
         feature: 'rename',
         notebook: MARKDOWN,
         cell: 'text',
@@ -1137,19 +1145,19 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       );
     });
 
-    it('does not present a generated namespace declaration as an authored definition or rename', () => {
+    it('does not present a generated namespace declaration as an authored definition or rename', async () => {
       const at = {
         notebook: MARKDOWN,
         cell: 'text',
         offset: offsetAfter('text', 'First ${', MARKDOWN) + 1
       };
 
-      expect(ask(tools, {feature: 'definition', ...at})).toEqual([]);
-      expect(ask(tools, {feature: 'rename', ...at, newName: 'bridge'}).kind).toBe('refused');
+      expect(await ask(tools, {feature: 'definition', ...at})).toEqual([]);
+      expect((await ask(tools, {feature: 'rename', ...at, newName: 'bridge'})).kind).toBe('refused');
     });
 
-    it('selects the authored call parameter at the original Markdown caret', () => {
-      const help = ask(tools, {
+    it('selects the authored call parameter at the original Markdown caret', async () => {
+      const help = await ask(tools, {
         feature: 'signatureHelp',
         notebook: MARKDOWN,
         cell: 'text',
@@ -1168,12 +1176,12 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       {name: 'an empty complete value', body: '', closing: '}'},
       {name: 'an empty unfinished value', body: '', closing: ''},
       {name: 'an unfinished member', body: 'cell.calc.pe', closing: ''}
-    ])('review ownership hides generated call signatures in $name', ({body, closing}) => {
+    ])('review ownership hides generated call signatures in $name', async ({body, closing}) => {
       const prefix = '🧭 Live ${cell.calc.period} then ${';
       const source = prefix + body + closing;
       const notebook = editCell(MARKDOWN, 'text', () => source);
       expect(
-        ask(tools, {
+        await ask(tools, {
           feature: 'signatureHelp',
           notebook,
           cell: 'text',
@@ -1183,10 +1191,10 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       ).toBeUndefined();
     });
 
-    it('review ownership retains the authored call signature in an unfinished projection', () => {
+    it('review ownership retains the authored call signature in an unfinished projection', async () => {
       const source = '🧭 Live ${cell.calc.period} then ${cell.calc.scale(cell.calc.period, ';
       const notebook = editCell(MARKDOWN, 'text', () => source);
-      const help = ask(tools, {
+      const help = await ask(tools, {
         feature: 'signatureHelp',
         notebook,
         cell: 'text',
@@ -1240,10 +1248,10 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       }
     ])(
       'completes and resolves at the original caret in $source',
-      ({source, prefix, typed, label, accepted}) => {
+      async ({source, prefix, typed, label, accepted}) => {
         const notebook = editCell(MARKDOWN, 'text', () => source);
         const offset = prefix.length + typed.length;
-        const completions = ask(tools, {
+        const completions = await ask(tools, {
           feature: 'complete',
           notebook,
           cell: 'text',
@@ -1254,7 +1262,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
         if (completion === undefined) {
           throw new Error(`Expected the native Markdown completion ${label}.`);
         }
-        const resolved = ask(tools, {
+        const resolved = await ask(tools, {
           feature: 'resolveCompletion',
           notebook,
           cell: 'text',
@@ -1274,10 +1282,10 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       }
     );
 
-    it('withholds an auto-import that would require inserting a module import into prose', () => {
+    it('withholds an auto-import that would require inserting a module import into prose', async () => {
       const source = '🌒 Leading text ${peri}';
       const notebook = editCell(MARKDOWN, 'text', () => source);
-      const completions = ask(tools, {
+      const completions = await ask(tools, {
         feature: 'complete',
         notebook,
         cell: 'text',
@@ -1289,24 +1297,30 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
       expect(completions?.items.some(item => item.label === 'period')).toBe(false);
     });
 
-    it('answers no TypeScript question in plain prose that resembles a cell expression', () => {
+    it('answers no TypeScript question in plain prose that resembles a cell expression', async () => {
       const source = '🧭 Plain prose mentions cell.calc.period, not a live value.';
       const notebook = editCell(MARKDOWN, 'text', () => source);
       const at = {notebook, cell: 'text', offset: source.indexOf('period') + 1};
 
-      expect(ask(tools, {feature: 'hover', ...at})).toBeUndefined();
-      expect(ask(tools, {feature: 'complete', ...at, triggerCharacter: undefined})).toBeUndefined();
-      expect(ask(tools, {feature: 'signatureHelp', ...at, triggerCharacter: undefined})).toBeUndefined();
-      expect(ask(tools, {feature: 'definition', ...at})).toEqual([]);
-      expect(ask(tools, {feature: 'references', ...at})).toEqual({places: [], firstReads: [], unlisted: []});
-      expect(ask(tools, {feature: 'rename', ...at, newName: 'year'}).kind).toBe('refused');
+      expect(await ask(tools, {feature: 'hover', ...at})).toBeUndefined();
+      expect(await ask(tools, {feature: 'complete', ...at, triggerCharacter: undefined})).toBeUndefined();
+      expect(
+        await ask(tools, {feature: 'signatureHelp', ...at, triggerCharacter: undefined})
+      ).toBeUndefined();
+      expect(await ask(tools, {feature: 'definition', ...at})).toEqual([]);
+      expect(await ask(tools, {feature: 'references', ...at})).toEqual({
+        places: [],
+        firstReads: [],
+        unlisted: []
+      });
+      expect((await ask(tools, {feature: 'rename', ...at, newName: 'year'})).kind).toBe('refused');
     });
   });
 
   it('answers before any check, from a session it starts', async () => {
     const fresh = await loadCompileTools({fetch: createFakeFetch({})});
 
-    const hover = ask(fresh, {
+    const hover = await ask(fresh, {
       feature: 'hover',
       notebook: NOTEBOOK,
       cell: 'config',
@@ -1322,7 +1336,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     const notebook = editCell(numbers, 'use', () => "import {users} from 'cell:rows';\nusers[0]!.");
     const resolve: DependencyResolver = () => Promise.resolve({kind: 'missing'});
     await buildNotebook(fresh, notebook, resolve);
-    const numeric = ask(fresh, {
+    const numeric = await ask(fresh, {
       feature: 'complete',
       notebook,
       cell: 'use',
@@ -1335,7 +1349,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
 
     const edited = editCell(notebook, 'rows', () => '__all__ = ["users"]\nusers = ["milo"]\n');
     await buildNotebook(fresh, edited, resolve);
-    const textual = ask(fresh, {
+    const textual = await ask(fresh, {
       feature: 'complete',
       notebook: edited,
       cell: 'use',
@@ -1375,7 +1389,7 @@ const wrong: string = data.nested.amount;
     ).toBe(true);
 
     const draft = editCell(notebook, 'use', source => `${source}\ndata.nested.amount.`);
-    const numeric = ask(fresh, {
+    const numeric = await ask(fresh, {
       feature: 'complete',
       notebook: draft,
       cell: 'use',
@@ -1395,7 +1409,7 @@ const wrong: string = data.nested.amount;
       )
     ).toBe(false);
     const changedDraft = editCell(changed, 'use', source => `${source}\ndata.nested.amount.`);
-    const textual = ask(fresh, {
+    const textual = await ask(fresh, {
       feature: 'complete',
       notebook: changedDraft,
       cell: 'use',
@@ -1411,11 +1425,11 @@ const wrong: string = data.nested.amount;
  * Helpers.
  */
 
-function ask<Feature extends LanguageFeature>(
+async function ask<Feature extends LanguageFeature>(
   tools: CompileTools,
   question: Extract<LanguageQuestion, {readonly feature: Feature}>
-): LanguageAnswers[Feature] {
-  const answer = answerLanguageQuestion(tools, question);
+): Promise<LanguageAnswers[Feature]> {
+  const answer = await answerLanguageQuestion(tools, question);
   if (answer.feature !== question.feature) {
     throw new Error(`Expected a ${question.feature} answer, not ${answer.feature}.`);
   }

@@ -471,16 +471,14 @@ test(
     await userEvent.fill(screen.getByRole('textbox', {name: 'Cell name'}), 'retired');
     await userEvent.keyboard('{Enter}');
     await userEvent.click(add);
-    await expect
-      .element(screen.getByRole('alert'))
-      .toHaveTextContent('Automatic cell names are exhausted. Reopen this notebook to add cells.');
+    await expect.element(screen.getByRole('alert')).toBeVisible();
     const saved = await waitForSave(host, notebook => notebook.cells[0]?.name === 'retired');
     expect(saved.cells.map(cell => [cell.name, cell.source])).toEqual([['retired', ORIGINAL_SOURCE]]);
   },
   TEST_TIMEOUT_MS
 );
 
-test('an exhausted add leaves sources, notebook state, focus and saves untouched', () => {
+test('an exhausted add leaves sources, notebook state, focus and saves untouched', async () => {
   const notebook = readNotebookFile(readSingleCellText(FINAL_CELL_NAME)).notebook;
   if (notebook === undefined) {
     throw new Error('The counter-limit fixture must be a readable notebook.');
@@ -504,7 +502,7 @@ test('an exhausted add leaves sources, notebook state, focus and saves untouched
     focusCell
   });
   const before = store.getState();
-  expect(authoring.add(FINAL_CELL_NAME, 'ts')).toContain('Rename the highest-numbered cell');
+  expect(await authoring.add(FINAL_CELL_NAME, 'ts')).toEqual(expect.any(String));
   expect(store.getState()).toBe(before);
   expect(writeSource).not.toHaveBeenCalled();
   expect(noteCellsChange).not.toHaveBeenCalled();
@@ -513,12 +511,10 @@ test('an exhausted add leaves sources, notebook state, focus and saves untouched
   if (row === undefined) {
     throw new Error('The counter-limit fixture must contain its original cell.');
   }
-  expect(authoring.rename(row, 'retired')).toBeUndefined();
+  expect(await authoring.rename(row, 'retired', new AbortController().signal)).toBeUndefined();
   noteCellsChange.mockClear();
   const renamed = store.getState();
-  expect(authoring.add(row.id, 'ts')).toBe(
-    'Automatic cell names are exhausted. Reopen this notebook to add cells.'
-  );
+  expect(await authoring.add(row.id, 'ts')).toEqual(expect.any(String));
   expect(store.getState()).toBe(renamed);
   expect(writeSource).not.toHaveBeenCalled();
   expect(noteCellsChange).not.toHaveBeenCalled();

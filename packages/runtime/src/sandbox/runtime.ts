@@ -11,6 +11,7 @@ import {
   listNativeImports,
   listLuaCellImports,
   listLuaNotebookImports,
+  loadLuaParser,
   listPythonCellImports,
   listRCellImports,
   listTypeScriptImports
@@ -254,8 +255,8 @@ type LaneLanguageInfo<Language extends LaneLanguage> = {
   readonly start: (events: LaneEvents) => LaneByLanguage[Language];
   /** The module path other cells of the language import a cell as. */
   readonly computeModulePath: (cellName: string) => string;
-  readonly computeNotebookPath: (specifier: string, source: string) => string;
-  readonly listCellImports: (source: string) => readonly string[];
+  readonly computeNotebookPath: (specifier: string, source: string) => string | Promise<string>;
+  readonly listCellImports: (source: string) => readonly string[] | Promise<readonly string[]>;
   /** The cell's error, led by what to do when the language ran out of memory. */
   readonly describeOutOfMemory: (error: string) => string;
   readonly readLanguageInput: (
@@ -390,6 +391,7 @@ const SPECIFIER_SCHEME_END = ':';
 
 const NO_HELD_CELLS: ReadonlySet<string> = new Set();
 const NO_CELL_NAMES: readonly string[] = [];
+const LUA_SYNTAX_LANGUAGES: ReadonlySet<RuntimeLanguage> = new Set(['lua']);
 const NO_CELL_STEPS: readonly CellStep[] = [];
 
 /** How a cell names another cell of its own notebook. */
@@ -1526,9 +1528,12 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
   admission.latest = pending;
   pendingRuns.add(pending);
   consumeQueuedInvalidations(message);
-  queueWork(() => {
-    pendingRuns.delete(pending);
-    return runNotebook(pending);
+  queueWork(async () => {
+    try {
+      await runNotebook(pending);
+    } finally {
+      pendingRuns.delete(pending);
+    }
   });
 }
 
@@ -1765,8 +1770,8 @@ function readViewRemountTargets(cellGenerations: readonly CellGeneration[]): Rea
 }
 
 /** @sideEffect Admits a complete manifest and reports this request's completion independently. */
-function runNotebook(pending: PendingRun): void {
-  const prepared = prepareNotebookRun(pending);
+async function runNotebook(pending: PendingRun): Promise<void> {
+  const prepared = await prepareNotebookRun(pending);
   if (prepared === undefined) {
     return;
   }
@@ -1929,22 +1934,33 @@ function checkIsLiveExecutionRoot(execution: ExecutionAuthority, name: string): 
 }
 
 /** @sideEffect Reports refused admission without replacing live owners or executing a body. */
-function prepareNotebookRun(pending: PendingRun): PreparedNotebookRun | undefined {
+async function prepareNotebookRun(pending: PendingRun): Promise<PreparedNotebookRun | undefined> {
   try {
-    return computePreparedNotebookRun(pending, prepareCapturedExecution(pending));
+    // A pending drop must settle before capture; loaded syntax scans do not yield to another event.
+    const hasLua =
+      pending.cells.some(checkNeedsLuaSyntax) ||
+      pending.dependencies?.notebooks.some(notebook => notebook.cells.some(checkNeedsLuaSyntax));
+    if (hasLua) {
+      await loadLuaParser();
+    }
+    return await computePreparedNotebookRun(pending, await prepareCapturedExecution(pending));
   } catch (error) {
     reportCapturedAdmissionFailure(pending, error);
     return undefined;
   }
 }
 
-function computePreparedNotebookRun(
+function checkNeedsLuaSyntax(cell: RunCell | {readonly language?: RuntimeLanguage}): boolean {
+  return 'language' in cell && LUA_SYNTAX_LANGUAGES.has(cell.language ?? 'typescript');
+}
+
+async function computePreparedNotebookRun(
   pending: PendingRun,
   captured: CapturedExecution | undefined
-): PreparedNotebookRun {
+): Promise<PreparedNotebookRun> {
   const cells = captured?.graph.cells ?? pending.cells;
   const names = captured?.graph.names ?? new Set(cells.map(cell => cell.name));
-  const steps = cells.map(cell => computeStep(cell, names, captured));
+  const steps = await Promise.all(cells.map(cell => computeStep(cell, names, captured)));
   const executed = readNotebookExecution(pending, steps, captured?.graph.rootNames ?? names);
   return {captured, names, steps, executed};
 }
@@ -2323,8 +2339,6 @@ function readLanguage(step: ExecutableStep): CellLanguage {
  * @sideEffect Mounts the cell's view, evaluates the cell, and posts its result.
  */
 async function runCell(execution: ExecutionAuthority, step: ExecutableStep): Promise<StepOutcome> {
-  const {name} = step;
-  const runId = execution.runId;
   beginCellStep(execution, step);
   if ('source' in step) {
     return runLaneCell(execution, step);
@@ -2335,18 +2349,32 @@ async function runCell(execution: ExecutionAuthority, step: ExecutableStep): Pro
     return 'skipped';
   }
   if (mount.kind === 'failed') {
-    runByCell.delete(name);
-    postToHost({
-      type: 'cell-failed',
-      runId,
-      name,
-      durationMs: performance.now() - startedAt,
-      error: explainMissingNameError(execution, name, describeError(mount.error)),
-      ...readFailureMetadata(mount.error)
-    });
-    return 'failed';
+    return failCellMount(execution, step, mount.error, startedAt);
   }
   return evaluateCell(execution, step, mount.view, startedAt);
+}
+
+async function failCellMount(
+  execution: ExecutionAuthority,
+  step: TypeScriptStep,
+  cause: unknown,
+  startedAt: number
+): Promise<StepOutcome> {
+  const durationMs = performance.now() - startedAt;
+  const error = await explainMissingNameError(execution, step.name, describeError(cause));
+  if (!checkHasExecutionGeneration(execution, step.name)) {
+    return 'skipped';
+  }
+  runByCell.delete(step.name);
+  postToHost({
+    type: 'cell-failed',
+    runId: execution.runId,
+    name: step.name,
+    durationMs,
+    error,
+    ...readFailureMetadata(cause)
+  });
+  return 'failed';
 }
 
 /** @sideEffect Retires the previous run, announces the step, and restores its controls. */
@@ -2365,11 +2393,11 @@ function beginCellStep(execution: ExecutionAuthority, step: ExecutableStep): voi
  * A Python or R cell imports only cells of the run, so an import of any other fails in its language's
  * own words.
  */
-function computeStep(
+async function computeStep(
   cell: RunCell,
   names: ReadonlySet<string>,
   captured: CapturedExecution | undefined
-): CellStep {
+): Promise<CellStep> {
   if ('kind' in cell) {
     return {...cell, cellImports: NO_CELL_NAMES};
   }
@@ -2377,7 +2405,7 @@ function computeStep(
     return computeCapturedStep(cell, captured);
   }
   if ('source' in cell) {
-    const cellImports = LANE_LANGUAGES[cell.language].listCellImports(cell.source);
+    const cellImports = await LANE_LANGUAGES[cell.language].listCellImports(cell.source);
     return {...cell, cellImports: cellImports.filter(name => names.has(name))};
   }
   return {...cell, cellImports: listCellImports(cell.javascript)};
@@ -2396,7 +2424,7 @@ function computeCapturedStep(cell: RunCell, captured: CapturedExecution): CellSt
 }
 
 /** Captures owner resolution and verifies the source witness before any dependency body starts. */
-function prepareCapturedExecution(pending: PendingRun): CapturedExecution | undefined {
+async function prepareCapturedExecution(pending: PendingRun): Promise<CapturedExecution | undefined> {
   if (pending.dependencies === undefined) {
     return undefined;
   }
@@ -2408,12 +2436,12 @@ function prepareCapturedExecution(pending: PendingRun): CapturedExecution | unde
       key,
       graph,
       modules: retained.modules,
-      importsByModule: readRetainedCapturedImports(graph, retained),
+      importsByModule: await readRetainedCapturedImports(graph, retained),
       roots: new Set(graph.rootNames),
       lifetime: retained.lifetime
     };
   }
-  const importsByModule = readCapturedSourceImports(graph);
+  const importsByModule = await readCapturedSourceImports(graph);
   return {
     key,
     graph,
@@ -2439,11 +2467,11 @@ function createCapturedModuleCache(
 }
 
 /** Identical captured source keeps its checked syntax. Roots still verify their new bodies. */
-function readRetainedCapturedImports(
+async function readRetainedCapturedImports(
   graph: CapturedGraph,
   previous: CapturedExecution
-): ReadonlyMap<string, readonly TypeScriptImport[]> {
-  const parsed = readCapturedRootImports(graph);
+): Promise<ReadonlyMap<string, readonly TypeScriptImport[]>> {
+  const parsed = await readCapturedRootImports(graph);
   for (const [name, imports] of previous.importsByModule) {
     if (graph.modules.has(name)) {
       parsed.set(name, imports);
@@ -2452,9 +2480,11 @@ function readRetainedCapturedImports(
   return parsed;
 }
 
-function readCapturedSourceImports(graph: CapturedGraph): ReadonlyMap<string, readonly TypeScriptImport[]> {
-  const parsed = readCapturedRootImports(graph);
-  checkCapturedNativeImports(graph);
+async function readCapturedSourceImports(
+  graph: CapturedGraph
+): Promise<ReadonlyMap<string, readonly TypeScriptImport[]>> {
+  const parsed = await readCapturedRootImports(graph);
+  await checkCapturedNativeImports(graph);
   for (const module of graph.modules.values()) {
     parsed.set(
       module.specifier,
@@ -2465,22 +2495,28 @@ function readCapturedSourceImports(graph: CapturedGraph): ReadonlyMap<string, re
 }
 
 /** Each imported Python or R cell's imports are the ones its own source names. */
-function checkCapturedNativeImports(graph: CapturedGraph): void {
+async function checkCapturedNativeImports(graph: CapturedGraph): Promise<void> {
   for (const entry of graph.dependencies.notebooks.flatMap(notebook => notebook.cells)) {
     if ('source' in entry) {
-      checkCapturedImportNames(entry.module, entry.imports, listNativeImports(entry.source, entry.language));
+      checkCapturedImportNames(
+        entry.module,
+        entry.imports,
+        await listNativeImports(entry.source, entry.language)
+      );
     }
   }
 }
 
-function readCapturedRootImports(graph: CapturedGraph): Map<string, readonly TypeScriptImport[]> {
+async function readCapturedRootImports(
+  graph: CapturedGraph
+): Promise<Map<string, readonly TypeScriptImport[]>> {
   const parsed = new Map<string, readonly TypeScriptImport[]>();
   for (const cell of graph.rootCells) {
     const expected = graph.dependencies.importsByCell[cell.name];
     if (expected === undefined) {
       throw new Error(`Captured root ${cell.name} has no import metadata.`);
     }
-    const imports = readCapturedCellImports(cell, expected);
+    const imports = await readCapturedCellImports(cell, expected);
     if (imports !== undefined) {
       parsed.set(cell.name, imports);
     }
@@ -2489,10 +2525,10 @@ function readCapturedRootImports(graph: CapturedGraph): Map<string, readonly Typ
 }
 
 /** Validates a root's declared imports against the body it can actually execute. */
-function readCapturedCellImports(
+async function readCapturedCellImports(
   cell: RunCell,
   expected: readonly string[]
-): readonly TypeScriptImport[] | undefined {
+): Promise<readonly TypeScriptImport[] | undefined> {
   if ('kind' in cell) {
     if (expected.length > 0) {
       throw new Error(`Held cell ${cell.name} cannot declare executable imports.`);
@@ -2500,7 +2536,7 @@ function readCapturedCellImports(
     return undefined;
   }
   if ('source' in cell) {
-    checkCapturedImportNames(cell.name, expected, listNativeImports(cell.source, cell.language));
+    checkCapturedImportNames(cell.name, expected, await listNativeImports(cell.source, cell.language));
     return undefined;
   }
   return readCapturedModuleImports(cell.name, cell.javascript, expected);
@@ -2579,13 +2615,17 @@ async function runLaneCell(execution: ExecutionAuthority, step: LaneStep): Promi
     retireNativeCell(name, cellRun);
     cellRun.stopEffects();
     removeModuleUrl(name);
+    const message = await explainMissingNameError(execution, name, describeLaneError(error));
+    if (!checkHasExecutionGeneration(execution, name)) {
+      return 'skipped';
+    }
     // A failed body's controls stay, so a reader can move one back and run the cell again.
     postToHost({
       type: 'cell-failed',
       runId,
       name,
       durationMs,
-      error: explainMissingNameError(execution, name, describeLaneError(error)),
+      error: message,
       ...readLaneFailureMetadata(result, error),
       ...cellRun.controls.describeKept()
     });
@@ -2966,11 +3006,16 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
   const {lane, cellsInWorker} = lanes[step.language];
   try {
     const modules = await readNativeModuleExports(step);
+    const paths = await Promise.all(
+      (step.cellImports ?? []).map(
+        async cellName => [cellName, await computeInputPath(step, cellName)] as const
+      )
+    );
     assertCurrentNativeRun(step.name, cellRun);
     cellRun.beginBody();
-    const imported = (step.cellImports ?? []).flatMap(cellName => {
+    const imported = paths.flatMap(([cellName, path]) => {
       const shared = exportsByCell.get(cellName);
-      return shared === undefined ? [] : [{cellName, path: computeInputPath(step, cellName), shared}];
+      return shared === undefined ? [] : [{cellName, path, shared}];
     });
     const inputs = readProducedInputs(
       readLaneInputs(
@@ -3024,7 +3069,7 @@ async function readNativeModuleExports(step: LaneStep): Promise<Readonly<Record<
     return shared;
   }
   const {graph, modules} = step.captured;
-  for (const specifier of listNativeImports(step.source, step.language)) {
+  for (const specifier of await listNativeImports(step.source, step.language)) {
     const target = step.context.moduleByImport.get(specifier);
     if (!checkIsCapturedValueModule(graph, target)) {
       continue;
@@ -3032,7 +3077,7 @@ async function readNativeModuleExports(step: LaneStep): Promise<Readonly<Record<
     const url = modules.readModuleUrl(target);
     // Captured modules receive blob URLs only when this run loads them.
     const values: Readonly<Record<string, unknown>> = await import(/* @vite-ignore */ url);
-    shared[LANE_LANGUAGES[step.language].computeNotebookPath(specifier, step.source)] = {
+    shared[await LANE_LANGUAGES[step.language].computeNotebookPath(specifier, step.source)] = {
       language: 'typescript',
       values,
       code: {}
@@ -3069,7 +3114,7 @@ async function readLaneNotebookFiles(
  * The path a lane's cell reads `cellName` at: `cell.<name>` for a cell of its own notebook, or the
  * imported notebook's path, such as `typerion.lab.fits`, for that notebook's exports cell.
  */
-function computeInputPath(step: LaneStep, cellName: string): string {
+async function computeInputPath(step: LaneStep, cellName: string): Promise<string> {
   const info = LANE_LANGUAGES[step.language];
   const spelled = step.captured?.graph.importByInput.get(step.name)?.get(cellName);
   if (spelled === undefined) {
@@ -3082,8 +3127,8 @@ function computeInputPath(step: LaneStep, cellName: string): string {
 }
 
 /** Lua's quoted `require` path keeps characters that Python identifiers cannot contain. */
-function computeLuaNotebookInputPath(specifier: string, source: string): string {
-  const imported = listLuaNotebookImports(source).find(entry => entry.specifier === specifier);
+async function computeLuaNotebookInputPath(specifier: string, source: string): Promise<string> {
+  const imported = (await listLuaNotebookImports(source)).find(entry => entry.specifier === specifier);
   if (imported === undefined) {
     throw new Error(`Lua notebook import ${specifier} is no longer in the cell's source.`);
   }
@@ -3481,40 +3526,41 @@ function bindCapturedImports(
 }
 
 /** @sideEffect Settles only the current failed body, preserving its file controls and tracker. */
-function failCellModule(
+async function failCellModule(
   runId: number,
   step: TypeScriptStep,
   cellRun: CellRun,
   error: unknown,
   createdModuleUrl: string | undefined,
   startedAt: number
-): StepOutcome {
+): Promise<StepOutcome> {
   const {name} = step;
   cellRun.endBody();
   if (runByCell.get(name) !== cellRun) {
     return 'skipped';
   }
   cellRun.stopEffects();
-  chartIdentities.forget(name);
   const durationMs = performance.now() - startedAt;
-  const failure = describeCellError(error, step, cellRun.execution);
+  const failure = await explainMissingNameError(
+    cellRun.execution,
+    name,
+    describeCellError(error, step, cellRun.execution)
+  );
+  if (runByCell.get(name) !== cellRun) {
+    revokeModuleUrl(createdModuleUrl);
+    return 'skipped';
+  }
+  chartIdentities.forget(name);
   const finishedControls = cellRun.controls.finish({});
-  // Controls made before the throw stay, so a reader can move one back and run the cell again. A file
-  // control kept from an earlier run stays too, though the body threw before making it.
-  const keepsControls = finishedControls.length > 0 || checkHasFileControls(keptControlsByCell.get(name));
   const failed = {
     type: 'cell-failed' as const,
     runId,
     name,
     durationMs,
-    error: explainMissingNameError(cellRun.execution, name, failure),
+    error: failure,
     ...readFailureMetadata(error)
   };
-  if (keepsControls) {
-    postFailedControls(failed, cellRun.controls, finishedControls);
-  } else {
-    postToHost(failed);
-  }
+  postFailedControls(failed, cellRun.controls, finishedControls);
   cellRun.controls.releaseBody();
   removeModuleUrl(name);
   revokeModuleUrl(createdModuleUrl);
@@ -3527,6 +3573,11 @@ function postFailedControls(
   session: ControlSession,
   finishedControls: readonly ControlDescriptor[]
 ): void {
+  // A file control kept from an earlier run stays even if this body made no control.
+  if (finishedControls.length === 0 && !checkHasFileControls(keptControlsByCell.get(failed.name))) {
+    postToHost(failed);
+    return;
+  }
   const controls = finishedControls.filter(checkIsDrawableControl);
   const controlState = readDrawableControlState(session, controls);
   if (checkPickMetadataBudget({...failed, controls, controlState}, 'message')) {
@@ -4642,7 +4693,11 @@ function describeError(error: unknown): string {
   return formatError(error, cellNameByModuleUrl).slice(0, MAX_ERROR_LENGTH);
 }
 
-function explainMissingNameError(execution: ExecutionAuthority, cellName: string, message: string): string {
+async function explainMissingNameError(
+  execution: ExecutionAuthority,
+  cellName: string,
+  message: string
+): Promise<string> {
   const name = readMissingName(message);
   if (name === undefined) {
     return message;
@@ -4661,7 +4716,7 @@ function explainMissingNameError(execution: ExecutionAuthority, cellName: string
       source: 'javascript' in step ? step.javascript : ''
     };
   });
-  const line = findMissingNameImport(cells, cellName, name);
+  const line = await findMissingNameImport(cells, cellName, name);
   return line === undefined
     ? message
     : `${message}\n${describeMissingNameImport(line)}`.slice(0, MAX_ERROR_LENGTH);

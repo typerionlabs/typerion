@@ -162,21 +162,25 @@ const EMPTY_SHARED_TYPES: ReadonlyMap<string, string> = new Map();
  * Each cell that runs as its own module, beside the modules its `typerion:` imports bring and the
  * modules TypeScript reads its Python and R cells as.
  */
-export function computeNotebookProgram(
+export async function computeNotebookProgram(
   cells: readonly Cell[],
   dependencies: readonly ProgramDependency[],
   pythonTypes?: PythonSharedTypes,
   luaTypes?: PythonSharedTypes
-): NotebookProgram {
+): Promise<NotebookProgram> {
   const built = cells.flatMap((cell, index) => computeProgramCell(cell, cells.slice(0, index)) ?? []);
   const programCells = built.map(({programCell}) => programCell);
   const pythonDefinitions = cells.some(cell => CHECKING_LANGUAGES[cell.language].checker === 'python')
     ? computePythonValueDefinitions(cells)
     : undefined;
-  const shared = cells.flatMap(cell => {
-    const types = CHECKING_LANGUAGES[cell.language].checker === 'lua' ? luaTypes : pythonTypes;
-    return computeSharedModule(cell, types, pythonDefinitions?.get(cell.name)) ?? [];
-  });
+  const shared = (
+    await Promise.all(
+      cells.map(async cell => {
+        const types = CHECKING_LANGUAGES[cell.language].checker === 'lua' ? luaTypes : pythonTypes;
+        return (await computeSharedModule(cell, types, pythonDefinitions?.get(cell.name))) ?? [];
+      })
+    )
+  ).flat();
   const dependencyFiles = dependencies.map(
     ({specifier, source}) => [computeDependencyPath(specifier), source] as const
   );
@@ -451,11 +455,11 @@ function computeDependencyPath(specifier: string): string {
  * shares use their last run's types. Names without a representable type stay `unknown`, and code
  * stays with its native language.
  */
-function computeSharedModule(
+async function computeSharedModule(
   cell: Cell,
   pythonTypes: PythonSharedTypes | undefined,
   definitions: ReadonlyMap<string, PythonValueDefinition> | undefined
-): {readonly module: SharedModule; readonly problems: readonly SourceProblem[]} | undefined {
+): Promise<{readonly module: SharedModule; readonly problems: readonly SourceProblem[]} | undefined> {
   const declarations = CHECKING_LANGUAGES[cell.language].declarations;
   if (declarations === undefined) {
     return undefined;
@@ -466,7 +470,7 @@ function computeSharedModule(
     inferred ?? EMPTY_SHARED_TYPES,
     'shares' in cell ? cell.shares : undefined
   );
-  const exports = LANGUAGE_SYNTAX[declarations.language].readSharedExports(cell.source);
+  const exports = await LANGUAGE_SYNTAX[declarations.language].readSharedExports(cell.source);
   const checkedLua = CHECKING_LANGUAGES[cell.language].checker === 'lua';
   const exported = checkedLua ? [...(inferred?.keys() ?? [])] : exports.names;
   const readIsCode = (name: string): boolean =>

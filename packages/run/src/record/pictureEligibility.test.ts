@@ -65,9 +65,9 @@ for (const [language, source] of [
     'import {svg} from "typerion:view"; const id = "daily"; svg(`<svg id="${id}" width="10" height="10"/>`);'
   ]
 ]) {
-  test(`recorded literal inputs admit ${language} figures`, () => {
+  test(`recorded literal inputs admit ${language} figures`, async () => {
     expect(
-      computePictureEligibility({cells: [{language: language!, source: source!}], hasImports: false})
+      await computePictureEligibility({cells: [{language: language!, source: source!}], hasImports: false})
     ).toEqual({isEligible: true});
   });
 }
@@ -96,16 +96,16 @@ for (const [language, source, reason] of [
   ['lua', '(load "\\114eturn math.\\114\\97\\110\\100\\111\\109()")()', 'unverified-execution'],
   ['lua', 'local invoke = load; invoke "return 1"()', 'unverified-execution']
 ]) {
-  test(`${language} effect keeps pending: ${source}`, () => {
+  test(`${language} effect keeps pending: ${source}`, async () => {
     expect(
-      computePictureEligibility({cells: [{language: language!, source: source!}], hasImports: false})
+      await computePictureEligibility({cells: [{language: language!, source: source!}], hasImports: false})
     ).toEqual({isEligible: false, reason});
   });
 }
 
-test('an effect in an upstream cell refuses every picture, including a literal chart downstream', () => {
+test('an effect in an upstream cell refuses every picture, including a literal chart downstream', async () => {
   expect(
-    computePictureEligibility({
+    await computePictureEligibility({
       cells: [
         {language: 'py', source: 'import random\nvalue=random.random()'},
         {language: 'r', source: 'plot(1,2)'}
@@ -114,13 +114,14 @@ test('an effect in an upstream cell refuses every picture, including a literal c
     })
   ).toEqual({isEligible: false, reason: 'unverified-execution'});
   expect(
-    computePictureEligibility({cells: [{language: 'r', source: 'plot(1,2)'}], hasImports: true}).isEligible
+    (await computePictureEligibility({cells: [{language: 'r', source: 'plot(1,2)'}], hasImports: true}))
+      .isEligible
   ).toBe(false);
-  expect(computePictureEligibility(undefined).isEligible).toBe(false);
+  expect((await computePictureEligibility(undefined)).isEligible).toBe(false);
 });
 
-test('a saved data → Python slider → SQL → TypeScript chart admits a picture', () => {
-  expect(computePictureEligibility(SQL_NOTEBOOK)).toEqual({isEligible: true});
+test('a saved data → Python slider → SQL → TypeScript chart admits a picture', async () => {
+  expect(await computePictureEligibility(SQL_NOTEBOOK)).toEqual({isEligible: true});
 });
 
 for (const query of [
@@ -130,9 +131,9 @@ for (const query of [
   'select count(*) from cell.archive a join cell.catalog.planets p on a.disc_year = p.disc_year',
   'select sum(found) from cell.by_year'
 ]) {
-  test(`saved deterministic SQL is admitted: ${query}`, () => {
+  test(`saved deterministic SQL is admitted: ${query}`, async () => {
     expect(
-      computePictureEligibility(
+      await computePictureEligibility(
         {
           ...SQL_NOTEBOOK,
           cells: [...SQL_NOTEBOOK.cells, {name: 'again', language: 'sql', source: query}]
@@ -166,9 +167,9 @@ for (const query of [
   'select * from cell.chart.rows',
   "select * from query('select random()')"
 ]) {
-  test(`uncertain SQL keeps the chart pending: ${query}`, () => {
+  test(`uncertain SQL keeps the chart pending: ${query}`, async () => {
     expect(
-      computePictureEligibility(
+      await computePictureEligibility(
         {
           ...SQL_NOTEBOOK,
           cells: SQL_NOTEBOOK.cells.map(cell => (cell.language === 'sql' ? {...cell, source: query} : cell))
@@ -179,9 +180,9 @@ for (const query of [
   });
 }
 
-test('SQL over a network-fed upstream table keeps the chart pending', () => {
+test('SQL over a network-fed upstream table keeps the chart pending', async () => {
   expect(
-    computePictureEligibility({
+    await computePictureEligibility({
       ...SQL_NOTEBOOK,
       cells: SQL_NOTEBOOK.cells.map(cell =>
         cell.name === 'catalog'
@@ -196,9 +197,9 @@ test('SQL over a network-fed upstream table keeps the chart pending', () => {
   ).toEqual({isEligible: false, reason: 'live-data'});
 });
 
-test('SQL table readers keep the chart pending', () => {
+test('SQL table readers keep the chart pending', async () => {
   expect(
-    computePictureEligibility({
+    await computePictureEligibility({
       ...SQL_NOTEBOOK,
       cells: SQL_NOTEBOOK.cells.map(cell =>
         cell.language === 'sql'
@@ -209,9 +210,9 @@ test('SQL table readers keep the chart pending', () => {
   ).toEqual({isEligible: false, reason: 'live-data'});
 });
 
-test('SQL-fed chart admission follows its inputs, not unrelated code', () => {
+test('SQL-fed chart admission follows its inputs, not unrelated code', async () => {
   expect(
-    computePictureEligibility(
+    await computePictureEligibility(
       {
         ...SQL_NOTEBOOK,
         cells: [
@@ -224,9 +225,9 @@ test('SQL-fed chart admission follows its inputs, not unrelated code', () => {
   ).toEqual({isEligible: true});
 });
 
-test('a non-SQL declarative chart retains its independent proof beside uncertain SQL', () => {
+test('a non-SQL declarative chart retains its independent proof beside uncertain SQL', async () => {
   expect(
-    computePictureEligibility(
+    await computePictureEligibility(
       {
         ...SQL_NOTEBOOK,
         cells: [

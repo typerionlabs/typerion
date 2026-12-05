@@ -42,29 +42,29 @@ const PYTHON_CELLS = [
  * Tests.
  */
 
-test('follows the exports cell to the cell that writes a name, past cells that declare it without sharing it', () => {
-  expect(findDefinitionPlace(TYPESCRIPT_CELLS, 'total')).toEqual(
+test('follows the exports cell to the cell that writes a name, past cells that declare it without sharing it', async () => {
+  expect(await findDefinitionPlace(TYPESCRIPT_CELLS, 'total')).toEqual(
     placeOf('b', 'const unit = 1;\nexport const total = 2;\n', 'total')
   );
-  expect(findDefinitionPlace(TYPESCRIPT_CELLS, 'computeGlowColor')).toEqual(
+  expect(await findDefinitionPlace(TYPESCRIPT_CELLS, 'computeGlowColor')).toEqual(
     placeOf('light', LIGHT, 'computeGlowColor', LIGHT.lastIndexOf('export function'))
   );
-  expect(findDefinitionPlace(TYPESCRIPT_CELLS, 'measuredByName')).toMatchObject({
+  expect(await findDefinitionPlace(TYPESCRIPT_CELLS, 'measuredByName')).toMatchObject({
     cellName: 'measured',
     line: 1
   });
 });
 
-test('follows a Python exports cell through an aliased cell import, and finds what it writes itself', () => {
-  expect(findDefinitionPlace(PYTHON_CELLS, 'warm')).toMatchObject({cellName: 'zone', line: 3});
-  expect(findDefinitionPlace(PYTHON_CELLS, 'limit')).toMatchObject({cellName: 'exports', line: 2});
-  expect(findDefinitionPlace(PYTHON_CELLS, 'listed')).toMatchObject({cellName: 'exports', line: 3});
+test('follows a Python exports cell through an aliased cell import, and finds what it writes itself', async () => {
+  expect(await findDefinitionPlace(PYTHON_CELLS, 'warm')).toMatchObject({cellName: 'zone', line: 3});
+  expect(await findDefinitionPlace(PYTHON_CELLS, 'limit')).toMatchObject({cellName: 'exports', line: 2});
+  expect(await findDefinitionPlace(PYTHON_CELLS, 'listed')).toMatchObject({cellName: 'exports', line: 3});
 });
 
-test('finds nothing for a name the exports cell never shares, though a cell above declares it', () => {
-  expect(findDefinitionPlace(TYPESCRIPT_CELLS, 'hidden')).toBeUndefined();
-  expect(findDefinitionPlace(TYPESCRIPT_CELLS, 'unit')).toBeUndefined();
-  expect(findDefinitionPlace(PYTHON_CELLS, 'scaled')).toBeUndefined();
+test('finds nothing for a name the exports cell never shares, though a cell above declares it', async () => {
+  expect(await findDefinitionPlace(TYPESCRIPT_CELLS, 'hidden')).toBeUndefined();
+  expect(await findDefinitionPlace(TYPESCRIPT_CELLS, 'unit')).toBeUndefined();
+  expect(await findDefinitionPlace(PYTHON_CELLS, 'scaled')).toBeUndefined();
 });
 
 /*

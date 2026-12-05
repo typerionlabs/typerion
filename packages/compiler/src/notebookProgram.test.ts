@@ -29,12 +29,12 @@ total <- 4
  */
 
 describe('computeNotebookProgram', () => {
-  it("declares an R cell's names by its last run, leaving out the ones only R cells read", () => {
+  it("declares an R cell's names by its last run, leaving out the ones only R cells read", async () => {
     const {notebook} = readNotebookFile(R_CELLS);
     if (notebook === undefined) {
       throw new Error('Expected the R cells to read.');
     }
-    const {files} = computeNotebookProgram(notebook.cells, []);
+    const {files} = await computeNotebookProgram(notebook.cells, []);
     expect(files.get('/notebook/cells/fit.ts')).toBe('export declare const count: number;');
     expect(files.get('/notebook/cells/not-run-yet.ts')).toBe('export declare const total: unknown;');
   });

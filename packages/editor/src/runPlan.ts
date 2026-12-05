@@ -88,12 +88,12 @@ const UPWARD_IMPORT_CODE = 'import-from-below';
  * cell imports one below it. `imports` says whether the run takes the notebooks the build captured,
  * which the reader doesn't yet.
  */
-export function planRun(
+export async function planRun(
   outcome: CheckOutcome,
   notebook: Notebook,
   imports: 'captured' | 'left out',
   targets: RunTargets
-): RunPlan {
+): Promise<RunPlan> {
   if (outcome.kind === 'crashed') {
     return {kind: 'blocked', reason: `The notebook couldn’t be checked, so it can’t run: ${outcome.message}`};
   }
@@ -109,7 +109,7 @@ export function planRun(
     const cause = {kind: 'import-order', cellNames: upward} as const;
     return {kind: 'blocked', ...describeRunBlock(cause, problems, notebook), cause};
   }
-  return computeCheckedRun({built, problems, notebook, imports, targets});
+  return await computeCheckedRun({built, problems, notebook, imports, targets});
 }
 
 /** Why a notebook's errors keep it from running, as a blocked run and a refused reader say it. */
@@ -184,7 +184,7 @@ function listUpwardImports(notebook: Notebook, problems: readonly CompileProblem
   return notebook.cells.flatMap(cell => (names.has(cell.name) ? [cell.name] : []));
 }
 
-function computeCheckedRun({
+async function computeCheckedRun({
   built,
   problems,
   notebook,
@@ -196,7 +196,7 @@ function computeCheckedRun({
   notebook: Notebook;
   imports: 'captured' | 'left out';
   targets: RunTargets;
-}): RunPlan {
+}): Promise<RunPlan> {
   const cranPins = readCranPins(notebook);
   if (cranPins.kind === 'refused') {
     return {kind: 'blocked', reason: cranPins.reason};
@@ -204,11 +204,11 @@ function computeCheckedRun({
   const packages = cranPins.pins;
   const stopped = listStoppedCells(problems);
   const cells = notebook.cells.flatMap(cell => computeRunCell(cell, built, stopped, packages));
-  const selection = selectRunCells(notebook, cells, built, stopped, targets);
+  const selection = await selectRunCells(notebook, cells, built, stopped, targets);
   const captured =
     imports === 'left out' || built.dependencies === undefined
       ? undefined
-      : computeRuntimeDependencies(built.dependencies, cells);
+      : await computeRuntimeDependencies(built.dependencies, cells);
   if (captured?.kind === 'refused') {
     if (selection.kind === 'blocked') {
       const cause = {kind: 'type-errors', cellNames: selection.cellNames} as const;
@@ -233,21 +233,24 @@ function computeCheckedRun({
  * Which cells run, and which sit out for errors. A stopped cell counts as changed, whatever it last ran
  * with, so the cells that read it always sit out with it.
  */
-function selectRunCells(
+async function selectRunCells(
   notebook: Notebook,
   cells: readonly RunCell[],
   built: BuiltNotebook,
   stopped: ReadonlySet<string>,
   targets: RunTargets
-):
+): Promise<
   | {readonly kind: 'run'; readonly plan: RunSelection}
-  | {readonly kind: 'blocked'; readonly cellNames: readonly string[]; readonly plan: RunSelection} {
+  | {readonly kind: 'blocked'; readonly cellNames: readonly string[]; readonly plan: RunSelection}
+> {
   const order = notebook.cells.map(cell => cell.name);
-  const importsByCell = new Map(cells.map(cell => [cell.name, listCellReads(cell)] as const));
+  const importsByCell = new Map(
+    await Promise.all(cells.map(async cell => [cell.name, await listCellReads(cell)] as const))
+  );
   const readImports = (name: string): readonly string[] => importsByCell.get(name) ?? [];
   const readImporters = (name: string): readonly string[] =>
     order.filter(candidate => readImports(candidate).includes(name));
-  const signatureByCell = computeSignatures(cells, built);
+  const signatureByCell = await computeSignatures(cells, built);
   const asked = targets === 'every cell' ? order : targets.cells;
   const lastRun = targets === 'every cell' ? undefined : targets.lastRunSignatureByCell;
   const checkIsStale = (name: string): boolean =>
@@ -286,27 +289,32 @@ function selectRunCells(
  * a package's exact URL or an imported notebook's snapshot. A Python or R cell has its packages in place
  * of what it imports.
  */
-function computeSignatures(cells: readonly RunCell[], built: BuiltNotebook): ReadonlyMap<string, string> {
+async function computeSignatures(
+  cells: readonly RunCell[],
+  built: BuiltNotebook
+): Promise<ReadonlyMap<string, string>> {
   const snapshotByModule = readSnapshotsByModule(built.dependencies);
   const readImported = (specifier: string): string => {
     const module = built.dependencies?.imports.get(specifier) ?? specifier;
     return built.moduleUrlByPackage.get(specifier) ?? snapshotByModule.get(module) ?? specifier;
   };
   return new Map(
-    cells.map(cell => {
-      if ('kind' in cell) {
-        return [cell.name, JSON.stringify([cell.kind])] as const;
-      }
-      const imported = listRunCellImports(cell)
-        .filter(specifier => !specifier.startsWith(CELL_PREFIX))
-        .map(readImported);
-      if ('javascript' in cell) {
-        const shell = [cell.viewShell?.html, cell.viewShell?.css];
-        return [cell.name, JSON.stringify([cell.javascript, shell, imported])] as const;
-      }
-      const packages = 'packages' in cell ? cell.packages : undefined;
-      return [cell.name, JSON.stringify([cell.source, packages ?? null, imported])] as const;
-    })
+    await Promise.all(
+      cells.map(async cell => {
+        if ('kind' in cell) {
+          return [cell.name, JSON.stringify([cell.kind])] as const;
+        }
+        const imported = (await listRunCellImports(cell))
+          .filter(specifier => !specifier.startsWith(CELL_PREFIX))
+          .map(readImported);
+        if ('javascript' in cell) {
+          const shell = [cell.viewShell?.html, cell.viewShell?.css];
+          return [cell.name, JSON.stringify([cell.javascript, shell, imported])] as const;
+        }
+        const packages = 'packages' in cell ? cell.packages : undefined;
+        return [cell.name, JSON.stringify([cell.source, packages ?? null, imported])] as const;
+      })
+    )
   );
 }
 

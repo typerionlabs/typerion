@@ -175,7 +175,7 @@ type NotebookCheck = {
   readonly pending: Promise<CheckOutcome>;
   /** Whether the checker answered, once it has settled. A run never reuses an unanswered check. */
   answer: 'answered' | 'unanswered' | undefined;
-  plan?: RunPlan;
+  plan?: Promise<RunPlan>;
   runSources: Promise<RunSources> | undefined;
 };
 
@@ -217,7 +217,7 @@ type StartCheckedRun = (
   sources: RunSources,
   request: RunRequest,
   pressedReason: string | undefined
-) => void;
+) => Promise<void>;
 
 type DraftObserver = {
   readonly observation: DraftObservation;
@@ -799,7 +799,7 @@ export function NotebookView({
     onEdit(readNotebook);
   };
 
-  const startCheckedRun: StartCheckedRun = (checked, plan, sources, request, pressedReason) => {
+  const startCheckedRun: StartCheckedRun = async (checked, plan, sources, request, pressedReason) => {
     const checking = checkingRef.current;
     const runtime = runtimeRef.current;
     const active = checking.running ?? request;
@@ -809,10 +809,10 @@ export function NotebookView({
     const admission =
       admitted === undefined
         ? undefined
-        : holdFrozenRuns(admitted, runtimeSession.runningRecord.readFrozenCells());
+        : await holdFrozenRuns(admitted, runtimeSession.runningRecord.readFrozenCells());
     let reportedReason = reason;
     if (admission !== undefined && runtime !== undefined) {
-      const runId = startAdmittedRun(checked, admission, sources, active, runtime, pressedReason);
+      const runId = await startAdmittedRun(checked, admission, sources, active, runtime, pressedReason);
       if (runId === undefined) {
         return;
       }
@@ -830,15 +830,24 @@ export function NotebookView({
     }
   };
 
+  const checkCanAdmitRun = (checked: NotebookCheck, runtime: RuntimeHost): boolean =>
+    checkingRef.current.isOpen &&
+    checked.editCount === checkingRef.current.editCount &&
+    runtimeRef.current === runtime;
+
   /** @sideEffect Starts a run the check admitted, and records it unless the runtime refuses it. */
-  const startAdmittedRun = (
+  const startAdmittedRun = async (
     checked: NotebookCheck,
     plan: RunAdmission,
     sources: RunSources,
     active: RunRequest,
     runtime: RuntimeHost,
     pressedReason: string | undefined
-  ): number | undefined => {
+  ): Promise<number | undefined> => {
+    const resultInputs = await prepareResultInputs(plan.cells, checked.notebook.cells);
+    if (!checkCanAdmitRun(checked, runtime)) {
+      return undefined;
+    }
     const checking = checkingRef.current;
     const executed = new Set(plan.executed);
     const state = store.getState();
@@ -862,7 +871,7 @@ export function NotebookView({
       {
         cells: plan.executed,
         signatureByCell: plan.signatureByCell,
-        resultInputs: prepareResultInputs(cells, checked.notebook.cells)
+        resultInputs
       }
     );
     if (runId === undefined) {
@@ -1082,7 +1091,7 @@ export function NotebookView({
           }
         },
         onRun: () => void runNotebook(cell.name, 'press'),
-        onRunAndAdvance: () => {
+        onRunAndAdvance: async () => {
           const rows = readCurrentRows() ?? [];
           const index = rows.findIndex(candidate => candidate.id === row.id);
           if (index < 0) {
@@ -1094,7 +1103,7 @@ export function NotebookView({
             authoringPage.focusCell(next.cell.name);
             return;
           }
-          const refusal = authoring().add(row.id, cell.language, '');
+          const refusal = await authoring().add(row.id, cell.language, '');
           if (refusal !== undefined) {
             void runNotebook(cell.name, 'press');
             announce(refusal);
@@ -1848,8 +1857,8 @@ function useDraftObservation(): DraftObserver {
   return {
     observation,
     edit: revision => setObservation(current => ({...current, revision})),
-    settle: (checked, outcome, summary, runtime) => {
-      const plan = readFullRunPlan(checked, outcome);
+    settle: async (checked, outcome, summary, runtime) => {
+      const plan = await readFullRunPlan(checked, outcome);
       const settled = {
         revision: checked.editCount,
         check: computeCheckReadiness(outcome, summary),
@@ -1857,7 +1866,7 @@ function useDraftObservation(): DraftObserver {
         signatureByCell: plan.kind === 'run' ? plan.signatureByCell : undefined,
         blockedReason: computeBlockedReason(plan, runtime, 'names')
       };
-      setObservation(current => ({...current, settled}));
+      setObservation(current => (current.revision === checked.editCount ? {...current, settled} : current));
     },
     admit: admission =>
       setObservation(current => ({
@@ -2470,7 +2479,7 @@ async function runCheckedNotebook(
   runs: RunStore
 ): Promise<void> {
   const outcome = await checked.pending;
-  const full = readFullRunPlan(checked, outcome);
+  const full = await readFullRunPlan(checked, outcome);
   const sources =
     full.kind === 'run' || full.admission !== undefined
       ? await (checked.runSources ??= readRunSources(checked.notebook.cells))
@@ -2483,20 +2492,21 @@ async function runCheckedNotebook(
     return runCheckedNotebook(current, checking, openings, request, checkNow, startCheckedRun, runs);
   }
   const targets = readRunTargets(checking, request, runs);
-  const plan = targets === 'every cell' ? full : planRun(outcome, checked.notebook, 'captured', targets);
+  const plan =
+    targets === 'every cell' ? full : await planRun(outcome, checked.notebook, 'captured', targets);
   const active = checking.running ?? request;
-  const pressedReason = computePressedRunReason(outcome, checked.notebook, plan, targets, active);
-  startCheckedRun(checked, plan, sources, request, pressedReason);
+  const pressedReason = await computePressedRunReason(outcome, checked.notebook, plan, targets, active);
+  await startCheckedRun(checked, plan, sources, request, pressedReason);
 }
 
 /** A held manual request keeps its refusal while automatic work still runs. */
-function computePressedRunReason(
+async function computePressedRunReason(
   outcome: CheckOutcome,
   notebook: Notebook,
   plan: RunPlan,
   targets: RunTargets,
   request: RunRequest
-): string | undefined {
+): Promise<string | undefined> {
   if (
     request.trigger !== 'press' ||
     request.pressedIn === undefined ||
@@ -2506,7 +2516,7 @@ function computePressedRunReason(
   ) {
     return undefined;
   }
-  const pressed = planRun(outcome, notebook, 'captured', {
+  const pressed = await planRun(outcome, notebook, 'captured', {
     cells: [request.pressedIn],
     lastRunSignatureByCell: targets.lastRunSignatureByCell
   });
@@ -2532,7 +2542,7 @@ function readRunTargets(checking: NotebookChecking, request: RunRequest, runs: R
  * The draft observer and run requests share a complete plan, never a targeted one.
  * @sideEffect Caches the complete plan on `checked`.
  */
-function readFullRunPlan(checked: NotebookCheck, outcome: CheckOutcome): RunPlan {
+function readFullRunPlan(checked: NotebookCheck, outcome: CheckOutcome): Promise<RunPlan> {
   return (checked.plan ??= planRun(outcome, checked.notebook, 'captured', 'every cell'));
 }
 
@@ -3035,12 +3045,13 @@ async function enterPreview(
   if (owner.lastRunEditCount !== editCount) {
     await page.runNotebook(intent === 'follow' ? 'edit' : 'load', targets);
   }
+  const planned = await owner.latest?.plan;
   requireCurrent();
   if (!checkCanRefresh()) {
     return false;
   }
   rememberPreparedTemplates(cells, text.templates, page.templates.current);
-  const admission = readRunAdmission(owner.latest?.plan);
+  const admission = readRunAdmission(planned);
   publish({
     cells,
     text,

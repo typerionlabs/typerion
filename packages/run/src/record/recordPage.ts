@@ -652,7 +652,7 @@ async function captureFigurePicture(
         const mode = IMAGE_MODES.find(mode => mode.name === appearance)!;
         return paintFigureFrame(painter, frameUrl, drawing, width, mode, frameMode);
       },
-      computePictureEligibility(source, {cellName: name, drawingKind: drawing.kind}),
+      await computePictureEligibility(source, {cellName: name, drawingKind: drawing.kind}),
       'all'
     );
     return admitPicture(captured, assets, budget);

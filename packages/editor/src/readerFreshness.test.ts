@@ -46,7 +46,7 @@ const CELLS: readonly RunCell[] = [
 
 const RECORDED = makeRecordedRun({coffee: [POURED, ROOM], cup: [], bands: [], apart: []});
 
-const GRAPH = computeInputGraph(CELLS);
+const GRAPH = await computeInputGraph(CELLS);
 
 const NO_PLAYS: ReadonlySet<string> = new Set();
 
@@ -54,11 +54,11 @@ const NO_PLAYS: ReadonlySet<string> = new Set();
  * Tests.
  */
 
-test('a recorded page whose inputs no reader moved keeps every recorded result unmarked', () => {
+test('a recorded page whose inputs no reader moved keeps every recorded result unmarked', async () => {
   expect(markChangedInputs(RECORDED, RECORDED, GRAPH, NO_PLAYS)).toBe(RECORDED);
 });
 
-test('a moved input marks every recorded result downstream through a chain, and nothing apart', () => {
+test('a moved input marks every recorded result downstream through a chain, and nothing apart', async () => {
   const moved = markChangedInputs(sendControlValue(RECORDED, 'coffee', 0, 80), RECORDED, GRAPH, NO_PLAYS);
   const coffee = [{name: 'coffee', kind: 'changed'}];
   expect(moved.cells.get('cup')?.outdated).toEqual(coffee);
@@ -66,14 +66,14 @@ test('a moved input marks every recorded result downstream through a chain, and 
   expect(moved.cells.get('apart')?.outdated).toBeUndefined();
 });
 
-test('an input moved back to its recorded value leaves the recorded result current', () => {
+test('an input moved back to its recorded value leaves the recorded result current', async () => {
   const away = markChangedInputs(sendControlValue(RECORDED, 'coffee', 0, 80), RECORDED, GRAPH, NO_PLAYS);
   const back = markChangedInputs(sendControlValue(away, 'coffee', 0, 90), RECORDED, GRAPH, NO_PLAYS);
   expect(back.cells.get('cup')?.outdated).toBeUndefined();
   expect(back.cells.get('bands')?.outdated).toBeUndefined();
 });
 
-test('moves in several input cells name each, in notebook order', () => {
+test('moves in several input cells name each, in notebook order', async () => {
   const cells: readonly RunCell[] = [
     ...CELLS,
     {name: 'both', language: 'python', source: 'from cell.coffee import poured\nfrom cell.mug import rate'},
@@ -89,14 +89,14 @@ test('moves in several input cells name each, in notebook order', () => {
   });
   const run = sendControlValue(sendControlValue(recorded, 'mug', 0, 75), 'coffee', 0, 80);
   expect(
-    markChangedInputs(run, recorded, computeInputGraph(cells), NO_PLAYS).cells.get('both')?.outdated
+    markChangedInputs(run, recorded, await computeInputGraph(cells), NO_PLAYS).cells.get('both')?.outdated
   ).toEqual([
     {name: 'coffee', kind: 'changed'},
     {name: 'mug', kind: 'changed'}
   ]);
 });
 
-test('a live result replaces the mark, while a recorded result below it stays marked', () => {
+test('a live result replaces the mark, while a recorded result below it stays marked', async () => {
   const moved = markChangedInputs(sendControlValue(RECORDED, 'coffee', 0, 80), RECORDED, GRAPH, NO_PLAYS);
   const finished = applyRuntimeMessage(moved, {
     channel: 'typerion-runtime',
@@ -112,7 +112,7 @@ test('a live result replaces the mark, while a recorded result below it stays ma
   expect(marked.cells.get('bands')?.outdated).toEqual([{name: 'coffee', kind: 'changed'}]);
 });
 
-test('picked rows mark the results that read the table they were picked from, not the table', () => {
+test('picked rows mark the results that read the table they were picked from, not the table', async () => {
   const picked = pickTableRows(RECORDED, 'cup', ['row-1'], 1);
   const marked = markChangedInputs(picked, RECORDED, GRAPH, NO_PLAYS);
   expect(marked.cells.get('cup')?.outdated).toBeUndefined();
@@ -121,10 +121,10 @@ test('picked rows mark the results that read the table they were picked from, no
   expect(cleared.cells.get('bands')?.outdated).toBeUndefined();
 });
 
-test('a clock that has played stays moved after it stops, since its time changed', () => {
+test('a clock that has played stays moved after it stops, since its time changed', async () => {
   const recorded = makeRecordedRun({coffee: [CLOCK], cup: [], bands: [], apart: []});
   const store = createRunStore(recorded);
-  const stop = trackChangedInputs(store, CELLS, recorded);
+  const stop = await trackChangedInputs(store, CELLS, recorded);
   store.update(run => sendControlValue(run, 'coffee', 0, {isPlaying: true}));
   store.update(run => sendControlValue(run, 'coffee', 0, {isPlaying: false}));
   expect(store.read().cells.get('cup')?.outdated).toEqual([{name: 'coffee', kind: 'changed'}]);

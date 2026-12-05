@@ -14,6 +14,7 @@ export {
   listLuaExports,
   listLuaImports,
   listLuaNotebookImports,
+  loadLuaParser,
   readLuaExports
 } from '#/cells/luaCells.ts';
 export {describeMissingNameImport, findMissingNameImport, readMissingName} from '#/cells/missingNames.ts';

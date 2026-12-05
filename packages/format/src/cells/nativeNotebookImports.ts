@@ -88,25 +88,28 @@ const R_READ_PATTERN = new RegExp(`(?<![\\w.])(${PREFIX}(?:\\.${PART}){2,3}):::?
  * Everything a worker cell imports, as a captured run lists it: the cells of its own notebook as
  * `cell:<name>`, in the order it first reads them, then each notebook it imports, once, by address.
  */
-export function listNativeImports(source: string, language: 'python' | 'r' | 'lua'): readonly string[] {
-  const {cells, notebooks} = readNativeImports(source, language);
+export async function listNativeImports(
+  source: string,
+  language: 'python' | 'r' | 'lua'
+): Promise<readonly string[]> {
+  const {cells, notebooks} = await readNativeImports(source, language);
   return [...cells.map(name => `cell:${name}`), ...new Set(notebooks.map(entry => entry.specifier))];
 }
 
-function readNativeImports(
+async function readNativeImports(
   source: string,
   language: 'python' | 'r' | 'lua'
-): {
+): Promise<{
   readonly cells: readonly string[];
   readonly notebooks: readonly NativeNotebookImport[];
-} {
+}> {
   switch (language) {
     case 'python':
       return {cells: listPythonCellImports(source), notebooks: listPythonNotebookImports(source)};
     case 'r':
       return {cells: listRCellImports(source), notebooks: listRNotebookImports(source)};
     case 'lua':
-      return {cells: listLuaCellImports(source), notebooks: listLuaNotebookImports(source)};
+      return {cells: await listLuaCellImports(source), notebooks: await listLuaNotebookImports(source)};
     default:
       throw new Error(`Unknown native syntax: ${String(language satisfies never)}`);
   }
@@ -120,8 +123,20 @@ function readNativeImports(
  */
 export function listNativeImportedNames(
   source: string,
+  language: 'python' | 'r'
+): readonly NativeImportedName[];
+export function listNativeImportedNames(
+  source: string,
+  language: 'lua'
+): Promise<readonly NativeImportedName[]>;
+export function listNativeImportedNames(
+  source: string,
   language: 'python' | 'r' | 'lua'
-): readonly NativeImportedName[] {
+): readonly NativeImportedName[] | Promise<readonly NativeImportedName[]>;
+export function listNativeImportedNames(
+  source: string,
+  language: 'python' | 'r' | 'lua'
+): readonly NativeImportedName[] | Promise<readonly NativeImportedName[]> {
   switch (language) {
     case 'lua':
       return listLuaImportedNames(source);

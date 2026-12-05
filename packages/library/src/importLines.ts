@@ -74,7 +74,7 @@ export async function readLibraryImportLine(workspace: string, name: string): Pr
   if (cell === undefined) {
     return undefined;
   }
-  const shares = {values: listValueExports(cell, build, specifier), types: listSharedTypeNames(cell)};
+  const shares = {values: await listValueExports(cell, build, specifier), types: listSharedTypeNames(cell)};
   if (shares.values.length === 0 && shares.types.length === 0) {
     return undefined;
   }
@@ -82,9 +82,13 @@ export async function readLibraryImportLine(workspace: string, name: string): Pr
 }
 
 /** A native cell names its exports in its source. Any other cell's are what its built module exports. */
-function listValueExports(cell: Cell, build: StoredBuild, specifier: string): readonly string[] {
+async function listValueExports(
+  cell: Cell,
+  build: StoredBuild,
+  specifier: string
+): Promise<readonly string[]> {
   if (isWorkerCell(cell)) {
-    return LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source) ?? [];
+    return (await LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source)) ?? [];
   }
   const javascript = readBuiltCells(build, specifier).program.cells.find(
     entry => entry.name === cell.name

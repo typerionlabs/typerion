@@ -53,7 +53,7 @@ describe('imported notebook modules', () => {
     const target = 'typerion:_/other/@team/base/result';
     const [module] = await scopeImportedModules(
       node,
-      computeNotebookProgram(notebook.cells, []),
+      await computeNotebookProgram(notebook.cells, []),
       async (_path, text) => readFixtureTypeScriptImports(text),
       new Map([['typerion:@team/base', target]]),
       new Map([['@scope/pkg', '1.2.3']])

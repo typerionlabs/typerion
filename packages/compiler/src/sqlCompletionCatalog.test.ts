@@ -8,7 +8,7 @@ import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
  */
 
 describe('readSqlCompletionCatalog', () => {
-  it('reads earlier data and stored SQL schemas in notebook order with normalized names', () => {
+  it('reads earlier data and stored SQL schemas in notebook order with normalized names', async () => {
     const notebook = readImportNotebook(
       [
         '---',
@@ -33,7 +33,7 @@ describe('readSqlCompletionCatalog', () => {
     const cells = notebook.cells.map(cell =>
       cell.name === 'first-query' && cell.language === 'sql' ? {...cell, columns} : cell
     );
-    const result = readSqlCompletionCatalog({...notebook, cells}, 'target');
+    const result = await readSqlCompletionCatalog({...notebook, cells}, 'target');
     expect(
       result.tables.map(({name, cellName, exportName, kind}) => ({name, cellName, exportName, kind}))
     ).toEqual([
@@ -46,14 +46,14 @@ describe('readSqlCompletionCatalog', () => {
     ]);
     expect(result.tables[1]?.columns).toEqual(columns);
     expect(
-      readSqlCompletionCatalog({...notebook, cells: cells.toReversed()}, 'target').tables.map(
+      (await readSqlCompletionCatalog({...notebook, cells: cells.toReversed()}, 'target')).tables.map(
         table => table.name
       )
     ).toEqual(['cell.later']);
-    expect(readSqlCompletionCatalog(notebook, 'missing').tables).toEqual([]);
+    expect((await readSqlCompletionCatalog(notebook, 'missing')).tables).toEqual([]);
   });
 
-  it('keeps unclassified code exports as names and refreshes them from source', () => {
+  it('keeps unclassified code exports as names and refreshes them from source', async () => {
     const notebook = readImportNotebook(
       [
         '---',
@@ -84,7 +84,7 @@ describe('readSqlCompletionCatalog', () => {
         ])
       ]
     ]);
-    const result = readSqlCompletionCatalog(notebook, 'target', exports, types);
+    const result = await readSqlCompletionCatalog(notebook, 'target', exports, types);
     expect(result.tables).toEqual([]);
     expect(result.values).toEqual([
       {
@@ -106,7 +106,7 @@ describe('readSqlCompletionCatalog', () => {
     );
     const updated = new Map([['my-code', {names: ['changed'], completeness: 'complete' as const}]]);
     expect(
-      readSqlCompletionCatalog({...notebook, cells}, 'target', updated, types).names.map(
+      (await readSqlCompletionCatalog({...notebook, cells}, 'target', updated, types)).names.map(
         entry => entry.exportName
       )
     ).toEqual(['changed', 'dataset', 'model']);

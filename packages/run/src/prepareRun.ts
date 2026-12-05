@@ -69,7 +69,12 @@ export async function prepareRun(
   if (built?.build.built === undefined || built.build.problems.some(checkStopsRun)) {
     return {kind: 'problems', problems, notices};
   }
-  const plan = planRun({kind: 'checked', result: built.build}, built.notebook, 'left out', 'every cell');
+  const plan = await planRun(
+    {kind: 'checked', result: built.build},
+    built.notebook,
+    'left out',
+    'every cell'
+  );
   if (plan.kind === 'blocked') {
     const blocked: Problem = {
       cell: null,

@@ -225,13 +225,13 @@ export async function buildNotebook(
   );
   const luaResult = await readCompilers(tools).checkLua(notebook, luaPackages.resolution?.sources);
   const luaTypes = luaResult === undefined ? undefined : luaSharedTypes(luaResult);
-  const initialLayout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes, luaTypes);
+  const initialLayout = await computeNotebookProgram(notebook.cells, dependencies, pythonTypes, luaTypes);
   const written = listPackageSpecifiers([
     ...imports.map(({specifier}) => specifier),
     ...imported.packageSpecifiers
   ]);
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
-  const codeProbes = computeCodeImportProbes(notebook.cells, acquired);
+  const codeProbes = await computeCodeImportProbes(notebook.cells, acquired);
   const {layout, typeScript, pythonProblems, checkedLua} = await checkCrossLanguageProgram(
     tools,
     notebook,
@@ -267,7 +267,7 @@ export async function buildNotebook(
     imported.nodes.length === 0
       ? EMPTY_VISIBILITY_PROBLEMS
       : readResolvedImportProblems(tools, layout, imported);
-  const valueExports = computeNotebookExportCatalog(
+  const valueExports = await computeNotebookExportCatalog(
     notebook.cells,
     modules,
     dependencyModules,
@@ -282,7 +282,7 @@ export async function buildNotebook(
     {acquisition, written, moduleTypes: imported.moduleTypes}
   );
   const formulaProblems = await computeFormulaProblems(notebook.cells);
-  const luaAdmissionProblems = readLuaAdmissionProblems(notebook, luaPackages);
+  const luaAdmissionProblems = await readLuaAdmissionProblems(notebook, luaPackages);
   const sourceProblems = [
     ...layout.problems,
     ...pythonPackages.problems,
@@ -295,7 +295,7 @@ export async function buildNotebook(
     ...computeEmittedProblems(layout.cells, modules),
     ...computeSecondFaceProblems(notebook.cells),
     ...computeMissingViewProblems(notebook.cells),
-    ...computeSqlProblems(notebook.cells, modules),
+    ...(await computeSqlProblems(notebook.cells, modules)),
     ...computeImplicitPackageProblems(layout.cells, modules, acquisition),
     ...computePackageWarnings(notebook.cells, packages, acquisition),
     ...computeRUnsharedProblems(notebook.cells, valueExports.cells, codeExportNames),
@@ -320,15 +320,23 @@ export async function buildNotebook(
     ...imported.problems,
     ...computePythonNotebookPackageConflicts(notebook, pythonPackages, imported.nodes),
     ...visibility.notebooks,
-    ...computeImportedProblems(imported, dependencyModules)
+    ...(await computeImportedProblems(imported, dependencyModules))
   ];
   const problems = orderProblems(
     notebook,
-    [...checked, ...describeUnreadModules(layout.cells, modules, checked)].map(problem =>
-      explainMissingName(notebook, problem)
+    await Promise.all(
+      [...checked, ...describeUnreadModules(layout.cells, modules, checked)].map(problem =>
+        explainMissingName(notebook, problem)
+      )
     )
   );
-  const dependencyUsage = computeDependencyUsage(notebook, imports, pythonPackages, acquired, luaPackages);
+  const dependencyUsage = await computeDependencyUsage(
+    notebook,
+    imports,
+    pythonPackages,
+    acquired,
+    luaPackages
+  );
   const packageResults = {
     lockAdditions: computeLockAdditions(notebook.lock, packages, acquisition),
     packageFailures: [
@@ -432,7 +440,7 @@ async function checkCrossLanguageProgram(
     const typeScriptStubs = readPythonTypeScriptStubs(tools, notebook.cells, layout, acquired);
     const luaStubs = [
       ...(context.luaPackages.resolution?.sources ?? []),
-      ...readLuaTypeScriptStubs(tools, notebook.cells, layout)
+      ...(await readLuaTypeScriptStubs(tools, notebook.cells, layout))
     ];
     if (typeScriptStubs.size === 0 && checkedLua === undefined) {
       break;
@@ -451,7 +459,7 @@ async function checkCrossLanguageProgram(
     );
     checkedLua = await readCompilers(tools).checkLua(notebook, luaStubs);
     const checkedTypes = checkedLua === undefined ? undefined : luaSharedTypes(checkedLua);
-    const checkedLayout = computeNotebookProgram(
+    const checkedLayout = await computeNotebookProgram(
       notebook.cells,
       imported.dependencies,
       checkedPythonTypes,
@@ -560,22 +568,22 @@ function listPythonTypeScriptImports(
   return [...modules].map(([specifier, path]) => ({specifier, path}));
 }
 
-function readLuaTypeScriptStubs(
+async function readLuaTypeScriptStubs(
   tools: CompileTools,
   cells: readonly Cell[],
   layout: NotebookProgram
-): readonly LuaStub[] {
+): Promise<readonly LuaStub[]> {
   const modules = new Map<string, string>();
   for (const cell of cells) {
     if (CHECKING_LANGUAGES[cell.language].checker !== 'lua') {
       continue;
     }
-    for (const name of listLuaCellImports(cell.source)) {
+    for (const name of await listLuaCellImports(cell.source)) {
       if (cells.some(owner => owner.name === name && CHECKING_LANGUAGES[owner.language].checker !== 'lua')) {
         modules.set(`${CELL_PREFIX}${name}`, `cell.${name}`);
       }
     }
-    for (const {specifier, path} of listLuaNotebookImports(cell.source)) {
+    for (const {specifier, path} of await listLuaNotebookImports(cell.source)) {
       modules.set(specifier, path);
     }
   }
@@ -716,14 +724,14 @@ async function listSourceImports(
       span: {from, to}
     }));
   });
-  const notebooks = notebook.cells.flatMap(listNativeNotebookImports);
+  const notebooks = (await Promise.all(notebook.cells.map(listNativeNotebookImports))).flat();
   if (scope === 'root') {
     return [...typescript, ...notebooks];
   }
   const native: NotebookSourceImport[] = [];
   const namesAbove: string[] = [];
   for (const cell of notebook.cells) {
-    const names = computeNativeCellImports(cell, namesAbove);
+    const names = await computeNativeCellImports(cell, namesAbove);
     for (const name of names) {
       native.push({cell: cell.name, source: cell.source, specifier: `cell:${name}`, span: undefined});
     }
@@ -734,7 +742,10 @@ async function listSourceImports(
   return [...typescript, ...notebooks, ...native];
 }
 
-function computeNativeCellImports(cell: Cell, namesAbove: readonly string[]): readonly string[] {
+async function computeNativeCellImports(
+  cell: Cell,
+  namesAbove: readonly string[]
+): Promise<readonly string[]> {
   if (isQueryCell(cell)) {
     return [
       ...new Set([
@@ -743,12 +754,12 @@ function computeNativeCellImports(cell: Cell, namesAbove: readonly string[]): re
       ])
     ];
   }
-  return LANGUAGE_SYNTAX[cell.language].listCellImports?.(cell.source) ?? [];
+  return (await LANGUAGE_SYNTAX[cell.language].listCellImports?.(cell.source)) ?? [];
 }
 
 /** A Python or R cell's notebook imports, each with its address and as the cell spelled it. */
-function listNativeNotebookImports(cell: Cell): readonly NotebookSourceImport[] {
-  const found = LANGUAGE_SYNTAX[cell.language].listNotebookImports?.(cell.source) ?? [];
+async function listNativeNotebookImports(cell: Cell): Promise<readonly NotebookSourceImport[]> {
+  const found = (await LANGUAGE_SYNTAX[cell.language].listNotebookImports?.(cell.source)) ?? [];
   return found.map(({specifier, path, from, to}) => ({
     cell: cell.name,
     source: cell.source,
@@ -763,7 +774,7 @@ async function listCompiledImports(
   tools: CompileTools,
   cells: readonly Cell[]
 ): Promise<ReadonlyMap<string, readonly NotebookSourceImport[]>> {
-  const layout = computeNotebookProgram(cells, []);
+  const layout = await computeNotebookProgram(cells, []);
   const {diagnostics, emitted} = await readCompilers(tools).checkImportDiscovery(layout.files);
   const diagnosticsByPath = new Map<string, Set<TypeScriptDiagnostic>>();
   for (const diagnostic of diagnostics) {
@@ -954,19 +965,23 @@ function describeCellProblem(cell: string, code: string, message: string): Sourc
 }
 
 /** Each SQL cell's problems with the tables and values its query names. */
-function computeSqlProblems(
+async function computeSqlProblems(
   cells: readonly Cell[],
   modules: ReadonlyMap<string, EmittedModule | undefined>
-): readonly SourceProblem[] {
+): Promise<readonly SourceProblem[]> {
   if (!cells.some(cell => isQueryCell(cell))) {
     return [];
   }
-  const sources = cells.flatMap((cell): readonly SqlSourceCell[] => {
-    if (isTextCell(cell)) {
-      return [];
-    }
-    return [{name: cell.name, language: cell.language, exports: listShared(cell, modules)}];
-  });
+  const sources = (
+    await Promise.all(
+      cells.map(async (cell): Promise<readonly SqlSourceCell[]> => {
+        if (isTextCell(cell)) {
+          return [];
+        }
+        return [{name: cell.name, language: cell.language, exports: await listShared(cell, modules)}];
+      })
+    )
+  ).flat();
   return cells.flatMap((cell, index) => {
     if (!isQueryCell(cell)) {
       return [];
@@ -979,9 +994,12 @@ function computeSqlProblems(
 }
 
 /** What a cell shares by name, as its own language says: from its source for Python and R. */
-function listShared(cell: Cell, modules: ReadonlyMap<string, EmittedModule | undefined>): readonly string[] {
+async function listShared(
+  cell: Cell,
+  modules: ReadonlyMap<string, EmittedModule | undefined>
+): Promise<readonly string[]> {
   return (
-    LANGUAGE_SYNTAX[cell.language].readSharedExports?.(cell.source).names ??
+    (await LANGUAGE_SYNTAX[cell.language].readSharedExports?.(cell.source))?.names ??
     modules.get(cell.name)?.exportNames ??
     []
   );
@@ -1511,20 +1529,24 @@ function computeNativeImportOrderProblems(node: AcquiredNotebook): readonly Sour
   });
 }
 
-function computeImportedProblems(
+async function computeImportedProblems(
   imported: PreparedNotebookImports,
   modules: ReadonlyMap<string, EmittedModule | undefined>
-): readonly CompileProblem[] {
-  return imported.nodes.flatMap(({node, program, modules: sources}) => {
-    const byCell = new Map(sources.map(source => [source.cell, modules.get(source.specifier)]));
-    const cellByModule = new Map(sources.map(source => [source.specifier, source.cell]));
-    const problems = [
-      ...computeOrderProblems(node.notebook.cells, program.cells, byCell, cellByModule),
-      ...computeEmittedProblems(program.cells, byCell),
-      ...computeSqlProblems(node.notebook.cells, byCell)
-    ];
-    return describeImportedProblems(node, problems);
-  });
+): Promise<readonly CompileProblem[]> {
+  return (
+    await Promise.all(
+      imported.nodes.map(async ({node, program, modules: sources}) => {
+        const byCell = new Map(sources.map(source => [source.cell, modules.get(source.specifier)]));
+        const cellByModule = new Map(sources.map(source => [source.specifier, source.cell]));
+        const problems = [
+          ...computeOrderProblems(node.notebook.cells, program.cells, byCell, cellByModule),
+          ...computeEmittedProblems(program.cells, byCell),
+          ...(await computeSqlProblems(node.notebook.cells, byCell))
+        ];
+        return describeImportedProblems(node, problems);
+      })
+    )
+  ).flat();
 }
 
 function describeImportedProblems(
@@ -1580,12 +1602,13 @@ function computeMissingImportEdit(cell: Cell, line: string): {from: number; to: 
   );
 }
 
-function explainMissingName(notebook: Notebook, problem: CompileProblem): CompileProblem {
+async function explainMissingName(notebook: Notebook, problem: CompileProblem): Promise<CompileProblem> {
   if (problem.kind !== 'cell' || !['ts2304', 'ts2552', 'ty-unresolved-reference'].includes(problem.code)) {
     return problem;
   }
   const name = readMissingName(problem.message);
-  const line = name === undefined ? undefined : findMissingNameImport(notebook.cells, problem.cell, name);
+  const line =
+    name === undefined ? undefined : await findMissingNameImport(notebook.cells, problem.cell, name);
   if (line === undefined) {
     return problem;
   }

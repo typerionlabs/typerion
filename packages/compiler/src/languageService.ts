@@ -88,13 +88,13 @@ const QUERY_SCOPES = new WeakMap<CompileTools, QueryScope>();
  * fetches a package.
  * @sideEffect Updates the TypeScript session's open files, and starts a session when none is running.
  */
-export function answerLanguageQuestion(
+export async function answerLanguageQuestion(
   tools: CompileTools,
   question: LanguageQuestion,
   pythonTypes: PythonSharedTypes | undefined = readCompilers(tools).readPythonTypes(question.notebook)
-): LanguageAnswer {
+): Promise<LanguageAnswer> {
   const authored = readLanguageCell(question);
-  const program = readQuestionProgram(tools, question.notebook, pythonTypes);
+  const program = await readQuestionProgram(tools, question.notebook, pythonTypes);
   const cell = program.cells.find(candidate => candidate.name === authored.name);
   if (cell === undefined) {
     return answerOutsideExpression(question);
@@ -139,12 +139,12 @@ export function answerLanguageQuestion(
  * Typerion makes of the query, where that module imports the name.
  * @sideEffect Updates the TypeScript session's open files, and starts a session when none is running.
  */
-export function answerSqlImport(
+export async function answerSqlImport(
   tools: CompileTools,
   question: Extract<LanguageQuestion, {feature: 'hover' | 'definition' | 'references'}>,
   pythonTypes: PythonSharedTypes | undefined
-): LanguageAnswer {
-  const program = readQuestionProgram(tools, question.notebook, pythonTypes);
+): Promise<LanguageAnswer> {
+  const program = await readQuestionProgram(tools, question.notebook, pythonTypes);
   const cell = program.cells.find(candidate => candidate.name === question.cell);
   if (cell?.module.kind !== 'sql') {
     throw new Error(`The notebook has no SQL cell named \`${question.cell}\` to ask about.`);
@@ -159,13 +159,13 @@ export function answerSqlImport(
  * shares: the cells that read it from the module Typerion made of its shares, and any query that does.
  * @sideEffect Updates the TypeScript session's open files, and starts a session when none is running.
  */
-export function answerSharedSymbol(
+export async function answerSharedSymbol(
   tools: CompileTools,
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
   shared: SharedSymbol,
   pythonTypes: PythonSharedTypes | undefined
-): LanguageAnswer {
-  const program = readQuestionProgram(tools, question.notebook, pythonTypes);
+): Promise<LanguageAnswer> {
+  const program = await readQuestionProgram(tools, question.notebook, pythonTypes);
   const module = program.sharedModules.find(candidate => candidate.cell === shared.cell);
   if (
     module === undefined &&
@@ -245,13 +245,18 @@ function askAtImport(
 }
 
 /** @sideEffect Replaces the compiler's query scope when its draft or canonical modules change. */
-function readQuestionProgram(
+async function readQuestionProgram(
   tools: CompileTools,
   notebook: LanguageQuestion['notebook'],
   pythonTypes: PythonSharedTypes | undefined
-): NotebookProgram {
+): Promise<NotebookProgram> {
   const {cells} = notebook;
-  const program = computeNotebookProgram(cells, [], pythonTypes, readCompilers(tools).readLuaTypes(notebook));
+  const program = await computeNotebookProgram(
+    cells,
+    [],
+    pythonTypes,
+    readCompilers(tools).readLuaTypes(notebook)
+  );
   if (!cells.some(cell => isTextCell(cell))) {
     QUERY_SCOPES.delete(tools);
     return program;

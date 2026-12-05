@@ -42,7 +42,7 @@ export function useDraftText<
   /** The draft that typing `typed` makes, such as a name kept to the characters it can hold. */
   readonly change?: (typed: string) => string;
   readonly readKey: (event: KeyboardEvent<Field>) => DraftKey<Via> | undefined;
-  readonly commit: (draft: string, via: Via | 'blur') => DraftCommit;
+  readonly commit: (draft: string, via: Via | 'blur') => DraftCommit | Promise<DraftCommit>;
   readonly cancel: (via: Via) => void;
 }): {
   readonly draft: string;
@@ -56,8 +56,9 @@ export function useDraftText<
   const holds = useContext(DraftHoldsContext);
   const [draft, setDraft] = useState(field.initial);
   // A commit or cancel moves focus, and the blur it causes must not commit again.
-  const session = useRef<{isEnded: boolean; release: (() => void) | undefined}>({
+  const session = useRef<{isEnded: boolean; revision: number; release: (() => void) | undefined}>({
     isEnded: false,
+    revision: 0,
     release: undefined
   });
   useEffect(() => {
@@ -74,16 +75,32 @@ export function useDraftText<
   }, [holds]);
   const end = (): void => {
     session.current.isEnded = true;
+    session.current.revision += 1;
     session.current.release?.();
     session.current.release = undefined;
   };
   const commit = (via: Via | 'blur'): void => {
-    session.current.isEnded = true;
-    if (field.commit(draft, via) === 'open') {
-      session.current.isEnded = false;
+    if (session.current.isEnded) {
       return;
     }
-    end();
+    session.current.isEnded = true;
+    const revision = ++session.current.revision;
+    const settle = (result: DraftCommit): void => {
+      if (session.current.revision !== revision) {
+        return;
+      }
+      if (result === 'open') {
+        session.current.isEnded = false;
+        return;
+      }
+      end();
+    };
+    const result = field.commit(draft, via);
+    if (typeof result === 'string') {
+      settle(result);
+    } else {
+      void result.then(settle);
+    }
   };
   const change = field.change ?? keepTyped;
   return {

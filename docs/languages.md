@@ -76,6 +76,11 @@ Lua cells run Lua 5.4 and return a table of exports.
 Read cells with `require("cell.name")`, displays with `require("typerion.view")`, controls with
 `require("typerion.input")`, and exceptional value helpers with `require("typerion.value")`.
 The wasmoon 1.16.0 runtime and EmmyLua 0.25.1 checker load only for notebooks with Lua cells.
+The `luaparse` syntax parser also waits for a Lua cell, including in Edit. Lua AST scans are
+asynchronous; pure source writers and Python/R imported-name readers remain synchronous.
+Complete import scans before admitting a captured graph or starting a tracked native body.
+Recheck run ownership after awaiting failure diagnostics. Editor add and rename compare their
+source snapshots after scanning and discard stale or canceled changes.
 Ordinary rows, numbers, strings and tables need no value helper.
 An array of records with the same keys is a table without a helper.
 Lua strings share as `string`, and general `number` and `integer` types share as `number`, like Python's

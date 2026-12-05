@@ -24,16 +24,16 @@ const UNKNOWN: ValueExports = {names: [], completeness: 'partial'};
  * Catalogs known value exports for root cells and dependency modules.
  * A partial catalog does not establish that an unlisted name is absent.
  */
-export function computeNotebookExportCatalog(
+export async function computeNotebookExportCatalog(
   cells: readonly Cell[],
   rootModules: ReadonlyMap<string, EmittedModule | undefined>,
   dependencyModules: ReadonlyMap<string, EmittedModule | undefined>,
   owners: readonly Pick<PreparedNotebookImports['nodes'][number], 'node' | 'modules'>[],
   checkedModules: NotebookProgram['sharedModules'] = []
-): {
+): Promise<{
   readonly cells: BuiltNotebook['valueExportsByCell'];
   readonly modules: NonNullable<BuiltNotebook['dependencies']>['valueExportsByModule'];
-} {
+}> {
   const inputs = new Map<string, ValueExportInput | undefined>();
   const nonCodeModules = new Set<string>();
   for (const [specifier, module] of dependencyModules) {
@@ -46,12 +46,12 @@ export function computeNotebookExportCatalog(
     if (isCodeCell(cell)) {
       inputs.set(
         `cell:${cell.name}`,
-        CHECKING_LANGUAGES[cell.language].readExports?.(cell.source, rootModules.get(cell.name))
+        await CHECKING_LANGUAGES[cell.language].readExports?.(cell.source, rootModules.get(cell.name))
       );
     }
   }
 
-  addOwnerInputs(inputs, nonCodeModules, dependencyModules, owners);
+  await addOwnerInputs(inputs, nonCodeModules, dependencyModules, owners);
 
   const resolved = new Map<string, ValueExports>();
   for (const module of checkedModules) {
@@ -89,12 +89,12 @@ export function computeNotebookExportCatalog(
   };
 }
 
-function addOwnerInputs(
+async function addOwnerInputs(
   inputs: Map<string, ValueExportInput | undefined>,
   nonCodeModules: Set<string>,
   dependencyModules: ReadonlyMap<string, EmittedModule | undefined>,
   owners: readonly Pick<PreparedNotebookImports['nodes'][number], 'node' | 'modules'>[]
-): void {
+): Promise<void> {
   for (const owner of owners) {
     const byName = new Map(owner.node.notebook.cells.map(cell => [cell.name, cell]));
     for (const module of owner.modules) {
@@ -105,7 +105,7 @@ function addOwnerInputs(
       } else if (cell !== undefined && dependencyModules.has(module.specifier)) {
         inputs.set(
           module.specifier,
-          CHECKING_LANGUAGES[cell.language].readExports?.(
+          await CHECKING_LANGUAGES[cell.language].readExports?.(
             cell.source,
             dependencyModules.get(module.specifier)
           )
