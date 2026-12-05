@@ -164,7 +164,7 @@
       "value": 8.31446261815324,
       "unit": "J/(mol.K)",
       "source": "CODATA 2022",
-      "description": "Avogadro’s constant times Boltzmann’s constant, relating molar temperature to energy.",
+      "description": "Avogadro’s constant times Boltzmann’s constant.",
       "cites": "codata2022",
       "status": {
         "kind": "derived",

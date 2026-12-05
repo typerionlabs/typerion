@@ -43,16 +43,22 @@ const MATH_ENTRIES = {
 describe('official constants sources', () => {
   it('matches every physical value and standard uncertainty to the dated CODATA table', () => {
     const physics = readConstantsSet('constants', 'physics')!;
+    const edition = `CODATA ${CODATA.match(/^Edition: (\d{4}) CODATA adjustment/m)![1]}`;
+    const retrieved = CODATA.match(/^Retrieved: ([\d-]+)$/m)![1];
     for (const [name, entry] of Object.entries(PHYSICS_ENTRIES)) {
       expect(physics.constants.find(constant => constant.name === name)?.provenance.entry).toBe(entry);
     }
     for (const constant of physics.constants) {
+      expect(constant.provenance).toMatchObject({edition, retrieved});
       const row = CODATA.split('\n').find(line => line.slice(0, 60).trim() === constant.provenance.entry);
       expect(row, constant.name).toBeDefined();
       const decimal = row!.slice(60, 85).trim();
       const uncertainty = row!.slice(85, 110).trim();
       expect(constant.provenance.decimal).toBe(decimal);
       const derived = definitions.definitions.find(definition => definition.name === constant.name);
+      if (derived !== undefined) {
+        expect(constant.status).toEqual({kind: 'derived', expression: derived.expression});
+      }
       expect(constant.value, constant.name).toBe(
         Number(derived?.decimal ?? decimal.replaceAll(' ', '').replace('...', ''))
       );
@@ -76,7 +82,12 @@ describe('official constants sources', () => {
       const decimal = `${digits[0]}.${digits.slice(1)}`;
       expect(constant.value, name).toBe(Number(decimal));
       expect(constant.status.kind).toBe('mathematical');
-      expect(constant.provenance).toMatchObject({entry, decimal, retrieved: source.retrieved});
+      expect(constant.provenance).toMatchObject({
+        entry,
+        decimal,
+        edition: source.edition,
+        retrieved: source.retrieved
+      });
     }
   });
 

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "edefab595519d90762517d917c0666337f995b2fd43ae0dc4ab97928857aece3",
+  "notebookHash": "6d0c765dff4dfe1f4ff1a6f8ba4193632fedf1fa0995774a20aa5e0dadec972f",
   "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
   "cells": [
     [
@@ -450,7 +450,7 @@
           }
         ],
         "viewImage": {
-          "hash": "43ba8f8db78d15aed22653f9263491b5090176015272aca9e8767096b0729554",
+          "hash": "bc584a1fc85248c370226e2e4f4655b0c905045e3984da96a53370569aa93cdb",
           "description": "View of cell sky"
         }
       }
