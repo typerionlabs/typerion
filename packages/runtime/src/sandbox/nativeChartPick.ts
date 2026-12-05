@@ -24,7 +24,17 @@ export function makeNativeChartPick(
   options: Readonly<Record<string, unknown>>,
   bindingId: string = crypto.randomUUID()
 ): void {
-  const {axes, plotly, ...given} = options;
+  const {axes, plotly, specJson, ...given} = options;
+  if (typeof specJson === 'string') {
+    createChartPick({
+      placer,
+      bindingId,
+      source: {kind: 'spec', spec: JSON.parse(specJson), specJson},
+      options: readChartPickOptions(given),
+      readIsCurrent: () => true
+    });
+    return;
+  }
   const source = typeof plotly === 'string' ? v.safeParse(plotlySchema, JSON.parse(plotly)) : undefined;
   if (source !== undefined && !source.success) {
     throw new TypeError('A Plotly axis pick needs its data traces and layout.');

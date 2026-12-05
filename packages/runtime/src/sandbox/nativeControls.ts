@@ -221,7 +221,24 @@ function prepareVegaPick(
   }
   const intent = readChartPickOptions(given);
   if (intent.pick === 'point' || intent.pick === 'points') {
-    throw new TypeError('A native Vega-Lite axis pick takes x, y, xy or color.');
+    const current = createNativePlacement(kept, id, nth);
+    const binding = createChartPick({
+      placer: current.placer,
+      bindingId: 'native-start',
+      source: {kind: 'spec', spec: JSON.parse(specJson), specJson},
+      options: intent,
+      readIsCurrent: () => true
+    });
+    try {
+      const initial = readPickData(untrack(() => binding.value.get()))!;
+      return {
+        initial,
+        call: {kind: 'chartPick', id, options: {...intent, specJson}} satisfies NativeValueControl,
+        prepare: async () => initial
+      };
+    } finally {
+      binding.dispose();
+    }
   }
   const channels = intent.pick === 'xy' ? (['x', 'y'] as const) : [intent.pick];
   const key = `${channels.join(',')}\0${specJson}`;

@@ -13,6 +13,9 @@ The modes preserve the authored pick shapes:
 - `point`: `isPicked`, `row`, `x` and `contains(value)`.
 - `points`: `isPicked` and `rows`, in source order.
 
+Lua's `require("typerion.view").chart(spec, {pick = "point"})` and `pick = "points"`
+use the same source-row picks. They return native pick values and rerun the cell after a selection.
+
 Ranges and categories have matching reader controls. Category lists above 200 entries remain
 pickable on the chart instead of drawing every option as a pill. Point picks require inline
 `data.values` or a top-level named dataset. Aggregated marks without a source-row identity cannot

@@ -1,5 +1,5 @@
 ---@class TyperionChartOptions
----@field pick? 'x'|'y'|'xy'|'color'
+---@field pick? 'x'|'y'|'xy'|'color'|'point'|'points'
 ---@field label? string
 local ChartOptions = {}
 ---@class TyperionPick

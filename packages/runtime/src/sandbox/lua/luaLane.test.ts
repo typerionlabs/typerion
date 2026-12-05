@@ -96,6 +96,55 @@ describe('Lua lane', () => {
     ]);
   });
 
+  test.each(['point', 'points'] as const)('shares and restores a Lua %s chart pick', async mode => {
+    const runtime = startRuntime();
+    const nameExpression =
+      mode === 'point' ? 'picked.row?.name ?? null' : 'picked.rows.map(row => row.name).join(",")';
+    await runAndWait(runtime, [
+      {
+        name: 'chart',
+        language: 'lua',
+        source: `
+          local picked = require("typerion.view").chart({
+            data={values={{name="one", x=1}, {name="two", x=2}}},
+            mark="point", encoding={x={field="x", type="quantitative"}}
+          }, {pick="${mode}"})
+          return {picked=picked}
+        `
+      },
+      {
+        name: 'reader',
+        javascript: `import {picked} from 'cell:chart'; export const names = ${nameExpression};`
+      }
+    ]);
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+    const chart = runtime.messages.findLast(
+      message => message.type === 'cell-finished' && message.name === 'chart'
+    );
+    if (chart?.type !== 'cell-finished') {
+      throw new Error('Expected a completed chart.');
+    }
+    const control = chart.controls.find(control => control.kind === 'chartPick');
+    if (control?.kind !== 'chartPick') {
+      throw new Error('Expected a chart pick.');
+    }
+    expect(control.rowCount).toBe(2);
+    const part =
+      mode === 'point'
+        ? ({kind: 'point', point: {series: 0, index: 1}} as const)
+        : ({
+            kind: 'points',
+            points: [
+              {series: 0, index: 0},
+              {series: 0, index: 1}
+            ]
+          } as const);
+    const expected = mode === 'point' ? '"two"' : '"one,two"';
+    const received = runtime.waitFor(message => readExport(message, 'reader', 'names') === expected);
+    runtime.host.setControl('chart', control.id, {bindingId: control.bindingId, pick: [part]});
+    await received;
+  });
+
   test('shows SVG, Vega-Lite, tables and value controls', async () => {
     const runtime = startRuntime();
     await runAndWait(runtime, [
