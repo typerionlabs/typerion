@@ -20,6 +20,7 @@ export const READING_LANGUAGES = {
   data: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   ts: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   py: {shouldDeferRecordedEngine: true, canStopReader: true, preloader: 'python'},
+  lua: {shouldDeferRecordedEngine: true, canStopReader: true, preloader: undefined},
   r: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   sql: {shouldDeferRecordedEngine: true, canStopReader: undefined, preloader: undefined}
 } as const satisfies Readonly<Record<CellLanguage, ReaderLanguage>>;

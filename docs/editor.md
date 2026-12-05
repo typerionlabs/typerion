@@ -46,6 +46,8 @@ An unavailable grammar or feature is explicitly `undefined`.
 
 `READING_LANGUAGES` owns reader engine deferral, stopping and preloading. It is complete over notebook
 cell languages and carries no editor grammar loaders or authoring actions into the first view.
+Recorded Lua cells defer their engine until reader intent and expose Stop for long-running work.
+Lua has no speculative preloader.
 
 Grammar identifiers keep CodeMirror behind the editor's existing on-demand import. Source grammar
 loaders stay lazy, and Python and Markdown use original patterns to retain their closing-delimiter

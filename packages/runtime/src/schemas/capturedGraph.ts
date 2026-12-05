@@ -257,8 +257,8 @@ function claimModules(
 }
 
 /** New wire languages must update ownership validation before they can cross this boundary. */
-function checkIsNativeCell(cell: {readonly language?: 'python' | 'r' | 'sql'}): boolean {
-  return cell.language === 'python' || cell.language === 'r';
+function checkIsNativeCell(cell: {readonly language?: WorkerLanguage | 'sql'}): boolean {
+  return cell.language === 'python' || cell.language === 'r' || cell.language === 'lua';
 }
 
 function notebookCellNames(notebook: RunDependencies['notebooks'][number]): Set<string> | undefined {

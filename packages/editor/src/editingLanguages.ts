@@ -100,9 +100,6 @@ export const EDITING_LANGUAGES = {
   lua: {
     editorLabel: 'source',
     firstExample: 'lua-slider',
-    shouldDeferRecordedEngine: true,
-    canStopReader: true,
-    preloader: undefined,
     canAddView: undefined,
     grammar: 'lua',
     documentation: {grammar: 'lua', fenceTags: LANGUAGES.lua.fenceTags},
