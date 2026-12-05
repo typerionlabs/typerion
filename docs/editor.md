@@ -393,9 +393,9 @@ state until a fresh run draws. Moving a control hides affected saved pictures im
 Markdown images retain their original source with decoded width, height and a fixed aspect ratio, so
 loading the image cannot change its reserved box.
 
-A fixed-width recording keeps its certified intrinsic aspect ratio below its natural width, including
-when changed sandbox code prevents the saved picture from painting. Picture admission does not replace
-that proportional reservation with the full-width height. The live chart uses the same scaled box.
+A fixed-width recording keeps its certified intrinsic aspect ratio below its natural width.
+A frame-identity change alone leaves its saved image visible at that recorded size while a refresh
+is queued. The live chart uses the same scaled box until its own size is known.
 Reduced motion keeps the same immediate pending indicator and a still spinner.
 An unknown figure keeps the same action row as it moves between live and deferred state.
 Legacy recorded figures still show a saved picture and its description, or a named stand-in with

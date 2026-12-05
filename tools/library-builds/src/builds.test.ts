@@ -9,7 +9,7 @@ import {readLibraryBuild} from '@typerionlabs/library/builds';
 import {readLibraryRecordedTable} from '@typerionlabs/library/recorded-tables';
 import {readLibraryRecord} from '@typerionlabs/library/records';
 import {readFramePagesText} from '@typerionlabs/runtime/pages';
-import {readRecordedView, RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
+import {readRecordedView} from '@typerionlabs/runtime/recording';
 import type {RecordedViewReading, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {describe, expect, test} from 'vite-plus/test';
 
@@ -25,9 +25,6 @@ const NOTEBOOKS = LIBRARY_NODES.filter(node => node.kind === 'notebook');
 
 /** A notebook whose record the checks below change a copy of. */
 const SAMPLE = NOTEBOOKS[0]!;
-
-/** Updating this approval requires recapturing and proving the retained native drawings. */
-const APPROVED_NATIVE_FRAMES = '1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476';
 
 /*
  * Tests.
@@ -66,55 +63,6 @@ describe('checking a library record against its page', () => {
     await expect(checkLibraryRecord(SAMPLE.workspace, SAMPLE.name, {...record, stored})).resolves.toBe(
       'other'
     );
-  });
-
-  test.each([
-    {
-      name: 'the approved renderer keeps a saved native picture admitted',
-      frameCssHash: APPROVED_NATIVE_FRAMES
-    },
-    {
-      name: 'other frames refuse a saved native picture instead of silently losing it',
-      frameCssHash: 'c'.repeat(64)
-    }
-  ])('$name', async ({frameCssHash}) => {
-    const record = await readSampleRecord('examples', 'exoplanets');
-    const cells = record.stored.cells as readonly (readonly [
-      string,
-      {
-        readonly display?: {readonly native?: Readonly<Record<string, unknown>>};
-      }
-    ])[];
-    const stored = {
-      ...record.stored,
-      frameCssHash,
-      cells: cells.map(([name, cell]) => [
-        name,
-        cell.display?.native === undefined
-          ? cell
-          : {
-              ...cell,
-              display: {
-                ...cell.display,
-                native: {
-                  ...cell.display.native,
-                  eligibility: {
-                    isEligible: true,
-                    verifier: 'drawn-content-v1',
-                    widths: [...RECORDED_DRAWING_WIDTHS]
-                  }
-                }
-              }
-            }
-      ])
-    };
-
-    const reading = checkLibraryRecord('examples', 'exoplanets', {...record, stored});
-    if (frameCssHash === APPROVED_NATIVE_FRAMES) {
-      await expect(reading).resolves.toBe('current');
-    } else {
-      await expect(reading).rejects.toThrow(/saved pictures.*discoveries.*other frames/);
-    }
   });
 
   test('a record of other source fails', async () => {
@@ -178,18 +126,6 @@ async function checkLibraryRecord(
   ).catch((error: unknown) => {
     throw new Error(`${workspace}/${name}'s record is out of date. ${RERECORD}`, {cause: error});
   });
-  const stalePictures = [...snapshot.cells].flatMap(([cellName, cell]) => {
-    if (cell.status !== 'finished' || cell.display?.kind !== 'figure') {
-      return [];
-    }
-    const eligibility = cell.display.native?.eligibility;
-    return eligibility?.isEligible === false && eligibility.reason === 'drawing-mismatch' ? [cellName] : [];
-  });
-  if (stalePictures.length > 0) {
-    throw new Error(
-      `${workspace}/${name}'s saved pictures ${stalePictures.join(', ')} were captured with other frames. ${RERECORD}`
-    );
-  }
   for (const hash of listWholeTables(snapshot)) {
     const table = await readLibraryRecordedTable(workspace, name, hash);
     expect(table, `${workspace}/${name}'s table ${hash} is missing. ${RERECORD}`).toBeDefined();

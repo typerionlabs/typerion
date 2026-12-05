@@ -231,6 +231,7 @@ export default defineConfig({
                 name: 'firefox',
                 include: [
                   'src/CellView.loading.test.tsx',
+                  'src/DisplayFrame.test.tsx',
                   'src/DependenciesPanel.browser.test.tsx',
                   'src/languageFeatures.test.tsx',
                   'src/RecordedHeight.test.tsx',

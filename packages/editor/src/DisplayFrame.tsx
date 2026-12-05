@@ -1344,7 +1344,6 @@ function computeFigureSizing(
   if (native === undefined) {
     return sizing;
   }
-  // A sandbox change revokes the picture, not the intrinsic layout its image already certified.
   const hasCertifiedEnvelope =
     native.eligibility.isEligible ||
     native.layout === 'fixed' ||

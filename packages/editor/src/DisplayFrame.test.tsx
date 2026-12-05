@@ -1,6 +1,8 @@
 import '#/index.css';
+import {computeTextSha256} from '@typerionlabs/format/hash';
+import {reviveRecordedDisplay} from '@typerionlabs/runtime';
 import type * as Runtime from '@typerionlabs/runtime';
-import {RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
+import {readRecordedView, RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
 import type {RecordedNativeDrawing} from '@typerionlabs/runtime/recording';
 import {announce, Button} from '@typerionlabs/ui';
 import {useState} from 'react';
@@ -179,15 +181,58 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     `a native first drawing keeps its exact envelope through live admission at ${width}px with %s frames`,
     async frames => {
       const drawing = createDeferred<Runtime.FigureValue | undefined>();
-      const saved: Runtime.DeferredFigure = {
-        ...DEFERRED,
-        native:
-          frames === 'current'
-            ? NATIVE
-            : {...NATIVE, eligibility: {isEligible: false, reason: 'drawing-mismatch'}},
-        image: {hash: 'd'.repeat(64), description: 'Native curve'},
-        imageURL: `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
-      };
+      const json = JSON.stringify({kind: 'svg', markup: NATIVE_MARKUP});
+      const hash = await computeTextSha256(json);
+      const notebookHash = 'a'.repeat(64);
+      const frameCssHash = 'b'.repeat(64);
+      const {snapshot, frames: admission} = await readRecordedView(
+        {
+          version: 2,
+          notebookHash,
+          frameCssHash,
+          cells: [
+            [
+              `native-${width}`,
+              {
+                status: 'finished',
+                exports: [],
+                controls: [],
+                logs: [],
+                omittedLogs: 0,
+                display: {
+                  kind: 'figure',
+                  hash,
+                  native: {
+                    ...NATIVE,
+                    appearances: Object.fromEntries(Object.keys(NATIVE.appearances!).map(key => [key, hash]))
+                  },
+                  image: {hash, description: 'Native curve'}
+                }
+              }
+            ]
+          ],
+          omitted: []
+        },
+        {
+          notebookHash,
+          frameCssHash: frames === 'current' ? frameCssHash : 'c'.repeat(64),
+          cellNames: new Set([`native-${width}`])
+        },
+        async () => json,
+        'by-hash'
+      );
+      expect(admission).toBe(frames === 'current' ? 'current' : 'other');
+      const cell = snapshot.cells.get(`native-${width}`)!;
+      if (cell.status !== 'finished' || cell.display?.kind !== 'figure') {
+        throw new Error('Expected a recorded figure.');
+      }
+      const saved = reviveRecordedDisplay(
+        cell.display,
+        `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
+      );
+      if (saved.kind !== 'figure') {
+        throw new Error('Expected a deferred recorded figure.');
+      }
       const screen = await render(
         <div style={{width}}>
           <DisplayFrame
@@ -204,16 +249,29 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       const figure = screen.container.querySelector('figure')!;
       const before = figure.getBoundingClientRect();
       expect(before.height).toBe(Math.ceil(24 + (Math.min(before.width - 24, 640) * 200) / 640));
-      if (frames === 'current') {
-        const image = screen.container.querySelector('img')!;
-        await vi.waitFor(() => expect(image.naturalWidth).toBe(640));
-      } else {
-        expect(screen.container.querySelector('img')).toBeNull();
-        await expect.element(screen.getByRole('status')).toHaveAccessibleName('Loading the view…');
-      }
+      const image = screen.container.querySelector('img')!;
+      expect(image).not.toBeNull();
+      await vi.waitFor(() => expect(image.naturalWidth).toBe(640));
+      const paints = {active: true, heights: new Set<number>(), gaps: new Set<string>()};
+      const sample = () => {
+        paints.heights.add(figure.getBoundingClientRect().height);
+        if (figure.querySelector('img') === null && figure.dataset.displayState !== 'ready') {
+          paints.gaps.add('undrawn');
+        }
+        if (paints.active) {
+          requestAnimationFrame(sample);
+        }
+      };
+      sample();
+      onTestFinished(() => {
+        paints.active = false;
+      });
       drawing.resolve(NATIVE_VEGA);
       await waitForHeight(screen.getByTitle(`Figure of cell native-${width}`));
       await vi.waitFor(() => expect(screen.container.querySelector('img')).toBeNull());
+      paints.active = false;
+      expect([...paints.heights]).toEqual([before.height]);
+      expect([...paints.gaps]).toEqual([]);
       expect(figure.getBoundingClientRect().height).toBe(before.height);
       await screen.rerender(
         <div style={{width: 240}}>
@@ -235,7 +293,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
   );
 }
 
-test.each(['responsive-layout', 'byte-budget'] as const)(
+test.each(['responsive-layout', 'byte-budget', 'drawing-mismatch'] as const)(
   'a %s native record centers pending, never shows its legacy image, and keeps its box',
   async reason => {
     const drawing = createDeferred<Runtime.FigureValue | undefined>();

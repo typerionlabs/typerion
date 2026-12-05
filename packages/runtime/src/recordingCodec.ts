@@ -157,13 +157,7 @@ export async function readRecordedView(
         name,
         {
           ...cell,
-          display: computeShownFigure(
-            display.hash,
-            drawing,
-            figures,
-            display.image,
-            computeNativeAdmission(display.native, frames)
-          )
+          display: computeShownFigure(display.hash, drawing, figures, display.image, display.native)
         }
       ];
     })
@@ -295,14 +289,4 @@ function computeShownFigure(
     data: figure.data,
     dataError: figure.dataError
   };
-}
-
-function computeNativeAdmission(
-  native: DeferredRecordedFigure['native'],
-  frames: RecordedViewReading['frames']
-): DeferredRecordedFigure['native'] {
-  if (frames === 'current' || native?.eligibility.isEligible !== true) {
-    return native;
-  }
-  return {...native, eligibility: {isEligible: false, reason: 'drawing-mismatch'}};
 }

@@ -229,12 +229,13 @@ describe('recorded view JSON transport', () => {
       },
       eligibility: {isEligible: true, verifier: 'drawn-content-v1', widths: RECORDED_DRAWING_WIDTHS}
     };
+    const image = {hash: lightHash, description: 'Saved drawing'};
     const recorded = {
       ...manifest,
       cells: manifest.cells.map(([name, cell]) => [
         name,
         name === '__proto__' && cell.status === 'finished'
-          ? {...cell, display: {...cell.display, native}}
+          ? {...cell, display: {...cell.display, native, image}}
           : cell
       ])
     };
@@ -251,7 +252,7 @@ describe('recorded view JSON transport', () => {
       'by-hash'
     );
     expect(otherFrames.cells.get('__proto__')).toMatchObject({
-      display: {native: {eligibility: {isEligible: false, reason: 'drawing-mismatch'}}}
+      display: {native, image}
     });
     await expect(
       readRecordedView(

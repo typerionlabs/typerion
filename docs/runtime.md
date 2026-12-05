@@ -14,14 +14,16 @@ or R's imported namespace origins. Host messages and saved recordings retain the
 `python`, `r`, `lua`, `sql` and `typescript` identities. Captured notebook cells use the complete
 `CAPTURED_LANGUAGES` table to restore the same run inputs as root cells.
 
-View and display frames share captured-message validation. Its emitted code contributes to their
-recorded frame identity, even when a rewrite accepts the same messages. Keep those wire guards
-unchanged during capability-only refactors so admitted native drawings retain their first paint.
+View and display frames share captured-message validation. Their emitted code contributes to the
+recorded frame identity, even when a rewrite accepts the same messages. A changed identity marks
+the publication for re-recording without discarding its saved pictures.
 
-`tools/library-builds` also admits a native drawing against the approved built-frame identity.
-An emitted-code change that would remove recorded first paint fails this guard, even if message
-validation is unchanged. Rendering changes require a fresh recording and asset/value comparison
-before updating that approval; a capability-only refactor should preserve the emitted frame bytes.
+An otherwise admitted raster or SVG image keeps its recorded pixels and envelope across frame changes.
+Controls, tables and interactive layers still render through the current DOM and sandbox code.
+
+Native drawing eligibility certifies the saved image appearances, not permission to rehydrate old
+DOM or hit boxes. Failed drawing verification, changed inputs and nondeterministic execution still
+withhold the picture. The recorded box holds until the live drawing reports its size.
 
 Lua failures keep the original error message. Tracebacks retain cell and pinned-package frames,
 but omit interpreter, codec and generated runner frames. The runner has a separate chunk name so
