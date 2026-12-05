@@ -63,6 +63,12 @@ mounted across route changes so the underline slides, including on Back and Forw
 removes the slide. Frame-sampling guards check monotonic position and width through selection changes.
 A `LinkProvider` supplies client navigation and intent preloading.
 
+`LibraryIndex` uses the responsive `prose.h2` scale for section headings, between page and card titles.
+It retains the display face and section spacing without adding decoration.
+The sidebar brand resolves its home destination on activation and retires an open phone drawer before
+navigation, including a visit to the current address. This releases the sheet's focus scope before
+route scroll restoration can interrupt its exit.
+
 `OpenNotebookRow` keeps New notebook and Open… together with the sidebar's leading glyphs.
 Its drop hint follows those actions, hidden on touch, and an optional host action has its own line
 below the hint. On narrow screens the actions stack at full width. `EditCopyButton` uses the same

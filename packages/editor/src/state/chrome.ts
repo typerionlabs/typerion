@@ -100,6 +100,10 @@ export const chromeSlice = createSlice({
     drawerClosed: state => {
       state.isDrawerOpen = false;
     },
+    drawerNavigated: state => {
+      state.isDrawerOpen = false;
+      state.hasDrawer = false;
+    },
     settingsOpened: (state, action: PayloadAction<string | undefined>) => {
       state.isSettingsOpen = true;
       state.hasOpenedSettings = true;
@@ -162,6 +166,7 @@ export const {
   sidebarPeekClosed,
   drawerOpened,
   drawerClosed,
+  drawerNavigated,
   shellViewportChanged,
   shortcutsOpened,
   shortcutsClosed,

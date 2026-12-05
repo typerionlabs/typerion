@@ -153,6 +153,38 @@ test('a coarse refusal stays explained and prevents creation or a picker', async
   await expect.element(homeHeading).toBeInTheDocument();
 });
 
+test.each(['/learn', '/'])('the brand leaves %s for home and dismisses the touch sheet', async pathname => {
+  const previousViewport = {width: window.innerWidth, height: window.innerHeight};
+  const queryClient = new QueryClient();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = {...base, paths: {...base.paths, resolveHome: () => '/'}};
+  host.navigate(pathname);
+  onTestFinished(async () => {
+    queryClient.clear();
+    await page.viewport(previousViewport.width, previousViewport.height);
+  });
+  await page.viewport(390, 844);
+  const screen = await render(<Route host={host} queryClient={queryClient} />);
+  expect(matchMedia('(hover: none) and (pointer: coarse)').matches).toBe(true);
+  const protocol = cdp();
+  await tapFinger(screen.getByRole('button', {name: 'Show sidebar', exact: true}).element(), protocol);
+  const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true, includeHidden: true});
+  await expect
+    .poll(() => {
+      const dialog = drawer.element();
+      return (
+        dialog.closest('[data-entering], [data-exiting]') === null &&
+        Math.abs(dialog.getBoundingClientRect().left) < SHEET_EDGE_TOLERANCE_PX
+      );
+    })
+    .toBe(true);
+  const dialog = drawer.element();
+  await tapFinger(drawer.getByRole('link', {name: 'Typerion', exact: true}).element(), protocol);
+  await expect.poll(() => dialog.isConnected).toBe(false);
+  await expect.element(screen.getByRole('heading', {name: '/', exact: true})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Show sidebar', exact: true})).toHaveFocus();
+});
+
 /*
  * Helpers.
  */

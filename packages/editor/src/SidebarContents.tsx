@@ -15,6 +15,7 @@ import {
 } from '@typerionlabs/ui';
 import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode, RefObject} from 'react';
+import {flushSync} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
 import {computeNotebookListFailure} from '#/lib/notebookList.ts';
@@ -43,6 +44,8 @@ import {
   screenReaderOnly,
   problem
 } from '#/sidebarStyles.ts';
+import {useAppDispatch, useAppSelector} from '#/state/app.ts';
+import {drawerNavigated, selectIsDrawerOpen} from '#/state/chrome.ts';
 import type {
   EditorHost,
   NotebookGroup,
@@ -123,6 +126,8 @@ export function SidebarContents({
   groups: readonly SidebarNotebookGroup[];
 }) {
   const {host} = useApp();
+  const dispatch = useAppDispatch();
+  const isDrawerOpen = useAppSelector(selectIsDrawerOpen);
   const newNotebookButton = useRef<HTMLButtonElement>(null);
   const creationProblemId = useId();
   const listProblemId = useId();
@@ -133,7 +138,16 @@ export function SidebarContents({
     <>
       <div className={brandRow}>
         {control}
-        <LinkProvider navigate={href => host.navigate(host.paths.resolveHome?.() ?? href)}>
+        <LinkProvider
+          navigate={href => {
+            const destination = host.paths.resolveHome?.() ?? href;
+            if (isDrawerOpen) {
+              // Route scroll restoration can interrupt a sheet's animated exit.
+              flushSync(() => dispatch(drawerNavigated()));
+            }
+            host.navigate(destination);
+          }}
+        >
           <SidebarBrand home={host.paths.home} />
         </LinkProvider>
       </div>
