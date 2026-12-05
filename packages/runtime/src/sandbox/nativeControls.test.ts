@@ -1,3 +1,4 @@
+import {markCalendarDate} from '@typerionlabs/format/temporal';
 import {expect, test} from 'vite-plus/test';
 
 import {createNativeControls} from '#/sandbox/nativeControls.ts';
@@ -10,7 +11,10 @@ const figure = {
   figureJson: JSON.stringify({data: [{x: [1, 2]}]}),
   plotlyVersion: '3.0.0'
 } as const;
-const rows = attachTableColumns([{day: new Date('2025-01-01')}, {day: new Date('2025-01-02')}], columns);
+const rows = attachTableColumns(
+  [{day: markCalendarDate(new Date('2025-01-01'))}, {day: markCalendarDate(new Date('2025-01-02'))}],
+  columns
+);
 const source = {kind: 'plotly', traces: [{rowCount: 2, xField: 'day'}]} as const;
 
 function kept(pick: ControlSnapshot['value']): readonly ControlSnapshot[] {
