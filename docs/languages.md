@@ -165,6 +165,10 @@ languages or is available only in R.
 R numeric `NaN` remains `NaN` in TypeScript, Python and SQL, including vectors and table columns.
 R `NA` remains missing (`null` in TypeScript, `None` in Python and `NULL` in SQL).
 
+Worker messages retain calendar identity and repeated Date references, including nested SQL dates.
+Their private metadata records occurrence positions because WebKit's native clone duplicates Date
+references. Equal timestamps alone never turn an instant into a calendar day.
+
 ## SQL queries
 
 SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary

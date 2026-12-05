@@ -269,3 +269,50 @@ __all__ = ['summary']`
   },
   NATIVE_TIMEOUT_MS
 );
+
+test.each(['python', 'r'] as const)(
+  'nested SQL DATE remains a calendar day when read by %s',
+  async receiver => {
+    const runtime = startRuntime();
+    const readers = {
+      python: {
+        name: 'reader',
+        language: 'python' as const,
+        source: `from cell.origin import rows
+import datetime
+entry = rows[0]['entry']
+assert type(entry['day']) is datetime.date
+assert type(entry['days'][0]) is datetime.date
+assert entry['days'][0].isoformat() == '2026-11-03'
+assert entry['days'][1] is None
+passed = True
+__all__ = ['passed']`
+      },
+      r: {
+        name: 'reader',
+        language: 'r' as const,
+        source: `entry <- cell.origin::rows$entry[[1]]
+stopifnot(inherits(entry$day, "Date"), inherits(entry$days[[1]], "Date"))
+stopifnot(identical(as.character(entry$days[[1]]), "2026-11-03"), is.null(entry$days[[2]]))
+#' @export
+passed <- TRUE`
+      }
+    };
+    await runAndWait(runtime, [
+      {
+        name: 'origin',
+        language: 'sql',
+        javascript: `import {query} from 'typerion:sql';
+export const rows = await query("select {'day': date '2026-11-03', 'days': [date '2026-11-03', null]} as entry");`
+      },
+      readers[receiver]
+    ]);
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-failed' || message.type === 'cell-skipped')
+    ).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'passed') ?? [])).toEqual([
+      'true'
+    ]);
+  },
+  NATIVE_TIMEOUT_MS
+);

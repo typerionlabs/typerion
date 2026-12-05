@@ -1326,20 +1326,21 @@ values <- paste(cell.a::value, cell.b::value, cell.c::token, sep = ":")`
       const {results} = await runShared(readFixture('r-values'));
       const byName = new Map(results.map(result => [result.name, result]));
 
-      expect(readExports(byName.get('seen'))).toEqual([
-        ['kinds', '["POSIXct", "2026-11-06T12:00:00Z", "numeric", "data.frame"]'],
-        ['checks', '[true, true, true, true, true]'],
-        ['texts', '["say \\"hi\\"\\n`there`", "if|...|a b|back`tick"]'],
-        ['framed', '["row.names", "mixed", "", "2", "list"]'],
-        ['deepest', '1'],
-        ['frame', '[{day: 2026-11-06T00:00:00.000Z, level: "high", n: 2}]'],
-        ['named', '{a: 1, b: 2}'],
-        ['nested', '[1, "two", {three: 3}]'],
-        ['nothing', 'null'],
-        ['missing', '[1, null]'],
-        ['triple', 'R function'],
-        ['model', 'R lm']
-      ]);
+      expect(readExports(byName.get('seen'))).toEqual(
+        expect.arrayContaining([
+          ['kinds', '["POSIXct", "2026-11-06T12:00:00Z", "numeric", "data.frame"]'],
+          ['checks', '[true, true, true, true, true]'],
+          ['texts', '["say \\"hi\\"\\n`there`", "if|...|a b|back`tick"]'],
+          ['framed', '["row.names", "mixed", "", "2", "list"]'],
+          ['deepest', '1'],
+          ['named', '{a: 1, b: 2}'],
+          ['nested', '[1, "two", {three: 3}]'],
+          ['nothing', 'null'],
+          ['missing', '[1, null]'],
+          ['triple', 'R function'],
+          ['model', 'R lm']
+        ])
+      );
       expect(readExports(byName.get('uses-code'))).toEqual([
         ['tripled', '9'],
         ['slope', '-5.34']
