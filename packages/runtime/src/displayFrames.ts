@@ -6,7 +6,7 @@
 
 import * as v from 'valibot';
 
-import type {createChartPickReceiver} from '#/chartInteractions.ts';
+import type * as chartInteractions from '#/chartInteractions.ts';
 import {MAX_MESSAGES_PER_SECOND} from '#/createRuntimeHost.ts';
 import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
 import {checkIsWithinFrameRate} from '#/lib/frameMessages.ts';
@@ -277,8 +277,8 @@ export function listenForChartPick(
     messages: 0,
     pending: 0,
     isReleased: false,
-    receiver: undefined as ReturnType<typeof createChartPickReceiver> | undefined,
-    loading: undefined as Promise<ReturnType<typeof createChartPickReceiver>> | undefined
+    receiver: undefined as ReturnType<typeof chartInteractions.createChartPickReceiver> | undefined,
+    loading: undefined as Promise<typeof chartInteractions> | undefined
   };
   const readSnapshot = (control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>) => {
     state.control = state.control?.bindingId === control.bindingId ? state.control : structuredClone(control);
@@ -296,14 +296,12 @@ export function listenForChartPick(
       return;
     }
     state.pending += 1;
-    state.loading ??= import('#/chartInteractions.ts').then(({createChartPickReceiver}) =>
-      createChartPickReceiver(source, onPick)
-    );
-    void state.loading.then(receiver => {
+    state.loading ??= import('#/chartInteractions.ts');
+    void state.loading.then(({createChartPickReceiver}) => {
       state.pending -= 1;
       if (!state.isReleased && readControl()?.bindingId === control.bindingId) {
-        state.receiver = receiver;
-        receiver(data, control);
+        state.receiver ??= createChartPickReceiver(source, onPick);
+        state.receiver(data, control);
       }
     });
   };
