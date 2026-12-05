@@ -10,6 +10,7 @@ import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {createLuaCapabilityScopes} from '#/sandbox/lua/luaCapabilityScopes.ts';
 import {createLuaFiles} from '#/sandbox/lua/luaFiles.ts';
+import {computeLuaImage} from '#/sandbox/lua/luaImage.ts';
 import {createLuaPicks} from '#/sandbox/lua/luaPicks.ts';
 import RUN_CELL from '#/sandbox/lua/runCell.lua?raw';
 import {decode, encode, runEncoded, setAscii} from '#/sandbox/lua/value-codec.js';
@@ -63,7 +64,7 @@ type RunContext = {
   request: LaneRunRequest<'lua'>;
   controls: NativeControls;
   table: NativeTableScope;
-  result: {display?: FigureValue; pickId?: string};
+  result: {display?: FigureValue | Promise<FigureValue>; pickId?: string};
   fileCalls: {items: readonly NativeFileControl[]};
   fileOwner: string;
 };
@@ -165,6 +166,13 @@ function createLuaHost({request, controls, table, result, fileCalls, fileOwner}:
       result.display = computeSvgDisplay(data.markup);
       return null;
     },
+    image: data => {
+      const display = computeLuaImage(data.source);
+      // A later face can replace this image before its decode settles.
+      void display.catch(() => undefined);
+      result.display = display;
+      return null;
+    },
     table: data => {
       const options = data.options as {select?: 'one' | 'many'; key?: string};
       return table.prepare(data.rows)(options.select, options.key);
@@ -190,15 +198,20 @@ async function abortLuaRun(runState: RunState): Promise<void> {
   prunePackageSources();
 }
 
-async function prepareLuaDisplay(controls: NativeControls, result: RunContext['result']): Promise<void> {
+async function prepareLuaDisplay(
+  controls: NativeControls,
+  result: RunContext['result']
+): Promise<FigureValue | undefined> {
   const prepared = await controls.prepareChart();
   if (result.pickId !== undefined && prepared !== undefined) {
     picks.update(result.pickId, prepared);
   }
-  const oversized = describeOversizedFigure(result.display);
+  const display = await result.display;
+  const oversized = describeOversizedFigure(display);
   if (oversized !== undefined) {
     throw new Error(oversized);
   }
+  return display;
 }
 
 function isMissingFileError(error: unknown): boolean {
@@ -356,7 +369,7 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
       values: Record<string, unknown>;
       code: Record<string, string>;
     };
-    await prepareLuaDisplay(controls, result);
+    const display = await prepareLuaDisplay(controls, result);
     await readerFiles.settle(
       fileOwner,
       request.generation,
@@ -376,7 +389,7 @@ async function runCell(request: LaneRunRequest<'lua'>): Promise<LaneReply> {
       id: request.id,
       exports,
       code: output.code,
-      display: result.display,
+      display,
       table: table.read(),
       fileControls: fileCalls.items,
       valueControls: controls.calls()

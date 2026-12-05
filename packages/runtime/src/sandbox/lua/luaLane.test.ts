@@ -145,6 +145,59 @@ describe('Lua lane', () => {
     await received;
   });
 
+  test('shows standalone Lua images from raster data, native bytes and SVG sources', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 3;
+    const uri = canvas.toDataURL('image/png');
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {
+        name: 'source',
+        javascript: `export const png = Uint8Array.from(atob("${uri.split(',')[1]}"), c => c.charCodeAt(0));`
+      },
+      {name: 'raster', language: 'lua', source: `require("typerion.view").image("${uri}"); return {}`},
+      {
+        name: 'bytes',
+        language: 'lua',
+        source: 'require("typerion.view").image(require("cell.source").png); return {}'
+      },
+      {
+        name: 'vector',
+        language: 'lua',
+        source: 'require("typerion.view").image([[<svg viewBox="0 0 2 3"><circle r="1"/></svg>]]); return {}'
+      },
+      {
+        name: 'file',
+        language: 'lua',
+        source: `
+        local file = assert(io.open("/tmp/image.svg", "w"))
+        file:write([[<svg viewBox="0 0 2 3"><circle r="1"/></svg>]])
+        file:close()
+        require("typerion.view").image("/tmp/image.svg")
+        return {}
+      `
+      }
+    ]);
+    expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+    const cells = runtime.messages.filter(message => message.type === 'cell-finished');
+    for (const name of ['raster', 'bytes']) {
+      expect(cells.find(cell => cell.name === name)?.display).toMatchObject({
+        kind: 'svg',
+        markup: expect.stringContaining('viewBox="0 0 2 3"')
+      });
+      expect(cells.find(cell => cell.name === name)?.display).toMatchObject({
+        markup: expect.stringContaining(`href="${uri}"`)
+      });
+    }
+    for (const name of ['vector', 'file']) {
+      expect(cells.find(cell => cell.name === name)?.display).toEqual({
+        kind: 'svg',
+        markup: '<svg viewBox="0 0 2 3"><circle r="1"/></svg>'
+      });
+    }
+  });
+
   test('shows SVG, Vega-Lite, tables and value controls', async () => {
     const runtime = startRuntime();
     await runAndWait(runtime, [

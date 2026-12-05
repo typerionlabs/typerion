@@ -69,6 +69,17 @@ package.preload['typerion.input'] = function()
   return inputs
 end
 
+local function image_source(source)
+  if type(source) == 'table' and type(source.path) == 'string' then source = source.path end
+  if type(source) ~= 'string' then return source end
+  if source:match('^%s*<') or source:match('^data:') then return source end
+  if not utf8.len(source) or source:find('\0', 1, true) then return value.bytes(source) end
+  local file = assert(io.open(source, 'rb'))
+  local bytes = file:read('*a')
+  file:close()
+  return value.bytes(bytes)
+end
+
 package.preload['typerion.view'] = function()
   return {
     chart = function(spec, options)
@@ -82,6 +93,7 @@ package.preload['typerion.view'] = function()
       host('chart', {spec=spec, options=options})
     end,
     svg = function(markup) host('svg', {markup=markup}) end,
+    image = function(source) host('image', {source=image_source(source)}) end,
     table = function(rows, options)
       local positions = host('table', {rows=rows, options=options or {}})
       if positions == nil then return nil end

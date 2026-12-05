@@ -28,6 +28,10 @@ function view.chart(spec, options) end
 ---@param markup string
 function view.svg(markup) end
 
+---Shows an image from native bytes, a data URL, SVG markup or a file.
+---@param source string|TyperionValueBytes|TyperionFile
+function view.image(source) end
+
 ---Shows rows and returns the selected row or rows.
 ---@generic T
 ---@param rows T[]

@@ -287,6 +287,16 @@ through its sandbox policy. Matplotlib's `zoom=True` and retained-axis redraw AP
 Recorded Plotly figures keep their native JSON, library version and observed data page in the
 unchanged version-2 format. They carry no live pick binding or table-query handle.
 
+## Lua images
+
+`require("typerion.view").image(source)` shows PNG, JPEG, GIF, WebP or SVG on the existing
+responsive SVG surface. `source` accepts a native file path, a selected file, raw binary bytes,
+a base64 image data URL, an SVG data URL or SVG markup. Read native file bytes with `io.open`
+or pass bytes from another cell directly.
+
+Raster images retain their decoded dimensions. SVG sources use the shared SVG sanitizer.
+Both use the existing figure cap and SVG recording/replay path.
+
 ## Figure loading and failures
 
 A recorded figure that needs live execution keeps its reserved space while its cell runs. That wait
