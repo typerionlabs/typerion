@@ -1,3 +1,5 @@
+mod editor;
+
 use std::{path::PathBuf, sync::Arc};
 use emmylua_code_analysis::{
     EmmyLuaAnalysis, Emmyrc, EmmyrcLuaVersion, FileId, LuaMemberKey, LuaSemanticDeclId,
@@ -289,6 +291,11 @@ fn query(analysis: &EmmyLuaAnalysis, cells: &[Cell], query: &Query) -> Value {
     let id = file_id(analysis, &query.cell);
     let model = analysis.compilation.get_semantic_model(id).unwrap();
     let at = TextSize::new(query.offset);
+    if query.feature.as_deref() == Some("signatureHelp") {
+        let help = cells.iter().find(|cell| cell.name == query.cell)
+            .and_then(|cell| editor::signature_help(&model, at, &cell.source));
+        return json!({"name": query.name, "signatureHelp": help});
+    }
     let token = if query.feature.as_deref() == Some("complete") {
         model.get_root().syntax().token_at_offset(at).left_biased()
             .filter(|token| token.kind() == LuaTokenKind::TkName.into() || token.kind() == LuaTokenKind::TkDot.into())
@@ -310,7 +317,8 @@ fn query(analysis: &EmmyLuaAnalysis, cells: &[Cell], query: &Query) -> Value {
     let complete_type = prefix.as_ref().or_else(|| info.as_ref().map(|info| &info.typ));
     let completion: Vec<Value> = complete_type.and_then(|typ| model.get_member_infos(typ))
         .unwrap_or_default().iter().map(|member| {
-            json!({"name": member.key.get_name(), "type": humanize_type(model.get_db(), &member.typ, RenderLevel::Detailed)})
+            json!({"name": member.key.get_name(), "type": humanize_type(model.get_db(), &member.typ, RenderLevel::Detailed),
+                "documentation": editor::documentation(&model, member.property_owner_id.as_ref(), &member.typ)})
         }).collect();
     let target = decl.as_ref().and_then(|decl| definition(analysis, decl, selected_name));
     let mut references = Vec::new();

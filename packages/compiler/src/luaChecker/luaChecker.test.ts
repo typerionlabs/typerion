@@ -365,6 +365,115 @@ return {result = stats.t}
     });
   });
 
+  it('resolves LuaCATS completion documentation and rejects a stale source', async () => {
+    const source = `local stats = {}
+---Scale an observed **value**.
+---@param value number
+---@param factor number
+---@return number
+function stats.scale(value, factor) return value * factor end
+return {result = stats.sc}`;
+    const book = notebook(source);
+    const checker = await analyzer();
+    const completion = askLua(
+      checker,
+      {
+        feature: 'complete',
+        notebook: book,
+        cell: 'producer',
+        offset: source.lastIndexOf('stats.sc') + 'stats.sc'.length,
+        triggerCharacter: undefined
+      },
+      []
+    );
+    if (completion.feature !== 'complete') {
+      throw new Error('Expected completions.');
+    }
+    const item = completion.value?.items.find(item => item.label === 'scale')?.item;
+    if (item === undefined) {
+      throw new Error('Expected scale completion.');
+    }
+    const resolved = askLua(
+      checker,
+      {feature: 'resolveCompletion', notebook: book, cell: 'producer', item},
+      []
+    );
+    expect(resolved).toMatchObject({
+      feature: 'resolveCompletion',
+      value: {
+        cellSource: source,
+        documentation: expect.stringContaining('Scale an observed **value**.')
+      }
+    });
+    const stale = askLua(
+      checker,
+      {feature: 'resolveCompletion', notebook: notebook(`${source}\n`), cell: 'producer', item},
+      []
+    );
+    expect(stale).toMatchObject({
+      feature: 'resolveCompletion',
+      value: {documentation: undefined, additionalEdits: []}
+    });
+  });
+
+  it.each([
+    {call: 'stats.scale(1, ', active: 'factor'},
+    {call: 'stats.scale((1 + 2), ', active: 'factor'},
+    {call: 'stats.scale(stats.scale(1, ', active: 'factor'}
+  ])('provides native signatures at $call', async ({call, active}) => {
+    const source = `-- 🌙
+local stats = {}
+---Scale an observed value.
+---@param value number
+---@param factor number
+---@return number
+function stats.scale(value, factor) return value * factor end
+${call}`;
+    const answer = askLua(
+      await analyzer(),
+      {
+        feature: 'signatureHelp',
+        notebook: notebook(source),
+        cell: 'producer',
+        offset: source.length,
+        triggerCharacter: ','
+      },
+      []
+    );
+    if (answer.feature !== 'signatureHelp' || answer.value === undefined) {
+      throw new Error('Expected native Lua signature help.');
+    }
+    const signature = answer.value.signatures[answer.value.activeSignature]!;
+    const span = signature.parameters[signature.activeParameter!]!;
+    expect(signature.label.slice(span.from, span.to)).toContain(active);
+    expect(signature.documentation).toContain('Scale an observed value.');
+  });
+
+  it.each(['stats:scale(1, ', 'stats.scale(stats, 1, '])('accounts for the receiver at %s', async call => {
+    const source = `local stats = {}
+---@param value number
+---@param factor number
+function stats:scale(value, factor) return value * factor end
+${call}`;
+    const answer = askLua(
+      await analyzer(),
+      {
+        feature: 'signatureHelp',
+        notebook: notebook(source),
+        cell: 'producer',
+        offset: source.length,
+        triggerCharacter: ','
+      },
+      []
+    );
+    if (answer.feature !== 'signatureHelp' || answer.value === undefined) {
+      throw new Error('Expected a method signature.');
+    }
+    const signature = answer.value.signatures[answer.value.activeSignature]!;
+    const span = signature.parameters[signature.activeParameter!]!;
+    expect(signature.label.slice(span.from, span.to)).toBe('factor: number');
+  });
+
   it('types single and multiple file choices and narrows optional records with nil', async () => {
     const source =
       'local input=require("typerion.input")\nlocal selected=input.file({accept={".txt"}})\nlocal many=input.file({multiple=true})\nif selected then print(selected.path) end\nfor _, file in ipairs(many) do print(file.path) end\nlocal mirror=require("cell.mirror")\nif mirror.file ~= nil then print(mirror.file.path) end\nreturn {selected=selected}';

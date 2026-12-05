@@ -35,6 +35,10 @@ failed-check message visible, rather than reporting an empty diagnostic result a
 The Node compiler and browser worker use the same boundary. The Lua analyzer's WebAssembly
 loads only when the compiler checks a Lua cell, including a captured notebook's Lua cell.
 
+Lua completion details include the analyzer's LuaCATS Markdown and parameter descriptions.
+Resolution rechecks the current source and discards stale items. Signature help uses native callable
+types and overload resolution, including method receivers and the parameter at the caret.
+
 ## npm declarations
 
 Runtime module resolution and declaration downloads have separate outcomes. Once the registry

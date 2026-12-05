@@ -158,8 +158,8 @@ export const CHECKING_LANGUAGES = {
       rename: 'lua',
       hover: 'lua',
       complete: 'lua',
-      resolveCompletion: undefined, // Lua completions already contain their details.
-      signatureHelp: undefined // The analyzer adapter does not expose signature help.
+      resolveCompletion: 'lua',
+      signatureHelp: 'lua'
     },
     readExports: async (source: string) => {
       const exports = await readLuaExports(source);

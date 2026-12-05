@@ -462,7 +462,7 @@ test(
 );
 
 test(
-  'Lua completes a member before a closing brace without requesting unsupported details',
+  'Lua completes a member before a closing brace and resolves its details',
   async () => {
     const errors = vi.spyOn(console, 'error');
     onTestFinished(() => errors.mockRestore());
@@ -485,6 +485,44 @@ test(
     expect(errors.mock.calls.flat().join(' ')).not.toContain('completion info:');
     await userEvent.click(option);
     await vi.waitFor(() => expect(readSource('reader')).toContain('stats.total}'));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Lua completion documentation and signature help retain native function parameters',
+  async () => {
+    const source = `local stats = {}
+---Scale an observed **value**.
+---@param value number
+---@param factor number
+---@return number
+function stats.scale(value, factor) return value * factor end
+local result = stats.scale(2, 3)`;
+    await renderRunnablePage(`---\ntyperion: 1\n---\n\n\`\`\`lua {#geometry}\n${source}\n\`\`\``);
+    await vi.waitFor(() => findEditor('geometry'));
+    await typeAtEnd('geometry', '\nstats.sc');
+    await userEvent.keyboard('{Control>} {/Control}');
+    const option = await vi.waitFor(
+      () => {
+        const found = [...document.querySelectorAll('.cm-tooltip-autocomplete [role="option"]')].find(
+          candidate => candidate.querySelector('.cm-completionLabel')?.textContent === 'scale'
+        );
+        expect(found).toBeDefined();
+        return found!;
+      },
+      {timeout: CHECKER_TIMEOUT_MS}
+    );
+    const details = await findTooltip('.cm-completionInfo');
+    await vi.waitFor(() => expect(details.textContent).toContain('Scale an observed value.'));
+    expect(details.querySelector('strong')?.textContent).toBe('value');
+    await userEvent.click(option);
+    await userEvent.keyboard('(2, ');
+    await findTooltip('.cm-typerion-signature');
+    await vi.waitFor(() => {
+      expect(readSignatureHelp()?.textContent).toContain('Scale an observed value.');
+      expect(readActiveParameter()).toBe('factor: number');
+    });
   },
   TEST_TIMEOUT_MS
 );
