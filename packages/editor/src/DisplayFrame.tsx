@@ -15,7 +15,6 @@ import {
   showRecordedLegendPick
 } from '@typerionlabs/runtime';
 import type {
-  ChartPickPart,
   ChartRedraw,
   ControlDescriptor,
   ControlValue,
@@ -1114,27 +1113,7 @@ function useChartPicks({
 }): void {
   const source = recordedControlId === undefined ? 'live' : 'recorded';
   const bindingId = picking?.control.bindingId;
-  const sendPick = useEffectEvent((pick: readonly ChartPickPart[], sourceBinding: string) => {
-    if (picking?.control.bindingId === sourceBinding) {
-      picking.onChange({bindingId: sourceBinding, pick});
-    }
-  });
-  const readCurrentControl = useEffectEvent((binding: string) =>
-    picking?.control.bindingId === binding ? picking.control : undefined
-  );
-  const subscribeToPicks = useEffectEvent((frame: HTMLIFrameElement) => {
-    if (picking === undefined) {
-      return undefined;
-    }
-    const control = picking.control;
-    return listenForChartPick(
-      frame,
-      sandboxOrigin,
-      () => readCurrentControl(control.bindingId),
-      pick => sendPick(pick, control.bindingId),
-      source
-    );
-  });
+  const readPicking = useEffectEvent(() => picking);
   useEffect(() => {
     if (isLoaded && frame !== null && picking !== undefined) {
       if (source === 'recorded') {
@@ -1148,7 +1127,21 @@ function useChartPicks({
     if (!isLoaded || frame === null || bindingId === undefined) {
       return undefined;
     }
-    return subscribeToPicks(frame);
+    return listenForChartPick(
+      frame,
+      sandboxOrigin,
+      () => {
+        const current = readPicking();
+        return current?.control.bindingId === bindingId ? current.control : undefined;
+      },
+      pick => {
+        const current = readPicking();
+        if (current?.control.bindingId === bindingId) {
+          current.onChange({bindingId, pick});
+        }
+      },
+      source
+    );
   }, [frame, isLoaded, sandboxOrigin, generation, bindingId, source]);
 }
 
