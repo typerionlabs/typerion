@@ -49,6 +49,8 @@ The editor uses the empty output's muted hint and existing reservation. Two-line
 long names inside that box. The accessible output description retains full package names and
 counts. Only engine-phase or package-name changes use the shared polite announcer. Counter and
 package-phase changes stay quiet. Existing results and recorded pictures keep their place.
+Published readers keep empty outputs collapsed. Their preparation descriptions load only when
+a run reports preparation, not during the page's first paint.
 
 ## Declared control defaults
 
