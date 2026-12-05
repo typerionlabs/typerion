@@ -16,6 +16,7 @@ type StatusPaint = {
   readonly words: string;
   readonly timeX: number | undefined;
 };
+type StatusReading = {readonly cache: string; readonly frames: readonly StatusPaint[]};
 type StatusWindow = Window & {
   savePaint: {frames: readonly StatusPaint[]; isStopped: boolean};
   releaseSave?: () => void;
@@ -36,6 +37,8 @@ Remember this notebook.
 `;
 const SCRIPT_PATTERN = /\/assets\/.*\.js(?:\?|$)/;
 const MAX_DRIFT_PX = 1;
+const EDIT_AGE_MS = 22 * 60 * 60 * 1000;
+const KEPT_EDITED_TIME = 'edited 22 hours ago';
 
 /*
  * Tests.
@@ -44,12 +47,14 @@ const MAX_DRIFT_PX = 1;
 test('a browser notebook paints its known edit time with the title before hydration', async ({
   page
 }, testInfo) => {
+  await page.clock.setFixedTime(new Date(Date.now() - EDIT_AGE_MS));
   const paths: string[] = [];
   for (const title of TITLES) {
     await openNotebookText(page, 'remembered.typerion.md', NOTEBOOK.replace(TITLES[0], title));
     await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
     paths[paths.length] = new URL(page.url()).pathname;
   }
+  await page.clock.setFixedTime(new Date());
   await page.addInitScript(sampleStatus);
   const readings = [];
   for (const cache of ['cold', 'warm'] as const) {
@@ -85,22 +90,7 @@ test('a browser notebook paints its known edit time with the title before hydrat
   const framesPath = testInfo.outputPath('status-frames.json');
   await writeFile(framesPath, JSON.stringify(readings));
   await testInfo.attach('status-frames', {path: framesPath, contentType: 'application/json'});
-  for (const reading of readings) {
-    const known = reading.frames.filter(frame => TITLES.includes(frame.title as (typeof TITLES)[number]));
-    expect(known.length, reading.cache).toBeGreaterThan(0);
-    expect(
-      known.filter(frame => !frame.time.includes('edited')),
-      reading.cache
-    ).toEqual([]);
-    // Compare the save word's arrival, independently of fonts settling in earlier pending frames.
-    const firstClaim = known.findIndex(frame => frame.words !== '');
-    expect(firstClaim, reading.cache).toBeGreaterThanOrEqual(0);
-    const positions = known
-      .slice(Math.max(0, firstClaim - 1))
-      .map(frame => frame.timeX)
-      .filter(value => value !== undefined);
-    expect(Math.max(...positions) - Math.min(...positions), reading.cache).toBeLessThanOrEqual(MAX_DRIFT_PX);
-  }
+  expectStatusFrames(readings);
   const release = await holdSave(page);
   try {
     await page.getByRole('textbox', {name: 'Title', exact: true}).fill('Edited browser notebook');
@@ -189,11 +179,7 @@ async function holdSave(page: Page): Promise<() => Promise<void>> {
 }
 
 /** @sideEffect Reloads the page and records its pending and live header. */
-async function captureReload(
-  page: Page,
-  testInfo: TestInfo,
-  cache: 'cold' | 'warm'
-): Promise<{readonly cache: string; readonly frames: readonly StatusPaint[]}> {
+async function captureReload(page: Page, testInfo: TestInfo, cache: 'cold' | 'warm'): Promise<StatusReading> {
   const gate = Promise.withResolvers<void>();
   if (cache === 'cold') {
     await page.route(SCRIPT_PATTERN, async route => {
@@ -221,5 +207,30 @@ async function captureReload(
   } finally {
     gate.resolve();
     await page.unroute(SCRIPT_PATTERN);
+  }
+}
+
+function expectStatusFrames(readings: readonly StatusReading[]): void {
+  for (const reading of readings) {
+    const known = reading.frames.filter(frame => TITLES.includes(frame.title as (typeof TITLES)[number]));
+    expect(known.length, reading.cache).toBeGreaterThan(0);
+    expect(
+      known.filter(frame => !frame.time.includes('edited')),
+      reading.cache
+    ).toEqual([]);
+    if (reading.cache !== 'switch-1') {
+      expect(
+        known.filter(frame => !frame.time.includes(KEPT_EDITED_TIME)),
+        reading.cache
+      ).toEqual([]);
+    }
+    // Compare the save word's arrival, independently of fonts settling in earlier pending frames.
+    const firstClaim = known.findIndex(frame => frame.words !== '');
+    expect(firstClaim, reading.cache).toBeGreaterThanOrEqual(0);
+    const positions = known
+      .slice(Math.max(0, firstClaim - 1))
+      .map(frame => frame.timeX)
+      .filter(value => value !== undefined);
+    expect(Math.max(...positions) - Math.min(...positions), reading.cache).toBeLessThanOrEqual(MAX_DRIFT_PX);
   }
 }
