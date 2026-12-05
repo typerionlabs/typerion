@@ -1,46 +1,66 @@
 {
   "version": 2,
-  "notebookHash": "740095ef432c40a65403fe60fdb3c551fddc67d35a6bc511ad3f15edb5a17aa8",
-  "frameCssHash": "b2a116279ee07d35d7849683630f667e8b993f1f5d8a4c30c5a052b3447ae0e0",
+  "notebookHash": "ca08828849248e8257783a4ddfff3dbbe19ff5560a74ca47d67b7bccc3e481c7",
+  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
   "cells": [
     [
       "parsed",
       {
         "logs": [],
         "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 116.188,
+              "slope": 0.52382
+            },
+            {
+              "fromWidth": 444,
+              "height": 244,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 244,
+              "slope": 0
+            }
+          ]
+        },
         "status": "finished",
         "exports": [
           {
             "name": "rows",
-            "preview": "[{kind: \"clear\", days: 25}, {kind: \"wet\", days: 165}]",
+            "preview": "[{price: 1.5, total: 18, item: \"Pens\", quantity: 12}, {price: 6, total: 24, item: \"Notebooks\", quantity: 4}, {price: 2,…",
             "isExpandable": true
           }
         ],
         "controls": [],
         "display": {
-          "kind": "table",
-          "columns": [
-            {
-              "name": "kind",
-              "align": "start"
+          "kind": "figure",
+          "hash": "f1daeed5197c44c70c19a219f7ac350245b31dd306cb49a00a3ea8a0a75c9616",
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 420,
+              "intrinsicHeight": 220
             },
-            {
-              "name": "days",
-              "align": "end"
-            }
-          ],
-          "rows": [
-            [
-              "clear",
-              "25"
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
             ],
-            [
-              "wet",
-              "165"
-            ]
-          ],
-          "rowCount": 2,
-          "whole": "55230ef6b13d0674a18583077d5981fee695982db692654178f574d9171cbe06"
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
+          }
         }
       }
     ],
@@ -50,7 +70,7 @@
         "logs": [
           {
             "level": "log",
-            "text": "[{\"kind\":\"clear\",\"days\":25},{\"kind\":\"wet\",\"days\":165}]"
+            "text": "[{\"price\":1.5,\"total\":18,\"item\":\"Pens\",\"quantity\":12},{\"price\":6,\"total\":24,\"item\":\"Notebooks\",\"quantity\":4},{\"price\":2,\"total\":12,\"item\":\"Folders\",\"quantity\":6}]"
           }
         ],
         "omittedLogs": 0,
@@ -58,7 +78,7 @@
         "exports": [
           {
             "name": "text",
-            "preview": "\"[{\\\"kind\\\":\\\"clear\\\",\\\"days\\\":25},{\\\"kind\\\":\\\"wet\\\",\\\"days\\\":165}]\""
+            "preview": "\"[{\\\"price\\\":1.5,\\\"total\\\":18,\\\"item\\\":\\\"Pens\\\",\\\"quantity\\\":12},{\\\"price\\\":6,\\\"total\\\":24,\\\"item\\\":\\\"Notebooks\\\",\\\"qua…"
           }
         ],
         "controls": []

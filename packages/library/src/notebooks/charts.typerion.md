@@ -389,7 +389,7 @@ day,high,rain,kind
 ## Pick a date range
 
 Drag horizontally across a chart or open its **Calendar** control to set the range.
-TypeScript uses `{pick: 'x'}`, Python uses `pick='x'`, and R uses `pick = "x"`.
+TypeScript uses `{pick: 'x'}`, Python uses `pick='x'`, R uses `pick = "x"`, and Lua uses `{pick="x"}`.
 
 Pass each library's chart object to `chart`. The date axis determines the pick's units.
 With no range set, the pick includes every date.

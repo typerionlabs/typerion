@@ -64,7 +64,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.dataCells,
     section: 'cells',
     title: 'Data cells',
-    summary: 'A planet table shared by TypeScript, Python, R and SQL.',
+    summary: 'A planet table shared by TypeScript, Python, R, Lua and SQL.',
     load: () => import('#/notebooks/data-cells.typerion.md?raw')
   },
   {
@@ -126,7 +126,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
   {
     kind: 'notebook',
     ...CATALOG_ADDRESSES.luaPackages,
-    section: 'start',
+    section: 'packages',
     title: 'Lua packages',
     summary: 'Read and write JSON with a pinned Lua package.',
     load: () => import('#/notebooks/lua-packages.typerion.md?raw')

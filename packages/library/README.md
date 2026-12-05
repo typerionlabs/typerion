@@ -30,9 +30,9 @@ TypeScript function and a Python notebook's planetary systems.
 Python cell can read, a package pinned from PyPI, and two library notebooks imported by name.
 `examples/r-imports` follows one amount through every control, table, chart pick and file an R cell
 can read, then a fitted model that only R cells share.
-`examples/lua-imports` shares ordinary Lua values, controls, chart picks and files, with missing fields
-read as `nil` and a named stand-in only for missing array slots.
-`examples/data-cells` shows a typed table of the eight planets, read by TypeScript, Python, R and SQL.
+`examples/lua-imports` draws a gauge with Lua controls, shares its amount and the golden ratio with
+later Lua and TypeScript cells, and shows missing row fields and array slots.
+`examples/data-cells` shows a typed table of the eight planets, read by TypeScript, Python, R, Lua and SQL.
 Its table selection and chart legend picks drive the cells below them.
 `examples/sql-cells` queries planetary missions, joins another cell's array, chains query results and
 filters them with controls and a chart pick.
@@ -40,7 +40,8 @@ filters them with controls and a chart pick.
 `examples/python-packages` compares packages from Pyodide's distribution and PyPI, using pandas,
 humanize and PyYAML to summarize a year of weather.
 `examples/r-packages` loads lubridate and dplyr, then shows why Arrow cannot run in webR.
-`examples/lua-packages` reads and writes JSON with Lunajson pinned from LuaRocks.
+`examples/lua-packages` decodes a sample order with Lunajson, charts its line totals and encodes the rows
+back to JSON. It follows JavaScript, Python and R in Packages, matching the Languages order.
 `examples/files` reads a reader's CSV in TypeScript, Python and R, counts words in a chosen text, and
 extracts a photo's colors. The bundled sample photo is used until the reader chooses their own.
 `examples/charts` shares picks across chart libraries, TypeScript, Python, R, SQL and Lua, with zoom, pan

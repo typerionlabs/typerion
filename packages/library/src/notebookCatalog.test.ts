@@ -43,6 +43,18 @@ describe('library notebooks', () => {
     expect(
       LIBRARY_SECTIONS.filter(section => section.tab === 'learn').map(section => section.heading)
     ).toEqual(['Languages', 'Cells', 'Packages', 'Chart types', 'Web']);
+    expect(LIBRARY_NODES.filter(node => node.section === 'start').map(node => node.name)).toEqual([
+      'typescript-imports',
+      'python-imports',
+      'r-imports',
+      'lua-imports'
+    ]);
+    expect(LIBRARY_NODES.filter(node => node.section === 'packages').map(node => node.name)).toEqual([
+      'packages',
+      'python-packages',
+      'r-packages',
+      'lua-packages'
+    ]);
     expect(LIBRARY_NODES.filter(node => node.section === 'articles').map(node => node.name)).toEqual([
       'stars',
       'orbits',

@@ -1,43 +1,133 @@
 {
   "version": 2,
-  "notebookHash": "59b369e6cdb6a507a04e75a5e959134e7485a4b5081f1e6b7c984edd374bdf51",
-  "frameCssHash": "42993ca3d6386d412e0456dc6d9de5384d1ef460d5d955011b4ddd3d2d2129bb",
+  "notebookHash": "955db6604112455fbd0d7a89014138cb217395200c38dd33a4899029246a7b43",
+  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
   "cells": [
     [
       "entry",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "The golden ratio is 1.618034"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 200,
+              "slope": 1
+            },
+            {
+              "fromWidth": 264,
+              "height": 264,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 264,
+              "slope": 0
+            }
+          ]
+        },
         "status": "finished",
         "exports": [
           {
+            "name": "amount",
+            "preview": "40"
+          },
+          {
             "name": "ratio",
             "preview": "1.618033988749895"
+          },
+          {
+            "name": "ink",
+            "preview": "\"blue\""
           }
         ],
-        "controls": []
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Amount",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "value": 40,
+            "defaultValue": 40,
+            "unit": "%",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "choice",
+            "id": 1,
+            "label": "Ink",
+            "options": [
+              {
+                "value": "blue",
+                "label": "blue"
+              },
+              {
+                "value": "orange",
+                "label": "orange"
+              },
+              {
+                "value": "green",
+                "label": "green"
+              },
+              {
+                "value": "red",
+                "label": "red"
+              },
+              {
+                "value": "violet",
+                "label": "violet"
+              }
+            ],
+            "value": "blue"
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "4355e9d6d0ceadb01a6a2e57389a8482c5aa2a5c2cfc6499311482f0cb23adbd",
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 240,
+              "intrinsicHeight": 240
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
+          }
+        }
       }
     ],
     [
-      "squared",
+      "scaled",
       {
         "logs": [
           {
             "level": "log",
-            "text": "Squared: 2.618034"
+            "text": "Scaled amount: 24.721"
           }
         ],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
           {
-            "name": "squared",
-            "preview": "2.618033988749895"
+            "name": "scaled",
+            "preview": "24.721359549995793"
           }
         ],
         "controls": []
@@ -51,8 +141,12 @@
         "status": "finished",
         "exports": [
           {
+            "name": "gauge",
+            "preview": "\"40% in blue\""
+          },
+          {
             "name": "rounded",
-            "preview": "2.618"
+            "preview": "24.721"
           }
         ],
         "controls": []
@@ -113,7 +207,7 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{x: 1, y: null}, {y: 4, x: 2}]",
+            "preview": "[{x: 1, y: null}, {x: 2, y: 4}]",
             "isExpandable": true,
             "columns": [
               "x",

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "68052866dbfc371e32ccaf0df13353edc583650df13dc55de87bf3921bac4ac1",
-  "frameCssHash": "b2a116279ee07d35d7849683630f667e8b993f1f5d8a4c30c5a052b3447ae0e0",
+  "notebookHash": "1a84c87a9f3e1afde8072401b393c2c72b21dffdb0e967edc3a49fb2cbadf298",
+  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
   "cells": [
     [
       "days",
@@ -663,7 +663,7 @@
           },
           {
             "name": "warmest",
-            "preview": "{rain: 0, high: 33.2, kind: \"clear\", day: \"2025-07-16\"}",
+            "preview": "{rain: 0, day: \"2025-07-16\", high: 33.2, kind: \"clear\"}",
             "isExpandable": true
           }
         ],
@@ -1945,7 +1945,7 @@
           }
         ],
         "viewImage": {
-          "hash": "41dc7d95e0e52bc840da3ff41c42367196d10a2fd59ad6c3789385bc9250d6b3",
+          "hash": "c1c3ea3aeeb36d210cb691e9f8eeb400b02c4718b8d2f270ea2ac89483a46383",
           "description": "View of cell scene"
         }
       }
@@ -1968,12 +1968,12 @@
               "slope": 0
             },
             {
-              "fromWidth": 212,
+              "fromWidth": 216,
               "height": 348,
               "slope": -9.5
             },
             {
-              "fromWidth": 216,
+              "fromWidth": 220,
               "height": 310,
               "slope": 0
             },

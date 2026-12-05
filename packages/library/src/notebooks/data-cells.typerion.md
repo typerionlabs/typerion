@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "Data cells"
-summary: "A planet table shared by TypeScript, Python, R and SQL."
+summary: "A planet table shared by TypeScript, Python, R, Lua and SQL."
 preview: "planets"
 ---
 
@@ -155,6 +155,26 @@ ringed <- subset(planets, rings)
 cat(sprintf("%d planets have rings, with %d known moons between them.\n", nrow(ringed), sum(ringed$moons)))
 
 typerion::table(aggregate(moons ~ kind, data = planets, FUN = sum))
+```
+
+<!-- cell lua -->
+### Lua
+
+Lua reads `rows` as tables, with `nil` for a blank date.
+
+```lua {#lua-moons read="code output"}
+local planets = require("cell.planets").rows
+local totals = {}
+for _, planet in ipairs(planets) do
+  totals[planet.kind] = (totals[planet.kind] or 0) + planet.moons
+end
+local rows = {}
+for kind, moons in pairs(totals) do
+  rows[#rows + 1] = {kind = kind, moons = moons}
+end
+table.sort(rows, function(left, right) return left.moons > right.moons end)
+require("typerion.view").table(rows)
+return {rows = rows}
 ```
 
 <!-- cell sql -->

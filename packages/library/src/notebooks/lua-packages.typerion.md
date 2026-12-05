@@ -12,11 +12,34 @@ Choose **Edit a copy** to change and run any cell below.
 ## Read JSON
 
 `lunajson` reads JSON into ordinary Lua tables.
+Multiply each item's quantity by its price.
 
 ```lua {#parsed read="code output"}
 local json = require("lunajson")
-local rows = json.decode('[{"kind":"clear","days":25},{"kind":"wet","days":165}]')
-require("typerion.view").table(rows)
+local svg = require("typerion.view").svg
+local rows = json.decode([[
+[
+  {"item":"Pens","quantity":12,"price":1.5},
+  {"item":"Notebooks","quantity":4,"price":6},
+  {"item":"Folders","quantity":6,"price":2}
+]
+]])
+local ROW_HEIGHT = 56
+local DOLLAR_WIDTH = 7
+local bars = {}
+for index, row in ipairs(rows) do
+  row.total = row.quantity * row.price
+  local y = index * ROW_HEIGHT
+  bars[#bars + 1] = string.format([[
+  <text x="16" y="%d" font-size="20" fill="currentColor">%s</text>
+  <rect data-ink="blue" x="132" y="%d" width="%g" height="30" rx="3" fill="currentColor" />
+  <text x="400" y="%d" text-anchor="end" font-size="20" fill="currentColor">$%.0f</text>
+]], y + 22, row.item, y, row.total * DOLLAR_WIDTH, y + 22, row.total)
+end
+svg([[
+<svg viewBox="0 0 420 220" width="420" role="img" aria-label="Line totals for a sample order">
+  <text x="210" y="28" text-anchor="middle" font-size="22" fill="currentColor">Sample order</text>
+]] .. table.concat(bars) .. "</svg>")
 return {rows = rows}
 ```
 

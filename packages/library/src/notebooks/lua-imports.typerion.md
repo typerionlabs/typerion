@@ -12,34 +12,55 @@ Choose **Edit a copy** to change any of it.
 
 A Lua cell returns a table to share its fields with later cells. Here the golden ratio comes from the
 math constants notebook.
+Move **Amount** to redraw the gauge.
 
 ```lua {#entry read="code output"}
+local ui = require("typerion.input")
+local svg = require("typerion.view").svg
 local math_constants = require("typerion.constants.math")
 local ratio = math_constants.GOLDEN_RATIO
-print(string.format("The golden ratio is %.6f", ratio))
-return {ratio = ratio}
+local amount = ui.slider({min=0, max=100, value=40, step=1, unit="%", label="Amount"})
+local ink = ui.choice({options={"blue", "orange", "green", "red", "violet"}, value="blue", label="Ink"})
+
+local SIZE = 200
+local RING_WIDTH = 18
+local RADIUS = SIZE / 2 - RING_WIDTH
+local CIRCUMFERENCE = 2 * math.pi * RADIUS
+svg(string.format([[
+<svg viewBox="0 0 %d %d" width="240" role="img" aria-label="A gauge at %d%%">
+  <circle data-ink="grey" cx="100" cy="100" r="%g" fill="none" stroke="currentColor"
+    stroke-width="%d" opacity="0.15" />
+  <circle data-ink="%s" cx="100" cy="100" r="%g" fill="none" stroke="currentColor"
+    stroke-width="%d" stroke-dasharray="%g %g" transform="rotate(-90 100 100)" />
+  <text data-ink="%s" x="100" y="100" text-anchor="middle" dominant-baseline="central"
+    font-size="36" fill="currentColor">%d%%</text>
+</svg>]], SIZE, SIZE, amount, RADIUS, RING_WIDTH, ink, RADIUS, RING_WIDTH,
+  CIRCUMFERENCE * amount / 100, CIRCUMFERENCE, ink, amount))
+return {ratio = ratio, amount = amount, ink = ink}
 ```
 
 ## Import an earlier cell
 
-Use `require("cell.<name>")` to read the table returned by another cell. The example squares the
-ratio and shares the result.
+Use `require("cell.<name>")` to read the table returned by another cell.
+Divide the gauge's amount by the golden ratio.
 
-```lua {#squared read="code output"}
+```lua {#scaled read="code output"}
 local entry = require("cell.entry")
-local squared = entry.ratio * entry.ratio
-print(string.format("Squared: %.6f", squared))
-return {squared = squared}
+local scaled = entry.amount / entry.ratio
+print(string.format("Scaled amount: %.3f", scaled))
+return {scaled = scaled}
 ```
 
 ## Use Lua values in TypeScript
 
-Plain data can cross languages. The TypeScript cell reads the value Lua returned.
+Plain data can cross languages. The TypeScript cell reads the values Lua returned.
 
 ```ts {#check read="code output"}
-import {squared} from 'cell:squared';
+import {amount, ink} from 'cell:entry';
+import {scaled} from 'cell:scaled';
 
-export const rounded = Math.round(squared * 1000) / 1000;
+export const rounded = Math.round(scaled * 1000) / 1000;
+export const gauge = `${amount}% in ${ink}`;
 ```
 
 ## Missing values

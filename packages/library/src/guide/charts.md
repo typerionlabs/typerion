@@ -18,6 +18,9 @@ scales and the order.
 - **R:** draw base graphics normally. Print a lattice or ggplot2 object with `print(p)` or a visible
   last expression. Use `typerion::chart(plot, alt = …, width = …, height = …, pick = …)` for picks
   that feed other cells, custom alternative text, or Plotly.
+- **Lua: Vega-Lite.** `chart(spec, {pick="x", label="Days"})` from `require("typerion.view")`.
+  Write the spec as a Lua table, with rows in `data.values` and a `description` for its accessible name.
+  Picks take `x`, `y`, `xy` or `color`. See `lua`.
 
 A cell shows one face, so a second chart, table or figure in the same cell is an error: put each in its
 own cell.

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "41d72c991368771ba61cebc7d805d28d4a017f52ab2534f3636284e15e75acc1",
-  "frameCssHash": "b2a116279ee07d35d7849683630f667e8b993f1f5d8a4c30c5a052b3447ae0e0",
+  "notebookHash": "2e00d470bdc5ab3c810bf10e3f51f22c62968adbafb988350b2f6243f3bc904b",
+  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
   "cells": [
     [
       "planets",
@@ -454,6 +454,51 @@
           ],
           "rowCount": 3,
           "whole": "8e4e93feaecfd6eb97a9c57a503abb05b9c4fa7bb81d180e8a769fa61f7dd32e"
+        }
+      }
+    ],
+    [
+      "lua-moons",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{moons: 408, kind: \"gas giant\"}, {moons: 45, kind: \"ice giant\"}, {moons: 3, kind: \"rocky\"}]",
+            "isExpandable": true
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "moons",
+              "align": "end"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "408",
+              "gas giant"
+            ],
+            [
+              "45",
+              "ice giant"
+            ],
+            [
+              "3",
+              "rocky"
+            ]
+          ],
+          "rowCount": 3,
+          "whole": "81e3d5fcebadbf5ed73815727717cc372f652a8b74ad8e5f8bc37818a3232a64"
         }
       }
     ],
