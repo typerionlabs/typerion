@@ -26,6 +26,9 @@ const NOTEBOOKS = LIBRARY_NODES.filter(node => node.kind === 'notebook');
 /** A notebook whose record the checks below change a copy of. */
 const SAMPLE = NOTEBOOKS[0]!;
 
+/** Updating this approval requires recapturing and proving the retained native drawings. */
+const APPROVED_NATIVE_FRAMES = '316a2f75c87a01a6f2bd353103b086de5eb150b684f45318bcfdb5c5ed547320';
+
 /*
  * Tests.
  */
@@ -65,7 +68,16 @@ describe('checking a library record against its page', () => {
     );
   });
 
-  test('a saved native picture measured with other frames fails rather than silently disappearing', async () => {
+  test.each([
+    {
+      name: 'the approved renderer keeps a saved native picture admitted',
+      frameCssHash: APPROVED_NATIVE_FRAMES
+    },
+    {
+      name: 'other frames refuse a saved native picture instead of silently losing it',
+      frameCssHash: 'c'.repeat(64)
+    }
+  ])('$name', async ({frameCssHash}) => {
     const record = await readSampleRecord('examples', 'exoplanets');
     const cells = record.stored.cells as readonly (readonly [
       string,
@@ -75,7 +87,7 @@ describe('checking a library record against its page', () => {
     ])[];
     const stored = {
       ...record.stored,
-      frameCssHash: 'c'.repeat(64),
+      frameCssHash,
       cells: cells.map(([name, cell]) => [
         name,
         cell.display?.native === undefined
@@ -97,9 +109,12 @@ describe('checking a library record against its page', () => {
       ])
     };
 
-    await expect(checkLibraryRecord('examples', 'exoplanets', {...record, stored})).rejects.toThrow(
-      /saved pictures.*discoveries.*other frames/
-    );
+    const reading = checkLibraryRecord('examples', 'exoplanets', {...record, stored});
+    if (frameCssHash === APPROVED_NATIVE_FRAMES) {
+      await expect(reading).resolves.toBe('current');
+    } else {
+      await expect(reading).rejects.toThrow(/saved pictures.*discoveries.*other frames/);
+    }
   });
 
   test('a record of other source fails', async () => {

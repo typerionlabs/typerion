@@ -18,6 +18,11 @@ View and display frames share captured-message validation. Its emitted code cont
 recorded frame identity, even when a rewrite accepts the same messages. Keep those wire guards
 unchanged during capability-only refactors so admitted native drawings retain their first paint.
 
+`tools/library-builds` also admits a native drawing against the approved built-frame identity.
+An emitted-code change that would remove recorded first paint fails this guard, even if message
+validation is unchanged. Rendering changes require a fresh recording and asset/value comparison
+before updating that approval; a capability-only refactor should preserve the emitted frame bytes.
+
 ## Missing data
 
 Present-but-missing data crosses as `null`: SQL `NULL`, data-cell blanks, Python `None` and R `NA`.
