@@ -29,3 +29,9 @@ network availability.
 
 The adjacent licenses preserve the upstream MIT notices for the analyzer and
 emmy_lsp_types. Cargo.lock records the other dependencies in the Wasm module.
+The recipe writes LICENSES from the crates linked into the Wasm, with each
+crate's shipped license and notice files. Crates whose archives ship none take
+their upstream repository's license from packages/compiler/scripts/emmylua/licenses:
+emmylua_code_analysis and emmylua_parser at the analyzer revision above,
+include_dir at d742c6fffce99ee89da91b934e7ce6fb2a82680c, luars at
+2f8c204bcd4fc28ba054caa8cee89c18112ebb41, and rust-i18n-support at tag v3.1.5.

@@ -33,6 +33,7 @@ const NATIVE_FILES = [
   'vendor/ty/SOURCE',
   'vendor/emmylua/checker_bg.wasm',
   'vendor/emmylua/LICENSE',
+  'vendor/emmylua/LICENSES',
   'vendor/emmylua/SOURCE'
 ] as const;
 
