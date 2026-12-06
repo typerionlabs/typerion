@@ -194,7 +194,13 @@ units, pointer coordinates and the figure's CSS dimensions do not change. Softwa
 enabled for 2D canvases to avoid Firefox for Android's transform corruption.
 
 Canvas view records can retain a saved picture, geometry and page text. The picture stays until the
-live view commits and reports its size. Recorded chart figures use a separate picture-capture path.
+live view commits and reports its size, and its box keeps the recorded height until then, even when the
+view reports a size while its imports load. Recorded chart figures use a separate picture-capture path.
+
+A picture that isn't native, such as a view's or a Plotly figure's, is captured at each width a reader's
+figure box takes: 356, 734 and 926 px, a phone's, a tablet's and a wide window's. A capture shows only
+in a box within 5% of its width, scaled evenly and never stretched. In any other box the picture draws
+nothing, and the box holds its reserved height until the live drawing replaces it.
 
 ## Recorded first-terminal views
 
