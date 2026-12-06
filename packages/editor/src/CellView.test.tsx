@@ -729,7 +729,7 @@ test('on a phone a ran cell keeps its badge and draws no timing, while a long na
     .toHaveTextContent(`Run cell ${LONG_CELL_NAME}`);
 });
 
-test('a wide exports cell says it has no exports only once it has run', async () => {
+test('a wide exports cell says it has no exports only once it has run, without moving its status', async () => {
   const draw = (run: CellRun) => (
     <Provider store={createEditorStore()}>
       <ReadyRuntime>
@@ -756,9 +756,13 @@ test('a wide exports cell says it has no exports only once it has run', async ()
   const screen = await renderComponent(draw(IDLE_RUN));
   await expect.element(screen.getByRole('button', {name: 'Run cell last'})).toBeVisible();
   expect(screen.getByRole('button', {name: 'No exports'}).query()).toBeNull();
+  const readStatusBox = () =>
+    screen.container.querySelector('header [role="status"]')!.getBoundingClientRect().toJSON();
+  const idleBox = readStatusBox();
 
   await screen.rerender(draw(RAN_RUN));
   await expect.element(screen.getByRole('button', {name: 'No exports'})).toBeVisible();
+  expect(readStatusBox()).toEqual(idleBox);
 });
 
 test('on a phone a cell not yet run keeps its status whole, and its badge leaves for the menu', async () => {

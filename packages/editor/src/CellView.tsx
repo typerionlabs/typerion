@@ -983,6 +983,9 @@ const cellStatus = cva({
  * changes width. On a phone it holds the status's room, which a change mark takes for its short while.
  * The cell's menu still says whether it is hidden.
  */
+/** Holds a badge's room in the header, out of sight, out of reach and unheard. */
+const unseenMarker = css({display: 'contents', '& > *': {visibility: 'hidden'}});
+
 const hiddenMarker = css({
   flex: 'none',
   display: 'inline-flex',
@@ -1246,13 +1249,22 @@ function computeDataMenuActions(
 
 /**
  * The badge on the cell whose exports are the notebook's, and nothing on any other. A cell not yet run
- * has shared nothing so far, so it has nothing to say until it has.
+ * has shared nothing so far, so its badge holds its room unseen until it has, and the status beside it
+ * never moves as the run starts.
  */
 function renderExportsMarker(exports: NotebookExports | undefined, run: CellRun): ReactNode {
-  if (exports === undefined || (exports.names.length === 0 && run.status === 'idle')) {
+  if (exports === undefined) {
     return undefined;
   }
-  return <NotebookExportsBadge names={exports.names} importText={exports.importText} />;
+  const badge = <NotebookExportsBadge names={exports.names} importText={exports.importText} />;
+  if (exports.names.length === 0 && run.status === 'idle') {
+    return (
+      <span className={unseenMarker} aria-hidden>
+        {badge}
+      </span>
+    );
+  }
+  return badge;
 }
 
 /** Stops and file waits already explain why the body did not finish. */
