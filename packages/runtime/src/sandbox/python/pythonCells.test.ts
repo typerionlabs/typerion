@@ -16,8 +16,7 @@ describe('computePythonModulePath and listPythonCellImports', () => {
 
 describe('describeOutOfMemory', () => {
   test("leads Python's bare MemoryError with what to do, and leaves every other error as it is", () => {
-    const traceback =
-      'Traceback (most recent call last):\n  File "cell:big", line 1, in <module>\nMemoryError';
+    const traceback = 'Traceback (most recent call last):\n  File "big", line 1, in <module>\nMemoryError';
 
     expect(describeOutOfMemory(traceback)).toBe(
       `Python ran out of memory: a browser gives it 4 GB at most. Work on less data at once.\n\n${traceback}`

@@ -405,7 +405,7 @@ describe('Python cells, with Pyodide live from its CDN', () => {
       expect(readError(dropped === undefined ? undefined : readCellResult(dropped))).toBe(
         [
           'Traceback (most recent call last):',
-          '  File "cell:scaled-up", line 1, in <module>',
+          '  File "scaled-up", line 1, in <module>',
           '    from cell.source import count, unit, tags',
           "ModuleNotFoundError: No module named 'cell.source'"
         ].join('\n')
@@ -423,9 +423,9 @@ describe('Python cells, with Pyodide live from its CDN', () => {
       expect(readError(byName.get('boom'))).toBe(
         [
           'Traceback (most recent call last):',
-          '  File "cell:boom", line 6, in <module>',
+          '  File "boom", line 6, in <module>',
           '    result = divide(0)',
-          '  File "cell:boom", line 4, in divide',
+          '  File "boom", line 4, in divide',
           '    return value / by',
           '           ~~~~~~^~~~',
           'ZeroDivisionError: division by zero'
@@ -434,9 +434,9 @@ describe('Python cells, with Pyodide live from its CDN', () => {
       expect(readError(byName.get('uses-helper'))).toBe(
         [
           'Traceback (most recent call last):',
-          '  File "cell:uses-helper", line 3, in <module>',
+          '  File "uses-helper", line 3, in <module>',
           '    result = divide(1, 0)',
-          '  File "cell:helpers", line 2, in divide',
+          '  File "helpers", line 2, in divide',
           '    return top / bottom',
           '           ~~~~^~~~~~~~',
           'ZeroDivisionError: division by zero'
@@ -456,7 +456,7 @@ describe('Python cells, with Pyodide live from its CDN', () => {
         "__all__ lists nowhere, which this cell doesn't define."
       );
       expect(readError(byName.get('typo'))).toMatch(
-        /^File "cell:typo", line 1\n[^]*\nSyntaxError: '\(' was never closed$/
+        /^File "typo", line 1\n[^]*\nSyntaxError: '\(' was never closed$/
       );
       expect(readExport(byName.get('still-runs') ?? results[0], 'still-runs', 'message')).toBe(
         '"still runs"'

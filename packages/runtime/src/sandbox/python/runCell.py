@@ -1690,15 +1690,25 @@ def _explain(error):
 
 
 def _keep_cell_frames(report, seen):
-    # Each error in the chain keeps only cells' lines, whichever cell they're in.
+    # Each error in the chain keeps only cells' lines, whichever cell they're in, named by the cell
+    # alone, as its author knows it.
     if report is None or id(report) in seen:
         return
     seen.add(id(report))
-    report.stack = traceback.StackSummary.from_list(
-        [frame for frame in report.stack if frame.filename.startswith(_CELL_FILE_PREFIX)]
-    )
+    frames = [frame for frame in report.stack if frame.filename.startswith(_CELL_FILE_PREFIX)]
+    for frame in frames:
+        # Reading the line first caches it, since the source lookup goes by the original file name.
+        frame.line
+        frame.filename = _name_cell_file(frame.filename)
+    report.stack = traceback.StackSummary.from_list(frames)
+    if getattr(report, 'filename', None) is not None:
+        report.filename = _name_cell_file(report.filename)
     _keep_cell_frames(report.__cause__, seen)
     _keep_cell_frames(report.__context__, seen)
+
+
+def _name_cell_file(filename):
+    return filename.removeprefix(_CELL_FILE_PREFIX)
 
 
 def _remember_table_columns(value, columns):
