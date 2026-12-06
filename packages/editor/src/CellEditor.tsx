@@ -313,14 +313,17 @@ const editorSurface = css({
   flex: '1',
   display: 'grid',
   minWidth: 'none',
-  '& > *, & > * > .cm-editor, & > * > :has(> [data-editor-stand-in])': {
+  '& > *': {
     gridArea: '1 / 1',
     minWidth: 'none'
   }
 });
 
-/** Reuse the surface's grid instead of sizing a second grid for every editor. */
-const editorMount = css({display: 'contents'});
+/** The stand-in and CodeMirror fill the hint wrapper's flex column without another layout box. */
+const editorMount = css({
+  display: 'contents',
+  '& > *': {flex: '1', minWidth: 'none'}
+});
 
 /** Parts that cannot fit wrap below the clipped line, as cell header statuses do. */
 const editorStatus = css({

@@ -44,6 +44,8 @@ The mounted editor remains read-only until Vim's bindings and shared register ar
 ## Editor status
 
 The exit hint and editor Vim mode share the cell's bottom padding. They are overlays, not layout rows.
+The source stand-in and CodeMirror fill the source pane beside taller output. Mounting the editor
+keeps the cell's height unchanged, and the blank source area remains editable.
 The hint uses the existing `status` type size, `text.muted` color and `code` inset.
 Keyboard focus or Tab inside the editor shows the hint. Escape dismisses it, and leaving the editor
 resets it for the next focus session. Pointer-only editing stays quiet.
