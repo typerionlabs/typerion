@@ -303,6 +303,11 @@ Geographic points can draw with `figure.update_geos(visible=False)` in Python, w
 Map shapes and basemaps require Plotly's external TopoJSON asset, which core does not ship or allow
 through its sandbox policy. Matplotlib's `zoom=True` and retained-axis redraw API remain SVG-only.
 
+A Matplotlib figure whose SVG would pass the SVG cap draws its dense collections and long lines as
+embedded rasters at 192 dpi, for that save only. Axes, ticks, text and legends stay vector, and hover
+marks come from the data, not the SVG. The figure skips the vector save when a low per-mark estimate
+already passes the cap. A figure still past the cap after rasterizing fails as before.
+
 Recorded Plotly figures keep their native JSON, library version and observed data page in the
 unchanged version-2 format. They carry no live pick binding or table-query handle.
 

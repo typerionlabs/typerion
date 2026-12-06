@@ -31,6 +31,14 @@ _SVG_ATTRIBUTES = re.compile(
     r"""(?P<prefix>\s+(?P<name>[^\s=<>/"']+)\s*=\s*)(?P<quote>["'])(?P<value>.*?)(?P=quote)""",
     re.DOTALL)
 _CSS_TOKENS = re.compile(r"""\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|/\*.*?\*/|[();]""", re.DOTALL)
+# Twice the 96 CSS pixels an SVG inch spans, so rasterized marks stay sharp on high-density screens.
+_RASTER_DPI = 192
+# Matplotlib's SVG bytes for one collection mark and one line vertex, set low (a plain scatter point
+# measured 107) so an estimate past the size cap is past it for certain and the vector save is skipped.
+_SVG_BYTES_PER_MARK = 100
+_SVG_BYTES_PER_VERTEX = 10
+# Below this an artist is cheaper as vectors than as an embedded raster of its axes.
+_HEAVY_ARTIST_BYTES = 100_000
 
 _chart_owner = contextvars.ContextVar('typerion_chart_owner', default=None)
 _chart_figures = {}
@@ -1478,9 +1486,6 @@ def _theme_svg_font(value):
 
 def _draw_matplotlib(figure, alt, kept, *, range_state=None, pick=None):
     """@sideEffect Resolve the figure's current layout through Matplotlib's SVG renderer."""
-    import matplotlib
-
-    buffer = io.StringIO()
     geometry = {}
     canvas = figure.canvas
     # The final draw still has `savefig`'s crop translation and SVG DPI.
@@ -1503,10 +1508,14 @@ def _draw_matplotlib(figure, alt, kept, *, range_state=None, pick=None):
             except Exception as error:
                 geometry['rangeError'] = error
     # @python-diagnostics: figure serialization started
+    cap = _chart_config['svgCap']
+    heavy = _heavy_artists(figure)
+    is_over_estimate = sum(cost for _, cost in heavy) > cap
     callback = canvas.mpl_connect('draw_event', capture_geometry)
     try:
-        with matplotlib.rc_context({'svg.fonttype': 'none', 'svg.hashsalt': 'typerion'}):
-            figure.savefig(buffer, format='svg', transparent=True, metadata={'Date': None})
+        buffer = _save_svg(figure, heavy if is_over_estimate else ())
+        if heavy and not is_over_estimate and _svg_bytes(buffer.getvalue()) > cap:
+            buffer = _save_svg(figure, heavy)
     finally:
         canvas.mpl_disconnect(callback)
     name = alt
@@ -1525,8 +1534,7 @@ def _draw_matplotlib(figure, alt, kept, *, range_state=None, pick=None):
     root = '<svg fill="currentColor" style="font-kerning: none" role="graphics-document" aria-roledescription="visualization" ' + naming
     markup = _SvgPaintRewriter(buffer.getvalue()).rewrite().replace('<svg ', root, 1)
     markup = markup[markup.index('<svg'):]
-    cap = _chart_config['svgCap']
-    if len(markup) > cap // 2 and sum(2 if ord(char) > 0xffff else 1 for char in markup) > cap:
+    if _svg_bytes(markup) > cap:
         raise ValueError('The chart SVG exceeds the runtime size cap.')
     display = {'kind': 'svg', 'markup': markup}
     if 'marks' not in geometry:
@@ -1547,3 +1555,51 @@ def _draw_matplotlib(figure, alt, kept, *, range_state=None, pick=None):
     # @python-diagnostics: figure serialized
     return display, geometry['rows']
 
+
+def _save_svg(figure, rasterized):
+    """@sideEffect Draw the figure as SVG, with the given artists as embedded rasters for this save only."""
+    import matplotlib
+    buffer = io.StringIO()
+    kept = [(artist, artist.get_rasterized()) for artist, _ in rasterized]
+    options = {'format': 'svg', 'transparent': True, 'metadata': {'Date': None}}
+    if kept:
+        options['dpi'] = _RASTER_DPI
+    try:
+        for artist, _ in kept:
+            artist.set_rasterized(True)
+        with matplotlib.rc_context({'svg.fonttype': 'none', 'svg.hashsalt': 'typerion'}):
+            figure.savefig(buffer, **options)
+    finally:
+        for artist, was_rasterized in kept:
+            artist.set_rasterized(was_rasterized)
+    return buffer
+
+
+def _svg_bytes(markup):
+    """The markup's UTF-16 length, the unit the cap measures, counted only when it could matter."""
+    if len(markup) <= _chart_config['svgCap'] // 2:
+        return len(markup)
+    return sum(2 if ord(char) > 0xffff else 1 for char in markup)
+
+
+def _heavy_artists(figure):
+    """Each vector artist dense enough to draw as a raster, with its estimated SVG bytes."""
+    from matplotlib.collections import Collection
+    from matplotlib.lines import Line2D
+    heavy = []
+    for axis in figure.get_axes():
+        for artist in axis.get_children():
+            if artist.get_rasterized() or not artist.get_visible():
+                continue
+            if isinstance(artist, Collection):
+                paths = artist.get_paths()
+                vertices = sum(len(path.vertices) for path in paths)
+                marks = max(len(artist.get_offsets()), len(paths))
+                cost = marks * _SVG_BYTES_PER_MARK + vertices * _SVG_BYTES_PER_VERTEX
+            elif isinstance(artist, Line2D):
+                cost = len(artist.get_xydata()) * _SVG_BYTES_PER_VERTEX
+            else:
+                continue
+            if cost >= _HEAVY_ARTIST_BYTES:
+                heavy.append((artist, cost))
+    return heavy

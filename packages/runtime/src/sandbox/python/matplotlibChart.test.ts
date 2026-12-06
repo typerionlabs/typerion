@@ -6,7 +6,7 @@ import {server} from 'vitest/browser';
 import {disposers, readCellResult, readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import type {ChartMark, ChartRedraw} from '#/schemas/displays.ts';
-import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {FIGURE_CAPS, MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import type {TableQuery} from '#/schemas/tables.ts';
 import {CATEGORY_COLORS, SEQUENTIAL_COLORS} from '#/theme.ts';
 
@@ -81,6 +81,9 @@ const SAVED_SVG_DECIMALS = 4;
 const ORIGINAL_DRAW_FAILURE = 'The authored draw refused these limits';
 const ROLLBACK_CALLBACK_FAILURE = 'A limit callback interrupted restoration';
 const PRIOR_READER_LIMITS = [2, 12] as const;
+
+const SEABORN_LOCK = `[pypi]
+seaborn = { version = "0.13.2", sha256 = "636f8336facf092165e27924f223d3c62ca560b1f2bb5dff7ab7fad265361987" }`;
 
 const TARGET_CANCEL_BATCH_SIZE = 50;
 const TARGET_CANCEL_ROUNDS = 3;
@@ -214,6 +217,54 @@ ${second}`
       });
       expect(result.display).toMatchObject({markup: expect.stringContaining('Coffee revenue by item')});
       expect(readExport(readFinished(runtime, 'next'), 'next', 'count')).toBe('0');
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test.each([
+    {
+      style: 'pandas scatter matrix',
+      source: 'pd.plotting.scatter_matrix(frame, figsize=(12, 8))'
+    },
+    {
+      style: '20,640-point sized and colored scatter',
+      source: 'frame.plot(kind="scatter", x="x", y="y", s=frame["z"] * 40, c="z", cmap="jet", alpha=0.4)'
+    },
+    {style: '200,000-point scatter', source: 'plt.scatter(rng.random(200_000), rng.random(200_000))'},
+    {style: '2,000,000-point scatter', source: 'plt.scatter(rng.random(2_000_000), rng.random(2_000_000))'},
+    {style: 'hexbin', source: 'plt.hexbin(rng.random(200_000), rng.random(200_000), gridsize=300)'},
+    {style: 'dense line', source: 'plt.plot(rng.random(1_000_000))'},
+    {
+      style: 'seaborn scatter',
+      source: 'import seaborn as sns\nsns.scatterplot(x=rng.random(200_000), y=rng.random(200_000))'
+    },
+    {style: 'seaborn pairplot', source: 'import seaborn as sns\nsns.pairplot(frame)'}
+  ])(
+    'a $style past the SVG cap draws its dense marks as a raster under vector axes',
+    async ({source}) => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'dense',
+          language: 'python',
+          packages: source.includes('seaborn') ? await buildPackages('seaborn', SEABORN_LOCK) : undefined,
+          source: `import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+rng = np.random.default_rng(7)
+frame = pd.DataFrame({'x': rng.random(20_640), 'y': rng.random(20_640), 'z': rng.random(20_640)})
+${source}
+plt.gcf().suptitle('Longitude')`
+        }
+      ]);
+      const display = readFinished(runtime, 'dense').display;
+      if (display?.kind !== 'svg') {
+        throw new Error('The dense figure did not draw.');
+      }
+      expect(display.markup.length).toBeLessThanOrEqual(FIGURE_CAPS.svg.length);
+      const svg = new DOMParser().parseFromString(display.markup, 'image/svg+xml');
+      expect(svg.querySelector('image')).not.toBeNull();
+      expect([...svg.querySelectorAll('text')].map(text => text.textContent)).toContain('Longitude');
     },
     PYODIDE_PACKAGES_TEST_TIMEOUT_MS
   );
@@ -2578,4 +2629,32 @@ async function expectPlotlyColorPick(runtime: Runtime): Promise<void> {
     runtime.host.setControl('picked-color', colorControl.id, {bindingId: colorControl.bindingId, pick});
     expect(readExport(await moved, 'color-reader', 'summary')).toBe(expected);
   }
+}
+
+/** @sideEffect Checks a notebook that imports the locked module, to build its Python packages. */
+async function buildPackages(module: string, lock: string) {
+  const notebook = readNotebookFile(`---
+typerion: 1
+title: Packages
+summary: ''
+---
+
+\`\`\`python {#imports}
+import ${module}
+\`\`\`
+
+\`\`\`toml {.lock}
+${lock}
+\`\`\`
+`).notebook;
+  if (notebook === undefined) {
+    throw new Error('The package notebook could not be read.');
+  }
+  const checker = createNotebookChecker({resolve: () => Promise.resolve({kind: 'missing'})});
+  const checked = await checker.check(notebook);
+  checker.dispose();
+  if (checked.kind !== 'checked' || checked.result.built?.pythonPackages === undefined) {
+    throw new Error(`The package notebook did not build: ${JSON.stringify(checked)}`);
+  }
+  return checked.result.built.pythonPackages;
 }
