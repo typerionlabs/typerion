@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {act, useLayoutEffect, useState} from 'react';
 import {expect, onTestFinished, test} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
@@ -109,4 +109,45 @@ test('a separately painted control transfers its press once to a differently ide
   await expect.element(page.getByRole('menu')).toBeVisible();
   forwardEarlyPress(source, target);
   await expect.element(page.getByRole('menu')).toBeVisible();
+});
+
+test('keyboard focus on a stand-in moves to the menu trigger that replaces it, so Enter opens the menu', async () => {
+  const arrival = {arrive: (): void => undefined};
+  function ArrivingMenu() {
+    const [hasArrived, setHasArrived] = useState(false);
+    useLayoutEffect(() => {
+      arrival.arrive = () => setHasArrived(true);
+    }, []);
+    if (!hasArrived) {
+      return (
+        <IconButtonStandIn
+          id="arriving-notebook"
+          earlyAction="notebook"
+          glyph={moreHorizontalGlyph}
+          label="Notebook"
+        />
+      );
+    }
+    return (
+      <MenuTrigger>
+        <Button id="arriving-notebook" data-early-action="notebook">
+          Notebook
+        </Button>
+        <Menu aria-label="Notebook">
+          <MenuItem id="delete">Delete…</MenuItem>
+        </Menu>
+      </MenuTrigger>
+    );
+  }
+  const server = renderOnServer(<ArrivingMenu />);
+  await server.hydrate();
+  await userEvent.keyboard('{Tab}');
+  const standIn = page.getByRole('button', {name: 'Notebook'}).element();
+  expect(document.activeElement).toBe(standIn);
+  act(() => arrival.arrive());
+  const trigger = page.getByRole('button', {name: 'Notebook'});
+  await expect.element(trigger).toHaveFocus();
+  expect(trigger.element()).not.toBe(standIn);
+  await userEvent.keyboard('{Enter}');
+  await expect.element(page.getByRole('menuitem', {name: 'Delete…'})).toBeVisible();
 });

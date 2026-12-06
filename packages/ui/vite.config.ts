@@ -19,7 +19,9 @@ const WEBKIT_SUITES = [
   // Covering panels and responsive focus transitions depend on native layout and focus.
   'src/SidePanel.test.tsx',
   // Repainted controls must retain reader input through native hydration in every engine.
-  'src/earlyInput.test.tsx'
+  'src/earlyInput.test.tsx',
+  // Where focus lands when its control is removed is the engine's.
+  'src/IconButtonStandIn.test.tsx'
 ];
 
 /** WOFF2's index of a table it names by number rather than tag. */
@@ -70,7 +72,8 @@ export default defineConfig({
             'src/VersionSelect.test.tsx',
             'src/Popover.test.tsx',
             'src/Menu.test.tsx',
-            'src/earlyInput.test.tsx'
+            'src/earlyInput.test.tsx',
+            'src/IconButtonStandIn.test.tsx'
           ]
         }
       ]
