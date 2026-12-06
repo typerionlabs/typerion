@@ -41,8 +41,21 @@ type KeyboardPickCase = {
 
 /** A real sandbox frame loads its display page before it draws. */
 const FRAME_TIMEOUT_MS = 30_000;
-const POINTS = Array.from({length: 6}, (_, index) => ({series: 0, index}));
-const ROWS = ['zinc', 'iron', 'copper', 'gold', 'silver', 'tin'].map(name => [name]);
+/** More rows than one page holds, so the table offers its search. */
+const ROWS = [
+  'zinc',
+  'iron',
+  'copper',
+  'gold',
+  'silver',
+  'tin',
+  'lead',
+  'nickel',
+  'cobalt',
+  'chrome',
+  'titanium'
+].map(name => [name]);
+const POINTS = Array.from({length: ROWS.length}, (_, index) => ({series: 0, index}));
 const CONTROL: Control = {
   kind: 'chartPick',
   id: 2,
@@ -50,12 +63,12 @@ const CONTROL: Control = {
   bindingId: 'binding',
   axes: [{kind: 'points', channel: 'points', title: 'Rows'}],
   value: [{kind: 'all'}],
-  rowCount: 6
+  rowCount: ROWS.length
 };
 const DATA: NonNullable<Chart['data']> = {
   columns: [{name: 'name', align: 'start'}],
   rows: ROWS,
-  rowCount: 6,
+  rowCount: ROWS.length,
   tableId: 1,
   pagePoints: POINTS
 };

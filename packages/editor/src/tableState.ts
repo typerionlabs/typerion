@@ -43,7 +43,7 @@ export const FIRST_ASK: TableAsk = {
   pageSize: FIRST_PAGE_SIZE
 };
 
-/** A table of this many rows reads at a glance, with nothing to search and nothing to page. */
+/** A table of this many rows reads at a glance, with nothing to sort or filter by column. */
 const SMALL_TABLE_ROWS = 5;
 
 /** A table of this many columns fits any screen, with nothing to narrow by column. */
@@ -354,11 +354,12 @@ export function computeTableChrome(
   totalCount: number,
   columnCount: number
 ): {readonly isSearchShown: boolean; readonly isColumnMenuShown: boolean; readonly isPageSizeShown: boolean} {
-  const isLong = totalCount > SMALL_TABLE_ROWS;
+  // Rows that all fit the first page leave nothing to search or page through.
+  const isPaged = totalCount > FIRST_PAGE_SIZE;
   return {
-    isSearchShown: isLong,
-    isColumnMenuShown: isLong || columnCount > SMALL_TABLE_COLUMNS,
-    isPageSizeShown: isLong
+    isSearchShown: isPaged,
+    isColumnMenuShown: totalCount > SMALL_TABLE_ROWS || columnCount > SMALL_TABLE_COLUMNS,
+    isPageSizeShown: isPaged
   };
 }
 

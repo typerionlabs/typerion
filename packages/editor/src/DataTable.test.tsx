@@ -538,11 +538,22 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test('a table whose rows all fit its first page shows them with no search or page size', async () => {
+  const runtime = createFakeRuntime();
+  const screen = await render(<TableHarness table={runtime.display(1, 7)} onQuery={runtime.onQuery} />);
+  const table = screen.getByRole('group', {name: 'Table of cell planets'});
+  await waitForText(table, /7 rows\./);
+  await expect.element(table.getByRole('searchbox')).not.toBeInTheDocument();
+  await expect.element(table.getByRole('combobox', {name: 'Rows'})).not.toBeInTheDocument();
+  await expect.element(table.getByRole('button', {name: 'Next page'})).not.toBeInTheDocument();
+  expect((await axe.run(table.element())).violations).toEqual([]);
+});
+
 test(
   'a query the runtime leaves unanswered undims the table and says so, as a search past its cap does',
   async () => {
     const screen = await render(
-      <TableHarness table={createFakeRuntime().display(1, 7)} onQuery={() => Promise.resolve(undefined)} />
+      <TableHarness table={createFakeRuntime().display(1, 11)} onQuery={() => Promise.resolve(undefined)} />
     );
     const table = screen.getByRole('group', {name: 'Table of cell planets'});
     const width = table.element().querySelector('table')!.getBoundingClientRect().width;
