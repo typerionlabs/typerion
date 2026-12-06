@@ -419,6 +419,7 @@
       # A `try` can catch that call's error, so a later error counts only when it's from the same call.
       unopened <- NULL
       failed <- tryCatch({
+        trace_print_masks()
         reader$binding <- NULL
         reader$call <- NULL
         if (is.call(expr) && is.symbol(expr[[1]]) && as.character(expr[[1]]) %in% c("<-", "=") &&
@@ -1735,14 +1736,36 @@
   start_plain_capture <- function() {
     previous <- options(device = start_plain_device)
     plain$is_helper <- FALSE
-    suppressMessages(trace("print",
-      tracer = quote(x <- .typerion$prepare_plain_print(x, environment())),
-      exit = quote(.typerion$finish_plain_print(environment())), print = FALSE, where = baseenv()))
+    plain$masks <- character()
+    trace_print(baseenv())
+    trace_print_masks()
     function() {
       tryCatch(stop_plain_device(), finally = {
         suppressMessages(untrace("print", where = baseenv()))
+        for (name in intersect(plain$masks, search())) {
+          suppressMessages(untrace("print", where = as.environment(name)))
+        }
+        plain$masks <- character()
         options(previous)
       })
+    }
+  }
+
+  # @sideEffect Traces `print` in `where`, so a plot printed through it is drawn as the cell's chart.
+  trace_print <- function(where) {
+    suppressMessages(trace("print",
+      tracer = quote(x <- .typerion$prepare_plain_print(x, environment())),
+      exit = quote(.typerion$finish_plain_print(environment())), print = FALSE, where = where))
+  }
+
+  # An attached package's own `print`, such as the S4 generic Matrix exports, masks base's, and its
+  # default method calls base's untraced original. Each one is traced too, as a package attaches.
+  # @sideEffect Traces every `print` on the search path that masks base's.
+  trace_print_masks <- function() {
+    attached <- setdiff(grep("^package:", find("print"), value = TRUE), c("package:base", plain$masks))
+    for (name in attached) {
+      trace_print(as.environment(name))
+      plain$masks <- c(plain$masks, name)
     }
   }
 

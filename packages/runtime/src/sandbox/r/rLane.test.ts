@@ -1877,6 +1877,31 @@ typerion::chart(ggplot(data, aes(Kind, High)) + geom_violin(width = 0.6) +
   );
 
   test(
+    "a ggplot printed while a package masks print keeps its theme's colors and the page's",
+    async () => {
+      const point =
+        'ggplot(mtcars, aes(wt, mpg, colour = factor(cyl))) + geom_point() + labs(title = "Weight")';
+      const {results} = await runShared([
+        {name: 'masks', language: 'r', source: 'library(ggplot2)\nlibrary(Matrix)'},
+        {name: 'stock', language: 'r', source: point},
+        {
+          name: 'attached',
+          language: 'r',
+          source: `detach("package:Matrix")\nlibrary(Matrix)\nprint(${point})`
+        },
+        {name: 'own', language: 'r', source: `print(${point} + theme_light())`},
+        {name: 'unmask', language: 'r', source: 'detach("package:Matrix")'}
+      ]);
+      expect(readChart(results, 'stock')).toMatch(/fill="currentColor"[^>]*>Weight</);
+      expect(readChart(results, 'stock')).not.toContain('fill="#ffffff"');
+      expect(readChart(results, 'attached')).toMatch(/fill="currentColor"[^>]*>Weight</);
+      expect(readChart(results, 'own')).toMatch(/fill="#000000"[^>]*>Weight</);
+      expect(readChart(results, 'own')).toContain('fill="#ffffff"');
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'ggplot and lattice theme defaults while preserving authored themes and colors',
     async () => {
       const point = 'ggplot(data.frame(day = 1:3, rain = c(3, 1, 4)), aes(day, rain)) + geom_point()';
