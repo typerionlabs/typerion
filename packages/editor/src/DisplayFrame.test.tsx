@@ -392,7 +392,7 @@ test.each([
   }
 );
 
-test('changed recorded inputs hide the picture and cannot reveal a late recorded drawing', async () => {
+test('changed recorded inputs keep the picture in place until the live drawing replaces it', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();
   const load = vi.fn(() => drawing.promise);
   const saved: Runtime.DeferredFigure = {
@@ -419,17 +419,22 @@ test('changed recorded inputs hide the picture and cannot reveal a late recorded
   const figure = screen.container.querySelector('figure')!;
   await vi.waitFor(() => expect(load).toHaveBeenCalled());
   const before = figure.getBoundingClientRect();
+  const picture = screen.container.querySelector('img');
+  expect(picture).not.toBeNull();
+
   await screen.rerender(paint(saved, 'changed'));
-  expect(screen.container.querySelector('img')).toBeNull();
-  await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
-  drawing.resolve({kind: 'svg', markup: NATIVE_MARKUP});
-  await vi.waitFor(() => expect(figure.dataset.displayState).toBe('pending'));
-  expect(figure.getBoundingClientRect().height).toBe(before.height);
+  expect(screen.container.querySelector('img')).toBe(picture);
+  await expect.element(picture!).toBeVisible();
+  expect(figure.getBoundingClientRect()).toEqual(before);
+
+  // The live run's drawing takes the picture's place in the same box.
   await screen.rerender(paint({kind: 'svg', markup: NATIVE_MARKUP.replace('blue', 'red')}, 'matching'));
-  expect(screen.container.querySelector('img')).toBeNull();
+  expect(figure.getBoundingClientRect()).toEqual(before);
   await waitForHeight(screen.getByTitle('Figure of cell changed-input'));
+  expect(screen.container.querySelector('img')).toBeNull();
   expect(figure.getBoundingClientRect().height).toBe(before.height);
   expect(figure.getBoundingClientRect().y).toBe(before.y);
+  drawing.resolve(undefined);
 });
 
 test.each(['live-data', 'unverified-execution'] as const)(

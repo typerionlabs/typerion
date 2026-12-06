@@ -674,7 +674,7 @@ function checkHasCompleteRecord(record: RecordedViewSnapshot | undefined): boole
 function checkHasLiveOnlyFigure(run: NotebookRun): boolean {
   for (const cell of run.cells.values()) {
     const figure = readFigure(cell.display);
-    if (figure !== undefined && checkShouldAwaitLive(figure, 'matching')) {
+    if (figure !== undefined && checkShouldAwaitLive(figure)) {
       return true;
     }
   }

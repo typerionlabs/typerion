@@ -145,7 +145,11 @@ export function DisplayFrame({
   onLoadFigure?: LoadRecordedFigure | undefined;
   renderFoot: (zoom: ChartZoom) => ReactNode;
 }) {
-  const hasChangedInputs = checkShouldAwaitLive(display, liveRun);
+  // A figure whose inputs a reader changed keeps its previous picture or drawing in view, as a cell
+  // running again keeps its output, until its new drawing replaces it. Only a late recorded drawing is
+  // never loaded for it.
+  const hasChangedInputs = liveRun === 'changed';
+  const shouldAwaitLive = checkShouldAwaitLive(display);
   const hasRecordedLegend = display.legendPick !== undefined;
   const {native, frameSizing} = useNativeReservation(display, sizing);
   const {
@@ -163,7 +167,7 @@ export function DisplayFrame({
     src: imageSrc,
     description: imageDescription,
     onError: onImageError
-  } = useRecordedImage(display, height, hasChangedInputs ? 'changed' : 'matching');
+  } = useRecordedImage(display, height, shouldAwaitLive ? 'changed' : 'matching');
   const {canDraw, requestDrawing} = useFigureAdmission(figureRef, display, imageSrc);
   const {
     failure: liveFailure,
@@ -176,20 +180,20 @@ export function DisplayFrame({
     isLoaded,
     cellName,
     display,
-    canLoadFigure: canDraw && !hasChangedInputs,
+    canLoadFigure: canDraw && !hasChangedInputs && !shouldAwaitLive,
     height,
     onLoadFigure,
     onRedrawChart,
     reloadFrame
   });
-  const failure = readShownFailure(liveFailure, hasChangedInputs, liveRun);
+  const failure = readShownFailure(liveFailure, shouldAwaitLive, liveRun);
   const shown = computeDrawingState({
     failure,
     displayState,
     height,
     imageSrc,
     hasRecordedLegend,
-    shouldAwaitLive: hasChangedInputs
+    shouldAwaitLive
   });
   const words = describeFigure(cellName, {
     height: shown.height,
@@ -1308,12 +1312,10 @@ function readSavedImage(display: FigureValue | DeferredFigure): DeferredFigure |
   return display;
 }
 
-export function checkShouldAwaitLive(display: FigureValue | DeferredFigure, inputs: LiveRun): boolean {
+/** Whether a recorded figure shows nothing until its live run draws it: one recorded from live data. */
+export function checkShouldAwaitLive(display: FigureValue | DeferredFigure): boolean {
   if (display.kind !== 'figure') {
     return false;
-  }
-  if (inputs === 'changed') {
-    return true;
   }
   const native = display.native;
   if (native === undefined || native.eligibility.isEligible) {
