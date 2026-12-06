@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "6ac8eef58e2a54fa0b5252766af1de1f0a22e4b7beb5588ad314428eee860ff0",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "sample",
@@ -109,7 +109,7 @@
         "exports": [
           {
             "name": "csv",
-            "preview": "signal"
+            "preview": "a value that throws as it is read"
           },
           {
             "name": "rows",
@@ -493,7 +493,7 @@
             ],
             "eligibility": {
               "isEligible": false,
-              "reason": "unverified-execution"
+              "reason": "live-data"
             }
           }
         }
@@ -726,7 +726,7 @@
             ],
             "eligibility": {
               "isEligible": false,
-              "reason": "unverified-execution"
+              "reason": "live-data"
             }
           }
         }

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "96ced277c825caab85f59743b317ca1b5d6ea4dae805ffc08b2ccbe9a9764607",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "days",
@@ -168,10 +168,41 @@
                 "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
               }
             ],
+            "appearances": {
+              "light": "9683e755f8b37394e8e2d66c542bcd16f7ab5917a65ee33cb3987a3fdbc9f518",
+              "dark": "9683e755f8b37394e8e2d66c542bcd16f7ab5917a65ee33cb3987a3fdbc9f518",
+              "more-light": "9683e755f8b37394e8e2d66c542bcd16f7ab5917a65ee33cb3987a3fdbc9f518",
+              "more-dark": "9683e755f8b37394e8e2d66c542bcd16f7ab5917a65ee33cb3987a3fdbc9f518",
+              "forced-light": "9683e755f8b37394e8e2d66c542bcd16f7ab5917a65ee33cb3987a3fdbc9f518",
+              "forced-dark": "9683e755f8b37394e8e2d66c542bcd16f7ab5917a65ee33cb3987a3fdbc9f518"
+            },
             "eligibility": {
-              "isEligible": false,
-              "reason": "unverified-execution"
+              "isEligible": true,
+              "verifier": "drawn-content-v1",
+              "widths": [
+                200,
+                320,
+                330,
+                390,
+                479,
+                480,
+                519,
+                519.5,
+                520,
+                600,
+                640,
+                700,
+                768,
+                927,
+                927.5,
+                928,
+                1000
+              ]
             }
+          },
+          "image": {
+            "hash": "9683e755f8b37394e8e2d66c542bcd16f7ab5917a65ee33cb3987a3fdbc9f518",
+            "description": "Seattle's three wettest months, rainfall in millimeters"
           }
         }
       }
