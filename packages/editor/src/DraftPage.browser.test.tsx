@@ -21,9 +21,11 @@ import {createClosedPageStore, readVersionValue} from '#/browserStore.fixture.ts
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import {DraftPage} from '#/DraftPage.tsx';
+import {DraftPending} from '#/DraftPending.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createHistoryDraft} from '#/history.fixture.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
+import {computeDraftHeadingKey} from '#/lib/draftHeading.ts';
 import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
@@ -405,6 +407,36 @@ test('a host-owned opening note stays dismissed through edits, saving and presen
   await userEvent.click(screen.getByRole('radio', {name: 'Edit', exact: true}).element());
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('After the opening note');
   await expect.element(screen.getByRole('complementary', {name: 'Opening note'})).not.toBeInTheDocument();
+});
+
+test('a notebook left in Preview reopens through the editor it opens in, with Edit chosen and its cells still', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const base = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  const store = {...base.store, draftSnapshotKey: 'preview-departure'};
+  const host: EditorHost = {...base, store};
+  const key = computeDraftHeadingKey(store, SAMPLE_ID)!;
+  onTestFinished(() => {
+    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(`${key}:cells`);
+  });
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={SAMPLE_ID} />);
+  await expect.element(screen.getByRole('textbox', {name: 'Source of cell area', exact: true})).toBeVisible();
+  await expect.element(screen.getByText('No type errors', {exact: true})).toBeVisible();
+  const editBoxes = readCellBoxes(document.querySelector('[data-draft-cells]')!);
+  await userEvent.click(screen.getByRole('radio', {name: 'Preview', exact: true}).element());
+  await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+  await screen.unmount();
+
+  const pending = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <DraftPending notebookId={SAMPLE_ID} store={store} />
+    </AppProvider>
+  );
+  await expect.element(pending.getByRole('radio', {name: 'Edit', exact: true})).toBeChecked();
+  const cells = document.querySelector('[data-pending-cells]')!;
+  expect(cells.querySelector('[data-check-status-row]')).not.toBeNull();
+  expect(cells.querySelector('[data-reader-id], [data-reader-section]')).toBeNull();
+  expect(readCellBoxes(cells)).toEqual(editBoxes);
 });
 
 test('edit-only controls precede the mode switch and leave the remaining controls fixed in Preview', async () => {
@@ -2635,4 +2667,14 @@ async function expectSavedUnder(
 /** @sideEffect Waits for rendered notebook source. */
 async function expectSourceContaining(locator: Locator, text: string): Promise<void> {
   await expect.poll(() => locator.element().textContent).toContain(text);
+}
+
+/** Each cell's box, by name, as the page lays it out. */
+function readCellBoxes(root: Element): Record<string, Pick<DOMRect, 'x' | 'y' | 'width' | 'height'>> {
+  return Object.fromEntries(
+    [...root.querySelectorAll<HTMLElement>('li[data-cell]')].map(cell => {
+      const {x, y, width, height} = cell.getBoundingClientRect();
+      return [cell.dataset.cell, {x, y, width, height}];
+    })
+  );
 }

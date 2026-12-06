@@ -3,6 +3,9 @@ import {useLayoutEffect} from 'react';
 const PREFIX = 'typerion:draft-heading:';
 const MAX_NOTEBOOK_CHARACTERS = 256 * 1024;
 const MAX_PRESENTATION_CHARACTERS = 1024 * 1024;
+/** Only the editor shows the check's row, so Preview's article never passes for the editor. */
+const EDITOR_MARKER = '[data-check-status-row]';
+const RECORDED_CELL = 'li[data-cell]:not(li[data-cell] li[data-cell])';
 
 /**
  * Presentation stays in session storage, separate from durable journals.
@@ -46,58 +49,7 @@ export function useDraftCellsSnapshot(key: string | undefined): void {
     if (key === undefined) {
       return;
     }
-    const cells = document.querySelector('[data-draft-cells]');
-    const record = (): void => {
-      if (cells === null) {
-        return;
-      }
-      try {
-        const recording = cells.cloneNode(true) as HTMLElement;
-        const liveElements = [cells, ...cells.querySelectorAll('*')];
-        const recordedElements = [recording, ...recording.querySelectorAll('*')];
-        for (const [index, element] of liveElements.entries()) {
-          const recorded = recordedElements[index];
-          recordInputBox(element, recorded);
-          if (!element.closest('.cm-editor')) {
-            continue;
-          }
-          if (recorded instanceof HTMLElement) {
-            const style = getComputedStyle(element);
-            // CodeMirror installs its layout rules at runtime, after this recording must paint.
-            for (const property of [
-              'display',
-              'position',
-              'visibility',
-              'flex-direction',
-              'align-items',
-              'box-sizing',
-              'text-align',
-              'font-family',
-              'font-size',
-              'line-height',
-              'white-space',
-              'padding-top',
-              'padding-right',
-              'padding-bottom',
-              'padding-left',
-              'min-height',
-              'height',
-              'flex-shrink',
-              'overflow-x',
-              'overflow-y'
-            ]) {
-              recorded.style.setProperty(property, style.getPropertyValue(property));
-            }
-            if (element.classList.contains('cm-gutterElement')) {
-              recorded.style.setProperty('min-width', style.minWidth);
-            }
-          }
-        }
-        writeDraftPresentation(`${key}:cells`, recording.outerHTML);
-      } catch {
-        // The saved notebook remains authoritative when optional storage is full.
-      }
-    };
+    const record = (): void => recordDraftCells(key);
     window.addEventListener('pagehide', record);
     return () => {
       record();
@@ -324,9 +276,92 @@ export function readDraftCells(key: string | undefined): string {
   }
 }
 
+/**
+ * Records the editor as it shows the notebook, the layout the notebook reopens in. Preview's article is
+ * never recorded, and cells past the notebook's budget are left off from the end, so the first screen
+ * still paints.
+ * @sideEffect Writes this tab's recording.
+ */
+export function recordDraftCells(key: string): void {
+  const cells = document.querySelector('[data-draft-cells]');
+  if (cells === null || cells.querySelector(`:scope > ${EDITOR_MARKER}`) === null) {
+    return;
+  }
+  try {
+    const recording = cells.cloneNode(true) as HTMLElement;
+    const liveElements = [cells, ...cells.querySelectorAll('*')];
+    const recordedElements = [recording, ...recording.querySelectorAll('*')];
+    for (const [index, element] of liveElements.entries()) {
+      const recorded = recordedElements[index];
+      recordInputBox(element, recorded);
+      if (!element.closest('.cm-editor')) {
+        continue;
+      }
+      if (recorded instanceof HTMLElement) {
+        const style = getComputedStyle(element);
+        // CodeMirror installs its layout rules at runtime, after this recording must paint.
+        for (const property of [
+          'display',
+          'position',
+          'visibility',
+          'flex-direction',
+          'align-items',
+          'box-sizing',
+          'text-align',
+          'font-family',
+          'font-size',
+          'line-height',
+          'white-space',
+          'padding-top',
+          'padding-right',
+          'padding-bottom',
+          'padding-left',
+          'min-height',
+          'height',
+          'flex-shrink',
+          'overflow-x',
+          'overflow-y'
+        ]) {
+          recorded.style.setProperty(property, style.getPropertyValue(property));
+        }
+        if (element.classList.contains('cm-gutterElement')) {
+          recorded.style.setProperty('min-width', style.minWidth);
+        }
+      }
+    }
+    const heading = sessionStorage.getItem(key)?.length ?? 0;
+    writeDraftPresentation(`${key}:cells`, fitRecording(recording, MAX_NOTEBOOK_CHARACTERS - heading));
+  } catch {
+    // The saved notebook remains authoritative when optional storage is full.
+  }
+}
+
 /** Supplies the same safe recording reader before the editor's modules arrive. */
 export function computeDraftCellsReaderScript(): string {
   return readDraftCells.toString();
+}
+
+/**
+ * Leaves cells off from the end until the recording fits, so a long notebook still paints its opening
+ * screen.
+ * @sideEffect Removes cells from the detached `recording`.
+ */
+function fitRecording(recording: HTMLElement, budget: number): string {
+  const whole = recording.outerHTML;
+  const excess = whole.length - budget;
+  if (excess <= 0) {
+    return whole;
+  }
+  // Removal stops at the first cell that brings the recording under budget.
+  let removed = 0;
+  for (const cell of [...recording.querySelectorAll(RECORDED_CELL)].toReversed()) {
+    if (removed >= excess) {
+      break;
+    }
+    removed += cell.outerHTML.length;
+    cell.remove();
+  }
+  return recording.outerHTML;
 }
 
 /** @sideEffect Reserves a removed control's box in the inert recording. */

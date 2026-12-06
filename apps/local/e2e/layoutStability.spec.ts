@@ -45,6 +45,8 @@ type SwitchWindow = Window & {
   notebookSwitch?: {paints: string[]; isStopped: boolean; release: () => void};
 };
 
+type ArticleWindow = Window & {articlePaints?: {count: number; isStopped: boolean}};
+
 type GridPaintWindow = Window & {
   gridPaints?: {placeholder: string | undefined; isPending: boolean; isInert: boolean}[];
 };
@@ -791,6 +793,55 @@ test('sidebar switches keep cached cells or visible placeholders until the edito
   }
 });
 
+test('a notebook left in Preview reopens through the editor pending form, never the article', async ({
+  page
+}) => {
+  await openNotebookText(page, 'first.typerion.md', NOTEBOOK);
+  const source = page.getByRole('textbox', {name: 'Source of cell first', exact: true});
+  await expect(source).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await choosePreview(page);
+  const choosing = page.waitForEvent('filechooser');
+  await (await openSidebar(page)).getByRole('button', {name: 'Open notebook', exact: true}).click();
+  await (
+    await choosing
+  ).setFiles({
+    name: 'second.typerion.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(NOTEBOOK.replaceAll(TITLE, 'Another notebook'))
+  });
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue('Another notebook');
+  await expect(source).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+
+  const sidebar = await openSidebar(page);
+  await page.evaluate(holdNotebookSwitch);
+  await page.evaluate(watchForArticle);
+  let pendingBox: Box | null = null;
+  try {
+    await sidebar.getByRole('link', {name: TITLE, exact: true}).click();
+    const pending = page.locator('[data-pending-cells]');
+    await expect(pending.locator('[data-check-status-row]')).toHaveCount(1);
+    await expect(page.getByRole('radio', {name: 'Edit', exact: true})).toBeChecked();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await settlePaint(page);
+    pendingBox = await pending.locator('li[data-cell="first"]').boundingBox();
+  } finally {
+    await page.evaluate(() => (window as SwitchWindow).notebookSwitch!.release());
+  }
+  await expect(source).toBeVisible();
+  await expect(page.getByRole('radio', {name: 'Edit', exact: true})).toBeChecked();
+  await settlePaint(page);
+  const articlePaints = await page.evaluate(() => {
+    const state = (window as ArticleWindow).articlePaints!;
+    state.isStopped = true;
+    return state.count;
+  });
+  expect(articlePaints).toBe(0);
+  const liveBox = await page.locator('[data-draft-cells] li[data-cell="first"]').boundingBox();
+  expectPendingBox(pendingBox!, liveBox!);
+});
+
 test('Edit and Preview keep a populated heading and bar controls still in both directions', async ({
   page,
   isMobile
@@ -1192,6 +1243,21 @@ async function holdNotebookSwitch(): Promise<void> {
       return 'blank';
     };
     state.paints = [...state.paints, readPaint()];
+    if (!state.isStopped) {
+      requestAnimationFrame(sample);
+    }
+  };
+  requestAnimationFrame(sample);
+}
+
+/** @sideEffect Counts the animation frames that paint Preview's article in the page. */
+function watchForArticle(): void {
+  const state = {count: 0, isStopped: false};
+  (window as ArticleWindow).articlePaints = state;
+  const sample = (): void => {
+    if (document.querySelector('main [data-reader-id], main [data-reader-section]') !== null) {
+      state.count += 1;
+    }
     if (!state.isStopped) {
       requestAnimationFrame(sample);
     }

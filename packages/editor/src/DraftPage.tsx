@@ -46,6 +46,8 @@ import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {HistoryContext, HistoryMount, HistoryPanel} from '#/HistoryPanel.tsx';
 import type {HistorySurface} from '#/HistoryPanel.tsx';
+import {recordDraftCells} from '#/lib/draftCells.ts';
+import {computeDraftHeadingKey} from '#/lib/draftHeading.ts';
 import {createDraftHolds} from '#/lib/draftText.ts';
 import type {DraftHolds} from '#/lib/draftText.ts';
 import {readFreshNotebookOpening, readFreshNotebookText} from '#/lib/freshNotebooks.ts';
@@ -834,7 +836,7 @@ function DraftFrame({
   return (
     <PageFrame
       {...frame}
-      modes={computeDraftModes(frame.modes)}
+      modes={computeDraftModes(frame.modes, computeDraftHeadingKey(store, api.notebookId))}
       actions={actions}
       primary={primary}
       beside={beside}
@@ -1047,14 +1049,27 @@ function useSheetClosedByDrawer(isPanelOpen: boolean, close: () => void): void {
  * Helpers.
  */
 
-function computeDraftModes(modes: PageFrameProps['modes']): PageFrameProps['modes'] {
+/**
+ * The notebook always reopens in Edit, so entering Preview first records the editor for the next
+ * opening's first paint.
+ */
+function computeDraftModes(
+  modes: PageFrameProps['modes'],
+  snapshotKey: string | undefined
+): PageFrameProps['modes'] {
   if (modes === undefined) {
     return undefined;
   }
   const hiddenAuthorActions = modes.mode === 'read' ? EDIT_ONLY_ACTION_COUNT : 0;
   return {
     ...modes,
-    hiddenActionCount: (modes.hiddenActionCount ?? 0) + hiddenAuthorActions
+    hiddenActionCount: (modes.hiddenActionCount ?? 0) + hiddenAuthorActions,
+    onModeChange: next => {
+      if (next === 'read' && snapshotKey !== undefined) {
+        recordDraftCells(snapshotKey);
+      }
+      modes.onModeChange(next);
+    }
   };
 }
 

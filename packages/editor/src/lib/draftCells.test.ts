@@ -1,12 +1,14 @@
 import {expect, onTestFinished, test} from 'vitest';
 
-import {readDraftCells} from '#/lib/draftCells.ts';
+import {readDraftCells, recordDraftCells} from '#/lib/draftCells.ts';
 
 /*
  * Constants.
  */
 
 const SNAPSHOT_KEY = 'typerion:draft-heading:recording-test';
+const NOTEBOOK_LIMIT = 256 * 1024;
+const LONG_CELL_CHARACTERS = 100 * 1024;
 
 /*
  * Tests.
@@ -63,4 +65,24 @@ test('a different notebook or owner cannot read another recording', () => {
   onTestFinished(() => sessionStorage.removeItem(`${SNAPSHOT_KEY}:cells`));
   expect(readDraftCells(`${SNAPSHOT_KEY}:other-owner`)).toBe('');
   expect(readDraftCells(undefined)).toBe('');
+});
+
+test('a notebook past its recording budget keeps its opening cells, leaving cells off from the end', () => {
+  const column = document.createElement('div');
+  column.setAttribute('data-draft-cells', '');
+  column.innerHTML = `<div data-check-status-row><p>No type errors</p></div><ol>${['first', 'second', 'third']
+    .map(name => `<li data-cell="${name}"><p>${name.repeat(LONG_CELL_CHARACTERS / name.length)}</p></li>`)
+    .join('')}</ol>`;
+  document.body.append(column);
+  onTestFinished(() => {
+    column.remove();
+    sessionStorage.removeItem(`${SNAPSHOT_KEY}:cells`);
+  });
+  recordDraftCells(SNAPSHOT_KEY);
+  const recorded = sessionStorage.getItem(`${SNAPSHOT_KEY}:cells`) ?? '';
+  expect(recorded.length).toBeLessThanOrEqual(NOTEBOOK_LIMIT);
+  const container = document.createElement('div');
+  container.innerHTML = readDraftCells(SNAPSHOT_KEY);
+  expect(container.querySelector('[data-check-status-row]')).not.toBeNull();
+  expect([...container.querySelectorAll('li')].map(cell => cell.dataset.cell)).toEqual(['first', 'second']);
 });
