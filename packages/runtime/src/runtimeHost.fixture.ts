@@ -140,7 +140,7 @@ export async function waitForExportPreviewBarrier(runtime: Runtime): Promise<voi
     message =>
       message.type === 'exports-changed' &&
       message.name === EXPORT_PREVIEW_BARRIER.name &&
-      message.exports.some(entry => entry.name === 'ready' && entry.preview === 'signal 1')
+      message.exports.some(entry => entry.name === 'ready' && entry.preview === '1')
   );
 }
 

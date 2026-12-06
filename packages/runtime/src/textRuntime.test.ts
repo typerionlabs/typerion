@@ -93,7 +93,7 @@ describe('typerion:text in the runtime', () => {
         runtime.messages.indexOf(message) >= sinceDrop &&
         message.type === 'exports-changed' &&
         message.name === 'values' &&
-        message.exports.some(entry => entry.name === 'amount' && entry.preview === 'signal 2')
+        message.exports.some(entry => entry.name === 'amount' && entry.preview === '2')
     );
     expect(readText(runtime.messages.slice(sinceDrop))).toEqual([]);
 
@@ -223,7 +223,7 @@ export const value = computed(() => object);`
       {name: 'origin'}
     ]);
     expect(runtime.messages.filter(message => message.type === 'cell-finished')).toMatchObject([
-      {name: EXPORT_PREVIEW_BARRIER.name, exports: [{name: 'ready', preview: 'signal 0'}]}
+      {name: EXPORT_PREVIEW_BARRIER.name, exports: [{name: 'ready', preview: '0'}]}
     ]);
     expect(
       runtime.messages.filter(message => message.type === 'exports-changed' && message.name === 'origin')

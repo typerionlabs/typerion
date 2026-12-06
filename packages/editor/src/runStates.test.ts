@@ -910,7 +910,7 @@ test("a signal's new value after its cell's run replaces that export's preview a
       name: 'a',
       durationMs: 1,
       exports: [
-        {name: 'picked', preview: 'signal []'},
+        {name: 'picked', preview: '[]'},
         {name: 'other', preview: '1'}
       ],
       controls: [],
@@ -924,14 +924,14 @@ test("a signal's new value after its cell's run replaces that export's preview a
         channel: CHANNEL,
         type: 'exports-changed',
         name: 'a',
-        exports: [{name: 'picked', preview: 'signal [1]'}]
+        exports: [{name: 'picked', preview: '[1]'}]
       }
     ],
     run
   );
 
   expect(changed.cells.get('a')?.exports).toEqual([
-    {name: 'picked', preview: 'signal [1]'},
+    {name: 'picked', preview: '[1]'},
     {name: 'other', preview: '1'}
   ]);
 });

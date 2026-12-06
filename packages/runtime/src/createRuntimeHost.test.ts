@@ -4163,7 +4163,7 @@ export const bRead = b.isEmpty ? 'empty' : await b.get().text();`
         channel: expect.any(String),
         type: 'exports-changed',
         name: 'source',
-        exports: [{name: 'count', preview: 'signal 3'}]
+        exports: [{name: 'count', preview: '3'}]
       }
     ]);
   });

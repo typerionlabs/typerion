@@ -4160,12 +4160,15 @@ function watchSignalExports(
   }
 }
 
-/** A signal whose value throws as it's read, as a computed one may, says so rather than failing. */
+/**
+ * A signal previews as its value, the way its author thinks of it. One whose value throws as it's
+ * read, as a computed one may, says so rather than failing.
+ */
 function describeSignalPreview(value: Signal<unknown>): string {
   try {
-    return `signal ${formatPreview(value.get())}`;
+    return formatPreview(value.get());
   } catch {
-    return 'signal';
+    return UNREADABLE_PREVIEW;
   }
 }
 
@@ -5097,9 +5100,9 @@ function describeExportPreview(exportName: string, value: unknown): string {
       return formatPreview(value);
     }
     exportNameBySignal.set(value, exportName);
-    return `signal ${formatPreview(untrack(() => value.get()))}`;
+    return formatPreview(untrack(() => value.get()));
   } catch {
-    return checkIsSignal(value) ? 'signal' : UNREADABLE_PREVIEW;
+    return UNREADABLE_PREVIEW;
   }
 }
 
