@@ -42,6 +42,7 @@ const errorSchema = v.object({
 const planSchema = v.object({
   skip: v.boolean(),
   sdk: v.array(v.string()),
+  named: v.array(v.string()),
   downloads: v.array(v.pipe(v.number(), v.integer(), v.minValue(0))),
   pins: v.array(pinSchema)
 });
@@ -105,7 +106,7 @@ export async function installPythonPackages(
     if (planned.skip) {
       return;
     }
-    await loadSdkPackages(python, planned.sdk, onLoading);
+    await loadSdkPackages(python, planned, onLoading);
     if (admitted.wheels.length === 0) {
       return;
     }
@@ -223,17 +224,24 @@ async function commitNativeInstallation(
   brokenInterpreters.delete(python);
 }
 
-/** @sideEffect Loads hash-checked SDK packages and retires incomplete native package state. */
+/**
+ * Loads hash-checked SDK packages and retires incomplete native package state. Progress names only the
+ * packages the cell imports, since their dependencies and the installer are the runtime's own concern.
+ * @sideEffect Loads packages into `python`.
+ */
 async function loadSdkPackages(
   python: Pyodide,
-  requested: readonly string[],
+  {sdk, named}: Pick<v.InferOutput<typeof planSchema>, 'sdk' | 'named'>,
   onLoading: ((loading: RunLoading) => void) | undefined
 ): Promise<void> {
-  const names = requested.filter(name => !Object.hasOwn(python.loadedPackages, name));
+  const names = sdk.filter(name => !Object.hasOwn(python.loadedPackages, name));
   if (names.length === 0) {
     return;
   }
-  onLoading?.({phase: 'packages', names});
+  const shown = named.filter(name => names.includes(name));
+  if (shown.length > 0) {
+    onLoading?.({phase: 'packages', names: shown});
+  }
   const errors = new Set<string>();
   try {
     await python.loadPackage(names, {

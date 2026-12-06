@@ -77,7 +77,7 @@ def _create_typerion_package_installer():
             try:
                 tree = ast.parse(source)
             except SyntaxError:
-                return {'skip': True, 'sdk': [], 'downloads': [], 'pins': []}
+                return {'skip': True, 'sdk': [], 'named': [], 'downloads': [], 'pins': []}
 
             self.environment = json.loads(environment_json)
             self.owned = {pin['name']: pin for pin in json.loads(owned_json)}
@@ -153,11 +153,9 @@ def _create_typerion_package_installer():
                     parts = name.split('.')
                     requested.setdefault(parts[0], name)
                     imported.update('.'.join(parts[:end]) for end in range(1, len(parts) + 1))
-            sdk = set(sdk_pins)
-            for module in imported:
-                package = sdk_imports.get(module)
-                if package is not None:
-                    sdk.add(package)
+            # The packages the cell's own imports name, apart from what they depend on or what loads them.
+            named = {sdk_imports[module] for module in imported if module in sdk_imports}
+            sdk = set(sdk_pins) | named
             sdk_roots = {module.split('.', 1)[0] for module in sdk_imports}
             for root, module in requested.items():
                 if root in sdk_roots or root in host_modules or root in sys.stdlib_module_names or root in sys.builtin_module_names:
@@ -172,7 +170,7 @@ def _create_typerion_package_installer():
                 sdk.add('pyodide-http')
             if self.wheels:
                 sdk.add('micropip')
-            return {'skip': False, 'sdk': sorted(sdk), 'downloads': downloads, 'pins': pins}
+            return {'skip': False, 'sdk': sorted(sdk), 'named': sorted(named), 'downloads': downloads, 'pins': pins}
 
         def stage(self):
             self.staging = tempfile.TemporaryDirectory(prefix='typerion-wheels-')

@@ -54,7 +54,7 @@ for (const {language, cell, answer} of CASES) {
       ]);
       expect(phases.at(-1)).toEqual({phase: 'executing'});
       if (language === 'Python') {
-        expect(phases).toContainEqual({phase: 'packages', names: ['pandas', 'pyodide-http']});
+        expect(phases).toContainEqual({phase: 'packages', names: ['pandas']});
       }
       if (language === 'R') {
         expect(phases).toContainEqual({phase: 'packages', names: ['ggplot2']});
