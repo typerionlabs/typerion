@@ -2,6 +2,7 @@ import type {Cell} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
 import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
+import {moveRunCellName} from '#/runCellIdentity.ts';
 import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
 
@@ -66,6 +67,26 @@ test('a good run clears covered changes but cannot clear an edit made during its
   const current = finishAll(await prepare(latest, oldAnswer, 2), 2);
   expect(current.cells.get('a')?.outdated).toBeUndefined();
   expect(current.cells.get('c')?.outdated).toBeUndefined();
+});
+
+test('a rename keeps its own result current, and marks only readers whose import was rewritten', async () => {
+  const first = finishAll(await prepare(CELLS, NO_RUN, 0), 0);
+  const leaf = trackResultSources(moveRunCellName(first, 'c', 'summary'), [
+    ...CELLS.slice(0, 2),
+    makeCell('summary', CELLS[2]!.source),
+    CELLS[3]!
+  ]);
+  expect(leaf.cells.get('summary')?.outdated).toBeUndefined();
+
+  const rewritten = makeCell('b', 'import {a} from "cell:alpha"; export const b = a * 2;');
+  const exporter = trackResultSources(moveRunCellName(first, 'a', 'alpha'), [
+    makeCell('alpha', CELLS[0]!.source),
+    rewritten,
+    ...CELLS.slice(2)
+  ]);
+  expect(exporter.cells.get('alpha')?.outdated).toBeUndefined();
+  expect(exporter.cells.get('b')?.outdated).toBe('code');
+  expect(exporter.cells.get('apart')?.outdated).toBeUndefined();
 });
 
 test('counts changed inputs once in notebook order through shared and changed intermediates', async () => {

@@ -722,6 +722,45 @@ test.each(['rename', 'add', 'move', 'delete'] as const)(
   }
 );
 
+test.each([
+  ['area', 'surface', ['surface']],
+  ['circle', 'radius', ['radius', 'area']]
+] as const)('renaming %s after its run reruns it and its readers', async (from, to, executed) => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={SAMPLE_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+  for (const name of ['circle', 'area']) {
+    runtime.report({
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 1,
+      name,
+      durationMs: 1,
+      exports: [],
+      controls: []
+    });
+  }
+
+  await userEvent.click(screen.getByRole('button', {name: from, exact: true}));
+  await userEvent.fill(screen.getByRole('textbox', {name: 'Cell name'}), to);
+  await userEvent.keyboard('{Enter}');
+  await vi.waitFor(() => expect(state.checks.length).toBeGreaterThan(1));
+  const renamed = state.checks.at(-1)!;
+  renamed.resolve(successfulCheck(renamed.notebook));
+
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(runtime.host.run).mock.calls[1]?.[2]?.execute).toEqual(executed);
+  await expect.element(screen.getByText('Code changed')).not.toBeInTheDocument();
+});
+
 test("the exports marker sits on the last code cell, follows a move, and lists the check's names", async () => {
   const screen = await render(
     <Page

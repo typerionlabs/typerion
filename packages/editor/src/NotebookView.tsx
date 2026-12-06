@@ -795,6 +795,18 @@ export function NotebookView({
     checkIsInError: cellName =>
       checkHasTypeError(store.getState(), cellName) || runs.read().cells.get(cellName)?.status === 'failed',
     noteCellsChange,
+    rerunRenamed: cellName => {
+      const run = runs.read().cells.get(cellName);
+      if (
+        mode === 'edit' &&
+        run !== undefined &&
+        run.status !== 'idle' &&
+        run.outdated === undefined &&
+        selectCell(store.getState(), cellName)?.isEditedSinceRun === false
+      ) {
+        void runNotebook(undefined, 'edit', [cellName]);
+      }
+    },
     noteNotebookChange: () => onEdit(readNotebook),
     focusCell: cellName =>
       editors.focusOnLoad(cellName, undefined, () => {
