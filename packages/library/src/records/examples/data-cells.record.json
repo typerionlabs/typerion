@@ -265,22 +265,22 @@
               "slope": 0
             },
             {
-              "fromWidth": 208,
+              "fromWidth": 210,
               "height": 289,
               "slope": -10
             },
             {
-              "fromWidth": 209,
+              "fromWidth": 211,
               "height": 276,
               "slope": 0
             },
             {
-              "fromWidth": 519,
+              "fromWidth": 521,
               "height": 276,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 522,
               "height": 234,
               "slope": 0
             },
@@ -490,7 +490,7 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{moons: 408, kind: \"gas giant\"}, {moons: 45, kind: \"ice giant\"}, {moons: 3, kind: \"rocky\"}]",
+            "preview": "[{kind: \"gas giant\", moons: 408}, {kind: \"ice giant\", moons: 45}, {kind: \"rocky\", moons: 3}]",
             "isExpandable": true
           }
         ],
@@ -499,30 +499,30 @@
           "kind": "table",
           "columns": [
             {
-              "name": "moons",
-              "align": "end"
-            },
-            {
               "name": "kind",
               "align": "start"
+            },
+            {
+              "name": "moons",
+              "align": "end"
             }
           ],
           "rows": [
             [
-              "408",
-              "gas giant"
+              "gas giant",
+              "408"
             ],
             [
-              "45",
-              "ice giant"
+              "ice giant",
+              "45"
             ],
             [
-              "3",
-              "rocky"
+              "rocky",
+              "3"
             ]
           ],
           "rowCount": 3,
-          "whole": "81e3d5fcebadbf5ed73815727717cc372f652a8b74ad8e5f8bc37818a3232a64"
+          "whole": "8e4e93feaecfd6eb97a9c57a503abb05b9c4fa7bb81d180e8a769fa61f7dd32e"
         }
       }
     ],

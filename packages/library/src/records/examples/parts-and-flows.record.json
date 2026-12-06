@@ -123,21 +123,16 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 250,
-              "slope": 10
-            },
-            {
-              "fromWidth": 201,
               "height": 300,
               "slope": 0
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 522,
               "height": 300,
               "slope": -10
             },
             {
-              "fromWidth": 521,
+              "fromWidth": 523,
               "height": 250,
               "slope": 0
             },
@@ -225,21 +220,16 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 250,
-              "slope": 10
-            },
-            {
-              "fromWidth": 201,
               "height": 300,
               "slope": 0
             },
             {
-              "fromWidth": 519,
+              "fromWidth": 521,
               "height": 300,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 522,
               "height": 250,
               "slope": 0
             },
@@ -875,36 +865,16 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 254,
-              "slope": 10
-            },
-            {
-              "fromWidth": 201,
               "height": 312,
               "slope": 0
             },
             {
-              "fromWidth": 231,
+              "fromWidth": 521,
               "height": 312,
               "slope": -10
             },
             {
-              "fromWidth": 232,
-              "height": 254,
-              "slope": 10
-            },
-            {
-              "fromWidth": 233,
-              "height": 312,
-              "slope": 0
-            },
-            {
-              "fromWidth": 519,
-              "height": 312,
-              "slope": -10
-            },
-            {
-              "fromWidth": 520,
+              "fromWidth": 522,
               "height": 254,
               "slope": 0
             },

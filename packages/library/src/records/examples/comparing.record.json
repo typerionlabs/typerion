@@ -216,21 +216,16 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 234,
-              "slope": 10
-            },
-            {
-              "fromWidth": 201,
               "height": 292,
               "slope": 0
             },
             {
-              "fromWidth": 519,
+              "fromWidth": 521,
               "height": 292,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 522,
               "height": 234,
               "slope": 0
             },

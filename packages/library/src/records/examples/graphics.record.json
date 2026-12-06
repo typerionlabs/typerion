@@ -128,7 +128,32 @@
             {
               "fromWidth": 217,
               "height": 218,
-              "slope": 0.92857
+              "slope": 2
+            },
+            {
+              "fromWidth": 218,
+              "height": 220,
+              "slope": 0
+            },
+            {
+              "fromWidth": 220,
+              "height": 220,
+              "slope": 1
+            },
+            {
+              "fromWidth": 225,
+              "height": 225,
+              "slope": 3
+            },
+            {
+              "fromWidth": 226,
+              "height": 228,
+              "slope": 0
+            },
+            {
+              "fromWidth": 228,
+              "height": 228,
+              "slope": 1
             },
             {
               "fromWidth": 231,
@@ -143,21 +168,6 @@
             {
               "fromWidth": 233,
               "height": 233,
-              "slope": 1
-            },
-            {
-              "fromWidth": 239,
-              "height": 239,
-              "slope": 9
-            },
-            {
-              "fromWidth": 240,
-              "height": 248,
-              "slope": -3
-            },
-            {
-              "fromWidth": 242,
-              "height": 242,
               "slope": 1
             },
             {

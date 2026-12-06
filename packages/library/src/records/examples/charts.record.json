@@ -658,13 +658,13 @@
         "status": "finished",
         "exports": [
           {
-            "name": "warmest",
-            "preview": "{day: \"2025-07-16\", kind: \"clear\", rain: 0, high: 33.2}",
-            "isExpandable": true
-          },
-          {
             "name": "pickedDays",
             "preview": "365"
+          },
+          {
+            "name": "warmest",
+            "preview": "{day: \"2025-07-16\", high: 33.2, kind: \"clear\", rain: 0}",
+            "isExpandable": true
           }
         ],
         "controls": []
@@ -924,21 +924,16 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 254,
-              "slope": 10
-            },
-            {
-              "fromWidth": 201,
               "height": 320,
               "slope": 0
             },
             {
-              "fromWidth": 519,
+              "fromWidth": 521,
               "height": 320,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 522,
               "height": 254,
               "slope": 0
             },
@@ -1160,8 +1155,38 @@
           "display": [
             {
               "fromWidth": 200,
+              "height": 304,
+              "slope": 10
+            },
+            {
+              "fromWidth": 201,
               "height": 382,
-              "slope": -1.1875
+              "slope": 0
+            },
+            {
+              "fromWidth": 212,
+              "height": 382,
+              "slope": -9.5
+            },
+            {
+              "fromWidth": 216,
+              "height": 344,
+              "slope": 10
+            },
+            {
+              "fromWidth": 217,
+              "height": 363,
+              "slope": 0
+            },
+            {
+              "fromWidth": 226,
+              "height": 363,
+              "slope": -10
+            },
+            {
+              "fromWidth": 227,
+              "height": 344,
+              "slope": 0
             },
             {
               "fromWidth": 232,
@@ -1191,12 +1216,7 @@
             {
               "fromWidth": 396,
               "height": 304,
-              "slope": 0
-            },
-            {
-              "fromWidth": 458,
-              "height": 304,
-              "slope": 0.14063
+              "slope": 0.00439
             },
             {
               "fromWidth": 460,

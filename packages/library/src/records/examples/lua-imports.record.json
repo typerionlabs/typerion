@@ -30,16 +30,16 @@
         "status": "finished",
         "exports": [
           {
+            "name": "ink",
+            "preview": "\"blue\""
+          },
+          {
             "name": "amount",
             "preview": "40"
           },
           {
             "name": "ratio",
             "preview": "1.618033988749895"
-          },
-          {
-            "name": "ink",
-            "preview": "\"blue\""
           }
         ],
         "controls": [

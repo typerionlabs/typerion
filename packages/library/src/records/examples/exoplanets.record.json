@@ -283,22 +283,22 @@
               "slope": 0
             },
             {
-              "fromWidth": 389,
+              "fromWidth": 391,
               "height": 566,
               "slope": -10
             },
             {
-              "fromWidth": 390,
+              "fromWidth": 392,
               "height": 501,
               "slope": 0
             },
             {
-              "fromWidth": 519,
+              "fromWidth": 521,
               "height": 501,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 522,
               "height": 391,
               "slope": 0
             },
@@ -703,7 +703,7 @@
           }
         ],
         "viewImage": {
-          "hash": "3defd9435aa868fe75e1704eb75089b8b49fbde754fb042c4cfeb3b1665beaa7",
+          "hash": "5eebce78cea76f845fdb9d7e783b1025191016d3059ccdfe91055bd7d4e25af8",
           "description": "View of cell explorer"
         }
       }

@@ -31,7 +31,7 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{quantity: 12, item: \"Pens\", price: 1.5, total: 18}, {quantity: 4, item: \"Notebooks\", price: 6, total: 24}, {quantity:…",
+            "preview": "[{item: \"Pens\", price: 1.5, quantity: 12, total: 18}, {item: \"Notebooks\", price: 6, quantity: 4, total: 24}, {item: \"Fo…",
             "isExpandable": true
           }
         ],
@@ -70,7 +70,7 @@
         "logs": [
           {
             "level": "log",
-            "text": "[{\"quantity\":12,\"item\":\"Pens\",\"price\":1.5,\"total\":18},{\"quantity\":4,\"item\":\"Notebooks\",\"price\":6,\"total\":24},{\"quantity\":6,\"item\":\"Folders\",\"price\":2,\"total\":12}]"
+            "text": "[{\"total\":18,\"quantity\":12,\"price\":1.5,\"item\":\"Pens\"},{\"total\":24,\"quantity\":4,\"price\":6,\"item\":\"Notebooks\"},{\"total\":12,\"quantity\":6,\"price\":2,\"item\":\"Folders\"}]"
           }
         ],
         "omittedLogs": 0,
@@ -78,7 +78,7 @@
         "exports": [
           {
             "name": "text",
-            "preview": "\"[{\\\"quantity\\\":12,\\\"item\\\":\\\"Pens\\\",\\\"price\\\":1.5,\\\"total\\\":18},{\\\"quantity\\\":4,\\\"item\\\":\\\"Notebooks\\\",\\\"price\\\":6,\\\"t…"
+            "preview": "\"[{\\\"total\\\":18,\\\"quantity\\\":12,\\\"price\\\":1.5,\\\"item\\\":\\\"Pens\\\"},{\\\"total\\\":24,\\\"quantity\\\":4,\\\"price\\\":6,\\\"item\\\":\\\"No…"
           }
         ],
         "controls": []

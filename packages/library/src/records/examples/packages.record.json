@@ -117,7 +117,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "f84fc45c27abbd95ebf16b7e7faa928f54230614eacdff0528404d1799384c49",
+          "hash": "242b913ebd064e7fca04c8e37c70b2ab88338f8c396c326ef4022aae6c0b3525",
           "description": "View of cell badge"
         }
       }
@@ -131,7 +131,7 @@
         "exports": [
           {
             "name": "coin",
-            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.06856516167784286, p_env_punch: 0.30295707010371054…",
+            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.024599356149403107, p_env_punch: 0.5908057849148254…",
             "isExpandable": true
           }
         ],
