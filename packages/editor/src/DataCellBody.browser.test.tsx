@@ -7,7 +7,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import {Provider} from 'react-redux';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {DataCellBody} from '#/DataCellBody.tsx';
@@ -258,6 +258,73 @@ test(
     await userEvent.upload(input, new File([`name,count\nmilo,1`], 'fits.csv', {type: 'text/csv'}));
     await userEvent.click(screen.getByRole('button', {name: 'Replace the table'}));
     await expect.element(refusal, {timeout: TIMEOUT_MS}).not.toBeInTheDocument();
+  },
+  TIMEOUT_MS
+);
+
+test(
+  'the size refusal shows in the largest Data cell alone, after a reload too, and follows the largest',
+  async () => {
+    gridLoading.gate.resolve();
+    const rows = (count: number) => Array.from({length: count}, (_, row) => `star${row},${row}`).join('\n');
+    const table = (name: string, body: string) => `\`\`\`csv {#${name}}\nname,count\n${body}\n\`\`\`\n`;
+    const opening = `---\ntyperion: 1\ntitle: Size limit\nsummary: ''\n---\n\n${table('first', rows(10))}\n${table('largest', rows(40))}\n${table('tied', rows(40))}`;
+    const maxBytes = opening.length - SIZE_ROOM_BYTES;
+    const base = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {limit: opening}
+    });
+    const host: EditorHost = {
+      ...base,
+      slots: {
+        useSizeRefusal: () => text =>
+          new TextEncoder().encode(text).byteLength > maxBytes ? SIZE_REFUSAL : undefined
+      }
+    };
+    const renderPage = () =>
+      render(
+        <AppProvider host={host} queryClient={new QueryClient()}>
+          <DraftPage id="limit" />
+        </AppProvider>
+      );
+    const readRefusingCells = () =>
+      Array.from(document.querySelectorAll('article'))
+        .filter(article =>
+          Array.from(article.querySelectorAll('[role="status"]')).some(status =>
+            status.textContent?.includes(SIZE_REFUSAL)
+          )
+        )
+        .map(article => article.getAttribute('aria-label'));
+    const importRows = async (cellName: string, text: string, action: string) => {
+      const article = page.getByRole('article', {name: `Cell ${cellName}`});
+      const input = article.element().querySelector<HTMLInputElement>('input[type="file"]')!;
+      await userEvent.upload(input, new File([`name,count\n${text}`], 'rows.csv', {type: 'text/csv'}));
+      await userEvent.click(article.getByRole('button', {name: action}));
+    };
+
+    const first = await renderPage();
+    await expect
+      .element(first.getByRole('grid', {name: 'Data of cell tied'}), {timeout: TIMEOUT_MS})
+      .toBeVisible();
+    await expect.poll(readRefusingCells).toEqual(['Cell largest']);
+    await first.unmount();
+
+    const reloaded = await renderPage();
+    await expect
+      .element(reloaded.getByRole('grid', {name: 'Data of cell tied'}), {timeout: TIMEOUT_MS})
+      .toBeVisible();
+    await expect.poll(readRefusingCells).toEqual(['Cell largest']);
+
+    await importRows('first', rows(60), 'Add its rows');
+    await expect.poll(readRefusingCells, {timeout: TIMEOUT_MS}).toEqual(['Cell first']);
+
+    for (const cellName of ['first', 'largest', 'tied']) {
+      await importRows(cellName, 'milo,1', 'Replace the table');
+    }
+    await expect
+      .poll(async () => (await host.store.open('limit'))?.text, {timeout: TIMEOUT_MS})
+      .not.toContain('star1,');
+    await expect.poll(readRefusingCells, {timeout: TIMEOUT_MS}).toEqual([]);
   },
   TIMEOUT_MS
 );

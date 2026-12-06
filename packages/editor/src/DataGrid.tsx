@@ -436,6 +436,7 @@ export function DataGrid({
         onAddColumn={menus.appendColumn}
       />
       <GridStatus
+        cellName={cellName}
         records={doc.records}
         selection={navigation.selection}
         columns={doc.columnView}
@@ -889,12 +890,14 @@ function GridImport({
 }
 
 function GridStatus({
+  cellName,
   records,
   selection,
   columns,
   issue,
   onFixType
 }: {
+  readonly cellName: string;
   readonly records: GridRecords;
   readonly selection: GridSelection;
   readonly columns: GridColumns;
@@ -931,21 +934,21 @@ function GridStatus({
       {rowCount * columnCount > LARGE_TABLE_VALUES && (
         <p className={gridNote}>{describeLargeTable(rowCount, columnCount)}</p>
       )}
-      <SizeRefusalNote />
+      <SizeRefusalNote cellName={cellName} />
     </>
   );
 }
 
-/** How the host refuses the notebook's text for its size, shown where the table's notes are. */
-function SizeRefusalNote() {
+/** How the host refuses the notebook's text for its size, shown where the largest table's notes are. */
+function SizeRefusalNote({cellName}: {readonly cellName: string}) {
   const sizeRefusal = useContext(SizeRefusalContext);
-  if (sizeRefusal === undefined) {
+  if (sizeRefusal?.cellName !== cellName) {
     return undefined;
   }
   return (
     <p className={gridNote} role="status">
       <span className={gridFlagMessage} data-flag="warning">
-        <DiagnosticText message={sizeRefusal} />
+        <DiagnosticText message={sizeRefusal.message} />
       </span>
     </p>
   );

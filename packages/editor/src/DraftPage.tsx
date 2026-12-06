@@ -52,7 +52,8 @@ import {readFreshNotebookOpening, readFreshNotebookText} from '#/lib/freshNotebo
 import {waitForInstallOutcome} from '#/lib/installOutcome.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {reloadPage} from '#/lib/pageReload.ts';
-import {SizeRefusalContext} from '#/lib/sizeRefusal.ts';
+import {findLargestDataCell, SizeRefusalContext} from '#/lib/sizeRefusal.ts';
+import type {SizeRefusal} from '#/lib/sizeRefusal.ts';
 import {holdTyping} from '#/lib/typingRegion.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import type {NotebookEditKind} from '#/NotebookView.tsx';
@@ -867,16 +868,21 @@ const contents = css({display: 'contents'});
 
 /**
  * How the host refuses the draft's text for its size, measured from the opening and then from each text
- * the draft writes.
+ * the draft writes, with the largest Data cell to show it.
  */
 function useDraftSizeRefusal(opening: NotebookOpening, notebook: Notebook) {
   const {host} = useApp();
   const useSizeRefusal = host.slots?.useSizeRefusal ?? useNoSizeRefusal;
   const describe = useSizeRefusal(opening.id);
-  const [sizeRefusal, setSizeRefusal] = useState(() => describe?.(opening.text, notebook));
+  const measure = (text: string, current: Notebook): SizeRefusal | undefined => {
+    const message = describe?.(text, current);
+    const cellName = message === undefined ? undefined : findLargestDataCell(current);
+    return message === undefined || cellName === undefined ? undefined : {message, cellName};
+  };
+  const [sizeRefusal, setSizeRefusal] = useState(() => measure(opening.text, notebook));
   return {
     sizeRefusal,
-    measureText: (text: string, current: Notebook): void => setSizeRefusal(describe?.(text, current))
+    measureText: (text: string, current: Notebook): void => setSizeRefusal(measure(text, current))
   };
 }
 
