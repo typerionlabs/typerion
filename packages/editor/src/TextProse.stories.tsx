@@ -4,6 +4,7 @@ import {expect, waitFor, within} from 'storybook/test';
 import {ELEMENT_MARKS, EVERY_ELEMENT} from '#/textElements.fixture.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import {TextProse} from '#/TextProse.tsx';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
@@ -33,6 +34,17 @@ const SOURCE = [
   '',
   '[^detail]: A note can cite [@paper] and use $x^2$, while ${literal} stays literal.'
 ].join('\n');
+
+const INLINE_CODE_SOURCE =
+  'Group the `rows` by `key=name` into `byName`, then mark each with `set=kind` and keep `moons`, `rings` and `discovered`, or `null`.';
+
+/** Inline code on each surface prose sits on, from the page to a row under a pointer or chosen. */
+const SURFACES = [
+  {label: 'Page', className: css({backgroundColor: 'page'})},
+  {label: 'Cell or card', className: css({backgroundColor: 'surface'})},
+  {label: 'Hovered row', className: css({backgroundColor: 'surface', bgGradient: 'hoverTint'})},
+  {label: 'Selected row', className: css({backgroundColor: 'surface', bgGradient: 'activeTint'})}
+] as const;
 
 const meta = {
   title: 'Editor/TextProse',
@@ -103,3 +115,29 @@ export const EveryElement: Story = {
     });
   }
 };
+
+export const InlineCodeOnEachSurface: Story = {
+  name: 'Inline code on each surface',
+  args: {source: INLINE_CODE_SOURCE, output: captureTextOutput(INLINE_CODE_SOURCE, [])},
+  render: args => (
+    <>
+      {SURFACES.map(({label, className}) => (
+        <section key={label} aria-label={label} className={`${className} ${surface}`}>
+          <p className={surfaceLabel}>{label}</p>
+          <TextProse {...args} />
+        </section>
+      ))}
+    </>
+  ),
+  play: async ({canvasElement}) => {
+    await expect(await within(canvasElement).findAllByText('byName')).toHaveLength(SURFACES.length);
+  }
+};
+
+/*
+ * Styles.
+ */
+
+const surface = css({padding: 'control.inline'});
+
+const surfaceLabel = css({fontSize: 'caption', color: 'text.muted'});

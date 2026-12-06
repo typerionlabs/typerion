@@ -142,7 +142,7 @@ export default defineConfig({
       fontFamily: 'code',
       fontSize: 'inherit',
       color: 'code.text',
-      background: 'code.bg',
+      background: 'code.bg.inline',
       paddingInline: 'chip.inline',
       borderWidth: 'control',
       borderStyle: 'solid',

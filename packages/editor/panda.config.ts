@@ -92,7 +92,14 @@ export default defineConfig({
         outlineOffset: 'focusRing.offset'
       },
       '& code, & pre': {fontFamily: 'code', color: 'code.text', background: 'code.bg'},
-      '& :not(pre) > code': {paddingInline: 'tip.entry.inline', borderRadius: 'row'},
+      // Contrast modes bound the chip, since a fill alone can't set it apart there.
+      '& :not(pre) > code': {
+        paddingInline: 'tip.entry.inline',
+        borderRadius: 'row',
+        background: 'code.bg.inline',
+        _moreContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
+        _highContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'}
+      },
       '& :is(pre, table, img)': {maxWidth: 'fill'},
       '& pre': {padding: 'control.inline', overflowX: 'auto', whiteSpace: 'pre'},
       '& blockquote': {

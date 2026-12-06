@@ -2,7 +2,7 @@ import {describe, expect, test} from 'vitest';
 
 import {MORE_CONTRAST, ORBIT_ACCENT, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
-import {FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
+import {FILLED_TINT_PERCENT, INLINE_CODE_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
 
 /*
  * Types.
@@ -90,6 +90,27 @@ describe('text', () => {
 
       expect(findContrastFailures(colors, AAA_CONTRAST)).toEqual([]);
     });
+  }
+});
+
+describe('dark inline code', () => {
+  const lightStep = computeContrastRatio(
+    hexToLinearRgb(PALETTE.light.codeBg),
+    hexToLinearRgb(PALETTE.light.surface)
+  );
+  for (const contrast of ['normal', 'more'] as const) {
+    const colors = contrast === 'more' ? {...PALETTE.dark, ...MORE_CONTRAST.dark} : PALETTE.dark;
+    const minimum = contrast === 'more' ? AAA_CONTRAST : AA_CONTRAST;
+    for (const background of ['page', 'surface'] as const) {
+      test(`stands apart from the ${background} as light's code does from white, with readable text, with ${contrast} contrast`, () => {
+        const chip = hexToLinearRgb(mixColors(colors[background], colors.text, INLINE_CODE_TINT_PERCENT));
+
+        expect(computeContrastRatio(chip, hexToLinearRgb(colors[background]))).toBeGreaterThanOrEqual(
+          lightStep
+        );
+        expect(computeContrastRatio(chip, hexToLinearRgb(colors.codeText))).toBeGreaterThanOrEqual(minimum);
+      });
+    }
   }
 });
 

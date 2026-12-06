@@ -7,7 +7,7 @@ import {SIDEBAR_DEFAULT_REM, SIDEBAR_MAX_REM, SIDEBAR_MIN_REM} from '#/sidebarSi
 import {SLIDER_THUMB_REM} from '#/theme/controlVars.ts';
 import {FONT_STACKS} from '#/theme/fontFaces.ts';
 import {POPOVER_EDGE_PX} from '#/theme/popoverEdge.ts';
-import {FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
+import {FILLED_TINT_PERCENT, INLINE_CODE_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
 
 /*
  * Types.
@@ -424,7 +424,21 @@ export const semanticTokens = defineSemanticTokens({
     calendar: {pressed: ACCENT_ROLES.calendarPressed, between: ACCENT_ROLES.calendarBetween},
     // White on every scheme and in forced colors, since it rings a color the reader picks, not the page.
     colorThumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.light.surface}')},
-    code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
+    code: {
+      bg: {
+        DEFAULT: computeRole('codeBg'),
+        // Code set in a line of prose. Dark's code well sinks below the surface, too close to it to read as
+        // a chip, so dark lifts it with a tint that holds its step on any surface.
+        inline: {
+          value: computeSchemeModes(
+            (ref, {scheme}) =>
+              scheme === 'dark' ? computeMix(ref('text'), INLINE_CODE_TINT_PERCENT) : ref('codeBg'),
+            '{colors.system.canvas}'
+          )
+        }
+      },
+      text: computeRole('codeText')
+    },
     // The highlight that sweeps a divider while slow work runs, at each strength.
     sweep: {
       faint: ACCENT_ROLES.sweepFaint,

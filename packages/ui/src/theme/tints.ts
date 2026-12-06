@@ -8,6 +8,12 @@ export const TINT_PERCENT = {hover: 7, active: 12, activeHover: 18, pressed: 24,
 /** Saturated fills need wider steps than neutral surfaces to show the same state progression. */
 export const FILLED_TINT_PERCENT = {hover: 15, active: 30, activeHover: 45, pressed: 60} as const;
 
+/**
+ * How much ink lifts dark inline code off the surface beneath it, as far apart as light's code well
+ * sits from white.
+ */
+export const INLINE_CODE_TINT_PERCENT = 7;
+
 export const HOVER_FEEDBACK = {
   bgGradient: 'hoverTint',
   _highContrast: {
