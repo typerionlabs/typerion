@@ -31,8 +31,6 @@ export function KeyboardHint({
       onKeyDownCapture={event => {
         if (isInline && event.key === 'Escape') {
           setIsDismissed(true);
-        } else if (event.key === 'Tab') {
-          setIsDismissed(false);
         }
       }}
       onBlur={event => {

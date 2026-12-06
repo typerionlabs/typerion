@@ -1,4 +1,5 @@
 import '#/index.css';
+import {EditorView} from '@codemirror/view';
 import axe from 'axe-core';
 import {Provider} from 'react-redux';
 import {expect, test} from 'vitest';
@@ -18,7 +19,8 @@ const HEIGHT = 844;
 
 test.each(CASES)(
   '$language with $keys keys at $width px shows its exit only for keyboard use without moving content',
-  async ({language, keys, width}) => {
+  async testCase => {
+    const {language, keys, width} = testCase;
     await page.viewport(width, HEIGHT);
     const store = createEditorStore();
     store.dispatch(keyBindingsChanged(keys));
@@ -87,6 +89,7 @@ test.each(CASES)(
     if (keys === 'vim') {
       expect(mode.textContent).toBe('--NORMAL--');
     }
+    await assertDismissalAfterGrace(testCase, editor.element() as HTMLElement, host);
     await userEvent.keyboard('{Tab}');
     await expect.element(after).toHaveFocus();
     await expect.element(mode).not.toBeVisible();
@@ -99,3 +102,19 @@ test.each(CASES)(
     await expect.element(hint).not.toBeInTheDocument();
   }
 );
+
+async function assertDismissalAfterGrace(
+  {language, keys, width}: (typeof CASES)[number],
+  editor: HTMLElement,
+  host: Element
+): Promise<void> {
+  if (language !== 'ts' || keys !== 'standard' || width !== 320) {
+    return;
+  }
+  // Expiring the escape grace must not reset a dismissal within this focus session.
+  EditorView.findFromDOM(editor)!.setTabFocusMode(false);
+  await userEvent.keyboard('{Tab}');
+  expect(document.activeElement).toBe(editor);
+  expect(host.querySelector('[data-keyboard-hint]')).toBeNull();
+  await userEvent.keyboard('{Escape}');
+}
