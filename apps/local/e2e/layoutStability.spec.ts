@@ -933,7 +933,8 @@ Find a day in the table above.
 });
 
 test('chart figures and the custom 3D view keep their first-painted boxes through copying and reload', async ({
-  page
+  page,
+  isMobile
 }) => {
   test.setTimeout(4 * CHART_COPY_MS);
   await page.addInitScript(sampleChartBoxes, CHART_BOXES);
@@ -980,7 +981,13 @@ test('chart figures and the custom 3D view keep their first-painted boxes throug
       );
     }
     if (visit === 'reader-warm') {
-      await page.getByRole('button', {name: 'Edit a copy', exact: true}).click();
+      // A phone's page bar folds its actions into one menu.
+      if (isMobile) {
+        await page.getByRole('button', {name: 'More actions', exact: true}).click();
+        await page.getByRole('menuitem', {name: 'Edit a copy', exact: true}).click();
+      } else {
+        await page.getByRole('button', {name: 'Edit a copy', exact: true}).click();
+      }
       await page.waitForURL(url => url.pathname.endsWith('/edit'));
     } else if (visit !== 'return') {
       // A copy can reload before an off-screen chart has ever reported a height.
