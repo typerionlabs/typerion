@@ -13,6 +13,9 @@ export const PYTHON_TYPE_CODE_PREFIX = 'ty-';
  */
 export const LUA_CHECKER_CODE_PREFIX = 'lua-';
 
+/** Lua's parser, not its analyzer, finds a syntax error, so it is not one of the advisory findings. */
+const LUA_SYNTAX_ERROR_CODE = 'lua-syntax-error';
+
 /** Cross-language code imports fail their own cell at runtime rather than preventing the run. */
 export const CELL_CODE_IMPORT_CODE = 'typescript-cell-code-import';
 
@@ -31,7 +34,8 @@ export function checkStopsRun(problem: {
   return (
     problem.severity === 'error' &&
     !problem.code?.startsWith(PYTHON_TYPE_CODE_PREFIX) &&
-    !problem.code?.startsWith(LUA_CHECKER_CODE_PREFIX) &&
+    !checkIsLuaNotice(problem) &&
+    problem.code !== LUA_SYNTAX_ERROR_CODE &&
     problem.code !== CELL_CODE_IMPORT_CODE &&
     problem.code !== BROKEN_FORMULA_CODE &&
     problem.code !== 'missing-note' &&
@@ -39,4 +43,19 @@ export function checkStopsRun(problem: {
     problem.code !== 'missing-source' &&
     problem.code !== 'invalid-reference'
   );
+}
+
+/**
+ * Whether a problem refuses a publish. Every error does, except a Lua analyzer finding: the editor shows
+ * it as a notice, and neither a run nor a publish waits on it.
+ */
+export function checkStopsPublish(problem: {
+  readonly severity?: ProblemSeverity;
+  readonly code?: string;
+}): boolean {
+  return problem.severity === 'error' && !checkIsLuaNotice(problem);
+}
+
+function checkIsLuaNotice(problem: {readonly code?: string}): boolean {
+  return problem.code?.startsWith(LUA_CHECKER_CODE_PREFIX) === true && problem.code !== LUA_SYNTAX_ERROR_CODE;
 }

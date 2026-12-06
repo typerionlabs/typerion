@@ -1,6 +1,6 @@
 import {expect, it} from 'vite-plus/test';
 
-import {checkStopsRun} from '#/runProblems.ts';
+import {checkStopsPublish, checkStopsRun} from '#/runProblems.ts';
 
 /*
  * Tests.
@@ -28,3 +28,23 @@ it.each([
 ] as const)('$language $code stops execution: $isStopping', ({code, severity, isStopping}) => {
   expect(checkStopsRun({code, severity})).toBe(isStopping);
 });
+
+it.each([
+  {code: 'lua-syntax-error', isStopping: true},
+  {code: 'luarocks-provider', isStopping: true},
+  {code: 'ts2322', isStopping: true},
+  {code: 'ty-invalid-assignment', isStopping: true},
+  {code: 'formula-unreadable', isStopping: true}
+] as const)('$code error stops a publish: $isStopping', ({code, isStopping}) => {
+  expect(checkStopsPublish({code, severity: 'error'})).toBe(isStopping);
+});
+
+it.each(['lua-assign-type-mismatch', 'lua-param-type-mismatch', 'lua-undefined-global'])(
+  'the editor and a publish both let a Lua %s finding through',
+  code => {
+    expect([checkStopsRun({code, severity: 'error'}), checkStopsPublish({code, severity: 'error'})]).toEqual([
+      false,
+      false
+    ]);
+  }
+);

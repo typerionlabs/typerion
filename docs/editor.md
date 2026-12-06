@@ -211,6 +211,8 @@ Missing HTML views use the same remedy during checking and running.
 `isRunStopping` before dropping compiler-only display codes. Only run-stopping findings use error
 status styling or mark an output as needing errors fixed. Advisory findings remain visible to
 authors with a muted notice count. A failed execution still takes precedence over advice.
+`checkStopsPublish` owns the publish decision beside it: every error refuses a publish except a Lua
+analyzer finding, which neither a run nor a publish waits on. A Lua syntax error still refuses one.
 
 Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
 `slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object
