@@ -378,13 +378,13 @@ test(
 );
 
 test.each([
-  ['R', 'r', ''],
-  ['SQL', 'sql', '']
+  ['Add an R cell', 'r', ''],
+  ['Add a SQL cell', 'sql', '']
 ] as const)(
-  'a new %s cell is focusable, editable and saved',
-  async (label, language, starter) => {
+  '%s adds a cell that is focusable, editable and saved',
+  async (buttonName, language, starter) => {
     const {host, screen} = await openPage();
-    await userEvent.click(screen.getByRole('button', {name: `Add a ${label} cell`}));
+    await userEvent.click(screen.getByRole('button', {name: buttonName}));
     const editor = await vi.waitFor(() => findEditor('cell-1'));
     await vi.waitFor(() => expect(document.activeElement).toBe(editor));
     expect(readSource('cell-1')).toBe(starter);
@@ -398,14 +398,14 @@ test.each([
 );
 
 test.each([
-  ['R', TEXT, ''],
-  ['SQL', TEXT, ''],
-  ['SQL', TABLE_TEXT, 'select *\nfrom cell.planet_moons']
+  ['Add an R cell', TEXT, ''],
+  ['Add a SQL cell', TEXT, ''],
+  ['Add a SQL cell', TABLE_TEXT, 'select *\nfrom cell.planet_moons']
 ] as const)(
-  'a new %s cell opens as %j, and the notebook checks with no error',
-  async (label, text, starter) => {
+  '%s opens a cell as %j, and the notebook checks with no error',
+  async (buttonName, text, starter) => {
     const {host, screen} = await openPage(text);
-    await userEvent.click(screen.getByRole('button', {name: `Add a ${label} cell`}));
+    await userEvent.click(screen.getByRole('button', {name: buttonName}));
     await vi.waitFor(() => expect(readSource('cell-1')).toBe(starter));
     await waitForSave(host, notebook => notebook.cells.at(-1)?.name === 'cell-1');
 

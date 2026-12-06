@@ -33,6 +33,12 @@ test('in a narrow row each add-cell choice stays one whole line, and the row wra
   expect(new Set(choices.map(choice => choice.getBoundingClientRect().top)).size).toBeGreaterThan(1);
 });
 
+test("names each add-cell choice with the article its kind's name takes aloud", async () => {
+  const screen = await render(<AddCellRow onAdd={() => undefined} />);
+  await expect.element(screen.getByRole('button', {name: 'Add an R cell'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Add a SQL cell'})).toBeVisible();
+});
+
 test('opening and closing a gap preserves scroll and recovers focus if the menu leaves it on body', async () => {
   const screen = await render(
     <div style={{paddingBlock: '100vh'}}>

@@ -30,6 +30,17 @@ const CELL_KINDS: readonly CellKind[] = CELL_LANGUAGES.map(language => ({
   group: LANGUAGES[language].kind === 'text' || LANGUAGES[language].kind === 'data' ? 'content' : 'code'
 }));
 
+/** Each add-cell choice's name, with the article its kind's name takes aloud. */
+const ADD_CELL_NAMES: Readonly<Record<CellLanguage, string>> = {
+  md: 'Add a Text cell',
+  data: 'Add a Data cell',
+  ts: 'Add a TypeScript cell',
+  py: 'Add a Python cell',
+  r: 'Add an R cell',
+  lua: 'Add a Lua cell',
+  sql: 'Add a SQL cell'
+};
+
 /** Holds a choice's "+" to its word, so a narrow row never leaves the sign alone on a line. */
 const NO_BREAK_SPACE = '\u00A0';
 
@@ -108,7 +119,7 @@ export function AddCellRow({onAdd}: {readonly onAdd: (language: CellLanguage) =>
           key={kind.language}
           variant="insert"
           className={addChoice}
-          aria-label={`Add a ${kind.label} cell`}
+          aria-label={ADD_CELL_NAMES[kind.language]}
           onPress={() => onAdd(kind.language)}
         >
           {`+${NO_BREAK_SPACE}${kind.label}`}
