@@ -285,17 +285,18 @@ Exported pandas and R data frames and SQL results need distinct column names. Re
 producing cell instead of dropping or renaming a column. SQL compares ASCII letters without regard to
 case, matching DuckDB. Polars already refuses repeated names when constructing a frame.
 
-When a pandas frame crosses to another language, each named or non-default index level becomes a
-leading column. Only an unnamed default `RangeIndex` is omitted. Names follow `reset_index`.
-A named level keeps its name. An unnamed single index uses `index`, or `level_0` if `index` is
-already a column. Unnamed MultiIndex levels use `level_0`, `level_1`, and so on.
-Empty frames retain these label columns.
+When a pandas frame is shown with `table()`, previewed or crosses to another language, each named
+or non-default index level becomes a leading column. Only an unnamed default `RangeIndex` is omitted.
+Names follow `reset_index`. A named level keeps its name. An unnamed single index uses `index`, or
+`level_0` if `index` is already a column. Unnamed MultiIndex levels use `level_0`, `level_1`, and so
+on. MultiIndex column names join their non-empty levels with `_`, so `('x', 'mean')` becomes
+`x_mean`. Empty frames retain these label columns. `_table_rows` in `runCell.py` applies this for
+every display and language.
 R row names other than the default `1..n` become a leading `rowname` column, matching
-`tibble::rownames_to_column`. A collision with another label or data column gets the same refusal
-as repeated column names.
+`tibble::rownames_to_column`, in `table()` and in shared data. A collision with another label or
+data column gets the same refusal as repeated column names.
 
-Native Python and R readers keep their original frames and labels. Native table displays still show
-authored columns. A pandas Series still crosses as its values, without an index column. R's saved
+Native Python and R readers keep their original frames and labels. A pandas Series still crosses as its values, without an index column. R's saved
 shared declarations describe the added label columns and nested matrix shape in both the check CLI
 and editor. Python frames remain `unknown` to TypeScript's source-only checker.
 

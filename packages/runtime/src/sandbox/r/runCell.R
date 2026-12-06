@@ -595,7 +595,8 @@
     list(t = "r")
   }
 
-  # Native displays keep their authored columns. Shared data also carries labels and dimensions.
+  # Row names other than the default `1..n` lead as a `rowname` column in displays and shared data
+  # alike, so a reader sees which row is which. Only shared data carries matrix dimensions.
   to_js <- function(x, depth = 0, purpose = "display") {
     if (inherits(x, "typerion_pick")) {
       picked <- read_pick(x)
@@ -633,7 +634,7 @@
       }))
       column_names <- names(x)
       labels <- row.names(x)
-      if (identical(purpose, "shared") && !identical(labels, as.character(seq_len(nrow(x))))) {
+      if (!identical(labels, as.character(seq_len(nrow(x))))) {
         column_names <- c("rowname", column_names)
         columns <- c(list(vec(labels)), columns)
       }

@@ -20,9 +20,9 @@ def table(data, *, select=None, key=None):
     is_polars = polars is not None and isinstance(data, polars.DataFrame)
     if not (is_pandas or is_polars or isinstance(data, list) and all(isinstance(row, dict) for row in data)):
         raise TypeError('table takes a data frame, or a list of dicts of column names to values.')
-    rows = _plain(data)
+    rows, columns = _table_rows(data)
     converted = to_js(
-        _for_js(rows, set(), _frame_columns(data, rows)),
+        _for_js(rows, set(), columns),
         create_pyproxies=False, dict_converter=js.Object.fromEntries)
     prepared = owner['prepare_table'](converted)
     if owner['face_kind'] is not None:

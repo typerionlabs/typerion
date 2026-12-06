@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
+import {readExport, readShownColumnNames, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {Runtime} from '#/runtimeHost.fixture.ts';
 import type {RunCell} from '#/schemas/messages.ts';
 
@@ -98,13 +98,65 @@ answer <- is.matrix(picked$model) && nrow(picked$model) == 0L`
           rowCount: 2
         });
         for (const name of ['empty_columns', 'opaque_columns']) {
-          expect(await runtime.host.queryTable(name, QUERY)).toMatchObject({rows: [[], []], rowCount: 2});
+          expect(await runtime.host.queryTable(name, QUERY)).toMatchObject({
+            rows: [['first'], ['second']],
+            rowCount: 2
+          });
         }
         expect(readAnswer(runtime, 'matrix_column')).toBe('true');
         expect(await runtime.host.queryTable('matrix_column', QUERY)).toMatchObject({
           rows: [['1'], ['2']],
           rowCount: 2
         });
+      });
+    },
+    R_TABLE_BRIDGE_TIMEOUT_MS
+  );
+
+  test(
+    'leads row names other than the default as a rowname column',
+    async () => {
+      await withRuntime(async runtime => {
+        const cases = [
+          {name: 'default_names', call: 'data.frame(x = 1:2)', columns: ['x'], first: '1'},
+          {
+            name: 'row_names',
+            call: 'data.frame(x = 1:2, row.names = c("a", "b"))',
+            columns: ['rowname', 'x'],
+            first: 'a'
+          },
+          {
+            name: 'transposed',
+            call: 'as.data.frame(t(data.frame(x = 1:2, y = 3:4)))',
+            columns: ['rowname', 'V1', 'V2'],
+            first: 'x'
+          },
+          {
+            name: 'filtered',
+            call: 'data.frame(x = 1:3)[2:3, , drop = FALSE]',
+            columns: ['rowname', 'x'],
+            first: '2'
+          },
+          {
+            name: 'summary',
+            call: 'as.data.frame(summary(data.frame(x = 1:2)))',
+            columns: ['Var1', 'Var2', 'Freq'],
+            first: ''
+          }
+        ];
+        await runAndWait(
+          runtime,
+          cases.map(({name, call}): RunCell => ({name, language: 'r', source: `typerion::table(${call})`}))
+        );
+        expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+        for (const {name, columns, first} of cases) {
+          const page = await runtime.host.queryTable(name, QUERY);
+          expect({name, columns: readShownColumnNames(runtime, name), first: page?.rows[0]?.[0]}).toEqual({
+            name,
+            columns,
+            first
+          });
+        }
       });
     },
     R_TABLE_BRIDGE_TIMEOUT_MS

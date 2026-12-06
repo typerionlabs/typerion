@@ -174,6 +174,17 @@ export function readExport(
   return message.exports.find(entry => entry.name === exportName)?.preview;
 }
 
+/** The column names of the table a cell last showed, or none when it showed no table. */
+export function readShownColumnNames(runtime: Runtime, cellName: string): readonly string[] {
+  const shown = runtime.messages.findLast(
+    message => message.type === 'cell-finished' && message.name === cellName
+  );
+  if (shown?.type !== 'cell-finished' || shown.display?.kind !== 'table') {
+    return [];
+  }
+  return shown.display.columns.map(column => column.name);
+}
+
 export function readCellResult(message: RuntimeMessage): CellResult | undefined {
   const isResult =
     message.type === 'cell-finished' || message.type === 'cell-failed' || message.type === 'cell-skipped';

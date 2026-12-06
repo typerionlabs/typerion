@@ -29,6 +29,7 @@ import {
   readExport,
   readFixture,
   readFixturePackages,
+  readShownColumnNames,
   runAndWait,
   runFixture,
   SANDBOX_ORIGIN,
@@ -5433,12 +5434,15 @@ __all__ = ['answer']`
               ])
             )
         );
+        const rows = [
+          ['a', '10'],
+          ['b', '20'],
+          ['c', '30']
+        ];
+        // The pandas frame's index is not the default range, so its labels lead.
+        const labels = name === 'pandas' ? ['7', '9', '11'] : undefined;
         expect(await runtime.host.queryTable(name, {...query, withPicks: true})).toMatchObject({
-          rows: [
-            ['a', '10'],
-            ['b', '20'],
-            ['c', '30']
-          ],
+          rows: labels === undefined ? rows : rows.map((row, position) => [labels[position], ...row]),
           pagePicked: [true, false, true]
         });
       }
@@ -5572,6 +5576,95 @@ __all__ = ['answer']`
         message => message.type === 'cell-started' && message.name === 'gate' && message.runId === runId
       );
       expect(await runtime.host.queryTable('picker', query)).toBeUndefined();
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+  test(
+    "leads a frame's meaningful row labels as columns, in display and when shared",
+    async () => {
+      const runtime = startRuntime();
+      const frame = `import pandas as pd
+from typerion.view import table
+df = pd.DataFrame({'name': ['a', 'b', 'c'], 'g': ['x', 'x', 'y'], 'h': [1, 2, 1], 'v': [1.0, 2.0, 4.0]})`;
+      const cases = [
+        {name: 'default', call: "df[['v']]", columns: ['v'], first: '1'},
+        {name: 'describe', call: "df[['h', 'v']].describe()", columns: ['index', 'h', 'v'], first: 'count'},
+        {
+          name: 'transposed',
+          call: "df[['h', 'v']].describe().T",
+          columns: ['index', 'count', 'mean', 'std', 'min', '25%', '50%', '75%', 'max'],
+          first: 'h'
+        },
+        {name: 'corr', call: "df[['h', 'v']].corr()", columns: ['index', 'h', 'v'], first: 'h'},
+        {name: 'grouped', call: "df.groupby('g')[['v']].mean()", columns: ['g', 'v'], first: 'x'},
+        {name: 'named', call: "df.set_index('name')", columns: ['name', 'g', 'h', 'v'], first: 'a'},
+        {
+          name: 'pivot',
+          call: "df.pivot_table(index='g', columns='h', values='v', aggfunc='sum')",
+          columns: ['g', '1', '2'],
+          first: 'x'
+        },
+        {name: 'counts', call: "df['g'].value_counts().to_frame()", columns: ['g', 'count'], first: 'x'},
+        {
+          name: 'two_keys',
+          call: "df.groupby(['g', 'h'])[['v']].mean()",
+          columns: ['g', 'h', 'v'],
+          first: 'x'
+        },
+        {
+          name: 'multi_columns',
+          call: "df.groupby('g')[['v']].agg(['mean', 'max'])",
+          columns: ['g', 'v_mean', 'v_max'],
+          first: 'x'
+        }
+      ];
+      await runAndWait(
+        runtime,
+        cases.flatMap(({name, call}): RunCell[] => [
+          {name, language: 'python', source: `${frame}\nvalue = ${call}\ntable(value)\n__all__ = ['value']`},
+          {
+            name: `${name}-reader`,
+            javascript: `import {value} from 'cell:${name}';\nexport const keys = value.columnTypes.map(column => column.name).join(',');`
+          }
+        ])
+      );
+      expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+      for (const {name, columns, first} of cases) {
+        const page = await runtime.host.queryTable(name, query);
+        expect({name, columns: readShownColumnNames(runtime, name), first: page?.rows[0]?.[0]}).toEqual({
+          name,
+          columns,
+          first
+        });
+        const shared = runtime.messages.flatMap(
+          message => readExport(message, `${name}-reader`, 'keys') ?? []
+        );
+        expect({name, shared}).toEqual({name, shared: [JSON.stringify(columns.join(','))]});
+      }
+    },
+    PYTHON_TABLE_TIMEOUT_MS
+  );
+
+  test(
+    'refuses a row label that repeats a column name in its table',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'collision',
+          language: 'python',
+          source: `import pandas as pd
+from typerion.view import table
+table(pd.DataFrame({'name': [1]}, index=pd.Index(['a'], name='name')))`
+        }
+      ]);
+      const failure = runtime.messages.find(message => message.type === 'cell-failed');
+      expect(failure).toMatchObject({type: 'cell-failed', name: 'collision'});
+      if (failure?.type === 'cell-failed') {
+        expect(failure.error).toContain(
+          'This table has two columns named `name`. Give each column a different name before sharing it between languages.'
+        );
+      }
     },
     PYTHON_TABLE_TIMEOUT_MS
   );

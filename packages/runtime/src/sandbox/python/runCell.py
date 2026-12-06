@@ -1395,11 +1395,7 @@ def _plain_or_none(value, picks, whole=None):
     # A value that holds itself stays in Python, as code does, since only Python can hold it. A head
     # keeps the column schema its `whole` list carries.
     try:
-        pandas = sys.modules.get('pandas')
-        if pandas is not None and isinstance(value, pandas.DataFrame):
-            value = _add_index_columns(value)
-        rows = _plain(value)
-        columns = _frame_columns(value, rows)
+        rows, columns = _table_rows(value)
         if columns is None and whole is not None:
             columns = _find_table_columns(whole)
         return (_for_js(rows, set(), columns, picks),)
@@ -1466,8 +1462,22 @@ def _python_moment(milliseconds):
         return None
 
 
-def _add_index_columns(frame):
+def _table_rows(value):
+    """A value's rows and column schema, as every table display and every other language reads them."""
+    pandas = sys.modules.get('pandas')
+    if pandas is not None and isinstance(value, pandas.DataFrame):
+        value = _labelled_frame(value)
+    rows = _plain(value)
+    return rows, _frame_columns(value, rows)
+
+
+def _labelled_frame(frame):
+    # A frame's row labels lead as columns named as `reset_index` names them, so a reader sees which
+    # row is which. Only an unnamed default range carries no meaning. A MultiIndex column's levels
+    # join with `_`, skipping empty levels, so `('x', 'mean')` reads `x_mean`.
     import pandas as pd
+    if isinstance(frame.columns, pd.MultiIndex):
+        frame = frame.set_axis([_joined_column_name(name) for name in frame.columns], axis='columns')
     index = frame.index
     if (isinstance(index, pd.RangeIndex) and index.name is None
             and index.start == 0 and index.step == 1 and index.stop == len(frame)):
@@ -1479,6 +1489,10 @@ def _add_index_columns(frame):
             names[level] = f'level_{level}' if isinstance(index, pd.MultiIndex) else fallback
     _check_frame_column_names([*names, *frame.columns])
     return frame.reset_index(names=names)
+
+
+def _joined_column_name(levels):
+    return '_'.join(str(level) for level in levels if level is not None and str(level) != '')
 
 
 def _check_frame_column_names(names):

@@ -637,6 +637,65 @@ __all__ = ['passed']`
   NATIVE_TIMEOUT_MS
 );
 
+test.each(['sql', 'r', 'lua'] as const)(
+  'pandas row labels and MultiIndex column names reach %s as leading columns',
+  async receiver => {
+    const runtime = startRuntime();
+    const frameCell = readFixture('sql-schema-roundtrip').find(cell => cell.name === 'native-frames');
+    if (frameCell === undefined || !('language' in frameCell) || frameCell.language !== 'python') {
+      throw new Error('The frame fixture needs its Python package manifest.');
+    }
+    const readers = {
+      sql: {
+        name: 'reader',
+        language: 'sql' as const,
+        javascript: `import {summary, spread} from 'cell:origin';
+import {query} from 'typerion:sql';
+const rows = await query("select (select string_agg(index || ':' || mean, ',' order by index) from cell.origin.summary) || '|' || (select string_agg(g || ':' || v_max::integer, ',' order by g) from cell.origin.spread) as passed", {'cell.origin.summary': summary, 'cell.origin.spread': spread});
+export const passed = rows[0].passed === 'h:1.5,v:1.5|x:2,y:4';`
+      },
+      r: {
+        name: 'reader',
+        language: 'r' as const,
+        source: `summary <- cell.origin::summary
+spread <- cell.origin::spread
+stopifnot(identical(names(summary)[1:2], c("index", "count")), identical(summary$index, c("h", "v")))
+stopifnot(identical(names(spread), c("g", "v_mean", "v_max")), identical(spread$v_max, c(2, 4)))
+#' @export
+passed <- TRUE`
+      },
+      lua: {
+        name: 'reader',
+        language: 'lua' as const,
+        source: `local origin = require("cell.origin")
+assert(origin.summary[1].index == "h" and origin.summary[2].index == "v")
+assert(origin.spread[1].g == "x" and origin.spread[2].v_max == 4)
+return {passed=true}`
+      }
+    };
+    await runAndWait(runtime, [
+      {
+        name: 'origin',
+        language: 'python',
+        packages: frameCell.packages,
+        source: `import pandas as pd
+df = pd.DataFrame({'g': ['x', 'x', 'y'], 'h': [1, 2, 1], 'v': [1.0, 2.0, 4.0]})
+summary = df[['h', 'v']].iloc[:2].describe().T
+spread = df.groupby('g')[['v']].agg(['mean', 'max'])
+__all__ = ['summary', 'spread']`
+      },
+      readers[receiver]
+    ]);
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-failed' || message.type === 'cell-skipped')
+    ).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'passed') ?? [])).toEqual([
+      'true'
+    ]);
+  },
+  NATIVE_TIMEOUT_MS
+);
+
 test.each([
   {language: 'python', expression: "pd.DataFrame({'x': [1]}, index=pd.Index(['a'], name='x'))", name: 'x'},
   {
