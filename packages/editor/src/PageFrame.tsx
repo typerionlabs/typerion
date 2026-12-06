@@ -33,6 +33,9 @@ import {pageBody} from '#styled-system/recipes/index.js';
 const WIDE_ACTION_COUNT = 4;
 const NO_ACTIONS: readonly PageAction[] = [];
 
+/** What can hold keyboard focus in a page's bar. */
+const BAR_CONTROL = '[data-page-bar] :is(button, a[href], input, [tabindex])';
+
 type Fold = 'none' | 'normal' | 'wide';
 
 type MenuSelection = Parameters<NonNullable<RadioMenuSectionProps<object>['onSelectionChange']>>[0];
@@ -73,7 +76,7 @@ function FrameLayout({
   pathname,
   shell
 }: PageFrameProps & {homeHref: string; pathname: string; shell: 'alone' | 'in-shell'}) {
-  const barRef = useRef<HTMLElement>(null);
+  const barRef = useBarFocusHandoff();
   const controls = primary === undefined ? actions : [...actions, primary];
   const fold = computeFold(controls.length, modes);
   return (
@@ -367,6 +370,20 @@ function BarOverflow({
 }
 
 /**
+ * A page's bar replaces the one before it, as a loaded page replaces its pending one. Focus on a
+ * control in the old bar moves to the same control in the new one, rather than falling to the body.
+ * @sideEffect Listens for focus in the bar, and focuses the new bar's counterpart once it goes.
+ */
+function useBarFocusHandoff(): RefObject<HTMLElement | null> {
+  const barRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    return bar === null ? undefined : watchBarFocus(bar);
+  }, []);
+  return barRef;
+}
+
+/**
  * How the bar's end folds into its ⋮. A lone theme toggle never does, as a menu of one isn't worth a press.
  */
 function computeFold(actionCount: number, modes: PageModes | undefined): Fold {
@@ -382,6 +399,72 @@ function readChosenMode(keys: MenuSelection): NotebookMode | undefined {
     return undefined;
   }
   return MODE_OPTIONS.find(option => keys.has(option.id))?.id;
+}
+
+/**
+ * Follows which of the bar's controls has focus, and hands that focus on when the bar goes.
+ * @sideEffect Listens for focus in `bar`, and answers how to stop and hand off.
+ */
+function watchBarFocus(bar: HTMLElement): () => void {
+  const active = document.activeElement;
+  const focus = {
+    name: active instanceof HTMLElement && bar.contains(active) ? readControlName(active) : undefined
+  };
+  const onFocusIn = ({target}: FocusEvent): void => {
+    focus.name = target instanceof HTMLElement ? readControlName(target) : undefined;
+  };
+  // A control blurs as React removes it, still attached. Only a blur that leaves it attached ends focus.
+  const onFocusOut = ({target}: FocusEvent): void => {
+    queueMicrotask(() => {
+      if (target instanceof Node && target.isConnected && !bar.contains(document.activeElement)) {
+        focus.name = undefined;
+      }
+    });
+  };
+  bar.addEventListener('focusin', onFocusIn);
+  bar.addEventListener('focusout', onFocusOut);
+  return () => {
+    bar.removeEventListener('focusin', onFocusIn);
+    bar.removeEventListener('focusout', onFocusOut);
+    const name = focus.name;
+    if (name !== undefined) {
+      queueMicrotask(() => handOffBarFocus(name, 'first'));
+    }
+  };
+}
+
+/**
+ * Focuses the shown bar control named `name` when focus has been lost, trying again a frame later for a
+ * bar that isn't shown yet.
+ * @sideEffect Moves focus.
+ */
+function handOffBarFocus(name: string, attempt: 'first' | 'last'): void {
+  if (!checkIsFocusLost()) {
+    return;
+  }
+  const counterpart = [...document.querySelectorAll<HTMLElement>(BAR_CONTROL)].find(
+    control => readControlName(control) === name && control.getClientRects().length > 0
+  );
+  if (counterpart !== undefined) {
+    counterpart.focus({preventScroll: true});
+    return;
+  }
+  if (attempt === 'first') {
+    requestAnimationFrame(() => handOffBarFocus(name, 'last'));
+  }
+}
+
+/** Focus on the body, or on an element removed or hidden, is focus a keyboard user has lost. */
+function checkIsFocusLost(): boolean {
+  const active = document.activeElement;
+  return (
+    active === null || active === document.body || !active.isConnected || active.getClientRects().length === 0
+  );
+}
+
+/** What a control reads as, which the same control in another page's bar shares. */
+function readControlName(control: HTMLElement): string {
+  return control.getAttribute('aria-label') ?? control.textContent;
 }
 
 /** The control an action's menu anchors to, which a pressed action always has. */

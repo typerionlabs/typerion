@@ -1,11 +1,12 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {Button, SidePanel} from '@typerionlabs/ui';
-import {useLayoutEffect} from 'react';
+import axe from 'axe-core';
+import {useLayoutEffect, useState} from 'react';
 import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
@@ -13,9 +14,12 @@ import {DraftPending} from '#/DraftPending.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 import {computeDraftHeadingKey} from '#/lib/draftHeading.ts';
 import {NotebookHero} from '#/NotebookHero.tsx';
+import {PageFrame} from '#/PageFrame.tsx';
 import {SaveStatus} from '#/SaveStatus.tsx';
+import {ShellContext} from '#/shellContext.ts';
 import {draftPanelChanged} from '#/state/dependencies.ts';
 import {injectEditorStore, useEditorDispatch, useEditorStore} from '#/state/store.ts';
+import type {ShellChrome} from '#/types/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
 import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
@@ -26,6 +30,20 @@ import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 const TITLE = 'A remembered notebook';
 const SOURCE = 'export const answer = 43;';
 const RESERVED_EDIT_AGE_MS = 3 * 60 * 60 * 1000;
+
+const SHUT_SHELL: ShellChrome = {
+  isSidebarShown: false,
+  isDrawerOpen: false,
+  mode: 'column',
+  toggleSidebar: () => undefined,
+  closeDrawer: () => undefined
+};
+
+/** The bar controls a pending page and its loaded page both offer, by the name each reads as. */
+const SHARED_BAR_CONTROLS = ['Show sidebar', 'Dark mode'] as const;
+
+/** More tab stops than a pending page has before its bar's last control. */
+const MAX_TAB_STOPS = 12;
 
 /*
  * Tests.
@@ -57,6 +75,35 @@ test('the pending notebook keeps the host panel and lets its close button retire
   await panel.getByRole('button', {name: 'Close panel'}).click();
   await expect.element(panel).not.toBeInTheDocument();
 });
+
+test.each(SHARED_BAR_CONTROLS)(
+  'keyboard focus on the pending bar’s %s moves to the loaded bar’s own when the notebook opens',
+  async name => {
+    await resizeViewport(DESKTOP_WIDTH);
+    const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const query = new QueryClient();
+    onTestFinished(() => query.clear());
+    const opening = {load: (): void => undefined};
+    const takeLoad = (load: () => void): void => {
+      opening.load = load;
+    };
+    const screen = await render(
+      <AppProvider host={host} queryClient={query}>
+        <ShellContext value={SHUT_SHELL}>
+          <OpeningPage onLoad={takeLoad} store={host.store} />
+        </ShellContext>
+      </AppProvider>
+    );
+    const pendingControl = await tabTo(name);
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    opening.load();
+    const loadedControl = screen.getByRole('button', {name, exact: true});
+    await expect.element(screen.getByRole('heading', {name: TITLE, exact: true})).toBeVisible();
+    await expect.element(loadedControl).toHaveFocus();
+    expect(loadedControl.element()).not.toBe(pendingControl);
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+  }
+);
 
 test.each(['unknown', 'confirmed'] as const)(
   'a %s save state paints no partial status while notebook text prepares',
@@ -365,6 +412,34 @@ function nextFrame(): Promise<void> {
   const {promise, resolve} = createDeferred<void>();
   requestAnimationFrame(() => resolve());
   return promise;
+}
+
+/** Its pending page until the load it hands `onLoad` runs, then the loaded page in its place. */
+function OpeningPage({onLoad, store}: {onLoad: (load: () => void) => void; store: EditorHost['store']}) {
+  const [isLoaded, setIsLoaded] = useState(false);
+  useLayoutEffect(() => {
+    onLoad(() => setIsLoaded(true));
+  }, [onLoad]);
+  if (!isLoaded) {
+    return <DraftPending notebookId={SAMPLE_ID} store={store} />;
+  }
+  return (
+    <PageFrame title={TITLE} heading={<h1>{TITLE}</h1>}>
+      <p>{SOURCE}</p>
+    </PageFrame>
+  );
+}
+
+/** @sideEffect Presses Tab until the named control has focus. */
+async function tabTo(name: string): Promise<Element> {
+  for (let stop = 0; stop < MAX_TAB_STOPS; stop++) {
+    await userEvent.keyboard('{Tab}');
+    const active = document.activeElement;
+    if (active !== null && (active.getAttribute('aria-label') ?? active.textContent).includes(name)) {
+      return active;
+    }
+  }
+  throw new Error(`Tab never reached ${name}.`);
 }
 
 function OpenHostPanel() {
