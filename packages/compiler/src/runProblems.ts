@@ -105,6 +105,16 @@ export function checkIsShownAsError(problem: {
   return checkStopsRun(problem) || (problem.severity === 'error' && checkIsTypeScriptTypeFinding(problem));
 }
 
+/** A cell's TypeScript finding that isn't syntax or an import. A notebook's own stays structural. */
+export function checkIsTypeScriptTypeFinding(problem: Parameters<typeof checkStopsRun>[0]): boolean {
+  const number = Number(TYPESCRIPT_CODE.exec(problem.code ?? '')?.[1] ?? Number.NaN);
+  if (problem.kind === 'notebook' || Number.isNaN(number)) {
+    return false;
+  }
+  const isSyntax = number >= TYPESCRIPT_SYNTAX_CODES.first && number <= TYPESCRIPT_SYNTAX_CODES.last;
+  return !isSyntax && !TYPESCRIPT_IMPORT_CODES.has(problem.code ?? '');
+}
+
 function checkIsTypeFinding(problem: Parameters<typeof checkStopsRun>[0]): boolean {
   return checkIsNativeTypeFinding(problem) || checkIsTypeScriptTypeFinding(problem);
 }
@@ -115,14 +125,4 @@ function checkIsNativeTypeFinding(problem: Parameters<typeof checkStopsRun>[0]):
     (code.startsWith(PYTHON_TYPE_CODE_PREFIX) || code.startsWith(LUA_CHECKER_CODE_PREFIX)) &&
     !NATIVE_SYNTAX_ERROR_CODES.has(code)
   );
-}
-
-/** A cell's TypeScript finding that isn't syntax or an import. A notebook's own stays structural. */
-function checkIsTypeScriptTypeFinding(problem: Parameters<typeof checkStopsRun>[0]): boolean {
-  const number = Number(TYPESCRIPT_CODE.exec(problem.code ?? '')?.[1] ?? Number.NaN);
-  if (problem.kind === 'notebook' || Number.isNaN(number)) {
-    return false;
-  }
-  const isSyntax = number >= TYPESCRIPT_SYNTAX_CODES.first && number <= TYPESCRIPT_SYNTAX_CODES.last;
-  return !isSyntax && !TYPESCRIPT_IMPORT_CODES.has(problem.code ?? '');
 }

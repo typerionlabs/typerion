@@ -314,6 +314,32 @@ test(
 );
 
 test(
+  'ignoring a type error writes one comment above its line, and one undo takes it back',
+  async () => {
+    const source = 'export function total() {\n  const n = 1;\n  return n.foo + n.bar;\n}';
+    const ignored =
+      'export function total() {\n  const n = 1;\n  // @ts-expect-error\n  return n.foo + n.bar;\n}';
+    const screen = await renderRunnablePage(notebookWithCell('typed', source));
+    const ignores = screen
+      .getByRole('list', {name: 'Type errors'})
+      .getByRole('button', {name: 'Ignore this error on this line', exact: true});
+    await expect.element(ignores.first(), {timeout: FIRST_CHECK_MS}).toBeVisible();
+    expect(ignores.elements()).toHaveLength(2);
+
+    await userEvent.click(ignores.first());
+    await expect.poll(() => readEditorView('typed').state.doc.toString()).toBe(ignored);
+    await expect
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: CHECK_RECOVERY_MS})
+      .toBeVisible();
+
+    await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
+    await expect.poll(() => readEditorView('typed').state.doc.toString()).toBe(source);
+    await expect.element(ignores.first(), {timeout: CHECK_RECOVERY_MS}).toBeVisible();
+  },
+  FIRST_CHECK_MS * 2
+);
+
+test(
   'a selected store scopes the runtime and both editor and reader view frames',
   async () => {
     await resizeViewport(DESKTOP_WIDTH);

@@ -3,7 +3,15 @@ import {describe, expect, it} from 'vite-plus/test';
 
 import {buildNotebook} from '#/buildNotebook.ts';
 import {loadCompileTools} from '#/node.ts';
+import {checkStopsPublish} from '#/runProblems.ts';
 import type {CompileProblem} from '#/types/compile.ts';
+import type {CellEdit} from '#/types/language.ts';
+
+/*
+ * Types.
+ */
+
+type IgnoreCase = {readonly name: string; readonly source: string};
 
 /*
  * Constants.
@@ -64,9 +72,27 @@ items = defaultdict(list)
 
 /** The kinds of fix the editor offers: an import, a share, or ty's qualified name. */
 const APPROVED_TITLE =
-  /^(?:Import \S+(?: from \S+)?|Export \S+ from \S+|Add \S+ to __all__ in \S+|Write \S+)$/;
+  /^(?:Import \S+(?: from \S+)?|Export \S+ from \S+|Add \S+ to __all__ in \S+|Write \S+|Ignore this error on this line)$/;
 
 const BUILD_MS = 60_000;
+
+const IGNORE_TITLE = 'Ignore this error on this line';
+
+/** Type errors a comment on the line above silences: each publishes once the fix is applied. */
+const IGNORED_CASES: readonly IgnoreCase[] = [
+  {name: 'an indented line', source: 'export function total() {\n  const n = 1;\n  return n.foo;\n}'},
+  {name: 'two errors on one line', source: 'const n = 1;\nexport const both = n.foo + n.bar;'},
+  {name: 'a multi-line call', source: 'export const sum = Math.max(\n  1,\n  (1).foo\n);'},
+  {name: 'a template interpolation', source: 'export const text = `a ${\n  (1).foo\n}`;'},
+  {name: 'a JSX expression', source: 'export const view = (\n  <p>{\n    (1).foo\n  }</p>\n);'},
+  {name: 'a JSX attribute', source: 'export const view = (\n  <p\n    id={(1).foo}\n  />\n);'}
+];
+
+/** Type errors on a line that starts inside text, where a comment above would be text too. */
+const TEXT_CASES: readonly IgnoreCase[] = [
+  {name: 'a template literal', source: 'const n = 1;\nexport const text = `a\n${n.foo}`;'},
+  {name: "a JSX element's children", source: 'export const view = (\n  <p>\n    {(1).foo}\n  </p>\n);'}
+];
 
 /*
  * Tests.
@@ -190,6 +216,7 @@ view.append(element);
         title: 'Import PLACES from cell:config',
         edits: [{from: 8, to: 8, insert: 'PLACES, '}]
       });
+      expect(readFixes(problems, 'use', 'ts2304').at(-1)?.title).toBe(IGNORE_TITLE);
       expect(readFixes(problems, 'use', 'ts2459')).toEqual([
         {kind: 'share', title: 'Export secret from config', cell: 'config', name: 'secret'}
       ]);
@@ -250,7 +277,80 @@ export const x = value;
       expect(titles).toContain('Import pathlib');
       expect(titles).toContain('Import defaultdict from collections');
       expect(titles.filter(title => !APPROVED_TITLE.test(title))).toEqual([]);
-      expect(readFixes(problems, 'cases', 'ts2420')).toEqual([]);
+      expect(readFixes(problems, 'cases', 'ts2420').map(fix => fix.title)).toEqual([IGNORE_TITLE]);
+    },
+    BUILD_MS
+  );
+  it.each(IGNORED_CASES)(
+    'ignores a TypeScript type error in $name with one comment above its line, and the cell publishes',
+    async ({source}) => {
+      const tools = await loadCompileTools();
+      const before = await buildTypeScriptCell(tools, source);
+      const ignores = before.map(problem => problem.fixes?.at(-1));
+      expect(before.length).toBeGreaterThan(0);
+      expect(new Set(ignores.map(fix => JSON.stringify(fix))).size).toBe(1);
+      const ignore = ignores[0];
+      if (ignore?.kind !== 'edit' || ignore.title !== IGNORE_TITLE) {
+        throw new Error(`Expected the ignore fix, not ${JSON.stringify(ignore)}.`);
+      }
+      const [edit] = ignore.edits;
+      const line = source.slice(edit.from, source.indexOf('\n', edit.from));
+      expect(edit.insert).toBe(`${/^\s*/.exec(line)?.[0]}// @ts-expect-error\n`);
+
+      const after = await buildTypeScriptCell(tools, applyEdits(source, ignore.edits));
+      expect(after.filter(problem => checkStopsPublish(problem))).toEqual([]);
+    },
+    BUILD_MS
+  );
+
+  it.each(TEXT_CASES)(
+    "doesn't offer to ignore a type error on a line inside $name, where TypeScript reads no comment",
+    async ({source}) => {
+      const tools = await loadCompileTools();
+      const [problem] = await buildTypeScriptCell(tools, source);
+      expect(problem?.code).toBe('ts2339');
+      expect(problem?.fixes ?? []).toEqual([]);
+
+      const lineStart = source.lastIndexOf('\n', source.indexOf('.foo')) + 1;
+      const commented = applyEdits(source, [
+        {from: lineStart, to: lineStart, insert: '// @ts-expect-error\n'}
+      ]);
+      expect((await buildTypeScriptCell(tools, commented)).map(each => each.code)).toContain('ts2339');
+    },
+    BUILD_MS
+  );
+
+  it(
+    'offers no ignore for an unused ignore comment, a syntax error, an import, or a Python type error',
+    async () => {
+      const tools = await loadCompileTools();
+      const notebook = readNotebookFile(`---
+typerion: 1
+---
+\`\`\`ts {#unused}
+// @ts-expect-error
+export const fine = 1;
+\`\`\`
+\`\`\`ts {#syntax}
+export const = 1;
+\`\`\`
+\`\`\`ts {#missing}
+import {nothing} from 'cell:nowhere';
+export const read = nothing;
+\`\`\`
+\`\`\`py {#python}
+count: int = 'many'
+\`\`\`
+`).notebook!;
+      const {problems} = await buildNotebook(tools, notebook, async () => ({kind: 'missing'}));
+
+      expect(problems.map(problem => problem.kind === 'cell' && problem.cell)).toEqual(
+        expect.arrayContaining(['unused', 'syntax', 'missing', 'python'])
+      );
+      expect(problems.find(problem => problem.code === 'ts2578')).toBeDefined();
+      expect(problems.flatMap(problem => problem.fixes ?? []).map(fix => fix.title)).not.toContain(
+        IGNORE_TITLE
+      );
     },
     BUILD_MS
   );
@@ -268,4 +368,23 @@ function readFixes(problems: readonly CompileProblem[], cell: string, code: stri
     throw new Error(`Expected ${code} in ${cell}, among ${JSON.stringify(problems.map(each => each.code))}.`);
   }
   return problem.fixes ?? [];
+}
+
+async function buildTypeScriptCell(
+  tools: Awaited<ReturnType<typeof loadCompileTools>>,
+  source: string
+): Promise<readonly CompileProblem[]> {
+  const notebook = readNotebookFile(
+    `---\ntyperion: 1\n---\n\n\`\`\`ts {#cell}\n${source}\n\`\`\`\n`
+  ).notebook;
+  if (notebook === undefined) {
+    throw new Error('Expected the notebook to read.');
+  }
+  return (await buildNotebook(tools, notebook, async () => ({kind: 'missing'}))).problems;
+}
+
+function applyEdits(source: string, edits: readonly CellEdit[]): string {
+  return [...edits]
+    .toSorted((left, right) => right.from - left.from)
+    .reduce((text, edit) => `${text.slice(0, edit.from)}${edit.insert}${text.slice(edit.to)}`, source);
 }

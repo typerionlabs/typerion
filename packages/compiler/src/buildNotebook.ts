@@ -72,7 +72,7 @@ import {
   relabelPackageFailures
 } from '#/npmPackages.ts';
 import {describeObservableSlider} from '#/observableSlider.ts';
-import {computeTypeScriptFixes} from '#/problemFixes.ts';
+import {computeIgnoreFix, computeTypeScriptFixes, findIgnoreFixes} from '#/problemFixes.ts';
 import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
 import {computeRUnimportedProblems} from '#/r/rUnimported.ts';
@@ -1153,7 +1153,14 @@ function placeCellDiagnostics(
             ? describeComputedPythonShares(owner)
             : (describeTypeScriptCodeImport(diagnostic.text, layout, imports) ?? described.message)
       };
-      return withCellFixes(withTextReference(problem, diagnostic, cell, layout), diagnostic, cell, layout);
+      const fixed = withCellFixes(
+        withTextReference(problem, diagnostic, cell, layout),
+        diagnostic,
+        cell,
+        layout
+      );
+      const ignore = computeIgnoreFix(fixed, cell, diagnostic.pos);
+      return ignore === undefined ? fixed : {...fixed, fixes: [...(fixed.fixes ?? []), ignore]};
     });
   }
   const isGenerated = diagnostics.some(diagnostic => {
@@ -1671,7 +1678,11 @@ async function explainMissingName(notebook: Notebook, problem: CompileProblem): 
     return problem;
   }
   if (line.move !== undefined) {
-    return {...problem, message: `${problem.message}\n${describeMissingNameImport(line)}`, fixes: []};
+    return {
+      ...problem,
+      message: `${problem.message}\n${describeMissingNameImport(line)}`,
+      fixes: findIgnoreFixes(problem.fixes)
+    };
   }
   const module = /from ['"]?([^'"\s]+)/.exec(line.line)?.[1];
   const existing = problem.fixes?.find(
@@ -1695,5 +1706,9 @@ async function explainMissingName(notebook: Notebook, problem: CompileProblem): 
           cell: line.share.cell,
           name: line.share.name
         };
-  return {...problem, message: `${problem.message}\n${describeMissingNameImport(line)}`, fixes: [fix]};
+  return {
+    ...problem,
+    message: `${problem.message}\n${describeMissingNameImport(line)}`,
+    fixes: [fix, ...findIgnoreFixes(problem.fixes)]
+  };
 }
