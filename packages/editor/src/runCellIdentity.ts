@@ -1,4 +1,3 @@
-import type {ResultInputs} from '#/resultFreshness.ts';
 import type {CellRun, NotebookRun} from '#/runStates.ts';
 
 /*
@@ -17,18 +16,8 @@ type RunSignatures =
  * result stays current, since a name is not part of what a cell computes.
  */
 export function moveRunCellName(run: NotebookRun, from: string, to: string): NotebookRun {
-  const movedInputs = new Map<ResultInputs, ResultInputs>();
-  const moveInputs = (cell: CellRun): CellRun => {
-    const inputs = cell.resultInputs;
-    if (inputs === undefined || !inputs.sources.has(from)) {
-      return cell;
-    }
-    const moved = movedInputs.get(inputs) ?? moveResultInputs(inputs, from, to);
-    movedInputs.set(inputs, moved);
-    return {...cell, resultInputs: moved};
-  };
   const cells = new Map(
-    [...moveKey(run.cells, from, to)].map(([name, cell]) => [name, moveInputs(cell)] as const)
+    [...moveKey(run.cells, from, to)].map(([name, cell]) => [name, moveResultInputs(cell, from, to)] as const)
   );
   const prefix = `${from}#`;
   const rename = (key: string): string =>
@@ -86,21 +75,18 @@ function forgetRunSignatures(run: NotebookRun, names: readonly string[]): Notebo
   return {...run, lastRunSignatureByCell, signaturesByRun};
 }
 
-/** Shared inputs keep one moved copy, so every result they back still compares against the same map. */
-function moveResultInputs(inputs: ResultInputs, from: string, to: string): ResultInputs {
+function moveResultInputs(cell: CellRun, from: string, to: string): CellRun {
+  const inputs = cell.resultInputs;
+  if (inputs === undefined) {
+    return cell;
+  }
+  const renamed = (name: string): string => (name === from ? to : name);
   const imports = new Map(
-    [...moveKey(inputs.imports, from, to)].map(
-      ([name, read]) => [name, read.map(input => (input === from ? to : input))] as const
-    )
+    [...inputs.imports].map(([name, read]) => [renamed(name), read.map(renamed)] as const)
   );
-  return {...inputs, sources: moveKey(inputs.sources, from, to), imports};
+  return {...cell, resultInputs: {...inputs, sources: moveKey(inputs.sources, from, to), imports}};
 }
 
 function moveKey<T>(map: ReadonlyMap<string, T>, from: string, to: string): ReadonlyMap<string, T> {
-  if (!map.has(from)) {
-    return map;
-  }
-  const moved = new Map(map);
-  moved.delete(from);
-  return moved.set(to, map.get(from) as T);
+  return new Map([...map].map(([key, value]) => [key === from ? to : key, value] as const));
 }
