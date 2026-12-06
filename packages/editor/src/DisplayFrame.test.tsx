@@ -825,7 +825,7 @@ test.each(['scroll', 'focus', 'request'] as const)(
     const speech = recordLiveSpeech();
     onTestFinished(speech.stop);
     await settleViewport();
-    const standIn = screen.getByRole('figure', {name: 'Recorded figure of cell rain'});
+    const standIn = screen.getByRole('figure', {name: 'Figure. Cell rain.'});
     await expect.element(standIn).toBeInTheDocument();
     expect(load).not.toHaveBeenCalled();
     expect(screen.getByTitle('Figure of cell rain').query()).toBeNull();

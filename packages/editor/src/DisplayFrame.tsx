@@ -1228,8 +1228,9 @@ function describeFigure(
     if (report.imageDescription !== undefined) {
       return {name: report.imageDescription, description};
     }
+    // A recorded figure stands in for the drawing, so it reads as the figure it shows.
     if (report.isRecorded) {
-      return {name: `Recorded figure of cell ${cellName}`, description};
+      return {name: `Figure. Cell ${cellName}.`, description};
     }
     return {name: `Loading figure of cell ${cellName}`, description};
   }
