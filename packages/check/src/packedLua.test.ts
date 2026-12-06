@@ -19,7 +19,46 @@ const CLI = join(INSTALL, 'node_modules/@typerionlabs/check/dist/cli.js');
 const CACHE = join(INSTALL, 'cache');
 const OFFLINE = join(INSTALL, 'offline.mjs');
 const RUNTIMES = [process.execPath, 'bun'];
+const WEBR_RUN_MS = 180_000;
 const LOCKED = fileURLToPath(new URL('../fixtures/lua-locked.typerion.md', import.meta.url));
+
+/** It downloads webR the first time, about 21 MB, so it runs only with `TYPERION_CHECK_WEBR=1`. */
+const IS_WEBR_RUN = process.env.TYPERION_CHECK_WEBR === '1';
+
+/** A pinned npm package whose declarations show `import` examples in JSDoc comments. */
+const TYPESCRIPT_CELL = [
+  '```ts {#dates}',
+  "import {format} from 'date-fns@4.1.0';",
+  "export const year: string = format(new Date(0), 'yyyy');",
+  '```'
+].join('\n');
+
+/** One cell for each other language that downloads: Python from Pyodide and PyPI, R, SQL and Lua. */
+const OTHER_CELLS = [
+  '```python {#spell}',
+  'from datetime import timedelta',
+  'import humanize',
+  'import pandas as pd',
+  'dry_spell = humanize.naturaldelta(timedelta(days=3))',
+  'frame = pd.DataFrame({"a": [1]})',
+  '```',
+  '',
+  '```r {#rcell}',
+  'value <- 1',
+  '```',
+  '',
+  '```sql {#area}',
+  'select sum(i) from range(3) as t(i)',
+  '```'
+].join('\n');
+
+const PYPI_LOCK = [
+  '[pypi]',
+  'humanize = {version = "4.15.0", sha256 = "b1186eb9f5a9749cd9cb8565aee77919dd7c8d076161cf44d70e59e3301e1769"}',
+  '',
+  '[resolved.pypi]',
+  'humanize = {version = "4.15.0", sha256 = "b1186eb9f5a9749cd9cb8565aee77919dd7c8d076161cf44d70e59e3301e1769", root = true, closure_sha256 = "36d4bd9160c344973200450e60c2907bfed8bc8d4f8d3290019eb129b7b228d1"}'
+].join('\n');
 
 /*
  * Tests.
@@ -98,6 +137,64 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
     );
     expect(offline).toEqual(cold.checked);
   });
+
+  it('checks an npm import with no requests once cached, even offline', async () => {
+    const file = join(INSTALL, 'typescript.typerion.md');
+    writeFileSync(file, `---\ntyperion: 1\n---\n\n${TYPESCRIPT_CELL}\n`);
+    const cache = mkdtempSync(join(INSTALL, 'typescript-cache-'));
+    const cold = await runCounted(executable, file, cache);
+    expect(cold.checked).toEqual({code: 0, stdout: '[]\n', stderr: ''});
+    expect(cold.requests.length).toBeGreaterThan(0);
+    const warm = await runCounted(executable, file, cache);
+    expect(warm).toEqual({checked: cold.checked, requests: []});
+    const offline = await run(
+      executable,
+      ['--import', OFFLINE, CLI, file, '--json', '--cache-dir', cache],
+      INSTALL
+    );
+    expect(offline).toEqual(cold.checked);
+
+    const declaration = createHash('sha256')
+      .update('GET https://esm.sh/date-fns@4.1.0/format.d.ts')
+      .digest('hex');
+    rmSync(join(cache, 'npm-types', `${declaration}.cache`));
+    const missing = await run(
+      executable,
+      ['--import', OFFLINE, CLI, file, '--json', '--cache-dir', cache],
+      INSTALL
+    );
+    expect(JSON.parse(missing.stdout)).toMatchObject([
+      {
+        cell: 'dates',
+        severity: 'warning',
+        message:
+          "Couldn't fetch the types of 'date-fns@4.1.0', so its imports aren't type-checked. Run again online to check them."
+      }
+    ]);
+  });
+
+  it.runIf(IS_WEBR_RUN)(
+    'checks all five languages with no requests once cached, even offline',
+    async () => {
+      const locked = readFileSync(LOCKED, 'utf8');
+      const lockStart = locked.indexOf('```toml {.lock}');
+      const lock = locked.slice(lockStart).trimEnd().replace(/```$/, `\n${PYPI_LOCK}\n\`\`\`\n`);
+      const file = join(INSTALL, 'five-languages.typerion.md');
+      writeFileSync(file, `${locked.slice(0, lockStart)}${TYPESCRIPT_CELL}\n\n${OTHER_CELLS}\n\n${lock}`);
+      const cache = mkdtempSync(join(INSTALL, 'five-languages-cache-'));
+      const cold = await runCounted(executable, file, cache);
+      expect(cold.checked).toEqual({code: 0, stdout: '[]\n', stderr: expect.any(String)});
+      const warm = await runCounted(executable, file, cache);
+      expect(warm).toEqual({checked: {...cold.checked, stderr: ''}, requests: []});
+      const offline = await run(
+        executable,
+        ['--import', OFFLINE, CLI, file, '--json', '--cache-dir', cache],
+        INSTALL
+      );
+      expect(offline).toEqual(warm.checked);
+    },
+    WEBR_RUN_MS
+  );
 
   it('replaces a tampered cached package instead of trusting it', async () => {
     const cache = mkdtempSync(join(INSTALL, 'tampered-cache-'));

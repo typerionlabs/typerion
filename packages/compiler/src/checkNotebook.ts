@@ -86,6 +86,9 @@ const UNREACHABLE_CODE = 'package-unreachable';
 /** The package a compiler message names, in single quotes. */
 const QUOTED_NAME = /(?<![A-Za-z])'([^']+)'/;
 
+/** The package a package failure labels, in backticks, for a reason that names none. */
+const LABELED_NAME = /`([^`]+)`/;
+
 /**
  * Every problem in `source`: the file's own lines first, then each cell's in cell order, each by line,
  * then the notebook's. An import `resolve` leaves unchecked is a notice, and its names are `any`. R's
@@ -195,7 +198,8 @@ function softenUnreachable(problem: CompileProblem): CompileProblem {
   if (problem.code !== UNREACHABLE_CODE) {
     return problem;
   }
-  const name = QUOTED_NAME.exec(problem.message)?.[1] ?? 'this package';
+  const name =
+    QUOTED_NAME.exec(problem.message)?.[1] ?? LABELED_NAME.exec(problem.message)?.[1] ?? 'this package';
   const message = `Couldn't fetch the types of '${name}', so its imports aren't type-checked. Run again online to check them.`;
   return {...problem, severity: 'warning', message};
 }

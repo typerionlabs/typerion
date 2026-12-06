@@ -78,6 +78,25 @@ const loadNoRParser = async (): Promise<RParserOutcome> => {
 /** A machine offline: every request fails before it reaches a server. */
 const fetchOffline: typeof fetch = () => Promise.reject(new TypeError('fetch failed'));
 
+/** A package whose entry declarations a cache answers, while a file they import can't be reached. */
+const fetchDeclarationsOffline: typeof fetch = input => {
+  const url = input instanceof Request ? input.url : input.toString();
+  if (
+    url === 'https://esm.sh/date-fns?target=es2022' ||
+    url === 'https://esm.sh/date-fns@4.1.0?target=es2022'
+  ) {
+    const headers = {
+      'x-esm-path': '/date-fns@4.1.0/es2022/date-fns.mjs',
+      'x-typescript-types': 'https://esm.sh/date-fns@4.1.0/index.d.ts'
+    };
+    return Promise.resolve(new Response(undefined, {headers}));
+  }
+  if (url === 'https://esm.sh/date-fns@4.1.0/index.d.ts') {
+    return Promise.resolve(new Response("export * from './format.d.ts';"));
+  }
+  return fetchOffline(input);
+};
+
 /** A registry that has no such package. */
 const fetchNotFound: typeof fetch = () => Promise.resolve(new Response(undefined, {status: 404}));
 
@@ -411,6 +430,12 @@ export const exact: 42 = answer;
       resolveImports,
       loadNoRParser
     );
+    const declarationsOffline = await checkNotebook(
+      await loadCompileTools({fetch: fetchDeclarationsOffline}),
+      PACKAGE_SOURCE,
+      resolveImports,
+      loadNoRParser
+    );
     const notFound = await checkNotebook(
       await loadCompileTools({fetch: fetchNotFound}),
       PACKAGE_SOURCE,
@@ -426,6 +451,17 @@ export const exact: 42 = answer;
         severity: 'warning',
         message:
           "Couldn't fetch the types of 'date-fns', so its imports aren't type-checked. Run again online to check them.",
+        language: 'ts'
+      }
+    ]);
+    expect(declarationsOffline.problems).toEqual([
+      {
+        cell: 'dates',
+        line: 1,
+        column: 22,
+        severity: 'warning',
+        message:
+          "Couldn't fetch the types of 'date-fns@4.1.0', so its imports aren't type-checked. Run again online to check them.",
         language: 'ts'
       }
     ]);
