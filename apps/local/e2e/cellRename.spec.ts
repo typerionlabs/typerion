@@ -7,7 +7,10 @@ import {expect, test} from './test.fixture.ts';
  * Constants.
  */
 
-/** A Python frame read by SQL, whose rows a TypeScript cell and a text cell read in turn. */
+/**
+ * A Python frame read by SQL, whose rows a TypeScript cell and a text cell read in turn, and a random
+ * Python value that only the text cell reads, which a run would change.
+ */
 const NOTEBOOK = `---
 typerion: 1
 title: Renamed cells
@@ -32,9 +35,22 @@ import {rows} from 'cell:stats';
 export const line = \`Picked \${rows[0]?.picked}\`;
 \`\`\`
 
+\`\`\`py {#draw}
+import random
+
+token = repr(random.random())
+__all__ = ['token']
+\`\`\`
+
 <!-- cell note -->
 The text reads \${cell.label.line}.
+
+<!-- cell drawn -->
+The draw is \${cell.draw.token}.
 `;
+
+/** The text cell's shown sentence, with the random value it read. */
+const DRAWN = /The draw is 0\.\d+/;
 
 /*
  * Tests.
@@ -63,6 +79,23 @@ test('renamed readers and inputs keep updating as their inputs change, with no c
   await moveLimit(page, 'ArrowRight');
   await expect(note).toContainText('The text reads Picked 4.');
   await expect(page.getByText('Code changed')).toHaveCount(0);
+});
+
+test('a rename runs nothing, so a random value and the text that reads it stay as they were', async ({
+  page
+}) => {
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
+  await openNotebookText(page, 'renamed-draw.typerion.md', NOTEBOOK);
+  const drawn = page.getByRole('article', {name: 'Cell drawn'});
+  await expect(drawn).toContainText(DRAWN, {timeout: LANGUAGE_LOAD_MS});
+  const before = DRAWN.exec(await drawn.innerText())?.[0];
+
+  await renameCell(page, 'draw', 'between');
+  await renameCell(page, 'between', 'token-source');
+  await expect(page.getByText('Code changed')).toHaveCount(0);
+  await moveLimit(page, 'ArrowRight');
+  await expect(page.getByRole('article', {name: 'Cell note'})).toContainText('The text reads Picked 3.');
+  expect(DRAWN.exec(await drawn.innerText())?.[0]).toBe(before);
 });
 
 /*

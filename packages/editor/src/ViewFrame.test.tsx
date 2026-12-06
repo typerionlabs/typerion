@@ -492,6 +492,7 @@ test('a saved drawing covers the frame until both its live output and size arriv
     sandboxOrigin: window.location.origin,
     pageText: {legend: [], readout: undefined, caption: undefined},
     completedRevision: 0,
+    viewIdentity: 0,
     mode: 'read' as const,
     placeholder: 'loading' as const,
     sizing: [{fromWidth: 0, height: 120, slope: 0}],
@@ -521,6 +522,7 @@ test.each(['loading', 'run-hint'] as const)(
         sandboxOrigin={window.location.origin}
         pageText={{legend: [], readout: undefined, caption: undefined}}
         completedRevision={0}
+        viewIdentity={0}
         mode={placeholder === 'run-hint' ? 'edit' : 'read'}
         placeholder={placeholder}
       />
@@ -540,6 +542,7 @@ test('legend inks follow live contrast changes and return to the default palette
         sandboxOrigin={window.location.origin}
         pageText={{legend: [{ink: 'blue', label: 'water'}], readout: undefined, caption: undefined}}
         completedRevision={0}
+        viewIdentity={0}
         mode="edit"
         placeholder="run-hint"
       />

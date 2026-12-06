@@ -31,11 +31,11 @@ test('rename moves output and pending controls without mutating the previous run
   const onChange = vi.fn();
   store.subscribe(onChange);
 
-  store.update(run => moveRunCellName(run, 'old', 'renamed'));
+  store.update(run => moveRunCellName(run, 'old', 'renamed', 'retired'));
 
   const after = store.read();
   expect(after.cells.has('old')).toBe(false);
-  expect(after.cells.get('renamed')).toBe(before.cells.get('old'));
+  expect(after.cells.get('renamed')).toEqual({...before.cells.get('old'), viewIdentity: 1});
   expect(after.cells.get('old-reader')).toBe(before.cells.get('old-reader'));
   expect(readPlannedSignatures(after).has('old')).toBe(false);
   expect(readPlannedSignatures(after).has('renamed')).toBe(false);
@@ -58,13 +58,39 @@ test('rename moves output and pending controls without mutating the previous run
   ]);
 });
 
+test('a rename the runtime keeps moves the run and what it last ran with, and keeps its view', () => {
+  const store = createRunStore();
+  store.update(run =>
+    prepareRunSignatures(
+      run,
+      1,
+      new Map([
+        ['old', 'a'],
+        ['old-reader', 'b']
+      ]),
+      ['old', 'old-reader']
+    )
+  );
+  store.update(run => applyRuntimeMessage(run, finished('old')));
+  store.update(run => applyRuntimeMessage(run, finished('old-reader')));
+  const before = store.read();
+
+  store.update(run => moveRunCellName(run, 'old', 'renamed', 'rekeyed'));
+
+  const after = store.read();
+  expect(after.cells.get('renamed')).toBe(before.cells.get('old'));
+  expect(readPlannedSignatures(after).has('old')).toBe(false);
+  expect(readPlannedSignatures(after).get('renamed')).toBe('a');
+  expect(readPlannedSignatures(after).get('old-reader')).toBe('b');
+});
+
 test('deleting a renamed cell clears its checkpoint and pending moves without touching prefix neighbours', () => {
   const store = createRunStore();
   store.update(run => applyRuntimeMessage(run, finished('old')));
   store.update(run => applyRuntimeMessage(run, finished('renamed-reader')));
   store.update(run => sendControlValue(run, 'old', 0, {isPlaying: true}));
   store.update(run => sendControlValue(run, 'renamed-reader', 0, {isPlaying: true}));
-  store.update(run => moveRunCellName(run, 'old', 'renamed'));
+  store.update(run => moveRunCellName(run, 'old', 'renamed', 'retired'));
   store.update(run => removeRunCell(run, 'renamed'));
   expect(store.read().cells.has('renamed')).toBe(false);
   expect(store.read().sent.has('renamed#0')).toBe(false);
@@ -93,7 +119,7 @@ test('deletion clears successful and queued inputs before the same name is reuse
 test('run intent follows a renamed cell and leaves no pending state for a deleted name', () => {
   const store = createRunStore();
   store.update(run => ({...run, preparing: new Map([[Symbol(), new Set(['old', 'other'])]])}));
-  store.update(run => moveRunCellName(run, 'old', 'renamed'));
+  store.update(run => moveRunCellName(run, 'old', 'renamed', 'retired'));
   expect(readCellTurn(store.read(), 'old')).toBe('not queued');
   expect(readCellTurn(store.read(), 'renamed')).toBe('requested');
   store.update(run => removeRunCell(run, 'renamed'));

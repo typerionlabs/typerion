@@ -629,8 +629,14 @@ deadline and its eventual settlement.
 ## Retired view output
 
 `RuntimeHost.dropCells` retires runs, effects, controls and picks and releases their view ownership.
-When renaming, the editor keeps the completed document as previous output and gives the new name a
-fresh writable iframe. A successful output commit removes the previous document. Retry and delete
+`RuntimeHost.renameCell` moves a cell that ran and is unedited to its new name instead, without
+running it: its run, values, graph place, controls, picks and view frame follow the name, and the next
+run commits it in the runtime with the readers' rewritten code. A Python, R or Lua cell keeps its
+objects under its earlier name in its Worker until it runs again. A body still running starts again
+under the new name.
+
+When renaming an edited cell, the editor keeps the completed document as previous output and gives the
+new name a fresh writable iframe. A successful output commit removes the previous document. Retry and delete
 remove it too. Failed or skipped replacements keep the previous output and its legend.
 
 A retained raw DOM reference can change only the retired document, never the replacement. Renderer

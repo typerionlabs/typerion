@@ -41,6 +41,51 @@ export function trackResultSources(run: NotebookRun, cells: readonly Cell[]): No
   return {...run, cells: changed, resultSources: sources};
 }
 
+/**
+ * A rename rewrote `names`' references to the cell it renamed, which still resolve to the same values,
+ * so each result reads their rewritten source as the one it ran.
+ */
+export function adoptRewrittenSources(
+  run: NotebookRun,
+  cells: readonly Cell[],
+  names: readonly string[]
+): NotebookRun {
+  const sources = readResultSources(cells);
+  const adopted = new Map<ResultInputs, ResultInputs>();
+  const adopt = (inputs: ResultInputs): ResultInputs => {
+    const known = adopted.get(inputs);
+    if (known !== undefined) {
+      return known;
+    }
+    const rewritten = new Map(inputs.sources);
+    for (const name of names) {
+      const source = sources.get(name);
+      if (rewritten.has(name) && source !== undefined) {
+        rewritten.set(name, source);
+      }
+    }
+    const next = {...inputs, sources: rewritten};
+    adopted.set(inputs, next);
+    return next;
+  };
+  const changed = new Map(
+    [...run.cells].map(([name, cell]) => {
+      if (cell.resultInputs === undefined) {
+        return [name, cell] as const;
+      }
+      const resultInputs = adopt(cell.resultInputs);
+      return [
+        name,
+        {...cell, resultInputs, outdated: describeChangedResult(name, resultInputs, sources)}
+      ] as const;
+    })
+  );
+  const resultInputsByRun = new Map(
+    [...run.resultInputsByRun].map(([runId, inputs]) => [runId, adopt(inputs)] as const)
+  );
+  return {...run, cells: changed, resultSources: sources, resultInputsByRun};
+}
+
 /** Captures the checked program, not edits made while its check or execution was pending. */
 export async function prepareResultInputs(
   cells: readonly RunCell[],

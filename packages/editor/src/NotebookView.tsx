@@ -80,16 +80,16 @@ import {useRPackageProblems} from '#/r/rPackageChecks.ts';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {readRunSources, restoreReaderState, runReaderProgram} from '#/readerProgram.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
-import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
+import {adoptRewrittenSources, prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
 import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
-import {moveRunCellName, removeRunCell} from '#/runCellIdentity.ts';
+import {adoptRunSignatures, adoptTextExpressions, moveRunCellName, removeRunCell} from '#/runCellIdentity.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {useRunRecordings} from '#/runRecordings.ts';
 import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
-import type {NotebookRun, RunSources} from '#/runStates.ts';
+import type {CellRun, NotebookRun, RunSources} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {RuntimeFrame} from '#/RuntimeFrame.tsx';
@@ -104,6 +104,7 @@ import {
   checkLanded,
   notebookClosed,
   notebookOpened,
+  renameRewritten,
   runBlocked,
   runStarted,
   selectCell,
@@ -200,6 +201,13 @@ type NotebookChecking = {
   openings: number;
   running: (RunRequest & {readonly promise: Promise<void>}) | undefined;
   restoringCells: Set<string>;
+  /**
+   * Cells a rename moved in the runtime with their results, which take what they'd run with now as
+   * what they last ran with when the next run admits their new code.
+   */
+  rekeyedCells: Set<string>;
+  /** The cells a rename could keep as it began, so the readers it rewrites among them keep their results. */
+  renameUnedited: ReadonlySet<string>;
   restoreRuntime: RuntimeHost | undefined;
   presentation: NotebookMode;
   hasReaderActivity: boolean;
@@ -735,6 +743,24 @@ export function NotebookView({
   };
   useEffect(() => language.attach(languagePage));
 
+  /** Whether a rename can keep the cell's run: it ran, isn't running, and is unedited since. */
+  const checkCanRekey = (cellName: string): boolean =>
+    checkIsSettled(runs.read().cells.get(cellName)) &&
+    selectCell(store.getState(), cellName)?.isEditedSinceRun === false;
+  /** A cell the runtime let go of on its rename runs again under its new name if it was current. */
+  const rerunRetired = (cellName: string): void => {
+    const run = runs.read().cells.get(cellName);
+    if (
+      mode === 'edit' &&
+      run !== undefined &&
+      run.status !== 'idle' &&
+      run.outdated === undefined &&
+      selectCell(store.getState(), cellName)?.isEditedSinceRun === false
+    ) {
+      void runNotebook(undefined, 'edit', [cellName]);
+    }
+  };
+
   const retireCellRuntime = (cellName: string): void => {
     runs.update(current => removeRunCell(current, cellName));
     readRunAnnouncer(runs).forget([cellName]);
@@ -780,32 +806,62 @@ export function NotebookView({
       retireCellRuntime(cellName);
     },
     moveCellName: (from, to) => {
+      const checking = checkingRef.current;
       moveKey(sourcesRef.current, from, to);
-      moveKey(checkingRef.current.lastEditByCell, from, to);
-      moveRunTargetName(checkingRef.current, from, to);
+      moveKey(checking.lastEditByCell, from, to);
+      moveRunTargetName(checking, from, to);
       moveKey(templatesRef.current, from, to);
-      checkingRef.current.restoringCells.delete(from);
-      checkingRef.current.restoringCells.add(to);
-      runs.update(current => moveRunCellName(current, from, to));
+      checking.renameUnedited = new Set(
+        Object.values(store.getState().cells.entities).flatMap(cell =>
+          cell !== undefined && checkCanRekey(cell.name) ? [cell.name] : []
+        )
+      );
+      const isRekeyed = checkCanRekey(from) && runtimeRef.current?.renameCell(from, to) === true;
+      const wasRestoring = checking.restoringCells.delete(from);
+      checking.rekeyedCells.delete(from);
+      if (isRekeyed) {
+        if (wasRestoring) {
+          checking.restoringCells.add(to);
+        }
+        checking.rekeyedCells.add(to);
+      } else {
+        checking.restoringCells.add(to);
+        runtimeRef.current?.dropCells([from]);
+      }
+      runs.update(current => moveRunCellName(current, from, to, isRekeyed ? 'rekeyed' : 'retired'));
       readRunAnnouncer(runs).forget([from, to]);
-      runtimeRef.current?.dropCells([from]);
       editors.rename(from, to);
     },
     editCell,
     checkIsInError: cellName =>
       checkHasTypeError(store.getState(), cellName) || runs.read().cells.get(cellName)?.status === 'failed',
     noteCellsChange,
-    rerunRenamed: cellName => {
-      const run = runs.read().cells.get(cellName);
-      if (
-        mode === 'edit' &&
-        run !== undefined &&
-        run.status !== 'idle' &&
-        run.outdated === undefined &&
-        selectCell(store.getState(), cellName)?.isEditedSinceRun === false
-      ) {
-        void runNotebook(undefined, 'edit', [cellName]);
+    finishRename: (cellName, rewritten) => {
+      const checking = checkingRef.current;
+      if (!checking.rekeyedCells.has(cellName)) {
+        rerunRetired(cellName);
+        return;
       }
+      const kept = rewritten.filter(name => checking.renameUnedited.has(name));
+      // The rename's own history step reaches the renamed cell's editor, which isn't an edit of its code.
+      checking.lastEditByCell.delete(cellName);
+      for (const name of kept) {
+        checking.lastEditByCell.delete(name);
+        checking.rekeyedCells.add(name);
+      }
+      dispatch(renameRewritten([cellName, ...kept]));
+      if (kept.length > 0) {
+        const cells = readNotebook().cells;
+        runs.update(current => adoptRewrittenSources(current, cells, kept));
+        const texts = cells.filter(cell => kept.includes(cell.name) && isTextCell(cell));
+        if (texts.length > 0) {
+          void readRunSources(texts, templatesRef.current).then(sources =>
+            runs.update(current => adoptTextExpressions(current, sources))
+          );
+        }
+      }
+      // The runtime takes the new names and the readers' new code, and runs nothing.
+      void runNotebook(undefined, 'edit', []);
     },
     noteNotebookChange: () => onEdit(readNotebook),
     focusCell: cellName =>
@@ -906,6 +962,12 @@ export function NotebookView({
     if (runId === undefined) {
       return;
     }
+    adoptRekeyedSignatures(
+      checking,
+      runs,
+      plan,
+      name => !executed.has(name) && selectCell(state, name)?.isEditedSinceRun === false
+    );
     const speech = readRunSpeech(active, pressedReason);
     readRunAnnouncer(runs).expect({
       runId,
@@ -2333,6 +2395,8 @@ function useNotebookOpening(
     openings: 0,
     running: undefined,
     restoringCells: new Set(),
+    rekeyedCells: new Set(),
+    renameUnedited: new Set(),
     restoreRuntime: undefined,
     presentation: 'edit',
     admittedRuntime: undefined,
@@ -2872,6 +2936,30 @@ function computeOpeningRows(notebook: Notebook): readonly CellRow[] {
 
 function findCellRow(list: HTMLElement | null, cellName: string): Element | null | undefined {
   return list?.querySelector(`[data-cell="${CSS.escape(cellName)}"]`);
+}
+
+/**
+ * Cells a rename kept take the admitted signatures as what they last ran with. A run checked before
+ * the rename carries none of their new names, which wait for the next.
+ * @sideEffect Updates `runs` and empties the admitted names from `checking.rekeyedCells`.
+ */
+function adoptRekeyedSignatures(
+  checking: NotebookChecking,
+  runs: RunStore,
+  plan: RunAdmission,
+  checkIsKept: (name: string) => boolean
+): void {
+  const rekeyed = [...checking.rekeyedCells].filter(name => plan.signatureByCell.has(name));
+  for (const name of rekeyed) {
+    checking.rekeyedCells.delete(name);
+  }
+  const kept = rekeyed.filter(checkIsKept);
+  runs.update(current => adoptRunSignatures(current, kept, plan.signatureByCell));
+}
+
+/** A run a rename can keep: it ran, it isn't running, and its own code hasn't changed since. */
+function checkIsSettled(run: CellRun | undefined): boolean {
+  return run !== undefined && run.status !== 'idle' && run.status !== 'running' && run.outdated !== 'code';
 }
 
 /** @sideEffect Moves `map`'s entry at `from` to `to`. */

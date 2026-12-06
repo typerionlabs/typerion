@@ -67,6 +67,14 @@ export function createChartIdentities(readNextId: () => string) {
         byCell.delete(cellName);
       }
     },
+    /** @sideEffect Keeps a renamed cell's chart identity under its new name. */
+    rename: (from: string, to: string): void => {
+      const identity = byCell.get(from);
+      byCell.delete(from);
+      if (identity !== undefined) {
+        byCell.set(to, identity);
+      }
+    },
     /** @sideEffect Forgets the cell's chart identity. */
     forget: (cellName: string): void => {
       byCell.delete(cellName);

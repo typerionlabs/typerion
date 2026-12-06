@@ -1154,6 +1154,55 @@ test(
 );
 
 test(
+  'an unedited rename keeps its live view and value without a run, and a move upstream redraws it once',
+  async () => {
+    await renderRunnablePage(`---
+typerion: 1
+title: 'Kept view'
+summary: ''
+---
+
+\`\`\`ts {#source}
+${SLIDER_SOURCE}
+\`\`\`
+
+\`\`\`ts {#drawing}
+import {view} from 'typerion:view';
+import {seen} from 'cell:source';
+const store = globalThis as unknown as {drawingRuns?: number};
+const runs = (store.drawingRuns = (store.drawingRuns ?? 0) + 1);
+export const token = String(Math.random());
+view.textContent = 'Drawn ' + seen + ' on run ' + runs;
+export const drawn = runs;
+\`\`\`
+
+\`\`\`html {for=drawing}
+<div data-view style="min-height: 60px">Shell</div>
+\`\`\`
+`);
+    const original = page.getByTitle('View of cell drawing');
+    await expectViewFrameText(original, 'Drawn 5 on run 1');
+    const frame = original.element();
+    const token = readExport('drawing', 'token');
+
+    await renameCell('drawing', 'middle');
+    await renameCell('middle', 'renamed');
+    const kept = page.getByTitle('View of cell renamed', {exact: true});
+    expect(kept.element()).toBe(frame);
+    await expect.element(page.getByTitle('Previous view of cell renamed')).not.toBeInTheDocument();
+    await expect.element(page.getByText('Code changed')).not.toBeInTheDocument();
+    expect(readExport('renamed', 'drawn')).toBe('1');
+    expect(readExport('renamed', 'token')).toBe(token);
+
+    await nudgeAmount(1);
+    await expectViewFrameText(kept, 'Drawn 6 on run 2');
+    await waitForExport('renamed', 'drawn', '2');
+    expect(kept.element()).toBe(frame);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'rename retains prior view until output commits and isolates a replacement from retired raw references',
   async () => {
     const captured = {ports: [] as readonly MessagePort[]};
@@ -1273,13 +1322,15 @@ throw new Error('Offer Retry for this notebook.');
     await mutateRetiredSurface(rawReference, 'Late retired redraw');
     await expectViewFrameText(staged, 'Replacement output');
 
+    // An edited cell is renamed without a run, so its prior view stays until a replacement commits.
+    await replaceSource('renamed', replacementSource.replace('committed = 2', 'committed = 3'));
     await renameCell('renamed', 'again');
     const beforeRetry = page.getByTitle('Previous view of cell again').element();
-    await replaceSource('again', replacementSource.replace('committed = 2', 'committed = 3'));
     await userEvent.click(page.getByRole('button', {name: 'Try again'}));
     await expectViewFrameText(page.getByTitle('View of cell again', {exact: true}), 'Replacement output');
     await waitForExport('again', 'committed', '3');
     expect(beforeRetry.isConnected).toBe(false);
+    await replaceSource('again', replacementSource.replace('committed = 2', 'committed = 4'));
     await renameCell('again', 'deleted');
     const beforeDelete = page.getByTitle('Previous view of cell deleted').element();
     await userEvent.click(page.getByRole('button', {name: 'Actions for cell deleted'}));

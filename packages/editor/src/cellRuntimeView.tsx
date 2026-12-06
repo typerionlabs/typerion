@@ -58,6 +58,7 @@ export function computeViewFrame(
       placeholder={shown}
       sizing={run.sizing?.view ?? copiedSizing?.view}
       image={run.viewImage}
+      viewIdentity={run.viewIdentity}
     />
   );
 }

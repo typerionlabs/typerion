@@ -7,6 +7,7 @@ import {watchFrameLiveness} from '#/frameLiveness.ts';
 import {checkOwnsViewFrame, computeFrameUrl, FRAME_SANDBOX} from '#/frames.ts';
 import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
 import type {CapturedGraph} from '#/lib/capturedGraph.ts';
+import {moveMember, moveRecord} from '#/lib/cellRecords.ts';
 import {admitPickMessage} from '#/lib/chartPickAdmission.ts';
 import type {RPackageCheck} from '#/sandbox/r/rPackageIndex.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
@@ -232,6 +233,12 @@ export type RuntimeHost = {
   readonly stopCell: (cellName: string) => void;
   /** Forgets root cells and unreachable dependencies, including runs, controls, picks and buffered work. */
   readonly dropCells: (names: readonly string[]) => void;
+  /**
+   * Moves a cell the author renamed to `to` with its run, values, controls and picks, without running
+   * it. The next run commits the name in the runtime. Returns whether the cell moved: a runtime that
+   * isn't ready, a cell it doesn't know, or one a captured notebook import reaches stays where it was.
+   */
+  readonly renameCell: (from: string, to: string) => boolean;
   /** The caller removes the frame. */
   readonly dispose: () => void;
 };
@@ -261,7 +268,7 @@ type RunManifest = {
 
 type TrackedRun = {
   readonly cells: Set<string>;
-  readonly admittedCells: ReadonlySet<string>;
+  readonly admittedCells: Set<string>;
   readonly roots: Set<string>;
   readonly graph: CapturedGraph | undefined;
   isFinished: boolean;
@@ -451,6 +458,8 @@ export function createRuntimeHost(
   const rPackageChecks = createLatestCheck(UNCHECKED_R_PACKAGES);
   const rQuestions = createLatestCheck<RAnswer | undefined>(undefined);
   const generationByCell = new Map<string, number>();
+  /** Each renamed cell's new name by its earlier one, for what the runtime sent before it heard. */
+  const renamedTo = new Map<string, string>();
   const forgetUntrackedGenerations = (): void => {
     for (const name of generationByCell.keys()) {
       if (!runs.checkIsTracked(name)) {
@@ -719,6 +728,7 @@ export function createRuntimeHost(
     if (!checkIsFromFrame(event, frame, sandboxOrigin) || !checkIsWithinRate()) {
       return undefined;
     }
+    readRenamedMessage(event.data, renamedTo, generationByCell);
     if (!checkIsAdmittedHeader(event.data)) {
       return undefined;
     }
@@ -787,6 +797,7 @@ export function createRuntimeHost(
       const generation = state.nextGeneration;
       state.nextGeneration += 1;
       generationByCell.set(name, generation);
+      renamedTo.delete(name);
       return {name, generation};
     });
   const trackRun = (runId: number, names: Set<string>, graph: CapturedGraph | undefined): void => {
@@ -922,6 +933,49 @@ export function createRuntimeHost(
         )
       };
     });
+  };
+  /** A ready runtime moves a cell it knows to a free name, unless a captured notebook import reaches it. */
+  const checkCanRename = (from: string, to: string): boolean =>
+    state.isReady &&
+    !state.isDisposed &&
+    generationByCell.has(from) &&
+    !generationByCell.has(to) &&
+    ![...graphs.values()].some(graph => graph.names.has(from));
+  /** @sideEffect Keeps a renamed cell's latest picks, which a runtime that starts gets, by its new name. */
+  const movePicks = (from: string, to: string): void => {
+    const picks = picksByCell.get(from);
+    picksByCell.delete(from);
+    if (picks !== undefined) {
+      picksByCell.set(to, {...picks, cellName: to});
+    }
+  };
+  /** @sideEffect Moves every record the host keeps of `from` to `to`. */
+  const moveHostRecords = (from: string, to: string): void => {
+    runs.renameCell(from, to);
+    for (const [runId, names] of frameCellsByRun) {
+      frameCellsByRun.set(runId, new Set([...names].map(name => (name === from ? to : name))));
+    }
+    movePicks(from, to);
+    const {manifest} = state;
+    if (manifest !== undefined) {
+      for (const names of [manifest.names, manifest.rootNames, manifest.viewNames]) {
+        moveMember(names, from, to);
+      }
+    }
+    moveRecord(generationByCell, from, to);
+    moveRecord(visibleByCell, from, to);
+    moveRecord(selectModeByCell, from, to);
+    fileChoices.rename(from, to);
+    chartQueries.rename(from, to);
+    followRename(from, to);
+  };
+  /** @sideEffect Points every earlier name of the cell, and `from`, at `to`. */
+  const followRename = (from: string, to: string): void => {
+    for (const [earlier, renamed] of renamedTo) {
+      renamedTo.set(earlier, renamed === from ? to : renamed);
+    }
+    renamedTo.set(from, to);
+    renamedTo.delete(to);
   };
   // Listening starts before the frame loads, so the runtime's `ready` is never missed.
   window.addEventListener('message', handleMessage);
@@ -1070,6 +1124,15 @@ export function createRuntimeHost(
           });
         }
       }
+    },
+    renameCell: (from, to) => {
+      const message: HostMessage = {channel: RUNTIME_CHANNEL, type: 'rename-cell', from, to};
+      if (!checkCanRename(from, to) || !v.is(hostMessageSchema, message)) {
+        return false;
+      }
+      moveHostRecords(from, to);
+      send(message);
+      return true;
     },
     queryTable: (cellName, query) =>
       askTable(queries, {channel: RUNTIME_CHANNEL, type: 'query-table', requestId: 0, cellName, query}),
@@ -1506,6 +1569,29 @@ function computeRuntimeFilesAnswer(
   return {channel: RUNTIME_CHANNEL, type: 'runtime-files', port};
 }
 
+/**
+ * A message the runtime sent by a cell's earlier name before it heard of the rename, by its new name.
+ * @sideEffect Rewrites the message's `name`.
+ */
+function readRenamedMessage(
+  data: unknown,
+  renamedTo: ReadonlyMap<string, string>,
+  generationByCell: ReadonlyMap<string, number>
+): void {
+  if (renamedTo.size === 0 || !checkHasRuntimeEventHeader(data)) {
+    return;
+  }
+  const {event} = data;
+  const name = event.name;
+  if (typeof name !== 'string' || generationByCell.has(name)) {
+    return;
+  }
+  const renamed = renamedTo.get(name);
+  if (renamed !== undefined) {
+    event.name = renamed;
+  }
+}
+
 /** Run results use run membership. Other cell output keeps its producer's incarnation. */
 function checkIsRetiredCellMessage(
   {event, generation}: v.InferOutput<typeof runtimeEnvelopeSchema>,
@@ -1559,6 +1645,9 @@ function createFileChoices(
   return {
     drop: (cellName: string): void => {
       byCell.delete(cellName);
+    },
+    rename: (from: string, to: string): void => {
+      moveRecord(byCell, from, to);
     },
     clear: (): void => {
       byCell.clear();
@@ -1737,6 +1826,10 @@ function createChartQueries(
         cancelCell(name);
         figures.delete(name);
       }
+    },
+    rename: (from: string, to: string): void => {
+      cancelCell(from);
+      moveRecord(figures, from, to);
     },
     dispose: (): void => {
       if (state.isReady && figures.size > 0) {
@@ -1917,6 +2010,7 @@ export function createRunTracker(): {
   readonly readRetainedRunIds: () => ReadonlySet<number>;
   readonly retainRunCells: (runId: number, names: ReadonlySet<string>) => void;
   readonly dropCells: (names: ReadonlySet<string>) => void;
+  readonly renameCell: (from: string, to: string) => void;
   readonly checkIsTracked: (cellName: string) => boolean;
   /** Whether the run is tracked and holds the cell, or with no cell, whether it's tracked. */
   readonly checkIsInRun: (runId: number, cellName: string | undefined) => boolean;
@@ -2037,6 +2131,19 @@ export function createRunTracker(): {
         }
       }
       prune();
+    },
+    renameCell: (from, to) => {
+      for (const run of cellsByRun.values()) {
+        for (const names of [run.cells, run.admittedCells, run.roots]) {
+          moveMember(names, from, to);
+        }
+      }
+      for (const [runId, queued] of queuedByRun) {
+        queuedByRun.set(runId, new Set([...queued].map(name => (name === from ? to : name))));
+      }
+      moveRecord(runCountByCell, from, to);
+      moveRecord(controlsByCell, from, to);
+      moveRecord(ownerByCell, from, to);
     },
     checkIsTracked: cellName => runCountByCell.has(cellName),
     checkIsInRun: (runId, cellName) => {

@@ -107,6 +107,11 @@ export type CellRun = {
    * rerun, as each tick of a playing clock makes, never blanks them while it runs.
    */
   readonly next: (Pick<CellRun, 'logs' | 'omittedLogs'> & PageText) | undefined;
+  /**
+   * Which runtime incarnation drew the cell's view. A rename that keeps the cell's run keeps it, so its
+   * view frame follows the new name. One that retires the run changes it, so the view gets a new frame.
+   */
+  readonly viewIdentity: number;
 };
 
 /** What a view says as page text under its frame. */
@@ -202,7 +207,8 @@ export const IDLE_RUN: CellRun = {
   packageCost: undefined,
   picks: {rowIds: [], revision: 0, dropped: 0},
   stop: 'none',
-  next: undefined
+  next: undefined,
+  viewIdentity: 0
 };
 
 export const NO_RUN: NotebookRun = {

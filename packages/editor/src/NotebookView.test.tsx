@@ -75,6 +75,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
         startCells: vi.fn(),
         dispose: vi.fn(),
         dropCells: vi.fn(),
+        renameCell: vi.fn(() => true),
         remountViews: vi.fn(),
         setTheme: vi.fn(),
         setVisible: vi.fn(),
@@ -723,9 +724,9 @@ test.each(['rename', 'add', 'move', 'delete'] as const)(
 );
 
 test.each([
-  ['area', 'surface', ['surface']],
-  ['circle', 'radius', ['radius', 'area']]
-] as const)('renaming %s after its run reruns it and its readers', async (from, to, executed) => {
+  ['area', 'surface'],
+  ['circle', 'radius']
+] as const)('renaming %s after its run moves it in the runtime and runs nothing', async (from, to) => {
   const screen = await render(
     <Page
       host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
@@ -757,7 +758,9 @@ test.each([
   renamed.resolve(successfulCheck(renamed.notebook));
 
   await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(runtime.host.run).mock.calls[1]?.[2]?.execute).toEqual(executed);
+  expect(runtime.host.renameCell).toHaveBeenCalledWith(from, to);
+  expect(runtime.host.dropCells).not.toHaveBeenCalled();
+  expect(vi.mocked(runtime.host.run).mock.calls[1]?.[2]?.execute).toEqual([]);
   await expect.element(screen.getByText('Code changed')).not.toBeInTheDocument();
 });
 

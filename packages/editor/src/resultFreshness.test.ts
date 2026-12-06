@@ -1,7 +1,7 @@
 import type {Cell} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
-import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
+import {adoptRewrittenSources, prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
 import {moveRunCellName} from '#/runCellIdentity.ts';
 import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
@@ -71,7 +71,7 @@ test('a good run clears covered changes but cannot clear an edit made during its
 
 test('a rename keeps its own result current, and marks only readers whose import was rewritten', async () => {
   const first = finishAll(await prepare(CELLS, NO_RUN, 0), 0);
-  const leaf = trackResultSources(moveRunCellName(first, 'c', 'summary'), [
+  const leaf = trackResultSources(moveRunCellName(first, 'c', 'summary', 'rekeyed'), [
     ...CELLS.slice(0, 2),
     makeCell('summary', CELLS[2]!.source),
     CELLS[3]!
@@ -79,7 +79,7 @@ test('a rename keeps its own result current, and marks only readers whose import
   expect(leaf.cells.get('summary')?.outdated).toBeUndefined();
 
   const rewritten = makeCell('b', 'import {a} from "cell:alpha"; export const b = a * 2;');
-  const exporter = trackResultSources(moveRunCellName(first, 'a', 'alpha'), [
+  const exporter = trackResultSources(moveRunCellName(first, 'a', 'alpha', 'rekeyed'), [
     makeCell('alpha', CELLS[0]!.source),
     rewritten,
     ...CELLS.slice(2)
@@ -87,6 +87,38 @@ test('a rename keeps its own result current, and marks only readers whose import
   expect(exporter.cells.get('alpha')?.outdated).toBeUndefined();
   expect(exporter.cells.get('b')?.outdated).toBe('code');
   expect(exporter.cells.get('apart')?.outdated).toBeUndefined();
+});
+
+test('a reader whose reference a rename rewrote keeps its result, and an edit after still marks it', async () => {
+  const first = finishAll(await prepare(CELLS, NO_RUN, 0), 0);
+  const renamed = [
+    makeCell('alpha', CELLS[0]!.source),
+    makeCell('b', 'import {a} from "cell:alpha"; export const b = a * 2;'),
+    ...CELLS.slice(2)
+  ];
+  const kept = adoptRewrittenSources(moveRunCellName(first, 'a', 'alpha', 'rekeyed'), renamed, ['b']);
+  for (const name of ['alpha', 'b', 'c']) {
+    expect(kept.cells.get(name)?.outdated).toBeUndefined();
+  }
+  const edited = trackResultSources(kept, [
+    renamed[0]!,
+    makeCell('b', 'import {a} from "cell:alpha"; export const b = a * 3;'),
+    ...CELLS.slice(2)
+  ]);
+  expect(edited.cells.get('b')?.outdated).toBe('code');
+  expect(edited.cells.get('c')?.outdated).toEqual([{name: 'b', kind: 'changed'}]);
+
+  // A rerun the runtime made before it took the new names still answers with the inputs of its run.
+  const late = applyRuntimeMessage(kept, {
+    channel: 'typerion-runtime',
+    type: 'cell-finished',
+    runId: 0,
+    name: 'c',
+    durationMs: 1,
+    exports: [],
+    controls: []
+  });
+  expect(late.cells.get('c')?.outdated).toBeUndefined();
 });
 
 test('counts changed inputs once in notebook order through shared and changed intermediates', async () => {

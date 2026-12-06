@@ -37,6 +37,7 @@ type Surface = {
 type SurfacePhase = 'live' | 'waiting' | 'previous';
 type ViewPlaceholder = ComponentProps<typeof ViewFrame>['placeholder'];
 type Surfaces = {
+  readonly viewIdentity: number;
   readonly live: Surface;
   readonly previous: Surface | undefined;
   readonly completedRevision: number;
@@ -57,8 +58,9 @@ const RESERVED_HEIGHT = '--reserved-view-height';
  */
 
 /**
- * A view's sandbox frames and the page text under them: its legend, readout and caption. Rename stages a
- * distinct writable frame while the previous document stays readable until a successful output commit.
+ * A view's sandbox frames and the page text under them: its legend, readout and caption. A rename that
+ * keeps the cell's run readdresses its frame. One that retires the run stages a distinct writable frame
+ * while the previous document stays readable until a successful output commit.
  * The previous document owns no active run. It is not an immutable snapshot, so raw authored references
  * can still change that retired document.
  */
@@ -70,9 +72,12 @@ export function ViewFrame({
   mode,
   placeholder,
   sizing,
-  image
+  image,
+  viewIdentity
 }: {
   cellName: string;
+  /** The runtime incarnation that draws the view, which a retiring rename changes. */
+  viewIdentity: number;
   sandboxOrigin: string;
   pageText: PageText;
   mode: NotebookMode;
@@ -86,16 +91,7 @@ export function ViewFrame({
   sizing?: FrameSizing | undefined;
   image?: CellRun['viewImage'];
 }) {
-  const [surfaces, setSurfaces] = useState<Surfaces>(() => ({
-    live: {key: 0, cellName, height: undefined, pageText},
-    previous: undefined,
-    completedRevision,
-    hasOutput: false
-  }));
-  const current = computeSurfaces(surfaces, cellName, completedRevision, pageText);
-  if (current !== surfaces) {
-    setSurfaces(current);
-  }
+  const [surfaces, setSurfaces] = useViewSurfaces(cellName, viewIdentity, completedRevision, pageText);
   const figureRef = useReservedHeight(
     {kind: 'view', mode, cellName},
     RESERVED_HEIGHT,
@@ -325,6 +321,27 @@ const legendEntry = css({
  * Hooks.
  */
 
+/** The view's live and previous frames, kept in step with the cell's name, incarnation and output. */
+function useViewSurfaces(
+  cellName: string,
+  viewIdentity: number,
+  completedRevision: number,
+  pageText: PageText
+) {
+  const [surfaces, setSurfaces] = useState<Surfaces>(() => ({
+    viewIdentity,
+    live: {key: 0, cellName, height: undefined, pageText},
+    previous: undefined,
+    completedRevision,
+    hasOutput: false
+  }));
+  const current = computeSurfaces(surfaces, cellName, viewIdentity, completedRevision, pageText);
+  if (current !== surfaces) {
+    setSurfaces(current);
+  }
+  return [surfaces, setSurfaces] as const;
+}
+
 /** @sideEffect Boots the view frame and binds its address, height and app shortcuts. */
 function useViewSurfaceFrame(
   surface: Surface,
@@ -417,20 +434,28 @@ function retainViewReport(
   return {...surfaces, live: {...current, ...report}};
 }
 
-/** A renamed cell gets a distinct window. Its previous document stays until a successful output commit. */
+/**
+ * A cell whose run a rename retired gets a distinct window. Its previous document stays until a
+ * successful output commit. A cell whose run the rename kept keeps its window under the new name.
+ */
 function computeSurfaces(
   surfaces: Surfaces,
   cellName: string,
+  viewIdentity: number,
   completedRevision: number,
   pageText: PageText
 ): Surfaces {
-  if (cellName !== surfaces.live.cellName) {
+  if (viewIdentity !== surfaces.viewIdentity) {
     return {
+      viewIdentity,
       live: {key: surfaces.live.key + 1, cellName, height: undefined, pageText},
       previous: surfaces.hasOutput ? {...surfaces.live, pageText} : surfaces.previous,
       completedRevision,
       hasOutput: false
     };
+  }
+  if (cellName !== surfaces.live.cellName) {
+    return {...surfaces, live: {...surfaces.live, cellName}};
   }
   if (completedRevision <= surfaces.completedRevision) {
     return surfaces;

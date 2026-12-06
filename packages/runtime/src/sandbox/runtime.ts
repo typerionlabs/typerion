@@ -25,6 +25,7 @@ import * as v from 'valibot';
 import {checkOwnsViewFrame, readFrameTheme, readRuntimeFileSource} from '#/frames.ts';
 import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
 import type {CapturedGraph, CapturedModuleContext} from '#/lib/capturedGraph.ts';
+import {moveMember, moveRecord} from '#/lib/cellRecords.ts';
 import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
 import {computeRecordedTableJson} from '#/lib/recordedTable.ts';
 import {queryTableData} from '#/lib/tableQuery.ts';
@@ -233,6 +234,8 @@ type PendingRun = {
   readonly packageStores: PackageStores | undefined;
   readonly files: Readonly<Record<string, string>>;
   preloads?: Set<'python' | 'lua'>;
+  /** The renames received before this run, by the runtime's name for each cell, which it commits. */
+  readonly renames: ReadonlyMap<string, string>;
 };
 
 type LaneStep = Extract<CellStep, LaneCell>;
@@ -252,7 +255,7 @@ type CellLanguage = RuntimeLanguage;
  * them. `values` and `code` are the cell's own `SharedExports` records, which sharing fills in.
  */
 type DeferredExports = {
-  readonly cellName: string;
+  cellName: string;
   readonly language: LaneLanguage;
   readonly order: readonly string[];
   readonly previews: Readonly<Record<string, unknown>>;
@@ -335,7 +338,8 @@ type Invalidation = Parameters<Parameters<typeof beginTracking>[0]>[0];
 type CellRun = {
   readonly key: number;
   readonly generation: number;
-  readonly execution: ExecutionAuthority;
+  /** The run's authority, which a rename moves to the run that commits it. */
+  execution: ExecutionAuthority;
   readonly language: CellLanguage;
   readonly beginBody: () => void;
   readonly readHasBodyBegun: () => boolean;
@@ -467,6 +471,7 @@ const HOST_MESSAGE_HANDLERS: {
     ),
   'stop-cell': message => stopLaneCell(message.cellName),
   'drop-cells': message => dropCells(message.names),
+  'rename-cell': message => recordRename(message.from, message.to),
   'data-file': message => dataFiles.answer(message),
   'runtime-files': message => runtimeFiles?.receive(message.port)
 };
@@ -570,6 +575,17 @@ const checkRPackages = createRPackageChecker(readPackageIndexInWorker);
 
 const generationByCell = new Map<string, number>();
 
+/**
+ * Renames the host made that no run has committed yet: the host's name for each cell the runtime still
+ * knows by its earlier name, and the reverse. Until a run commits them, the runtime reads and answers
+ * the host by the host's names.
+ */
+const hostNameByCell = new Map<string, string>();
+const cellByHostName = new Map<string, string>();
+
+/** The name a renamed lane cell's objects still have in its Worker, until the cell runs again. */
+const laneNameByCell = new Map<string, string>();
+
 /** Each cell's exports from its last finished run, which a Python or R cell that imports it reads. */
 const exportsByCell = new Map<string, SharedExports>();
 
@@ -635,6 +651,9 @@ const tickWindow = {isOpen: false};
 
 /** How many runs in a row each cell started itself. */
 const selfRerunsByCell = new Map<string, number>();
+
+/** The cells whose bodies the scheduler is running now, which a rename can't move. */
+const runningSteps = new Set<string>();
 
 /** Each exported signal's name, which a loop's problem names it by. */
 const exportNameBySignal = new WeakMap<Signal<unknown>, string>();
@@ -868,7 +887,7 @@ function postEventToHost(
 
 /** @sideEffect Posts to the parent window. */
 function postMessageToHost(message: RuntimeMessageBody, generation?: number): void {
-  const event = {...message, channel: RUNTIME_CHANNEL} as const;
+  const event = {...readHostNames(message, generation), channel: RUNTIME_CHANNEL} as const;
   prepareCellResultEvent(event);
   if ('name' in message && !('runId' in message)) {
     postAsyncMessageToHost(event, generation);
@@ -892,12 +911,29 @@ function postAsyncMessageToHost(event: RuntimeMessage, generation: number | unde
   pythonDiagnostics?.messagePosted(event);
 }
 
+/** A cell's message by the name the host knows the cell by now. */
+function readHostNames(message: RuntimeMessageBody, generation: number | undefined): RuntimeMessageBody {
+  if (!('name' in message) || typeof message.name !== 'string') {
+    return message;
+  }
+  const name = readHostName(readGenerationName(message.name, generation));
+  return name === message.name ? message : ({...message, name} as RuntimeMessageBody);
+}
+
+function readGenerationName(cellName: string, generation: number | undefined): string {
+  return generation === undefined ? cellName : readCurrentName(cellName, generation);
+}
+
+function readHostName(cellName: string): string {
+  return hostNameByCell.get(cellName) ?? cellName;
+}
+
 function readRunCompletion() {
   const queued = new Map<number, Set<string>>();
   for (const {context, step} of runScheduler.readQueued()) {
     const runId = context.execution.runId;
     const names = queued.get(runId) ?? new Set<string>();
-    names.add(step.name);
+    names.add(readHostName(step.name));
     queued.set(runId, names);
   }
   return {
@@ -958,8 +994,8 @@ function createCellConsole(cellName: string): Console {
     LOG_LEVELS.map(level => [
       level,
       (...values: unknown[]) => {
-        if (cellRun !== undefined && runByCell.get(cellName) === cellRun && !cellRun.readIsAbandoned()) {
-          queueLog(cellName, cellRun.generation, level, values);
+        if (cellRun !== undefined) {
+          queueOwnLog(cellName, cellRun, level, values);
         }
       }
     ])
@@ -971,6 +1007,14 @@ function createCellConsole(cellName: string): Console {
   levels.set('group', log);
   levels.set('groupCollapsed', log);
   return new Proxy(console, {get: (target, key) => levels.get(key) ?? Reflect.get(target, key)});
+}
+
+/** @sideEffect Queues a live run's log entry under its cell's current name. */
+function queueOwnLog(cellName: string, cellRun: CellRun, level: LogLevel, values: readonly unknown[]): void {
+  const name = readCurrentName(cellName, cellRun.generation);
+  if (runByCell.get(name) === cellRun && !cellRun.readIsAbandoned()) {
+    queueLog(name, cellRun.generation, level, values);
+  }
 }
 
 /** @sideEffect Queues a cell's log entry, and writes it to the browser's console while it isn't a flood. */
@@ -1006,7 +1050,58 @@ function handleHostMessage(event: MessageEvent): void {
 function handleParsedMessage(message: HostMessage): void {
   // TypeScript can't tie each handler to its message type through the lookup.
   const handle = HOST_MESSAGE_HANDLERS[message.type] as (message: HostMessage) => void;
-  handle(message);
+  handle(readRuntimeNames(message));
+}
+
+/** A message the host sent by a name the runtime hasn't committed yet, in the runtime's own names. */
+function readRuntimeNames(message: HostMessage): HostMessage {
+  if (cellByHostName.size === 0) {
+    return message;
+  }
+  if (message.type === 'drop-cells') {
+    return {...message, names: message.names.map(readRuntimeName)};
+  }
+  if ('cellName' in message) {
+    return {...message, cellName: readRuntimeName(message.cellName)};
+  }
+  return message;
+}
+
+function readRuntimeName(hostName: string): string {
+  return cellByHostName.get(hostName) ?? hostName;
+}
+
+/**
+ * The host renamed a cell. The runtime keeps its run, values and graph, answers the host by the new
+ * name at once, and commits the name with the next run, whose manifest carries the cell's new code
+ * and its readers' rewritten code.
+ * @sideEffect Writes the pending renames.
+ */
+function recordRename(from: string, to: string): void {
+  const cellName = readRuntimeName(from);
+  if (!generationByCell.has(cellName) || generationByCell.has(to)) {
+    return;
+  }
+  cellByHostName.delete(from);
+  if (to === cellName) {
+    hostNameByCell.delete(cellName);
+    return;
+  }
+  hostNameByCell.set(cellName, to);
+  cellByHostName.set(to, cellName);
+}
+
+/** The cell the runtime knows by `cellName` now, for a run made before a rename committed. */
+function readCurrentName(cellName: string, generation: number): string {
+  if (generationByCell.get(cellName) === generation) {
+    return cellName;
+  }
+  for (const [name, known] of generationByCell) {
+    if (known === generation) {
+      return name;
+    }
+  }
+  return cellName;
 }
 
 /**
@@ -1234,7 +1329,7 @@ async function answerRPackageCheck(
  * @sideEffect Asks the R Worker when it's idle.
  */
 async function answerRQuestion(message: Extract<HostMessage, {readonly type: 'ask-r'}>): Promise<void> {
-  const answer = await lanes.r.lane.askR(computeRNamespace(message.cellName), message.question);
+  const answer = await lanes.r.lane.askR(computeRNamespace(readLaneName(message.cellName)), message.question);
   postToHost({type: 'r-answered', requestId: message.requestId, answer});
 }
 
@@ -1452,7 +1547,7 @@ async function answerChartQuery(message: ChartQuery): Promise<void> {
   }
   try {
     const redraw = await lanes.python.lane.redrawChart(
-      message.cellName,
+      readLaneName(message.cellName),
       message.generation,
       message.chartId,
       message.limits
@@ -1573,7 +1668,8 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
     dependencies: message.dependencies,
     moduleUrlByPackage: message.moduleUrlByPackage,
     packageStores: message.packageStores,
-    files: message.files
+    files: message.files,
+    renames: new Map(hostNameByCell)
   };
   admission.latest = pending;
   pendingRuns.add(pending);
@@ -1681,8 +1777,9 @@ function releaseHeldCells(targets: readonly CellGeneration[]): boolean {
 function readPendingTargets(targets: readonly CellGeneration[]): Set<string> {
   const names = new Set<string>();
   for (const target of targets) {
-    if (generationByCell.get(target.name) === target.generation && pendingStarts.has(target.name)) {
-      names.add(target.name);
+    const name = readRuntimeName(target.name);
+    if (generationByCell.get(name) === target.generation && pendingStarts.has(name)) {
+      names.add(name);
     }
   }
   return names;
@@ -1828,7 +1925,7 @@ function prepareViewRemount(
 
 /** Resolves request incarnations only against view owners in the complete current manifest. */
 function readViewRemountTargets(cellGenerations: readonly CellGeneration[]): ReadonlyMap<string, RerunCause> {
-  const requested = new Map(cellGenerations.map(cell => [cell.name, cell.generation]));
+  const requested = new Map(cellGenerations.map(cell => [readRuntimeName(cell.name), cell.generation]));
   const targets = new Map<string, RerunCause>();
   for (const step of notebook.steps) {
     if (checkOwnsViewFrame(step) && requested.get(step.name) === generationByCell.get(step.name)) {
@@ -2055,7 +2152,7 @@ function readNotebookExecution(
 }
 
 function checkHasFinishedCell(name: string): boolean {
-  return outcomeByCell.get(name) === 'finished';
+  return outcomeByCell.get(readRuntimeName(name)) === 'finished';
 }
 
 function readExecutingSteps(prepared: PreparedNotebookRun): readonly CellStep[] {
@@ -2075,6 +2172,7 @@ function commitNotebookRun(
   prepared: PreparedNotebookRun,
   execution: ExecutionAuthority
 ): void {
+  const restarted = commitRenames(pending.renames, execution);
   replaceCapturedExecution(prepared.captured);
   replaceCellGenerations(pending.cellGenerations);
   notebook.runId = pending.runId;
@@ -2083,6 +2181,190 @@ function commitNotebookRun(
   stoppedSteps.clear();
   prepareInitialSteps(pending.heldCells);
   retirePreviousCells(computeRetainedExecutionNames());
+  releaseTakenLaneNames(prepared.names);
+  for (const name of restarted) {
+    if (prepared.names.has(name)) {
+      queueRerun(name, 'change');
+    }
+  }
+}
+
+/**
+ * Commits the renames the host made before this run. Each cell keeps its result and stays reactive
+ * under its new name without running. A cell still running starts again under its new name, since a
+ * body can't move while it runs.
+ * @sideEffect Moves the renamed cells' records, and returns the cells to run again.
+ */
+function commitRenames(
+  renames: ReadonlyMap<string, string>,
+  execution: ExecutionAuthority
+): readonly string[] {
+  return [...renames].flatMap(([from, to]) => {
+    if (!generationByCell.has(from)) {
+      return [];
+    }
+    commitHostName(from, to);
+    if (checkIsBusy(from)) {
+      restartRenamed(from, to);
+      return [to];
+    }
+    moveCellRecords(from, to, execution);
+    return [];
+  });
+}
+
+/** @sideEffect Ends the host's pending rename, or keeps a later one the host made since as pending. */
+function commitHostName(from: string, to: string): void {
+  const hostName = readHostName(from);
+  hostNameByCell.delete(from);
+  cellByHostName.delete(hostName);
+  if (hostName !== to) {
+    hostNameByCell.set(to, hostName);
+    cellByHostName.set(hostName, to);
+  }
+}
+
+/**
+ * A body still running can't move, so the cell lets it go and runs again under its new name, with the
+ * reader's controls, picks and visibility where they stood.
+ * @sideEffect Drops `from`'s run and moves its reader state to `to`.
+ */
+function restartRenamed(from: string, to: string): void {
+  // A body under way began from the choices its last run left, which `stopCellRun` kept as it began.
+  const kept = keptControlsByCell.get(from) ?? runByCell.get(from)?.controls.keep();
+  tableSelections.rename(from, to);
+  moveRecord(visibleByCell, from, to);
+  moveMember(hiddenCells, from, to);
+  dropCells([from]);
+  if (kept !== undefined) {
+    keptControlsByCell.set(to, kept);
+  }
+}
+
+function checkIsBusy(cellName: string): boolean {
+  return (
+    runningSteps.has(cellName) ||
+    runScheduler.readQueued().some(({step}) => step.name === cellName) ||
+    pendingStarts.has(cellName)
+  );
+}
+
+/** @sideEffect Moves every record the runtime keeps of `from` to `to`, with its live run. */
+function moveCellRecords(from: string, to: string, execution: ExecutionAuthority): void {
+  const owner = runByCell.get(from);
+  if (owner !== undefined) {
+    owner.execution = execution;
+  }
+  // Each record keyed by cell, which the renamed cell keeps under its new name.
+  for (const records of [
+    runByCell,
+    outcomeByCell,
+    exportsByCell,
+    moduleUrlByCell,
+    viewByCell,
+    visibleByCell,
+    keptControlsByCell,
+    invalidated,
+    selfRerunsByCell,
+    generationByCell
+  ] as Map<string, unknown>[]) {
+    moveRecord(records, from, to);
+  }
+  for (const names of [hiddenCells, heldCells, staleCells, heldBack]) {
+    moveMember(names, from, to);
+  }
+  renameModuleUrls(from, to);
+  logQueue.flush(from);
+  chartIdentities.rename(from, to);
+  tableSelections.rename(from, to);
+  moveLaneRecords(from, to, owner);
+}
+
+/**
+ * A lane cell's objects stay in its Worker under the name they ran as, which its next run releases. A
+ * TypeScript importer reads its shared values by the cell's name, so their module is made again.
+ * @sideEffect Writes `laneNameByCell`, the lane's cells and the cell's module URL.
+ */
+function moveLaneRecords(from: string, to: string, owner: CellRun | undefined): void {
+  const laneName = readLaneName(from);
+  laneNameByCell.delete(from);
+  for (const {cellsInWorker} of Object.values(lanes)) {
+    moveWorkerMember(cellsInWorker, from, to, laneName);
+  }
+  if (owner !== undefined && checkIsNativeLanguage(owner.language)) {
+    shareRenamedValues(to);
+  }
+}
+
+/** @sideEffect Keeps a lane cell's Worker objects under `laneName` until its next run. */
+function moveWorkerMember(cellsInWorker: Set<string>, from: string, to: string, laneName: string): void {
+  if (cellsInWorker.delete(from)) {
+    cellsInWorker.add(to);
+    // Renamed back to the name its objects have, it needs no lane name of its own.
+    if (laneName === to) {
+      laneNameByCell.delete(to);
+    } else {
+      laneNameByCell.set(to, laneName);
+    }
+  }
+}
+
+/** @sideEffect Makes the module TypeScript importers read a lane cell's values by again, by its new name. */
+function shareRenamedValues(cellName: string): void {
+  const shared = exportsByCell.get(cellName);
+  if (shared === undefined) {
+    return;
+  }
+  const deferred = deferredByExports.get(shared);
+  if (deferred !== undefined) {
+    deferred.cellName = cellName;
+  }
+  const names = [...Object.keys(shared.values), ...Object.keys(shared.code)];
+  revokeModuleUrl(moduleUrlByCell.get(cellName));
+  moduleUrlByCell.set(cellName, createModuleUrl(computeSharedValuesModuleSource(cellName, names)));
+}
+
+/** @sideEffect Names a renamed cell's module URLs by its new name in error stacks. */
+function renameModuleUrls(from: string, to: string): void {
+  for (const [moduleUrl, cellName] of cellNameByModuleUrl) {
+    if (cellName === from) {
+      cellNameByModuleUrl.set(moduleUrl, to);
+    }
+  }
+}
+
+/**
+ * A cell that now has the name a renamed cell's objects keep in their Worker would replace them, so
+ * that renamed cell lets them go and runs again.
+ * @sideEffect Drops the renamed cell's Worker objects and queues its rerun.
+ */
+function releaseTakenLaneNames(names: ReadonlySet<string>): void {
+  for (const [cellName, laneName] of laneNameByCell) {
+    if (laneName !== cellName && names.has(laneName)) {
+      releaseLaneName(cellName);
+      outcomeByCell.delete(cellName);
+      exportsByCell.delete(cellName);
+      queueRerun(cellName, 'change');
+    }
+  }
+}
+
+/** @sideEffect Drops a renamed lane cell's Worker objects kept under its earlier name. */
+function releaseLaneName(cellName: string): void {
+  const laneName = laneNameByCell.get(cellName);
+  if (laneName === undefined) {
+    return;
+  }
+  laneNameByCell.delete(cellName);
+  for (const [language, {lane, cellsInWorker}] of Object.entries(lanes)) {
+    if (cellsInWorker.delete(cellName)) {
+      lane.dropCell(laneName, computeLaneModulePath(language as LaneLanguage, laneName));
+    }
+  }
+}
+
+function readLaneName(cellName: string): string {
+  return laneNameByCell.get(cellName) ?? cellName;
 }
 
 /** @sideEffect Retains a cache until every admitted body that can still link through it has ended. */
@@ -2350,9 +2632,14 @@ async function runStep(batch: ExecutionBatch, step: ExecutableStep): Promise<Ste
   }
   chartIdentities.start(step.name, batch.mode === 'reactive' ? 'reactive' : 'other');
   prepareScheduledBody(execution, step);
-  const outcome = await runCell(execution, step);
-  recordStepOutcome(execution, step, outcome);
-  return outcome;
+  runningSteps.add(step.name);
+  try {
+    const outcome = await runCell(execution, step);
+    recordStepOutcome(execution, step, outcome);
+    return outcome;
+  } finally {
+    runningSteps.delete(step.name);
+  }
 }
 
 function findUnavailableInput(execution: ExecutionAuthority, step: ExecutableStep): string | undefined {
@@ -2684,10 +2971,13 @@ async function runLaneCell(execution: ExecutionAuthority, step: LaneStep): Promi
   const {name, language} = step;
   const runId = execution.runId;
   const startedAt = performance.now();
+  // A run makes the cell's objects again, so those it kept under an earlier name go first.
+  releaseLaneName(name);
+  const generation = readExecutionGeneration(execution, name);
   const cellRun = createCellRun(
     name,
     undefined,
-    change => invalidateCell(name, change),
+    change => invalidateCell(readCurrentName(name, generation), change),
     language,
     undefined,
     execution
@@ -2862,8 +3152,9 @@ function watchNativeValues(
     postToHost({type: 'control-changed', name: cellName, controlId, value}, cellRun.generation);
   });
   cellRun.followNativeValues(() => {
-    keptControlsByCell.set(cellName, cellRun.controls.keep());
-    queueRerun(cellName, tickWindow.isOpen ? 'tick' : 'change');
+    const name = readCurrentName(cellName, cellRun.generation);
+    keptControlsByCell.set(name, cellRun.controls.keep());
+    queueRerun(name, tickWindow.isOpen ? 'tick' : 'change');
   });
 }
 
@@ -3159,7 +3450,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
         generation: cellRun.generation,
         source: step.source,
         inputs,
-        livePaths: [...cellsInWorker].map(name => computeLaneModulePath(step.language, name)),
+        livePaths: [...cellsInWorker].map(name => computeLaneModulePath(step.language, readLaneName(name))),
         languageInput: readLaneRequestInput(step.language, step, imported, inputs, cellRun.execution),
         pins: readLanePins(step.language, step),
         packageStore: info.readPackageStore?.(cellRun.execution),
@@ -3297,7 +3588,7 @@ function readProducedInputs(
   for (const {cellName, path} of imported) {
     const input = inputs[path];
     if (input?.language === language) {
-      produced[path] = {...input, modulePath: computeLaneModulePath(language, cellName)};
+      produced[path] = {...input, modulePath: computeLaneModulePath(language, readLaneName(cellName))};
     }
   }
   return produced;
@@ -3325,7 +3616,7 @@ function readRDependencyOrigins(pending: string[], execution: ExecutionAuthority
       continue;
     }
     if (readLanguage(dependency) === 'r') {
-      origins.push(computeLaneModulePath('r', name));
+      origins.push(computeLaneModulePath('r', readLaneName(name)));
     }
     appendCellImports(pending, dependency);
   }
@@ -3463,7 +3754,9 @@ function retireNativeCell(cellName: string, owner: CellRun | undefined): void {
     return;
   }
   const {lane, cellsInWorker} = lanes[owner.language];
-  lane.dropCell(cellName, computeLaneModulePath(owner.language, cellName));
+  const laneName = readLaneName(cellName);
+  laneNameByCell.delete(cellName);
+  lane.dropCell(laneName, computeLaneModulePath(owner.language, laneName));
   cellsInWorker.delete(cellName);
   owner.nativeDisplay = undefined;
   releaseNativeTable(owner);
@@ -3503,7 +3796,7 @@ function stopLaneCell(cellName: string): void {
     stopPendingScriptCell(cellName);
     return;
   }
-  if (lanes[step.language].lane.stop(cellName)) {
+  if (lanes[step.language].lane.stop(readLaneName(cellName))) {
     stoppedSteps.add(step);
   }
 }
@@ -3542,10 +3835,11 @@ async function evaluateCell(
 ): Promise<StepOutcome> {
   const {name} = step;
   const runId = execution.runId;
+  const generation = readExecutionGeneration(execution, name);
   const cellRun = createCellRun(
     name,
     view,
-    change => invalidateCell(name, change),
+    change => invalidateCell(readCurrentName(name, generation), change),
     readLanguage(step),
     step.captured?.graph.ownerByCell.get(name),
     execution
@@ -4264,14 +4558,15 @@ function createRunTextParts(
   rejectDisposed: (error: unknown) => void,
   runId: number
 ): TextModuleParts {
+  const readName = (): string => readCurrentName(cellName, generation);
   const checkIsActive = (): boolean =>
-    !state.isStopped && !state.isAbandoned && generationByCell.get(cellName) === generation;
+    !state.isStopped && !state.isAbandoned && generationByCell.get(readName()) === generation;
   return {
     effect: scope.effect,
     checkIsActive,
     onText: values => {
       if (checkIsActive()) {
-        const message = {type: 'cell-text' as const, name: cellName, values};
+        const message = {type: 'cell-text' as const, name: readName(), values};
         postToHost(message, generation);
       }
     },
@@ -4286,12 +4581,13 @@ function createRunTextParts(
       if (!state.isFinished) {
         return;
       }
-      outcomeByCell.set(cellName, 'failed');
-      removeModuleUrl(cellName);
+      const name = readName();
+      outcomeByCell.set(name, 'failed');
+      removeModuleUrl(name);
       postToHost({
         type: 'cell-failed',
         runId,
-        name: cellName,
+        name,
         durationMs: 0,
         error: describeError(error),
         ...readFailureMetadata(error)
@@ -4311,6 +4607,7 @@ function createRunViewParts(
   controls: ControlSession,
   preparation: {ready: Promise<void>}
 ): ViewModuleParts {
+  const readName = (): string => readCurrentName(cellName, generation);
   return {
     binding: view === undefined ? undefined : {...view, theme},
     scope,
@@ -4340,13 +4637,13 @@ function createRunViewParts(
         !state.isDisposed &&
         !state.isStopped &&
         !state.isAbandoned &&
-        generationByCell.get(cellName) === generation;
+        generationByCell.get(readName()) === generation;
       if (!readIsCurrent()) {
-        throw new Error(`cell:${cellName}'s run ended before it drew its chart.`);
+        throw new Error(`cell:${readName()}'s run ended before it drew its chart.`);
       }
       const binding = createChartPick({
         placer: controls.placer,
-        bindingId: readChartBindingId(cellName, figureText, options, 'every-run'),
+        bindingId: readChartBindingId(readName(), figureText, options, 'every-run'),
         source,
         options,
         readIsCurrent: readIsCurrent
@@ -4356,10 +4653,10 @@ function createRunViewParts(
     },
     selectRows: (data, rows, selection) => {
       if (state.isDisposed) {
-        throw new Error(`cell:${cellName}'s run ended before it drew its table.`);
+        throw new Error(`cell:${readName()}'s run ended before it drew its table.`);
       }
       return withTableSelectionGeneration(generation, () =>
-        tableSelections.bind(cellName, data, rows, selection)
+        tableSelections.bind(readName(), data, rows, selection)
       );
     }
   };
@@ -4392,11 +4689,21 @@ function releaseUnusedChartIdentity(cellName: string, controls: readonly Control
  * arriving, so a module that arrives late never runs its body or draws.
  */
 function readCellRun(cellName: string, runKey: number): CellRun {
-  const cellRun = runByCell.get(cellName);
-  if (cellRun?.key !== runKey || cellRun.readIsAbandoned()) {
+  const cellRun = findCellRun(runKey);
+  if (cellRun === undefined || cellRun.readIsAbandoned()) {
     throw new Error(`cell:${cellName}'s run ended before its modules arrived.`);
   }
   return cellRun;
+}
+
+/** A live run by its key, since a rename since its modules were made leaves them its earlier name. */
+function findCellRun(runKey: number): CellRun | undefined {
+  for (const cellRun of runByCell.values()) {
+    if (cellRun.key === runKey) {
+      return cellRun;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -4513,8 +4820,10 @@ function retireCellIncarnation(name: string): void {
   staleCells.delete(name);
   selfRerunsByCell.delete(name);
   logQueue.drop(name);
+  const laneName = readLaneName(name);
+  laneNameByCell.delete(name);
   for (const [language, {lane}] of Object.entries(lanes)) {
-    lane.dropCell(name, LANE_LANGUAGES[language as LaneLanguage].computeModulePath(name));
+    lane.dropCell(laneName, LANE_LANGUAGES[language as LaneLanguage].computeModulePath(laneName));
   }
   heldBack.delete(name);
 }
@@ -4706,9 +5015,10 @@ async function shareDeferredValues(deferred: DeferredExports, names: readonly st
   if (unshared.length === 0) {
     return;
   }
+  const laneName = readLaneName(cellName);
   const answer = await lanes[language].lane.shareValues(
-    cellName,
-    computeLaneModulePath(language, cellName),
+    laneName,
+    computeLaneModulePath(language, laneName),
     unshared
   );
   if (answer.kind === 'failed') {

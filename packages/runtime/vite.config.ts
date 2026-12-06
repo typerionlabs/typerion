@@ -38,6 +38,7 @@ const NODE_SUITES = [
   'src/schemas/chartPicks.test.ts',
   'src/lib/chartPickAdmission.test.ts',
   'src/lib/capturedGraph.test.ts',
+  'src/lib/cellRecords.test.ts',
   'src/sandbox/cellModules.test.ts',
   'src/sandbox/python/pythonCells.test.ts',
   'src/sandbox/r/rCells.test.ts',

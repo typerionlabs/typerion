@@ -498,7 +498,7 @@ test('an exhausted add leaves sources, notebook state, focus and saves untouched
     editCell: vi.fn(),
     checkIsInError: () => false,
     noteCellsChange,
-    rerunRenamed: vi.fn(),
+    finishRename: vi.fn(),
     noteNotebookChange: vi.fn(),
     focusCell
   });

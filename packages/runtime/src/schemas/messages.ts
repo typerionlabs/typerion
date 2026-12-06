@@ -639,6 +639,16 @@ export const hostMessageSchema = v.variant('type', [
   /** Stops a cell that runs on and on, as a Python or R loop that never ends. */
   v.strictObject({channel: channelSchema, type: v.literal('stop-cell'), cellName: textSchema}),
   v.strictObject({channel: channelSchema, type: v.literal('drop-cells'), names: cellNamesSchema}),
+  /**
+   * A cell the author renamed, which keeps its run, values and place under its new name without
+   * running. The runtime commits it with the next run, whose manifest names the cell `to`.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('rename-cell'),
+    from: v.pipe(textSchema, v.minLength(1)),
+    to: v.pipe(textSchema, v.minLength(1))
+  }),
   v.strictObject({
     channel: channelSchema,
     type: v.literal('tick'),

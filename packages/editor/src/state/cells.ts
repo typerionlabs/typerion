@@ -110,6 +110,15 @@ export const cellsSlice = createSlice({
         }
       }
     },
+    /** A rename rewrote these cells' references to it, which leaves what each ran with unchanged. */
+    renameRewritten: (state, action: PayloadAction<readonly string[]>) => {
+      for (const name of action.payload) {
+        const cell = state.entities[name];
+        if (cell !== undefined) {
+          cell.isEditedSinceRun = false;
+        }
+      }
+    },
     /** A newer saved version put `source` in the cell, which marks it edited since its run as typing does. */
     cellSourceInstalled: (state, action: PayloadAction<{readonly name: string; readonly source: string}>) => {
       const cell = state.entities[action.payload.name];
@@ -210,6 +219,7 @@ export const cellsSlice = createSlice({
 export const {
   notebookOpened,
   cellEdited,
+  renameRewritten,
   cellSourceInstalled,
   cellsMarked,
   changeMarkExpired,

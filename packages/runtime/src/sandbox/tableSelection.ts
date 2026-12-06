@@ -96,6 +96,8 @@ export type TableSelections = {
   readonly keepOnly: (cellNames: ReadonlySet<string>) => void;
   /** Permanently forgets named cells' picks, current bindings, and last resolved counts. */
   readonly dropCells: (cellNames: readonly string[]) => void;
+  /** Keeps a renamed cell's picks, binding and count under its new name. */
+  readonly rename: (from: string, to: string) => void;
 };
 
 /*
@@ -183,13 +185,16 @@ export function createTableSelections(onDropped?: (change: DroppedPicks) => void
       changesByCell.delete(cellName);
     }
   };
-  const disposeBinding = (cellName: string, initial: BoundRun): (() => void) => {
+  const disposeBinding = (initial: BoundRun): (() => void) => {
     let owned: BoundRun | undefined = initial;
     return () => {
       const retired = owned;
       owned = undefined;
-      if (retired !== undefined && boundByCell.get(cellName) === retired) {
-        boundByCell.delete(cellName);
+      // The cell may have been renamed since it bound, so its binding is found by identity.
+      for (const [cellName, bound] of boundByCell) {
+        if (bound === retired) {
+          boundByCell.delete(cellName);
+        }
       }
     };
   };
@@ -206,7 +211,7 @@ export function createTableSelections(onDropped?: (change: DroppedPicks) => void
       const value = signal(computeSelectedValue(picked, runRows), {equals: checkIsSameValue});
       const bound: BoundRun = {kind: 'signal', runRows, value, picked};
       boundByCell.set(cellName, bound);
-      return {value, dispose: disposeBinding(cellName, bound)};
+      return {value, dispose: disposeBinding(bound)};
     },
     bindNative: (cellName, data, selection) => {
       const runRows = createRunRows(data, selection);
@@ -214,7 +219,7 @@ export function createTableSelections(onDropped?: (change: DroppedPicks) => void
       pickedCountByCell.set(cellName, picked.size);
       const bound: BoundRun = {kind: 'native', runRows, picked};
       boundByCell.set(cellName, bound);
-      return {dispose: disposeBinding(cellName, bound)};
+      return {dispose: disposeBinding(bound)};
     },
     capture: cellName => {
       const snapshot = picksByCell.get(cellName) ?? NO_PICKS;
@@ -237,7 +242,18 @@ export function createTableSelections(onDropped?: (change: DroppedPicks) => void
       ]);
       dropCells([...known].filter(cellName => !cellNames.has(cellName)));
     },
-    dropCells
+    dropCells,
+    rename: (from, to) => {
+      for (const records of [picksByCell, changesByCell, boundByCell, pickedCountByCell] as Map<
+        string,
+        unknown
+      >[]) {
+        if (records.has(from)) {
+          records.set(to, records.get(from));
+          records.delete(from);
+        }
+      }
+    }
   };
 }
 

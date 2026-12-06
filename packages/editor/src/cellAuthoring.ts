@@ -47,10 +47,10 @@ export type AuthoringPage = {
   /** Saves and checks the notebook, since its cells changed. */
   readonly noteCellsChange: () => void;
   /**
-   * Reruns a renamed cell whose output matched its code, with its readers, since the runtime knows a
-   * cell only by the name it last ran under.
+   * Finishes a rename after its readers' references were rewritten. A cell the runtime kept moves with
+   * its result and its rewritten readers keep theirs, so nothing runs.
    */
-  readonly rerunRenamed: (cellName: string) => void;
+  readonly finishRename: (cellName: string, rewritten: readonly string[]) => void;
   /** Saves a presentation choice without checking or rerunning the cell bodies. */
   readonly noteNotebookChange: () => void;
   /** Focuses a cell once its editor is mounted. */
@@ -214,7 +214,7 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
             page.moveCellName(previous, next);
             page.dispatch(cellRenamed({id: row.id, from: previous, to: next}));
             page.noteCellsChange();
-            page.rerunRenamed(next);
+            page.finishRename(next, []);
           };
         }
       });
@@ -225,7 +225,10 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
       }
       page.editCell(to, [], history);
       page.noteCellsChange();
-      page.rerunRenamed(to);
+      page.finishRename(
+        to,
+        editsByCell.map(({cellName}) => cellName)
+      );
       return undefined;
     },
     setReadParts: (row, parts): void => {
