@@ -1,0 +1,225 @@
+[
+  {
+    "name": "syntax",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#main}\nlocal amount =\nreturn {amount=amount}\n```\n",
+    "problems": [
+      {
+        "cell": "main",
+        "line": 2,
+        "column": 1,
+        "severity": "error",
+        "message": "unexpected token 'TkReturn', expected expression",
+        "language": "lua"
+      },
+      {
+        "cell": "main",
+        "line": 2,
+        "column": 1,
+        "severity": "error",
+        "message": "expected initialization expression after '='",
+        "language": "lua"
+      }
+    ]
+  },
+  {
+    "name": "ts-lua-type-error",
+    "source": "---\ntyperion: 1\n---\n\n```ts {#producer}\nexport const value = 42;\n```\n\n```lua {#consumer}\nlocal input = require(\"cell.producer\")\n---@type string\nlocal wrong = input.value\nreturn {wrong=wrong}\n```\n",
+    "problems": [
+      {
+        "cell": "consumer",
+        "line": 3,
+        "column": 7,
+        "severity": "error",
+        "message": "Cannot assign `integer` to `string`. ",
+        "language": "lua"
+      }
+    ]
+  },
+  {
+    "name": "py-lua-type-error",
+    "source": "---\ntyperion: 1\n---\n\n```py {#producer}\nvalue = 42\n__all__ = [\"value\"]\n```\n\n```lua {#consumer}\nlocal input = require(\"cell.producer\")\n---@type string\nlocal wrong = input.value\nreturn {wrong=wrong}\n```\n",
+    "problems": [
+      {
+        "cell": "consumer",
+        "line": 3,
+        "column": 7,
+        "severity": "error",
+        "message": "Cannot assign `number` to `string`. ",
+        "language": "lua"
+      }
+    ]
+  },
+  {
+    "name": "lua-ts-type-error",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#producer}\nreturn {value=42}\n```\n\n```ts {#consumer}\nimport {value} from \"cell:producer\";\nexport const wrong:string=value;\n```\n",
+    "problems": [
+      {
+        "cell": "consumer",
+        "line": 2,
+        "column": 14,
+        "severity": "error",
+        "message": "Type 'number' is not assignable to type 'string'.",
+        "language": "ts"
+      }
+    ]
+  },
+  {
+    "name": "lua-py-type-error",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#producer}\nreturn {value=42}\n```\n\n```py {#consumer}\nfrom cell.producer import value\nwrong: str = value\n__all__ = [\"wrong\"]\n```\n",
+    "problems": [
+      {
+        "cell": "consumer",
+        "line": 2,
+        "column": 14,
+        "severity": "error",
+        "message": "Object of type `float` is not assignable to `str` (invalid-assignment)",
+        "language": "py"
+      }
+    ]
+  },
+  {
+    "name": "auto-import-after",
+    "source": "---\ntyperion: 1\n---\n\n```ts {#producer}\nexport const answer = 42;\n```\n\n```lua {#consumer}\nlocal answer = require(\"cell.producer\").answer\nreturn {result=answer}\n```\n",
+    "problems": []
+  },
+  {
+    "name": "callable-valid",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#main}\nlocal callable = {}\nsetmetatable(callable, {\n---@param value number\n---@return number\n__call=function(_self, value) return value + 1 end})\nreturn {answer=callable(41)}\n```\n",
+    "problems": []
+  },
+  {
+    "name": "callable-invalid",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#main}\nlocal callable = {}\nsetmetatable(callable, {\n---@param value number\n---@return number\n__call=function(_self, value) return value + 1 end})\nlocal plain = {}\nreturn {answer=callable(\"bad\"), invalid=plain()}\n```\n",
+    "problems": [
+      {
+        "cell": "main",
+        "line": 7,
+        "column": 25,
+        "severity": "error",
+        "message": "expected `number` but found `\"bad\"`. ",
+        "language": "lua"
+      },
+      {
+        "cell": "main",
+        "line": 7,
+        "column": 41,
+        "severity": "warning",
+        "message": "Cannot call expression of type `table`.",
+        "language": "lua"
+      }
+    ]
+  },
+  {
+    "name": "hole-nil",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#producer}\nreturn {values={1,nil,3}}\n```\n\n```ts {#consumer}\nimport {values} from \"cell:producer\";\nexport const labels = values.map(value => value.toFixed(0));\n```\n",
+    "problems": [
+      {
+        "cell": "consumer",
+        "line": 2,
+        "column": 43,
+        "severity": "error",
+        "message": "'value' is possibly 'null'.",
+        "language": "ts"
+      }
+    ]
+  },
+  {
+    "name": "package-declared",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#main}\nlocal json = require(\"lunajson\")\nreturn {value=json.decode(\"{}\") }\n```\n\n```toml {.lock}\n[luarocks]\nlunajson = \"1.2.4-1\"\n```\n",
+    "problems": []
+  },
+  {
+    "name": "package-unimported-bad",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#main}\nreturn {answer=42}\n```\n\n```toml {.lock}\n[luarocks]\nno_such_r303_package = \"1.0.0-1\"\n```\n",
+    "problems": [
+      {
+        "cell": null,
+        "line": null,
+        "column": null,
+        "severity": "error",
+        "message": "No source rock satisfies LuaRocks no_such_r303_package 1.0.0-1.",
+        "language": null
+      }
+    ]
+  },
+  {
+    "name": "package-nonexistent-declared",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#main}\nlocal missing = require(\"no_such_r303_package\")\nreturn {value=missing.value}\n```\n\n```toml {.lock}\n[luarocks]\nno_such_r303_package = \"1.0.0-1\"\n```\n",
+    "problems": [
+      {
+        "cell": "main",
+        "line": 1,
+        "column": 25,
+        "severity": "warning",
+        "message": "Cannot resolve module `no_such_r303_package`.",
+        "language": "lua"
+      },
+      {
+        "cell": null,
+        "line": null,
+        "column": null,
+        "severity": "error",
+        "message": "No source rock satisfies LuaRocks no_such_r303_package 1.0.0-1.",
+        "language": null
+      }
+    ]
+  },
+  {
+    "name": "package-declared-bad-sha",
+    "source": "---\ntyperion: 1\n---\n\n```lua {#main}\nlocal json = require(\"lunajson\")\nreturn {value=json.decode(\"{}\")}\n```\n\n```toml {.lock}\n[luarocks]\nlunajson = {version=\"1.2.4-1\",sha256=\"0000000000000000000000000000000000000000000000000000000000000000\"}\n```\n",
+    "problems": [
+      {
+        "cell": "main",
+        "line": 1,
+        "column": 22,
+        "severity": "warning",
+        "message": "Cannot resolve module `lunajson`.",
+        "language": "lua"
+      },
+      {
+        "cell": null,
+        "line": null,
+        "column": null,
+        "severity": "error",
+        "message": "LuaRocks lunajson archive SHA-256 does not match the requested pin.",
+        "language": null
+      }
+    ]
+  },
+  {
+    "name": "package-bad-hash",
+    "source": "---\ntyperion: 1\n---\n```lua {#parsed}\nlocal json = require(\"lunajson\")\nreturn {value=json.decode(\"{}\")}\n```\n```toml {.lock}\n[luarocks]\nlunajson = {version=\"1.2.4-1\", sha256=\"0000000000000000000000000000000000000000000000000000000000000000\", lua={modules={lunajson=\"lunajson.lua\"},files={\"lunajson.lua\"=\"0000000000000000000000000000000000000000000000000000000000000000\"}}}\n[resolved.luarocks]\nlunajson = {version=\"1.2.4-1\", sha256=\"0000000000000000000000000000000000000000000000000000000000000000\", root=true, closure_sha256=\"0000000000000000000000000000000000000000000000000000000000000000\", lua={modules={lunajson=\"lunajson.lua\"},files={\"lunajson.lua\"=\"0000000000000000000000000000000000000000000000000000000000000000\"}}}\n```\n",
+    "problems": [
+      {
+        "cell": "parsed",
+        "line": 1,
+        "column": 22,
+        "severity": "warning",
+        "message": "Cannot resolve module `lunajson`.",
+        "language": "lua"
+      },
+      {
+        "cell": null,
+        "line": null,
+        "column": null,
+        "severity": "error",
+        "message": "The saved LuaRocks closure SHA-256 does not match the lock.",
+        "language": null
+      }
+    ]
+  },
+  {
+    "name": "hole-python",
+    "source": "---\ntyperion: 1\n---\n```lua {#producer}\nreturn {values={1,nil,3}}\n```\n```py {#consumer}\nfrom cell.producer import values\nwrong: list[int] = values\n__all__ = [\"wrong\"]\n```\n",
+    "problems": [
+      {
+        "cell": "consumer",
+        "line": 2,
+        "column": 20,
+        "severity": "error",
+        "message": "Object of type `list[float | None]` is not assignable to `list[int]` (invalid-assignment)",
+        "language": "py"
+      }
+    ]
+  }
+]

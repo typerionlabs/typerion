@@ -119,7 +119,17 @@ export async function checkNotebook(
     ...fileProblems,
     ...result.problems
       .filter(problem => !checkIsUncheckedImport(problem, unchecked))
-      .flatMap(problem => describeCompileProblem(problem, languages))
+      .flatMap(problem => describeCompileProblem(problem, languages)),
+    ...result.packageFailures
+      .filter(failure => !result.problems.some(problem => problem.message === failure.reason))
+      .map(({reason}): Problem => ({
+        cell: null,
+        line: null,
+        column: null,
+        severity: 'error',
+        message: reason,
+        language: null
+      }))
   ];
   const r = await checkRCells(read.notebook, loadRParser);
   const notices = [

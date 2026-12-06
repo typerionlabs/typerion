@@ -66,6 +66,17 @@ publication. The editor reports the failed download as a warning through the exi
 diagnostic. It retries the declarations on the next check. A module the registry cannot resolve
 still blocks its importing cell.
 
+## Headless dependency failures
+
+`checkNotebook` includes each build package failure in its problem output, with the resolver's
+unchanged reason and error severity. A failure already reported at an import is not repeated.
+This includes declared Lua packages with no importing cell. npm declaration-fetch warnings retain
+their existing severity.
+
+The checker package probes SQL calls in their authored expression or relation position. Probe
+cache keys include that position, so a scalar or aggregate success cannot mask a table-call error.
+The browser checks the authored query instead and does not use these probes.
+
 ## Node scientific package types
 
 `loadCompileTools({pythonPackageTypes: 'scientific'})` from `@typerionlabs/compiler/node` adds the
