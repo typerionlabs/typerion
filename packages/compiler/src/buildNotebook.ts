@@ -77,7 +77,7 @@ import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
 import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/r/rUnshared.ts';
 import {checkStopsRun} from '#/runProblems.ts';
-import {describeComputedPythonShares, describeUnsharedValue} from '#/shareHints.ts';
+import {describeComputedPythonShares, describeUnsharedName, describeUnsharedValue} from '#/shareHints.ts';
 import {
   computeSqlNonTableProblems,
   computeSqlTableProblems,
@@ -85,6 +85,7 @@ import {
   listSqlTableReferences
 } from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
+import {describeTextReference} from '#/textCells.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {
   BuildResult,
@@ -1150,7 +1151,7 @@ function placeCellDiagnostics(
             ? describeComputedPythonShares(owner)
             : (describeTypeScriptCodeImport(diagnostic.text, layout, imports) ?? described.message)
       };
-      return withCellFixes(problem, diagnostic, cell, layout);
+      return withCellFixes(withTextReference(problem, diagnostic, cell, layout), diagnostic, cell, layout);
     });
   }
   const isGenerated = diagnostics.some(diagnostic => {
@@ -1269,6 +1270,39 @@ function withCellFixes(
       describeUnsharedValue(shared.cell, shared.name, 'ts'),
     fixes
   };
+}
+
+/** A text cell's live value that names a cell or value it can't read says so in the author's terms. */
+function withTextReference(
+  problem: CompileProblem,
+  diagnostic: TypeScriptDiagnostic,
+  cell: ProgramCell,
+  layout: NotebookProgram
+): CompileProblem {
+  if (cell.module.kind !== 'text') {
+    return problem;
+  }
+  const describers = new Map<string, (value: string) => string>([
+    ...layout.cells.flatMap(owner =>
+      owner.module.kind === 'text' ? [] : [[owner.name, readTextDescriber(owner)] as const]
+    ),
+    ...layout.sharedModules.map(owner => {
+      const shareFix = CHECKING_LANGUAGES[owner.language].declarations.shareFix;
+      const describe = (value: string) =>
+        shareFix?.describeUnsharedValue(owner.cell, value) ?? describeUnsharedName(owner.cell, value);
+      return [owner.cell, describe] as const;
+    })
+  ]);
+  const message = describeTextReference(diagnostic.text, describers);
+  return message === undefined ? problem : {...problem, message};
+}
+
+/** A TypeScript cell shares a value by exporting it. A data or SQL cell's shares are fixed by its kind. */
+function readTextDescriber(owner: ProgramCell): (value: string) => string {
+  if (owner.module.kind === 'source') {
+    return value => describeUnsharedValue(owner.name, value, 'ts');
+  }
+  return value => describeUnsharedName(owner.name, value);
 }
 
 function describeDiagnostic(

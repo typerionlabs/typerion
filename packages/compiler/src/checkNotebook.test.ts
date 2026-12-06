@@ -142,6 +142,34 @@ export const text = rows[0]?.value?.toUpperCase();
     expect(result.problems).toEqual([]);
     expect(result.built?.notebook.cells.map(cell => cell.name)).toEqual(['answer', 'keys']);
   });
+  it('says in a text cell which cell or value its live value names that it cannot read', async () => {
+    const source = [
+      '---',
+      'typerion: 1',
+      '---',
+      '',
+      '```py {#keeling}',
+      'first_ppm = 316',
+      "__all__ = ['first_ppm']",
+      '```',
+      '',
+      '<!-- cell lifetime -->',
+      'From ${cell.keeling.first_ppm} by ${cell.keeling.rise} to ${cell.rise.value} and ${cell.nowhere.value}.',
+      '',
+      '```ts {#rise}',
+      'export const value = 75;',
+      '```'
+    ].join('\n');
+    const result = await checkNotebook(await loadCompileTools(), source, resolveImports, loadNoRParser);
+    expect(result.problems.map(({cell, message}) => ({cell, message}))).toEqual([
+      {
+        cell: 'lifetime',
+        message: 'Cell `keeling` does not share `rise`. Add it to that cell’s `__all__` to share it.'
+      },
+      {cell: 'lifetime', message: 'Cell `rise` is below this one. A cell imports only the cells above it.'},
+      {cell: 'lifetime', message: 'No cell above this one is named `nowhere`.'}
+    ]);
+  });
   it('guides an Observable notebook to package-name imports', async () => {
     const source = `---
 typerion: 1

@@ -1,6 +1,7 @@
 import {listTextExpressionSpans, listTextPlaceholders} from '@typerionlabs/format/cells';
 
 import {RESERVED_PREFIX} from '#/emittedJavaScript.ts';
+import {describeUnsharedName} from '#/shareHints.ts';
 import type {CellSpan} from '#/types/language.ts';
 
 /*
@@ -43,6 +44,12 @@ const QUERY_DISPLAY_IDENTIFIER = `${RESERVED_PREFIX}Display`;
 const QUERY_DISPLAY_IMPORT = `import {display as ${QUERY_DISPLAY_IDENTIFIER}} from '${TEXT_MODULE}';\n`;
 
 const PLACEHOLDER_OPEN = '${';
+
+/** TypeScript's message for a live value naming a cell or a value the text cell can't read. */
+const MISSING_PROPERTY_PATTERN = /^Property '([^']+)' does not exist on type '(.*)'\.?$/s;
+
+/** The type of one cell's module, as TypeScript names it in a message. */
+const CELL_MODULE_TYPE_PATTERN = /^typeof import\("[^"]*\/cells\/([^"]+)"\)$/;
 
 const ARGUMENT_SEPARATOR = ', ';
 
@@ -88,6 +95,33 @@ export function compileTextCell(
 /*
  * Helpers.
  */
+
+/**
+ * The author's sentence for a live value that names a cell no cell above holds, or a value its cell
+ * doesn't share, or `undefined` for any other message. `describeUnshared` words the share by the
+ * owner's language, and holds every code cell in the notebook.
+ */
+export function describeTextReference(
+  message: string,
+  describeUnshared: ReadonlyMap<string, (value: string) => string>
+): string | undefined {
+  const [, property, type] = MISSING_PROPERTY_PATTERN.exec(message) ?? [];
+  if (property === undefined || type === undefined) {
+    return undefined;
+  }
+  const owner = CELL_MODULE_TYPE_PATTERN.exec(type)?.[1];
+  if (owner !== undefined) {
+    return describeUnshared.get(owner)?.(property) ?? describeUnsharedName(owner, property);
+  }
+  if (!type.startsWith('{')) {
+    return undefined;
+  }
+  const below = [...describeUnshared.keys()].find(name => computeCellProperty(name) === property);
+  if (below !== undefined) {
+    return `Cell \`${below}\` is below this one. A cell imports only the cells above it.`;
+  }
+  return `No cell above this one is named \`${property}\`.`;
+}
 
 /** A caret maps only inside a real expression, including either edge of an empty value. */
 export function mapMarkdownPoint(
