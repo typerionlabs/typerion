@@ -165,8 +165,12 @@ const MAX_SLOPE = 10;
 const HEIGHT_DIGITS = 3;
 const SLOPE_DIGITS = 5;
 
-/** Extra saved pictures never consume an unbounded part of a recorded page. */
-const MAX_PAGE_PICTURE_BYTES = 2 * 1024 * 1024;
+/**
+ * Saved pictures are files apart from the page, and each past a first screen loads only as a reader
+ * nears it, so this bounds storage and the recorder's answer, not a first view. It holds about fifty
+ * typical charts, as many as a recording has time to prove, and keeps the answer far under its cap.
+ */
+const MAX_PAGE_PICTURE_BYTES = 8 * 1024 * 1024;
 
 /** A slow optional picture leaves the remaining figures time to capture. */
 const PICTURE_CAPTURE_MS = 60_000;
