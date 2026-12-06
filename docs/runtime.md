@@ -444,9 +444,9 @@ envelope.
 
 An ineligible native record shows the shared centered spinner after the standard 150 ms appear delay.
 Its status has the accessible name “Loading the view…” without visible text. It reserves its recorded
-height at the reader's frame width, and keeps that reservation after live admission. Within two
-widths of a recorded step, where a legend moves or a line breaks, it reserves the taller side, since
-another browser's text can step a width early or late. A chart whose legend moves under it on a narrow
+height at the reader's frame width, and keeps that reservation after live admission. The recorder
+gives such a chart's sizing the taller side of each step, where a legend moves or a line breaks, for
+two widths into the shorter side, since another browser's text can step a width early or late. A chart whose legend moves under it on a narrow
 frame keeps no narrow-width space when wide. View frames use the same pending
 component. Reduced motion keeps the spinner still. Fast results replace the blank reservation before the
 spinner paints.

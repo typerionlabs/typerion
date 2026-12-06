@@ -8,7 +8,7 @@ import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {chromium} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
 
-import {fitFrameSizing, recordPage, sweepWidths} from '#/record/recordPage.ts';
+import {fitFrameSizing, guardSteps, recordPage, sweepWidths} from '#/record/recordPage.ts';
 import type {FrameSizing} from '#/record/recordPage.ts';
 
 /*
@@ -520,6 +520,45 @@ test('a chart whose legend moves under it below a width reserves its drawn heigh
 
   const widths = Array.from({length: 1001}, (_, index) => 200 + index);
   expect(widths.filter(width => readHeight(sizing, width) !== drawnHeight(width))).toEqual([]);
+});
+
+test('a held frame reserves the taller side for two widths past each step, and its own height elsewhere', async () => {
+  // A legend under the chart below 520 px and beside it from there, and a note that wraps above 700 px.
+  const drawnHeight = (width: number): number => {
+    const chart = width >= 520 ? 391 : 501;
+    return width > 700 ? chart + 20 : chart;
+  };
+
+  const sizing = guardSteps(fitFrameSizing(await sweepWidths(async width => drawnHeight(width)))!);
+
+  expect([518, 519, 520, 521, 522, 523].map(width => readHeight(sizing, width))).toEqual([
+    501, 501, 501, 501, 391, 391
+  ]);
+  expect([697, 698, 699, 700, 701, 702].map(width => readHeight(sizing, width))).toEqual([
+    391, 391, 411, 411, 411, 411
+  ]);
+  const farWidths = [200, 400, 516, 600, 690, 800, 1000, 1400];
+  expect(farWidths.map(width => readHeight(sizing, width))).toEqual(farWidths.map(drawnHeight));
+});
+
+test('steps closer than their guard keep a sizing in order of width', () => {
+  const sizing = guardSteps(
+    fitFrameSizing([
+      {width: 396, height: 300},
+      {width: 399, height: 300},
+      {width: 400, height: 240},
+      {width: 402, height: 240},
+      {width: 403, height: 200},
+      {width: 410, height: 200}
+    ])!
+  );
+
+  const widths = sizing.map(piece => piece.fromWidth);
+  expect(widths).toEqual(widths.toSorted((first, second) => first - second));
+  expect(new Set(widths).size).toBe(widths.length);
+  expect([396, 401, 402, 404, 405].map(width => readHeight(sizing, width))).toEqual([
+    300, 300, 240, 240, 200
+  ]);
 });
 
 test('no samples fit nothing, and one holds its height', () => {

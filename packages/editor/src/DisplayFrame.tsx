@@ -102,19 +102,6 @@ const RELOAD_DELAY_MS = 1500;
 /** Bounds bootstrap and drawing separately from the library's own no-progress deadline. */
 const DRAW_DEADLINE_MS = 30_000;
 
-/**
- * How many whole widths either side of a recorded step take its taller height. Browsers measure text a
- * little differently, so a legend that fits beside or under a chart at one width in the recorder's
- * browser may fit a width over in another's.
- */
-const STEP_GUARD_PX = 2;
-
-/**
- * The steepest slope a record keeps. A piece this steep is a step, where a line breaks or a legend
- * moves, not a drawing that grows with its width.
- */
-const STEP_SLOPE = 10;
-
 /** Edit and Preview reuse a result, so remounting its frame must not repeat its description. */
 const SPOKEN_FIGURES = new WeakSet<FigureValue | DeferredFigure>();
 
@@ -1368,7 +1355,7 @@ function computeFigureSizing(
     }
     // The recorder measured this frame across every column width, so the reader's own width has its
     // drawn height. A chart whose legend moves under it at narrow widths is shorter when wide.
-    return guardSteps(sizing);
+    return sizing;
   }
   const {envelope} = native;
   const padding = 2 * envelope.padding;
@@ -1376,31 +1363,4 @@ function computeFigureSizing(
     {fromWidth: padding, height: padding, slope: envelope.intrinsicHeight / envelope.intrinsicWidth},
     {fromWidth: padding + envelope.intrinsicWidth, height: padding + envelope.intrinsicHeight, slope: 0}
   ];
-}
-
-/**
- * `sizing` with each step's taller height held `STEP_GUARD_PX` widths into its shorter side, so a drawing
- * that steps a width early or late in another browser still fits its box. Every other width keeps its
- * own height.
- */
-function guardSteps(sizing: FrameSizing): FrameSizing {
-  return sizing.map((piece, index) => {
-    const next = sizing[index + 1];
-    if (Math.abs(piece.slope) < STEP_SLOPE || next === undefined) {
-      return shiftPastStep(piece, sizing[index - 1]);
-    }
-    if (piece.slope > 0) {
-      return {fromWidth: next.fromWidth - STEP_GUARD_PX, height: next.height, slope: 0};
-    }
-    return {...piece, slope: 0};
-  });
-}
-
-/** A piece that starts where a falling step ends starts `STEP_GUARD_PX` widths later. */
-function shiftPastStep(piece: FrameSizing[number], previous: FrameSizing[number] | undefined) {
-  if ((previous?.slope ?? 0) > -STEP_SLOPE) {
-    return piece;
-  }
-  const {fromWidth, height, slope} = piece;
-  return {fromWidth: fromWidth + STEP_GUARD_PX, height: height + slope * STEP_GUARD_PX, slope};
 }

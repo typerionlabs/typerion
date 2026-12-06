@@ -91,6 +91,13 @@ const MAX_WIDTH = 1000;
  */
 const WIDTH_STEP = 1;
 
+/**
+ * How many whole widths into a step's shorter side its taller height reaches, for a frame that holds its
+ * reservation. Browsers measure text a little differently, so a legend that fits beside or under a chart
+ * at one width in the recorder's browser may fit a width over in a reader's.
+ */
+const STEP_GUARD_PX = 2;
+
 /** The sweep's first pass. A stretch that isn't straight is measured again, down to `WIDTH_STEP`. */
 const COARSE_STEP = 32;
 
@@ -250,7 +257,7 @@ export async function recordPage(
     {...record, manifest: {...record.manifest, unfinishedOutputs, images}},
     options
   );
-  return {...(await addRecordedViewImages(page, recorded)), unsized};
+  return {...(await addRecordedViewImages(page, guardHeldSteps(recorded))), unsized};
 }
 
 /**
@@ -277,6 +284,37 @@ export function fitFrameSizing(samples: readonly SizeSample[]): FrameSizing | un
     pieces = fitPieces(samples, tolerance);
   }
   return [...pieces, hold];
+}
+
+/**
+ * `sizing` with each step's taller height held `STEP_GUARD_PX` widths into its shorter side, so a drawing
+ * that steps a width early or late in another browser still fits a reservation it never leaves. Every
+ * width away from a step keeps its own height.
+ */
+export function guardSteps(sizing: FrameSizing): FrameSizing {
+  const steps = sizing.flatMap((piece, index) => {
+    const next = sizing[index + 1];
+    if (Math.abs(piece.slope) < MAX_SLOPE || next === undefined) {
+      return [];
+    }
+    return [
+      {from: Math.ceil(piece.fromWidth) - STEP_GUARD_PX, to: Math.ceil(next.fromWidth) + STEP_GUARD_PX}
+    ];
+  });
+  const first = sizing[0];
+  const last = sizing.at(-1);
+  if (steps.length === 0 || first === undefined || last === undefined) {
+    return sizing;
+  }
+  const start = Math.ceil(first.fromWidth);
+  const offsets = Array.from({length: 2 * STEP_GUARD_PX + 1}, (_, index) => index - STEP_GUARD_PX);
+  const samples = Array.from({length: Math.ceil(last.fromWidth) - start + 1}, (_, index) => {
+    const width = start + index;
+    const isNearStep = steps.some(step => width >= step.from && width <= step.to);
+    const heights = (isNearStep ? offsets : [0]).map(offset => readSizedHeight(sizing, width + offset));
+    return {width, height: Math.max(...heights)};
+  });
+  return fitFrameSizing(samples) ?? sizing;
 }
 
 /**
@@ -934,4 +972,35 @@ function drawPictureFrame({src, display, theme, timeout, channel, width}: Painte
   frame.src = src;
   document.body.append(frame);
   return promise;
+}
+
+/**
+ * `record` with the steps of each chart that holds its reservation guarded: one whose drawing the reader
+ * can't paint from the record, and that waits for a live run at its recorded height.
+ */
+function guardHeldSteps(record: RecordedPage): RecordedPage {
+  const cells = record.manifest.cells.map((entry): (typeof record.manifest.cells)[number] => {
+    const [cellName, cell] = entry;
+    if (cell.status !== 'finished' || cell.display?.kind !== 'figure') {
+      return entry;
+    }
+    const native = cell.display.native;
+    const sizing = cell.sizing?.display;
+    if (
+      native === undefined ||
+      sizing === undefined ||
+      native.eligibility.isEligible ||
+      native.layout === 'fixed'
+    ) {
+      return entry;
+    }
+    return [cellName, {...cell, sizing: {...cell.sizing, display: guardSteps(sizing)}}];
+  });
+  return {...record, manifest: {...record.manifest, cells}};
+}
+
+/** A sizing's height at a whole frame width, from the piece a reader's styles choose there. */
+function readSizedHeight(sizing: FrameSizing, width: number): number {
+  const piece = sizing.findLast((candidate, index) => index === 0 || Math.ceil(candidate.fromWidth) <= width);
+  return piece === undefined ? 0 : piece.height + piece.slope * (width - piece.fromWidth);
 }

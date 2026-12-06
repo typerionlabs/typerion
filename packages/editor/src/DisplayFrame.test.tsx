@@ -392,43 +392,6 @@ test.each([
   }
 );
 
-test('a frame a width past its legend step holds the taller height, so a browser that steps late fits', async () => {
-  const saved: Runtime.DeferredFigure = {
-    ...DEFERRED,
-    native: {
-      ...NATIVE,
-      appearances: undefined,
-      eligibility: {isEligible: false, reason: 'unverified-execution'}
-    }
-  };
-  const paint = (display: Runtime.FigureValue | Runtime.DeferredFigure, columnWidth: number) => (
-    <div style={{width: columnWidth}}>
-      <DisplayFrame
-        cellName="side-legend"
-        sandboxOrigin={window.location.origin}
-        display={display}
-        sizing={SIDE_LEGEND_SIZING}
-        picking={undefined}
-        onLoadFigure={async () => undefined}
-        renderFoot={() => undefined}
-      />
-    </div>
-  );
-  const screen = await render(paint(saved, 900));
-  const figure = screen.container.querySelector('figure')!;
-  // The figure runs past its column on both sides, so its width sets where the step falls.
-  const overhang = figure.getBoundingClientRect().width - 900;
-  await screen.rerender(paint(saved, LEGEND_STEP_WIDTH + 1 - overhang));
-  expect(figure.getBoundingClientRect().width).toBe(LEGEND_STEP_WIDTH + 1);
-  expect(figure.getBoundingClientRect().height).toBe(UNDER_LEGEND_HEIGHT);
-  const frame = screen.getByTitle('Figure of cell side-legend');
-  await expect.element(frame).toBeInTheDocument();
-  await screen.rerender(paint(LIVE_FIGURE, LEGEND_STEP_WIDTH + 1 - overhang));
-  await reportHeight(frame.element() as HTMLIFrameElement, {height: UNDER_LEGEND_HEIGHT, isPending: false});
-  await vi.waitFor(() => expect(figure).toHaveAttribute('data-display-state', 'ready'));
-  expect(figure.getBoundingClientRect().height).toBe(UNDER_LEGEND_HEIGHT);
-});
-
 test('changed recorded inputs hide the picture and cannot reveal a late recorded drawing', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();
   const load = vi.fn(() => drawing.promise);
