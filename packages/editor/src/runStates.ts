@@ -92,7 +92,14 @@ export type CellRun = {
   /** A reader's recorded height of the cell's frames against their width, which each holds until it draws. */
   readonly sizing: RecordedCellSizing | undefined;
   /** The saved view stays visible until its first live output commits. */
-  readonly viewImage: {readonly url: string; readonly description: string} | undefined;
+  readonly viewImage:
+    | {
+        readonly url: string;
+        readonly description: string;
+        /** The box widths the picture was taken at, when it draws nothing in any other box. */
+        readonly widths?: readonly number[] | undefined;
+      }
+    | undefined;
   /**
    * What the cell's first run downloaded for its packages, which stays through every later run, since
    * a run that installs nothing reports nothing.

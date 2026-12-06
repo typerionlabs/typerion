@@ -91,7 +91,8 @@ function computeRecordedCell(
         ? undefined
         : {
             url: requireImageURL(snapshot.viewImage.hash, imageURL),
-            description: snapshot.viewImage.description
+            description: snapshot.viewImage.description,
+            widths: snapshot.viewImage.widths
           }
   };
   if (snapshot.status === 'finished') {

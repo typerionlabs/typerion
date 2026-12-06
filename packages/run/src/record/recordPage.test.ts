@@ -444,6 +444,8 @@ test(
       throw new Error('A saved picture is an SVG.');
     }
     expect(picture.markup).not.toContain('preserveAspectRatio="none"');
+    // The page shows its pending form in any other box, so it needs the same widths.
+    expect(cell.display.image!.widths).toEqual([...READER_BOX_WIDTHS]);
     const {data: _data, ...display} = JSON.parse(RESPONSIVE_DRAWING) as Record<string, unknown>;
     const viewer = await browser.newPage();
     for (const width of READER_BOX_WIDTHS) {
@@ -861,7 +863,7 @@ async function recordNativeFigurePage(
   figure: {readonly language: string; readonly source: string}
 ): Promise<{
   readonly display: {
-    readonly image?: {readonly hash: string};
+    readonly image?: {readonly hash: string; readonly widths?: readonly number[]};
     readonly native?: {
       readonly eligibility: {readonly isEligible: boolean};
       readonly envelope: {readonly intrinsicWidth: number; readonly intrinsicHeight: number};

@@ -30,6 +30,7 @@
     "./numbers": "./src/numberText.ts",
     "./package-failure": "./src/packageFailure.ts",
     "./python-cells": "./src/cells/pythonCells.ts",
+    "./recorded-picture-widths": "./src/recordedPictureWidths.ts",
     "./recording": "./src/recordingHash.ts",
     "./references": "./src/references/index.ts",
     "./reg-exp": "./src/regExp.ts",

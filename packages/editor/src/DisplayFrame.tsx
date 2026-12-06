@@ -32,7 +32,7 @@ import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import type {LoadRecordedFigure} from '#/recordedFigures.ts';
-import {DrawingPending, RecordedHeight} from '#/RecordedHeight.tsx';
+import {DrawingPending, PendingBetweenCaptures, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {css} from '#styled-system/css/index.js';
@@ -166,6 +166,7 @@ export function DisplayFrame({
   const {
     src: imageSrc,
     description: imageDescription,
+    widths: imageWidths,
     loading: imageLoading,
     onError: onImageError
   } = useRecordedImage(display, height, shouldAwaitLive ? 'changed' : 'matching');
@@ -248,6 +249,7 @@ export function DisplayFrame({
           loading={imageLoading}
           height={height}
           native={native}
+          widths={imageWidths}
           isPending={failure === undefined}
           onError={onImageError}
         />
@@ -272,6 +274,7 @@ function SavedImage({
   loading,
   height,
   native,
+  widths,
   isPending,
   onError
 }: {
@@ -280,6 +283,7 @@ function SavedImage({
   loading: 'eager' | 'lazy';
   height: number | undefined;
   native: RecordedNativeDrawing | undefined;
+  widths: readonly number[] | undefined;
   isPending: boolean;
   onError: () => void;
 }) {
@@ -305,6 +309,7 @@ function SavedImage({
         onError={onError}
       />
       {isPending && loadedSrc !== src && <DrawingPending />}
+      {isPending && loadedSrc === src && <PendingBetweenCaptures widths={widths} />}
     </>
   );
 }
@@ -664,10 +669,19 @@ function useRecordedImage(
   const src = url === failed ? undefined : url;
   return {
     src,
-    description: src === undefined ? undefined : image?.image?.description,
+    ...readShownPicture(image, src),
     loading: image?.imageLoading ?? 'eager',
     onError: () => setFailed(src)
   };
+}
+
+/** What a reader is told of the saved picture, and the widths it draws at, while one shows. */
+function readShownPicture(
+  image: DeferredFigure | undefined,
+  src: string | undefined
+): {readonly description: string | undefined; readonly widths: readonly number[] | undefined} {
+  const picture = src === undefined ? undefined : image?.image;
+  return {description: picture?.description, widths: picture?.widths};
 }
 
 function computeHeldImage(

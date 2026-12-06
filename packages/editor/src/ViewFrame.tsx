@@ -15,7 +15,7 @@ import {useIsDrawingDestination} from '#/drawingDestination.tsx';
 import {RunHint} from '#/EditorKeyboardHint.tsx';
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
-import {DrawingPending, RecordedHeight} from '#/RecordedHeight.tsx';
+import {DrawingPending, PendingBetweenCaptures, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {CellRun, PageText} from '#/runStates.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
@@ -116,7 +116,10 @@ export function ViewFrame({
         <div className={surfaceStack} style={stackStyle}>
           <RecordedHeight sizingKey={`${cellName}:view`} sizing={sizing} reportedHeight={live.height} />
           {savedImage !== undefined && (
-            <img className={savedView} src={savedImage.url} alt={savedImage.description} />
+            <>
+              <PendingBetweenCaptures widths={savedImage.widths} />
+              <img className={savedView} src={savedImage.url} alt={savedImage.description} />
+            </>
           )}
           {surfaces.previous !== undefined && (
             <ViewSurface

@@ -31,7 +31,14 @@ import type {Frame, Page, Route} from 'playwright-core';
 
 export type RecordedPicture = {
   readonly native: RecordedNativeDrawing;
-  readonly image: {readonly hash: string; readonly description: string} | undefined;
+  readonly image:
+    | {
+        readonly hash: string;
+        readonly description: string;
+        /** The box widths a picture that isn't native was taken at. */
+        readonly widths?: number[];
+      }
+    | undefined;
 };
 
 type Appearance = (typeof RECORDED_DRAWING_APPEARANCES)[number];

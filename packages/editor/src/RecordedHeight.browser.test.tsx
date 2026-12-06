@@ -1,9 +1,13 @@
 import '#/index.css';
+import {
+  computeRecordedPictureRange,
+  RECORDED_PICTURE_WIDTHS
+} from '@typerionlabs/format/recorded-picture-widths';
 import {afterEach, expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp} from 'vitest/browser';
 
-import {DrawingPending} from '#/RecordedHeight.tsx';
+import {DrawingPending, PendingBetweenCaptures} from '#/RecordedHeight.tsx';
 
 /*
  * Constants.
@@ -46,3 +50,32 @@ for (const motion of ['no-preference', 'reduce']) {
     expect(getComputedStyle(spinner).animationName === 'none').toBe(motion === 'reduce');
   });
 }
+
+test('the pending form shows in a box between a picture’s capture widths and hides where a capture shows', async () => {
+  const between = RECORDED_PICTURE_WIDTHS.slice(1).map((width, index) => {
+    const below = computeRecordedPictureRange(RECORDED_PICTURE_WIDTHS[index]!).maxWidth;
+    return Math.round((below + computeRecordedPictureRange(width).minWidth) / 2);
+  });
+  for (const [width, isShown] of [
+    ...RECORDED_PICTURE_WIDTHS.map(width => [width, false] as const),
+    ...between.map(width => [width, true] as const)
+  ]) {
+    const screen = await render(
+      <div style={{display: 'grid', width, height: RESERVED_HEIGHT}}>
+        <PendingBetweenCaptures widths={RECORDED_PICTURE_WIDTHS} />
+      </div>
+    );
+    const status = screen.container.querySelector('[role="status"]')!;
+    expect(status.getBoundingClientRect().height, `${width}px`).toBe(isShown ? RESERVED_HEIGHT : 0);
+    await screen.unmount();
+  }
+});
+
+test('a picture without capture widths, which draws at any width, shows no pending form over it', async () => {
+  const screen = await render(
+    <div style={{display: 'grid', width: 560, height: RESERVED_HEIGHT}}>
+      <PendingBetweenCaptures widths={undefined} />
+    </div>
+  );
+  expect(screen.container.querySelector('[role="status"]')).toBeNull();
+});

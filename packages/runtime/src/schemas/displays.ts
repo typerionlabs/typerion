@@ -32,6 +32,9 @@ import {chartDataSchema, recordedChartDataSchema, tableDisplaySchema} from '#/sc
 /** Below every table a run counts, which start at zero. */
 export const RECORDED_TABLE_ID = -1;
 
+/** Bounds a record's picture to a few captures, one for each width a reader's box commonly takes. */
+const MAX_PICTURE_WIDTHS = 8;
+
 /*
  * Schemas.
  */
@@ -294,7 +297,15 @@ export const deferredRecordedFigureSchema = v.strictObject({
   image: v.optional(
     v.strictObject({
       hash: recordedHashSchema,
-      description: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))
+      description: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
+      /** The box widths a picture that isn't native was taken at. It draws nothing in any other box. */
+      widths: v.optional(
+        v.pipe(
+          v.array(v.pipe(v.number(), v.integer(), v.minValue(1))),
+          v.minLength(1),
+          v.maxLength(MAX_PICTURE_WIDTHS)
+        )
+      )
     })
   ),
   native: v.optional(recordedNativeDrawingSchema),

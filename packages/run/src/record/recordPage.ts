@@ -11,6 +11,10 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {LANGUAGES} from '@typerionlabs/format/languages';
+import {
+  computeRecordedPictureQuery,
+  RECORDED_PICTURE_WIDTHS
+} from '@typerionlabs/format/recorded-picture-widths';
 import {recordNativeDrawing} from '@typerionlabs/run/native-drawing';
 import type {RecordedPicture} from '@typerionlabs/run/native-drawing';
 import {computePictureEligibility} from '@typerionlabs/run/picture-eligibility';
@@ -115,17 +119,6 @@ const STILL_FRAMES = 2;
 const SETTLE_LONGEST_MS = 2000;
 const FRAME_WAIT_MS = 100;
 
-/**
- * The widths a reader's figure box takes: a phone's, a tablet's and a wide window's, where the column stops
- * growing. A drawing that is not native is captured at each, since it may lay itself out again at any width.
- */
-const IMAGE_WIDTHS = [356, 734, 926] as const;
-
-/**
- * How far a box may be from a capture's width for the capture to show, scaled evenly to fit. In any other
- * box the picture draws nothing, so the box holds its place until the live drawing replaces it.
- */
-const IMAGE_WIDTH_TOLERANCE = 0.05;
 const IMAGE_MODE_RULES = [
   '.mode{display:none}.light{display:inline}',
   '@media(prefers-color-scheme:dark){.light{display:none}.dark{display:inline}}',
@@ -769,7 +762,7 @@ async function captureFigurePicture(
     paintFigureFrame(painter, frameUrl, drawing, width, mode)
   );
   const hash = await keepImageAsset(image.markup, assets);
-  return {image: {hash, description: image.description}};
+  return {image: {hash, description: image.description, widths: [...RECORDED_PICTURE_WIDTHS]}};
 }
 
 /** @sideEffect Captures motionless view frames and adds their images to the record. */
@@ -815,7 +808,10 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
           return {frame, height, description};
         });
         const hash = await keepImageAsset(image.markup, assets);
-        cells.set(name, {...cell, viewImage: {hash, description: image.description}});
+        cells.set(name, {
+          ...cell,
+          viewImage: {hash, description: image.description, widths: [...RECORDED_PICTURE_WIDTHS]}
+        });
       } finally {
         await element.evaluate(iframe => {
           iframe.style.removeProperty('width');
@@ -888,14 +884,15 @@ function admitPicture(
   return {native, image};
 }
 
-/** @sideEffect Captures both widths and every appearance without rerunning the notebook. */
+/** @sideEffect Captures every width and appearance without rerunning the notebook. */
 async function paintRecordedImage(
   paint: (
     width: number,
     mode: (typeof IMAGE_MODES)[number]
   ) => Promise<{readonly frame: Frame; readonly height: number; readonly description: string}>
 ): Promise<{readonly markup: string; readonly description: string}> {
-  const captures = await IMAGE_WIDTHS.flatMap(width => IMAGE_MODES.map(mode => ({width, mode}))).reduce<
+  const shots = RECORDED_PICTURE_WIDTHS.flatMap(width => IMAGE_MODES.map(mode => ({width, mode})));
+  const captures = await shots.reduce<
     Promise<
       readonly {
         readonly width: number;
@@ -913,15 +910,15 @@ async function paintRecordedImage(
       .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
     return [...completed, {width, mode: mode.name, height, description, png: png.toString('base64')}];
   }, Promise.resolve([]));
-  const wide = captures.find(capture => capture.width === IMAGE_WIDTHS.at(-1));
+  const wide = captures.find(capture => capture.width === RECORDED_PICTURE_WIDTHS.at(-1));
   if (wide === undefined) {
     throw new Error('The figure painter returned no image.');
   }
-  const sizes = IMAGE_WIDTHS.map((width, index) => {
+  const sizes = RECORDED_PICTURE_WIDTHS.map((width, index) => {
     const shown = captures.filter(capture => capture.width === width);
     const height = shown[0]?.height ?? 0;
     return {
-      rule: `@media(min-width:${Math.floor(width * (1 - IMAGE_WIDTH_TOLERANCE))}px) and (max-width:${Math.ceil(width * (1 + IMAGE_WIDTH_TOLERANCE))}px){.size-${index}{display:inline}}`,
+      rule: `@media${computeRecordedPictureQuery(width)}{.size-${index}{display:inline}}`,
       group: `<svg class="size size-${index}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMin meet">${computeImageMarkup(shown, width, height)}</svg>`
     };
   });

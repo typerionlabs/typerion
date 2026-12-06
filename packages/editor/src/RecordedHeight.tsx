@@ -1,3 +1,4 @@
+import {computeRecordedPictureQuery} from '@typerionlabs/format/recorded-picture-widths';
 import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {Spinner} from '@typerionlabs/ui';
 
@@ -60,12 +61,45 @@ export function DrawingPending() {
   );
 }
 
+/**
+ * A saved picture taken at a few box widths draws nothing in a box far from all of them, so the pending
+ * form shows there instead of an empty box. It sits in the grid cell the picture fills.
+ */
+export function PendingBetweenCaptures({widths}: {widths: readonly number[] | undefined}) {
+  if (widths === undefined) {
+    return undefined;
+  }
+  // Hidden by the same ranges the picture shows its captures in.
+  const rules = widths
+    .map(width => `@container ${computeRecordedPictureQuery(width)}{[data-between-captures]{display:none}}`)
+    .join('');
+  return (
+    <div className={captureColumn}>
+      <style>{rules}</style>
+      <div className={betweenCaptures} data-between-captures="">
+        <DrawingPending />
+      </div>
+    </div>
+  );
+}
+
 /*
  * Styles.
  */
 
 /** The size container a recorded height reads its width from. */
 const column = css({gridArea: '1 / 1', containerType: 'inline-size', pointerEvents: 'none'});
+
+/** The size container the pending form between a picture's captures reads its width from. */
+const captureColumn = css({
+  display: 'grid',
+  gridArea: '1 / 1',
+  minWidth: 0,
+  containerType: 'inline-size',
+  pointerEvents: 'none'
+});
+
+const betweenCaptures = css({display: 'grid'});
 
 const pending = css({
   gridArea: '1 / 1',
