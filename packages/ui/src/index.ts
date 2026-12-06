@@ -91,6 +91,7 @@ export {
   copyGlyph,
   deleteGlyph,
   exportGlyph,
+  gaugeGlyph,
   hiddenGlyph,
   infoFilledGlyph,
   infoGlyph,

@@ -488,6 +488,29 @@ export const publishGlyph: Glyph = (
   </>
 );
 
+/** Nucleo Sharp's `gauge`. */
+export const gaugeGlyph: Glyph = (
+  <>
+    <path
+      d="M12 3C6.47715 3 2 7.47715 2 13C2 16.2712 3.57069 19.1755 5.99903 21H18.001C20.4293 19.1755 22 16.2712 22 13C22 7.47715 17.5228 3 12 3Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path d="M12 13L8 9" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path
+      d="M12 6C15.8658 6.0002 19 9.13413 19 13C19 14.7921 18.3255 16.4292 17.2178 17.667L15.7275 16.333C16.5197 15.4478 17 14.2811 17 13C17 10.2387 14.7613 8.0002 12 8C11.7598 8.00002 11.5237 8.01817 11.293 8.05078L9.64941 6.40625C10.3851 6.14401 11.1767 6.00004 12 6Z"
+      fill="currentColor"
+    />
+    <path
+      d="M7.04883 12.3057C7.01741 12.5323 7.00002 12.7642 7 13C7.00009 14.2809 7.48046 15.4479 8.27246 16.333L6.78223 17.667C5.67467 16.4294 5.00009 14.7919 5 13C5.00004 12.1804 5.14239 11.392 5.40234 10.6592L7.04883 12.3057Z"
+      fill="currentColor"
+    />
+  </>
+);
+
 /** Nucleo Sharp's `robot`. */
 export const robotGlyph: Glyph = (
   <>
