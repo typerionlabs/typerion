@@ -75,6 +75,7 @@ import {describeObservableSlider} from '#/observableSlider.ts';
 import {computeTypeScriptFixes} from '#/problemFixes.ts';
 import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
+import {computeRUnimportedProblems} from '#/r/rUnimported.ts';
 import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/r/rUnshared.ts';
 import {checkStopsRun} from '#/runProblems.ts';
 import {describeComputedPythonShares, describeUnsharedName, describeUnsharedValue} from '#/shareHints.ts';
@@ -304,6 +305,7 @@ export async function buildNotebook(
     ...computeImplicitPackageProblems(layout.cells, modules, acquisition),
     ...computePackageWarnings(notebook.cells, packages, acquisition),
     ...computeRUnsharedProblems(notebook.cells, valueExports.cells, codeExportNames),
+    ...(await computeRUnimportedProblems(notebook.cells, valueExports.cells)),
     ...formulaProblems
   ];
   const checked = [

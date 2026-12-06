@@ -208,6 +208,25 @@ describe.shuffle('buildNotebook', () => {
     ]);
   });
 
+  it("notes an R read of a name a cell above shares but this cell doesn't import", async () => {
+    const notebook = readFencedNotebook([
+      "```r {#setup}\n#' @export\npenguins <- data.frame(mass = 1)\n```",
+      '```r {#plot}\nplot(penguins$mass)\n```'
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.problems).toMatchObject([
+      {
+        cell: 'plot',
+        severity: 'warning',
+        code: 'r-unimported',
+        message: 'Each cell imports what it uses, so add `penguins <- cell.setup::penguins` in this cell.',
+        fixes: [{kind: 'edit', title: 'Import penguins'}]
+      }
+    ]);
+  });
+
   it("reads a data cell's byName from R as it reads byKey, and names both where a read misses", async () => {
     const notebook = readFencedNotebook([
       '```csv {#planets key=name}\nname,moons\nMercury,0\nSaturn,146\n```',
