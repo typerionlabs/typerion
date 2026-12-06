@@ -217,8 +217,12 @@ function useRemovedNotebookHomeFocus(
       return;
     }
     const restore = (): void => {
-      const target = document.querySelector<HTMLElement>('main [data-early-action="new-notebook-pageRow"]');
-      if (target === null) {
+      // A route that is still loading keeps its previous page in the document, hidden. A hidden action
+      // can't take focus, so this waits for the shown one.
+      const target = [
+        ...document.querySelectorAll<HTMLElement>('main [data-early-action="new-notebook-pageRow"]')
+      ].find(action => action.getClientRects().length > 0);
+      if (target === undefined) {
         return;
       }
       const active = document.activeElement;
@@ -229,7 +233,13 @@ function useRemovedNotebookHomeFocus(
       pending.current = undefined;
     };
     const observer = new MutationObserver(restore);
-    observer.observe(document.body, {childList: true, subtree: true});
+    // A suspended page shows again through its `style`, with no node added.
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style']
+    });
     restore();
     return () => observer.disconnect();
   }, [host, pathname]);

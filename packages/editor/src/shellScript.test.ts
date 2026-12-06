@@ -1,6 +1,11 @@
 import {expect, onTestFinished, test, vi} from 'vitest';
 
-import {READER_SHELL_HEAD_SCRIPT, SHELL_HEAD_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
+import {
+  focusSidebarToggle,
+  READER_SHELL_HEAD_SCRIPT,
+  SHELL_HEAD_SCRIPT,
+  SIDEBAR_CHROME
+} from '#/shellScript.ts';
 
 /*
  * Tests.
@@ -54,6 +59,18 @@ test('replaying the reader bootstrap keeps the app default and an explicit store
     expect(document.documentElement.dataset.sidebar).toBe(choice ?? 'open');
     expect(document.documentElement.dataset.sidebarDefault).toBe('open');
   }
+});
+
+test('closing the sidebar focuses the shown page toggle past a loading route hidden page', () => {
+  document.body.innerHTML = `
+    <nav id="notebooks-sidebar"><button data-sidebar-toggle>Hide sidebar</button></nav>
+    <main style="display: none !important"><header data-page-bar><button data-sidebar-toggle>Old</button></header></main>
+    <main><header data-page-bar><button data-sidebar-toggle>Shown</button></header></main>`;
+  onTestFinished(() => document.body.replaceChildren());
+  const sidebarToggle = document.querySelector<HTMLElement>('nav [data-sidebar-toggle]')!;
+  sidebarToggle.focus();
+  focusSidebarToggle('notebooks-sidebar', 'closed', sidebarToggle);
+  expect(document.activeElement?.textContent).toBe('Shown');
 });
 
 /*

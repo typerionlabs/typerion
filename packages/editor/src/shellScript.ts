@@ -109,11 +109,17 @@ export function focusSidebarToggle(
   if (!activeElement?.matches('[data-sidebar-toggle]')) {
     return;
   }
-  const focusTarget =
-    sidebar === 'open'
-      ? document.getElementById(sidebarId)?.querySelector<HTMLElement>('[data-sidebar-toggle]')
-      : document.querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]');
-  focusTarget?.focus({preventScroll: true});
+  if (sidebar === 'open') {
+    document
+      .getElementById(sidebarId)
+      ?.querySelector<HTMLElement>('[data-sidebar-toggle]')
+      ?.focus({preventScroll: true});
+    return;
+  }
+  // A route that is still loading keeps its previous page's bar in the document, hidden. A hidden toggle
+  // can't take focus.
+  const pageToggles = document.querySelectorAll<HTMLElement>('[data-page-bar] [data-sidebar-toggle]');
+  [...pageToggles].find(toggle => toggle.getClientRects().length > 0)?.focus({preventScroll: true});
 }
 
 function computeSidebarHotkey(): SidebarConfig['hotkey'] {
