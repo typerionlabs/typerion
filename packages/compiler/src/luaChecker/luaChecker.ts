@@ -3,6 +3,7 @@ import {R_ONLY} from '@typerionlabs/format/cells';
 
 import {formatLuaDataType} from '#/luaChecker/luaTypes.ts';
 import type {LuaType} from '#/luaChecker/luaTypes.ts';
+import {LUA_CHECKER_CODE_PREFIX} from '#/runProblems.ts';
 import type {SourceProblem} from '#/types/compile.ts';
 
 export type LuaAnalyzer = (input: string) => string;
@@ -85,7 +86,7 @@ export function luaProblems(notebook: Notebook, result: LuaResult): readonly Sou
         cell: cell.name,
         span: from === undefined || to === undefined ? undefined : {from, to},
         severity: readSeverity(diagnostic),
-        code: `lua-${diagnostic.code ?? 'diagnostic'}`,
+        code: `${LUA_CHECKER_CODE_PREFIX}${diagnostic.code ?? 'diagnostic'}`,
         message: diagnostic.message
       };
     });

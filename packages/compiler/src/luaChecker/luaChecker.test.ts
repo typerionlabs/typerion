@@ -4,7 +4,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {buildNotebook} from '#/buildNotebook.ts';
+import {buildNotebook, listStoppedCells} from '#/buildNotebook.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import {analyzeLua, loadLuaAnalyzer, luaSharedTypes} from '#/luaChecker/luaChecker.ts';
 import {computeLuaCrossTypeStub} from '#/luaChecker/luaCrossTypes.ts';
@@ -22,6 +22,28 @@ function notebook(source: string): Notebook {
 async function analyzer() {
   return loadLuaAnalyzer(await readFile(new URL('../vendor/emmylua/checker_bg.wasm', import.meta.url)));
 }
+
+it('shows a Lua analyzer finding on valid Lua without stopping its cell, as Python does', async () => {
+  const source = `local function counter()
+  local counts, order = {}, {}
+  return function(key)
+    if key == nil then return counts, order end
+    order[#order + 1] = key
+  end
+end
+local count = counter()
+count("x")
+local _, keys = count()
+for _, key in ipairs(keys) do print(key) end
+return {}`;
+  const tools = await loadCompileTools({fetch: createFakeFetch({})});
+  const result = await buildNotebook(tools, notebook(source), async () => ({kind: 'missing'}));
+  expect(result.problems).toContainEqual(
+    expect.objectContaining({cell: 'producer', severity: 'error', code: 'lua-param-type-mismatch'})
+  );
+  expect(result.built).toBeDefined();
+  expect(listStoppedCells(result.problems)).toEqual(new Set());
+});
 
 it('checks data imports in both directions across Lua and TypeScript', async () => {
   const read = readNotebookFile(`---

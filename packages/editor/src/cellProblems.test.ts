@@ -53,8 +53,10 @@ test("a type checker's code marks its problem a type error, and the compiler's o
 
   expect(computeCellProblems([imported], 'area', 'x')[0]?.isTypeError).toBe(false);
   expect(
-    ['ts2322', 'ty-invalid-assignment', 'py-unshared', 'r-unshared'].map(checkIsTypeCheckerCode)
-  ).toEqual([true, true, true, true]);
+    ['ts2322', 'ty-invalid-assignment', 'lua-param-type-mismatch', 'py-unshared', 'r-unshared'].map(
+      checkIsTypeCheckerCode
+    )
+  ).toEqual([true, true, true, true, true]);
   expect(
     ['import-from-below', 'package-untyped', 'tsx', 'py-other', 'r-other'].map(checkIsTypeCheckerCode)
   ).toEqual([false, false, false, false, false]);
@@ -87,6 +89,8 @@ test.each([
 
 test.each([
   {code: 'ty-invalid-assignment', isStopping: false},
+  {code: 'lua-param-type-mismatch', isStopping: false},
+  {code: 'lua-syntax-error', isStopping: false},
   {code: 'typescript-cell-code-import', isStopping: false},
   {code: 'py-unshared', isStopping: true},
   {code: 'ts2322', isStopping: true}
@@ -97,6 +101,19 @@ test.each([
     'value'
   );
   expect(checkProblemsStopRun(placed)).toBe(isStopping);
+});
+
+test.each([
+  {code: 'ty-invalid-syntax', isSyntaxError: true},
+  {code: 'lua-syntax-error', isSyntaxError: true},
+  {code: 'lua-param-type-mismatch', isSyntaxError: undefined}
+])('placing $code marks a syntax error: $isSyntaxError', ({code, isSyntaxError}) => {
+  const placed = computeCellProblems(
+    [{kind: 'cell', cell: 'a', range: undefined, code, severity: 'error', message: ''}],
+    'a',
+    'value'
+  );
+  expect(placed[0]?.isSyntaxError).toBe(isSyntaxError);
 });
 
 test.each(['idle', 'running', 'failed', 'skipped', 'finished'] as const)(

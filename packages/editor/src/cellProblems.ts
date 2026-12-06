@@ -38,10 +38,19 @@ export const CHECK_DELAY_MS = 250;
 const TYPESCRIPT_CODE = /^ts(\d+)$/;
 
 /**
- * The codes a type checker's findings carry: TypeScript's, and Python's from ty. A new checker's codes
- * read as the compiler's own until they're placed here.
+ * The codes a type checker's findings carry: TypeScript's, Python's from ty, and Lua's from its
+ * analyzer. A new checker's codes read as the compiler's own until they're placed here.
  */
-const TYPE_CHECKER_CODES: readonly RegExp[] = [TYPESCRIPT_CODE, /^ty-/, /^py-unshared$/, /^r-unshared$/];
+const TYPE_CHECKER_CODES: readonly RegExp[] = [
+  TYPESCRIPT_CODE,
+  /^ty-/,
+  /^lua-/,
+  /^py-unshared$/,
+  /^r-unshared$/
+];
+
+/** Syntax errors, which wait while their line is being typed. */
+const SYNTAX_ERROR_CODES: ReadonlySet<string> = new Set(['ty-invalid-syntax', 'lua-syntax-error']);
 
 /*
  * Helpers.
@@ -75,7 +84,7 @@ export function computeCellProblems(
       code: code === undefined ? undefined : `TS${code}`,
       isTypeError: checkIsTypeCheckerCode(problem.code),
       isRunStopping: checkStopsRun(problem),
-      ...(problem.code === 'ty-invalid-syntax' ? {isSyntaxError: true as const} : {})
+      ...(SYNTAX_ERROR_CODES.has(problem.code) ? {isSyntaxError: true as const} : {})
     };
     const contextual = withUnknownCell(placed, problem.unknownCell);
     return [problem.fixes === undefined ? contextual : {...contextual, fixes: problem.fixes}];
