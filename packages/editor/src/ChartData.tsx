@@ -53,6 +53,13 @@ type ChartTablePick = {
 const ANNOUNCE_DELAY_MS = 600;
 const EMPTY_POINTS: readonly Point[] = [];
 
+/**
+ * One reader copy per figure and per loader. A frame tracks its drawing by the display it was given, so
+ * a fresh copy on every render would restart its deadline and forget a failed drawing.
+ */
+const READER_FIGURES = new WeakMap<FigureValue, FigureValue>();
+const READER_LOADS = new WeakMap<LoadRecordedFigure, LoadRecordedFigure>();
+
 /*
  * Components.
  */
@@ -358,16 +365,27 @@ function computeShownDisplay(
   return figure.kind === 'figure' ? figure : computeShownFigure(figure, figureMode);
 }
 
-/** A figure without its marks note for a reader. Its accessible name still comes from its axes. */
+/**
+ * A figure without its marks note for a reader. Its accessible name still comes from its axes.
+ * @sideEffect Caches the reader copy in `READER_FIGURES`.
+ */
 function computeShownFigure(figure: FigureValue, figureMode: FigureMode | undefined): FigureValue {
-  if (figureMode !== 'read' || figure.kind !== 'svg') {
+  if (figureMode !== 'read' || figure.kind !== 'svg' || figure.marksError === undefined) {
     return figure;
   }
+  const held = READER_FIGURES.get(figure);
+  if (held !== undefined) {
+    return held;
+  }
   const {marksError: _marksError, ...shown} = figure;
+  READER_FIGURES.set(figure, shown);
   return shown;
 }
 
-/** A recorded figure's drawing, loaded without its marks note for a reader. */
+/**
+ * A recorded figure's drawing, loaded without its marks note for a reader.
+ * @sideEffect Caches the reader loader in `READER_LOADS`.
+ */
 function readShownLoad(
   onLoadFigure: LoadRecordedFigure | undefined,
   figureMode: FigureMode | undefined
@@ -375,10 +393,16 @@ function readShownLoad(
   if (figureMode !== 'read' || onLoadFigure === undefined) {
     return onLoadFigure;
   }
-  return async hash => {
+  const held = READER_LOADS.get(onLoadFigure);
+  if (held !== undefined) {
+    return held;
+  }
+  const load: LoadRecordedFigure = async hash => {
     const figure = await onLoadFigure(hash);
     return figure === undefined ? undefined : computeShownFigure(figure, figureMode);
   };
+  READER_LOADS.set(onLoadFigure, load);
+  return load;
 }
 
 /** A reader gets the data control only with data to show. The author also gets it to read why not. */
