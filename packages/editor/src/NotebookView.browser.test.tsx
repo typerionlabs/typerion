@@ -1030,13 +1030,14 @@ test(
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     await nudgeAmount(1);
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
+    await waitForExport('renamed', 'seen', '8');
 
     await replaceSource('renamed', "export const broken: number = 'not a number';");
     await pressRunAll();
     await expect
       .element(page.getByRole('status').filter({hasText: 'Fix type errors in 1 cell to run'}))
       .toBeVisible();
-    expect(readExport('renamed', 'seen')).toBe('7');
+    expect(readExport('renamed', 'seen')).toBe('8');
     await replaceSource('renamed', SLIDER_SOURCE);
     await pressRunAll();
 
@@ -1208,6 +1209,8 @@ throw new Error('Offer Retry for this notebook.');
     const oldFrame = original.element() as HTMLIFrameElement;
     const oldWindow = oldFrame.contentWindow;
     const rawReference = captured.ports[0]!;
+    // An edited cell is renamed without a run, so its prior view stays until a replacement commits.
+    await replaceSource('drawing', "export const broken: number = 'not a number';");
     await renameCell('drawing', 'middle');
     await renameCell('middle', 'renamed');
     const previous = page.getByTitle('Previous view of cell renamed');
@@ -1237,7 +1240,6 @@ throw new Error('Offer Retry for this notebook.');
     await expectViewFrameText(previous, 'Completed output');
     await mutateRetiredSurface(rawReference, 'Retired raw document');
     await expectViewFrameText(previous, 'Retired raw document');
-    await replaceSource('renamed', "export const broken: number = 'not a number';");
     await pressRunAll();
     expect(previous.element()).toBe(oldFrame);
     await expectViewFrameText(previous, 'Retired raw document');

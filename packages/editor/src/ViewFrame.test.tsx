@@ -625,16 +625,17 @@ ${source}
       .element(screen.getByRole('list', {name: 'Legend of cell sketch'}))
       .toHaveTextContent('Latest live legend');
     const originalFrame = original.element();
+    const failedSource = source.replace('Original legend', 'Failed legend').replace("'blue'", "'orange'");
+    // An edited cell is renamed without a run, so its prior view stays until a replacement commits.
+    await replaceViewSource(
+      'sketch',
+      `${failedSource}\nthrow new Error('Replacement legend must not commit.');`
+    );
     await userEvent.click(screen.getByRole('button', {name: 'sketch', exact: true}));
     await userEvent.fill(screen.getByRole('textbox', {name: 'Cell name'}), 'renamed');
     await userEvent.keyboard('{Enter}');
     const previous = screen.getByTitle('Previous view of cell renamed');
     const legend = screen.getByRole('list', {name: 'Legend of cell renamed'});
-    const failedSource = source.replace('Original legend', 'Failed legend').replace("'blue'", "'orange'");
-    await replaceViewSource(
-      'renamed',
-      `${failedSource}\nthrow new Error('Replacement legend must not commit.');`
-    );
     await pressRunAll();
     await expect
       .element(
