@@ -37,6 +37,15 @@ const TALL_CELL_PAGE = `<body style="margin: 0">
   <div style="height: 2000px"></div>
 </body>`;
 
+/** A photo on another host, which a recorder's network refuses as a deployed egress does. */
+const REFUSED_IMAGE = 'https://photos.example/observatory.jpg';
+
+const KEPT_IMAGE =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="blue"/></svg>'
+  );
+
 /*
  * Tests.
  */
@@ -108,6 +117,26 @@ test('records decoded prose image dimensions without replacing the original asse
   const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
   expect(record.manifest.images).toEqual([{src, width: 320, height: 180}]);
   expect(await page.locator('img').getAttribute('src')).toBe(src);
+});
+
+test('a prose image the recorder may not load is left to readers, and the rest of the page records', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  await page.route(REFUSED_IMAGE, route => route.fulfill({status: 403, body: 'Refused.'}));
+  await page.setContent(
+    `<div data-text-prose><img alt="Refused" src="${REFUSED_IMAGE}"><img alt="Kept" src="${KEPT_IMAGE}"></div>`
+  );
+  await page.evaluate(name => {
+    Object.assign(window, {
+      [name]: {
+        ran: Promise.resolve(),
+        finish: async () => ({manifest: {cells: []}, assets: [], stuck: []})
+      }
+    });
+  }, PAGE_RECORDER);
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+  expect(record.manifest.images).toEqual([{src: KEPT_IMAGE, width: 320, height: 180}]);
 });
 
 test('stopping optional pictures preserves completed results and closes only the capture pages', async () => {

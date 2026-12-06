@@ -391,7 +391,9 @@ Saved pictures require recorded inputs and known deterministic code throughout t
 Network data, clock or random reads, unknown effects and external notebook imports keep the pending
 state until a fresh run draws. Moving a control hides affected saved pictures immediately.
 Markdown images retain their original source with decoded width, height and a fixed aspect ratio, so
-loading the image cannot change its reserved box.
+loading the image cannot change its reserved box. An image the recorder can't load, such as one on
+a host its network refuses, is left out of the record and loads unsized in the reader's browser. The
+rest of the page still records.
 
 A fixed-width recording keeps its certified intrinsic aspect ratio below its natural width.
 A frame-identity change alone leaves its saved image visible at that recorded size while a refresh

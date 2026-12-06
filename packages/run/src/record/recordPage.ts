@@ -212,18 +212,23 @@ export async function recordPage(
     deadline.abort();
   }
   const {sizingByCell, unsized, unfinishedOutputs} = await measureFrames(page);
+  // A prose image the recorder can't load, as on a host its network refuses, is left for each reader's
+  // browser to size as it loads, so one remote photo never costs the page its record.
   const images = await page.evaluate(async () => {
     const images = await Promise.all(
       Array.from(document.querySelectorAll<HTMLImageElement>('[data-text-prose] img'), async image => {
-        await image.decode();
         const src = image.getAttribute('src');
-        if (src === null || image.naturalWidth === 0 || image.naturalHeight === 0) {
-          throw new Error('A prose image has no decoded dimensions.');
+        const isDecoded = await image.decode().then(
+          () => true,
+          () => false
+        );
+        if (!isDecoded || src === null || image.naturalWidth === 0 || image.naturalHeight === 0) {
+          return [];
         }
-        return {src, width: image.naturalWidth, height: image.naturalHeight};
+        return [{src, width: image.naturalWidth, height: image.naturalHeight}];
       })
     );
-    return [...new Map(images.map(image => [image.src, image])).values()];
+    return [...new Map(images.flat().map(image => [image.src, image])).values()];
   });
   const record = await page.evaluate(
     ([name, entries]) => {
