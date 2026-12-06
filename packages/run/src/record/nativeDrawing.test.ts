@@ -309,6 +309,40 @@ test.each(['image', 'paint-server'])('an external SVG %s remains pending', async
   }
 });
 
+test('a paint server named by the frame’s own address records as a fragment, without that origin', async () => {
+  const address =
+    'http://figures.localhost:9581/display.html?parent=http%3A%2F%2F127.0.0.1%3A9580&theme=light';
+  const browser = await chromium.launch({headless: true});
+  try {
+    const page = await browser.newPage();
+    const assets = new Map<string, string>();
+    const recorded = await recordNativeDrawing(page, undefined, assets, async (width, appearance) => {
+      await page.setViewportSize({width: Math.ceil(width), height: 300});
+      await page.emulateMedia({
+        colorScheme: appearance.endsWith('dark') ? 'dark' : 'light',
+        contrast: appearance.startsWith('more-') ? 'more' : 'no-preference',
+        forcedColors: appearance.startsWith('forced-') ? 'active' : 'none'
+      });
+      await page.unroute(address);
+      await page.route(address, route =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: `<!doctype html><style>body{box-sizing:border-box;margin:0;padding:12px;width:${width}px}svg{display:block;max-width:100%;height:auto;margin-inline:auto}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100" style="forced-color-adjust:none"><defs><linearGradient id="gradient_0"><stop stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient></defs><rect width="200" height="100" fill="url(${address.replaceAll('&', '&amp;')}#gradient_0)"/></svg></div>`
+        })
+      );
+      await page.goto(address);
+      return {frame: page.mainFrame(), description: 'Gradient legend'};
+    });
+    expect(recorded.native.eligibility).toMatchObject({isEligible: true});
+    expect(assets.size).toBeGreaterThan(0);
+    for (const json of assets.values()) {
+      expect(json).not.toMatch(/localhost|127\.0\.0\.1|:\/\/[^/"]*:\d/u);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test(
   'an oversized picture retains its fixed reservation without optional image bytes',
   async () => {

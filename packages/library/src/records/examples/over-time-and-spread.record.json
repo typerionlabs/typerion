@@ -720,16 +720,16 @@
               }
             ],
             "appearances": {
-              "light": "209ef140c8937b2f25af4dc1b1fc13a7d4d40eb7322b99e2df90df17ed30ca11",
-              "dark": "837cf4094edefc516a58ec04ead390f076452d1b29cfba1abd18efa29d7a647b",
-              "more-light": "209ef140c8937b2f25af4dc1b1fc13a7d4d40eb7322b99e2df90df17ed30ca11",
-              "more-dark": "837cf4094edefc516a58ec04ead390f076452d1b29cfba1abd18efa29d7a647b",
-              "forced-light": "de0064deef76a821ca5e6488df5b1dc2a52a66d1315c21d73c03965bf17ce2fc",
-              "forced-dark": "0f8ce78cf190558e053488f9aec1e70228967d77458a0824e4a4417f78305f6b"
+              "light": "b29d8544699b485af2f6d67f5f073e87179845a04f1f3f51ebfa00a5560b7b41",
+              "dark": "0f9a2db793331690b80b1590341b7537ca18885debc1c30274bb7eabbb82842a",
+              "more-light": "b29d8544699b485af2f6d67f5f073e87179845a04f1f3f51ebfa00a5560b7b41",
+              "more-dark": "0f9a2db793331690b80b1590341b7537ca18885debc1c30274bb7eabbb82842a",
+              "forced-light": "044202b4c9c8c9152f8c3f50049bd8c1c158cd0bc52a1565195bc3d13122215f",
+              "forced-dark": "4338308927f773dc8fa962718a62a38890dcbb7492f4504e2ac7e7c0369dd386"
             },
             "eligibility": {
               "isEligible": false,
-              "reason": "live-data"
+              "reason": "unsupported-font"
             }
           }
         }
@@ -818,16 +818,16 @@
               }
             ],
             "appearances": {
-              "light": "209ef140c8937b2f25af4dc1b1fc13a7d4d40eb7322b99e2df90df17ed30ca11",
-              "dark": "837cf4094edefc516a58ec04ead390f076452d1b29cfba1abd18efa29d7a647b",
-              "more-light": "209ef140c8937b2f25af4dc1b1fc13a7d4d40eb7322b99e2df90df17ed30ca11",
-              "more-dark": "837cf4094edefc516a58ec04ead390f076452d1b29cfba1abd18efa29d7a647b",
-              "forced-light": "de0064deef76a821ca5e6488df5b1dc2a52a66d1315c21d73c03965bf17ce2fc",
-              "forced-dark": "0f8ce78cf190558e053488f9aec1e70228967d77458a0824e4a4417f78305f6b"
+              "light": "b29d8544699b485af2f6d67f5f073e87179845a04f1f3f51ebfa00a5560b7b41",
+              "dark": "0f9a2db793331690b80b1590341b7537ca18885debc1c30274bb7eabbb82842a",
+              "more-light": "b29d8544699b485af2f6d67f5f073e87179845a04f1f3f51ebfa00a5560b7b41",
+              "more-dark": "0f9a2db793331690b80b1590341b7537ca18885debc1c30274bb7eabbb82842a",
+              "forced-light": "044202b4c9c8c9152f8c3f50049bd8c1c158cd0bc52a1565195bc3d13122215f",
+              "forced-dark": "4338308927f773dc8fa962718a62a38890dcbb7492f4504e2ac7e7c0369dd386"
             },
             "eligibility": {
               "isEligible": false,
-              "reason": "live-data"
+              "reason": "unsupported-font"
             }
           }
         }
@@ -1663,48 +1663,18 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 142.086,
-              "slope": 0.66354
+              "height": 142.085,
+              "slope": 0.66347
             },
             {
               "fromWidth": 203,
               "height": 144.076,
-              "slope": -0.66354
+              "slope": -0.66347
             },
             {
               "fromWidth": 204,
-              "height": 143.413,
-              "slope": 0.66354
-            },
-            {
-              "fromWidth": 228,
-              "height": 159.338,
-              "slope": 1.99042
-            },
-            {
-              "fromWidth": 229,
-              "height": 161.328,
-              "slope": 0
-            },
-            {
-              "fromWidth": 230,
-              "height": 161.328,
-              "slope": 1.328
-            },
-            {
-              "fromWidth": 231,
-              "height": 162.656,
-              "slope": 0.66345
-            },
-            {
-              "fromWidth": 235,
-              "height": 165.31,
-              "slope": -0.66345
-            },
-            {
-              "fromWidth": 236,
-              "height": 164.646,
-              "slope": 0.66345
+              "height": 143.412,
+              "slope": 0.66347
             },
             {
               "fromWidth": 437,

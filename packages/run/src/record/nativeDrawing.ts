@@ -482,6 +482,15 @@ function readNativeSvg(fontFamily: string): NativeCapture {
   );
   const weights = [...new Set(faces.filter(face => face.family === fontFamily).map(face => face.weight))];
   const clone = svg.cloneNode(true) as SVGSVGElement;
+  // Vega names its paint servers by the frame's whole address. A fragment names the same one without
+  // tying the record to the origin and port it was drawn at.
+  const ownAddress = `url(${location.href.slice(0, location.href.length - location.hash.length)}#`;
+  const ownReferences = [clone, ...clone.querySelectorAll('*')]
+    .flatMap(element => Array.from(element.attributes))
+    .filter(attribute => attribute.value.includes(ownAddress));
+  for (const attribute of ownReferences) {
+    attribute.value = attribute.value.replaceAll(ownAddress, 'url(#');
+  }
   const style = getComputedStyle(svg);
   clone.style.color = style.color;
   clone.style.textRendering = style.textRendering;
@@ -491,23 +500,20 @@ function readNativeSvg(fontFamily: string): NativeCapture {
   const width = svg.width.baseVal.value;
   const height = svg.height.baseVal.value;
   const localReference = /^(?:#|data:)/i;
+  const checkIsExternal = (reference: string | null | undefined): boolean =>
+    reference !== null && !localReference.test((reference ?? '').trim().replace(/^['"]|['"]$/g, ''));
   const hasExternalResources =
-    Array.from(svg.querySelectorAll('*')).some(element => {
-      const href = element.getAttribute('href') ?? element.getAttribute('xlink:href');
-      return href !== null && !localReference.test(href.trim());
-    }) ||
-    Array.from(svg.outerHTML.matchAll(/url\(([^)]*)\)|@import\b/gi)).some(match => {
-      if (match[1] === undefined) {
-        return true;
-      }
-      const reference = match[1].trim().replace(/^['"]|['"]$/g, '');
-      return !localReference.test(reference);
-    });
+    Array.from(clone.querySelectorAll('*')).some(element =>
+      checkIsExternal(element.getAttribute('href') ?? element.getAttribute('xlink:href'))
+    ) ||
+    Array.from(clone.outerHTML.matchAll(/url\(([^)]*)\)|@import\b/gi)).some(match =>
+      checkIsExternal(match[1])
+    );
+  const checkIsFixedLength = (length: SVGAnimatedLength): boolean =>
+    length.baseVal.value > 0 && length.baseVal.unitType !== SVGLength.SVG_LENGTHTYPE_PERCENTAGE;
   const hasFixedViewport =
-    width > 0 &&
-    height > 0 &&
-    svg.width.baseVal.unitType !== SVGLength.SVG_LENGTHTYPE_PERCENTAGE &&
-    svg.height.baseVal.unitType !== SVGLength.SVG_LENGTHTYPE_PERCENTAGE &&
+    checkIsFixedLength(svg.width) &&
+    checkIsFixedLength(svg.height) &&
     !/@media|@container|animation|transition/i.test(svg.outerHTML);
   return {
     markup: new XMLSerializer().serializeToString(clone),
