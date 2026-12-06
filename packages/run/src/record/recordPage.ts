@@ -60,7 +60,8 @@ export type SizeSample = {readonly width: number; readonly height: number};
 type RecorderWindow = Readonly<Record<string, PageRecorder | undefined>>;
 
 type PainterRequest = {
-  readonly src: string;
+  /** The display's address, or `undefined` to lay the frame already drawn out again at `width`. */
+  readonly src: string | undefined;
   readonly display: Awaited<ReturnType<typeof readRecordedFigure>>;
   readonly theme: 'light' | 'dark';
   readonly timeout: number;
@@ -748,7 +749,8 @@ async function captureFigurePicture(
       assets,
       async (width, appearance) => {
         const mode = IMAGE_MODES.find(mode => mode.name === appearance)!;
-        return paintFigureFrame(painter, frameUrl, drawing, width, mode);
+        const painted = await paintFigureFrame(painter, frameUrl, drawing, width, mode);
+        return {...painted, resize: (next: number) => resizeFigureFrame(painter, drawing, next, mode)};
       },
       await computePictureEligibility(source, {cellName: name, drawingKind: drawing.kind}),
       'all'
@@ -952,6 +954,32 @@ async function paintFigureFrame(
   return {frame, height, description: parsed.output.accessibleName ?? 'Saved figure'};
 }
 
+/** @sideEffect Lays the painted frame out again at `width`, as a reader's resized window would. */
+async function resizeFigureFrame(
+  page: Page,
+  drawing: Awaited<ReturnType<typeof readRecordedFigure>>,
+  width: number,
+  mode: (typeof IMAGE_MODES)[number]
+): Promise<void> {
+  await page.setViewportSize({width: Math.ceil(width), height: MAX_WIDTH});
+  const {data: _data, ...display} = drawing;
+  const received = await page.evaluate(drawPictureFrame, {
+    src: undefined,
+    display,
+    theme: mode.colorScheme,
+    timeout: FRAME_LOAD_MS,
+    channel: RUNTIME_CHANNEL,
+    width
+  });
+  const parsed = v.safeParse(viewSizeMessageSchema, received);
+  if (!parsed.success || parsed.output.isPending === true || parsed.output.height > MAX_WIDTH * MAX_SLOPE) {
+    throw new Error('The figure painter returned an invalid size.');
+  }
+  await page.locator('iframe').evaluate((element, height) => {
+    element.style.height = `${height}px`;
+  }, parsed.output.height);
+}
+
 function computeImageMarkup(captures: readonly {readonly mode: string; readonly png: string}[]): string {
   const modesByPNG = captures.reduce(
     (groups, {png, mode}) => groups.set(png, [...(groups.get(png) ?? []), mode]),
@@ -965,13 +993,17 @@ function computeImageMarkup(captures: readonly {readonly mode: string; readonly 
     .join('');
 }
 
-/** @sideEffect Owns the isolated renderer's draw handshake. */
+/** @sideEffect Owns the isolated renderer's draw handshake, and its resize handshake once drawn. */
 function drawPictureFrame({src, display, theme, timeout, channel, width}: PainterRequest): Promise<unknown> {
   const {promise, resolve, reject} = (Promise as PainterPromise).withResolvers<unknown>();
   document.documentElement.style.colorScheme = theme;
   const previous = document.querySelector('iframe');
-  const frame = document.createElement('iframe');
-  const origin = new URL(src).origin;
+  const frame = src === undefined ? previous : document.createElement('iframe');
+  if (frame === null) {
+    throw new Error('The figure painter has no drawn frame to resize.');
+  }
+  const origin = new URL(src ?? frame.src).origin;
+  const before = frame.clientWidth;
   const stop = (): void => {
     window.clearTimeout(timer);
     window.removeEventListener('message', receive);
@@ -1017,6 +1049,14 @@ function drawPictureFrame({src, display, theme, timeout, channel, width}: Painte
   const show = (): void =>
     frame.contentWindow?.postMessage({channel, type: 'show-display', display, theme}, origin);
   frame.style.width = `${width}px`;
+  if (src === undefined) {
+    // A frame whose own width stays the same lays out nothing new, so it keeps its size.
+    if (frame.clientWidth === before) {
+      stop();
+      resolve({channel, type: 'view-size', width: before, height: frame.getBoundingClientRect().height});
+    }
+    return promise;
+  }
   previous?.remove();
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
   frame.onload = show;

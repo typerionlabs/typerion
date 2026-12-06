@@ -27,12 +27,26 @@ export type DrawnContent = {
   readonly tickCount: number;
 };
 
+/** What a surface shows apart from its ink, which only a screenshot reads. */
+export type DrawnGeometry = Omit<DrawnContent, 'ink'>;
+
 export type DrawingProof = {
   readonly appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number];
   readonly width: number;
   readonly first: DrawnContent;
   readonly live: DrawnContent;
   readonly settled: DrawnContent;
+};
+
+/**
+ * A width checked by geometry alone: the live drawing resized to `width`, against its proven drawing
+ * scaled to the box the saved picture takes there.
+ */
+export type DrawingWidthCheck = {
+  readonly appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number];
+  readonly width: number;
+  readonly expected: DrawnGeometry;
+  readonly live: DrawnGeometry;
 };
 
 export type DrawingLayout =
@@ -61,9 +75,13 @@ const FONT_TOLERANCE = 0.1;
 
 /** Differences in painted geometry, not layout-shift scores or whole-image similarity. */
 export function compareDrawnContent(first: DrawnContent, live: DrawnContent): readonly string[] {
+  return [...compareDrawnGeometry(first, live), ...compareInk(first.ink, live.ink)];
+}
+
+/** Differences in frame, anchors, type and ticks, the parts of a drawing its layout places. */
+export function compareDrawnGeometry(first: DrawnGeometry, live: DrawnGeometry): readonly string[] {
   return [
     ...compareBox('frame', {x: 0, y: 0, ...first.frame}, {x: 0, y: 0, ...live.frame}),
-    ...compareInk(first.ink, live.ink),
     ...(first.tickCount === live.tickCount ? [] : [`ticks: ${first.tickCount} → ${live.tickCount}`]),
     ...(first.anchors.length === live.anchors.length ? [] : ['anchors: count changed']),
     ...first.anchors.flatMap((anchor, index) => compareAnchor(anchor, live.anchors[index], index))
@@ -71,22 +89,52 @@ export function compareDrawnContent(first: DrawnContent, live: DrawnContent): re
 }
 
 /**
- * Admits only immutable SVG layouts with complete first/live/font-settled proof in every appearance.
- * A responsive layout remains ineligible even when a finite set of samples happens to agree.
+ * `geometry` as it reads once its drawing moves from box `from` to box `to`, scaled evenly, in a surface
+ * of size `frame`. A picture with a fixed aspect ratio scales this way at every width.
+ */
+export function scaleDrawnGeometry(
+  geometry: DrawnGeometry,
+  from: DrawingBox,
+  to: DrawingBox,
+  frame: DrawnGeometry['frame']
+): DrawnGeometry {
+  const scale = to.width / from.width;
+  const place = (box: DrawingBox): DrawingBox => ({
+    x: to.x + (box.x - from.x) * scale,
+    y: to.y + (box.y - from.y) * scale,
+    width: box.width * scale,
+    height: box.height * scale
+  });
+  return {
+    frame,
+    tickCount: geometry.tickCount,
+    anchors: geometry.anchors.map(anchor => ({
+      ...anchor,
+      box: place(anchor.box),
+      fontSize: anchor.fontSize === undefined ? undefined : anchor.fontSize * scale
+    }))
+  };
+}
+
+/**
+ * Admits only immutable SVG layouts. Every appearance needs a complete first, live and font-settled
+ * proof, and every recorded width needs either such a proof or a geometry check. A responsive layout
+ * remains ineligible even when a finite set of samples happens to agree.
  */
 export function computeDrawingEligibility(
   layout: DrawingLayout,
-  proofs: readonly DrawingProof[]
+  proofs: readonly DrawingProof[],
+  checks: readonly DrawingWidthCheck[] = []
 ): RecordedNativeDrawing['eligibility'] {
   if (layout !== 'intrinsic-svg') {
     return {isEligible: false, reason: layout};
   }
-  const widths = [...new Set(proofs.map(proof => proof.width))].toSorted((left, right) => left - right);
+  const widths = [...new Set([...proofs, ...checks].map(proof => proof.width))].toSorted(
+    (left, right) => left - right
+  );
   const hasEveryWidth = RECORDED_DRAWING_WIDTHS.every(width => widths.includes(width));
-  const hasEveryAppearance = widths.every(width =>
-    RECORDED_DRAWING_APPEARANCES.every(appearance =>
-      proofs.some(proof => proof.width === width && proof.appearance === appearance)
-    )
+  const hasEveryAppearance = RECORDED_DRAWING_APPEARANCES.every(appearance =>
+    proofs.some(proof => proof.appearance === appearance)
   );
   const hasAgreement = proofs.every(
     proof =>
@@ -99,7 +147,13 @@ export function computeDrawingEligibility(
       compareDrawnContent(proof.first, proof.live).length === 0 &&
       compareDrawnContent(proof.first, proof.settled).length === 0
   );
-  if (!hasEveryWidth || !hasEveryAppearance || !hasAgreement) {
+  const hasGeometryAgreement = checks.every(
+    check =>
+      check.expected.frame.width === check.width &&
+      check.live.frame.width === check.width &&
+      compareDrawnGeometry(check.expected, check.live).length === 0
+  );
+  if (!hasEveryWidth || !hasEveryAppearance || !hasAgreement || !hasGeometryAgreement) {
     return {isEligible: false, reason: 'drawing-mismatch'};
   }
   return {isEligible: true, verifier: 'drawn-content-v1', widths};
@@ -111,10 +165,7 @@ export function computeDrawingEligibility(
  * @sideEffect Captures pixels and reads SVG image geometry in temporary script-free frames.
  */
 export async function readDrawnContent(page: Page | Frame): Promise<DrawnContent> {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(Array.from(document.images, image => image.decode()));
-  });
+  await waitForDrawingResources(page);
   // First-paint evidence must not wait for layout to become stable.
   const owner = 'parentFrame' in page ? page.page() : page;
   const box = await page.locator('body').boundingBox();
@@ -131,14 +182,35 @@ export async function readDrawnContent(page: Page | Frame): Promise<DrawnContent
     fullPage: true,
     clip: {...box, x: box.x + scroll.x, y: box.y + scroll.y}
   });
+  const geometry = await readSurfaceGeometry(page);
+  const ink = await page.evaluate(readDrawingInk, png.toString('base64'));
+  return {...geometry, ink};
+}
+
+/**
+ * The surface's frame, anchors, type and ticks, without the screenshot its ink needs.
+ * @sideEffect Reads SVG image geometry in temporary script-free frames.
+ */
+export async function readDrawnGeometry(page: Page | Frame): Promise<DrawnGeometry> {
+  await waitForDrawingResources(page);
+  return readSurfaceGeometry(page);
+}
+
+/** @sideEffect Waits for the surface's fonts and images. */
+async function waitForDrawingResources(page: Page | Frame): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.images, image => image.decode()));
+  });
+}
+
+/** @sideEffect Reads SVG image geometry in temporary script-free frames. */
+async function readSurfaceGeometry(page: Page | Frame): Promise<DrawnGeometry> {
   const scene = await page.evaluate(readDrawingScene);
   const text = await page.evaluate(readHtmlTextAnchors);
   const images = await readSvgImageScenes(page);
-  const ink = await page.evaluate(readDrawingInk, png.toString('base64'));
   return {
-    ...scene,
     frame: await readSurfaceFrame(page, scene.frame),
-    ink,
     anchors: [...scene.anchors, ...text, ...images.flatMap(image => image.anchors)],
     tickCount: scene.tickCount + images.reduce((count, image) => count + image.tickCount, 0)
   };

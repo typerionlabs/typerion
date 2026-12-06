@@ -5,6 +5,7 @@ import {createServer} from 'node:http';
 import {readSandboxFile} from '@typerionlabs/runtime/pages';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '@typerionlabs/runtime/theme';
 import {chromium} from 'playwright-core';
+import type {Page} from 'playwright-core';
 import {expect, test} from 'vite-plus/test';
 
 import {compareDrawnContent} from '#/record/drawnContent.ts';
@@ -77,7 +78,7 @@ test(
           await page.setContent(
             `<!doctype html><body style="box-sizing:border-box;margin:0;padding:12px;width:${width}px"><style>svg{display:block;max-width:100%;height:auto;margin-inline:auto}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" style="forced-color-adjust:none"><defs><linearGradient id="paint"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}"/></linearGradient></defs><rect width="100" height="100" fill="url(#paint)"/></svg></div></body>`
           );
-          return {frame: page.mainFrame(), description: 'Gradient'};
+          return {frame: page.mainFrame(), description: 'Gradient', resize: resizeBodyOf(page)};
         },
         {isEligible: false, reason: 'unverified-execution'}
       );
@@ -151,7 +152,7 @@ test('native font capture reuses its routed snapshot across appearances', async 
       page,
       JSON.stringify({...FIXED, width: 'container'}),
       new Map(),
-      async () => ({frame: page.mainFrame(), description: 'Routed font'})
+      async () => ({frame: page.mainFrame(), description: 'Routed font', resize: resizeBodyOf(page)})
     );
     expect(recorded.native.fonts).toEqual([
       {
@@ -205,7 +206,7 @@ svg{display:block;max-width:100%;height:auto;margin-inline:auto;text-rendering:g
 <rect x="43" y="30" width="640" height="180" fill="steelblue"/>
 </svg></div>`);
         await page.evaluate(() => document.fonts.ready);
-        return {frame: page.mainFrame(), description: 'Planets found since 2005'};
+        return {frame: page.mainFrame(), description: 'Planets found since 2005', resize: resizeBodyOf(page)};
       });
       expect(recorded.native.eligibility).toMatchObject({isEligible: true});
     } finally {
@@ -234,7 +235,7 @@ test.each(['vector', 'raster'] as const)(
         await page.setContent(
           `<!doctype html><style>:root{color-scheme:light dark}body{box-sizing:border-box;margin:0;padding:12px;width:${width}px;color:light-dark(black,white)}svg{display:block;max-width:100%;height:auto;margin-inline:auto}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">${shapes}</svg></div>`
         );
-        return {frame: page.mainFrame(), description: 'Fixed figure'};
+        return {frame: page.mainFrame(), description: 'Fixed figure', resize: resizeBodyOf(page)};
       });
       expect(
         recorded.native.eligibility,
@@ -271,7 +272,8 @@ test.each(['vector', 'raster'] as const)(
         assets,
         async () => ({
           frame: page.mainFrame(),
-          description: 'Live data'
+          description: 'Live data',
+          resize: resizeBodyOf(page)
         }),
         {isEligible: false, reason: 'live-data'}
       );
@@ -283,6 +285,37 @@ test.each(['vector', 'raster'] as const)(
     }
   },
   NATIVE_CAPTURE_TIMEOUT_MS * 3
+);
+
+test(
+  'a drawing that moves only between the fully proven widths is refused',
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+      const page = await browser.newPage();
+      const paint = (shift: string) => async (width: number) => {
+        await page.setViewportSize({width: Math.ceil(width), height: 300});
+        await page.setContent(
+          `<!doctype html><style>body{box-sizing:border-box;margin:0;padding:12px;width:${width}px}svg{display:block;max-width:100%;height:auto;margin-inline:auto}${shift}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><path d="M10 10H190V90H10Z"/></svg></div>`
+        );
+        return {frame: page.mainFrame(), description: 'Moving figure', resize: resizeBodyOf(page)};
+      };
+      const steady = await recordNativeDrawing(page, undefined, new Map(), paint(''));
+      expect(steady.native.eligibility).toMatchObject({isEligible: true});
+      // Between 450 and 650 px the live drawing leaves the centre the saved picture keeps.
+      const moving = await recordNativeDrawing(
+        page,
+        undefined,
+        new Map(),
+        paint('@media (min-width:450px) and (max-width:650px){svg{margin-inline:0}}')
+      );
+      expect(moving.native.eligibility).toEqual({isEligible: false, reason: 'drawing-mismatch'});
+      expect(moving.image).toBeUndefined();
+    } finally {
+      await browser.close();
+    }
+  },
+  NATIVE_CAPTURE_TIMEOUT_MS
 );
 
 test.each(['image', 'paint-server'])('an external SVG %s remains pending', async resource => {
@@ -299,7 +332,7 @@ test.each(['image', 'paint-server'])('an external SVG %s remains pending', async
       await page.setContent(
         `<!doctype html><style>body{box-sizing:border-box;margin:0;padding:12px;width:${width}px}svg{display:block;max-width:100%;height:auto;margin-inline:auto}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">${content}</svg></div>`
       );
-      return {frame: page.mainFrame(), description: 'Remote original'};
+      return {frame: page.mainFrame(), description: 'Remote original', resize: resizeBodyOf(page)};
     });
     expect(recorded.native.eligibility).toEqual({isEligible: false, reason: 'live-data'});
     expect(recorded.image).toBeUndefined();
@@ -331,7 +364,7 @@ test('a paint server named by the frame’s own address records as a fragment, w
         })
       );
       await page.goto(address);
-      return {frame: page.mainFrame(), description: 'Gradient legend'};
+      return {frame: page.mainFrame(), description: 'Gradient legend', resize: resizeBodyOf(page)};
     });
     expect(recorded.native.eligibility).toMatchObject({isEligible: true});
     expect(assets.size).toBeGreaterThan(0);
@@ -372,7 +405,7 @@ test(
         await page.evaluate(width => {
           document.body.style.width = `${width}px`;
         }, width);
-        return {frame: page.mainFrame(), description: 'Dense image'};
+        return {frame: page.mainFrame(), description: 'Dense image', resize: resizeBodyOf(page)};
       });
       expect(
         recorded.native,
@@ -399,3 +432,17 @@ test(
   },
   NATIVE_CAPTURE_TIMEOUT_MS
 );
+
+/*
+ * Helpers.
+ */
+
+/** Lays `page`'s body out again at a width, as a reader's resized window would. */
+function resizeBodyOf(page: Page): (width: number) => Promise<void> {
+  return async width => {
+    await page.setViewportSize({width: Math.ceil(width), height: page.viewportSize()?.height ?? 300});
+    await page.evaluate(width => {
+      document.body.style.width = `${width}px`;
+    }, width);
+  };
+}

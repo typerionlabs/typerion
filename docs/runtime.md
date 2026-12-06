@@ -401,12 +401,13 @@ ink bounds. Their raster bounds alone cannot certify an immutable SVG layout.
 
 `RECORDED_DRAWING_WIDTHS` includes 330, 390, 600, 768 and 928 px, both sides of the known 480/520 px
 boundaries, 320/640 px captures, intermediate widths and fractional widths. Add widths for each
-renderer-specific boundary. Eligibility requires every width in every appearance, nonempty ink and
-agreement at both live stages. Each stage's measured frame width must exactly match the proof width.
-Live renderers and image previews open fresh documents at each proof width and appearance, as a
-reader does. Reusing resized surfaces can retain clipped or stale raster ink even when SVG geometry
-already reports the new size. The renderer's completed-draw report still gates the live sample, and
-the first/live/settled comparisons and tolerances remain unchanged.
+renderer-specific boundary. Eligibility requires a full proof in every appearance, a proof or a
+geometry check at every width, nonempty ink and agreement at both live stages. Each stage's measured
+frame width must exactly match its width. Full proofs open fresh live and preview documents, as a
+reader does, since a resized surface can retain clipped or stale raster ink even when SVG geometry
+already reports the new size. A geometry check therefore reads only geometry from its resized
+surface, never ink. The renderer's completed-draw report still gates every live sample, and the
+first/live/settled comparisons and tolerances remain unchanged.
 
 Firefox can expose an empty CSS `FontFaceSet` during a fresh display document's startup, although its
 stylesheet already contains both chart faces. Display frames load the shipped faces through `FontFace`
@@ -427,8 +428,14 @@ notebook and cells to recapture with `records:write`. Height-only records may st
 frames without failing. A renderer update must recapture affected pictures before it lands.
 
 Vega-Lite and Altair records now use this contract. The recorder retains the actual renderer's SVG,
-embeds its used shipped faces, and checks all 102 width/appearance combinations before admitting a
-first drawing. Fixed authored widths can qualify. Container sizing, responsive legends, compositions,
+embeds its used shipped faces, and checks every recorded width before admitting a first drawing. A
+saved picture keeps its aspect ratio, so it only scales between widths. Each appearance gets a full
+proof at the widest width, and the light appearance at the narrowest: a fresh live frame read as it
+first reports and once settled, against a reader's fresh first paint, ink included. Every other width
+gets a geometry check: the widest live frame, resized as a reader's window would be, must keep its
+frame, anchors, type, ticks and drawing box within 1 px of the proven drawing scaled into the
+picture's box. One check covers each set of appearances whose proven drawings place everything alike.
+Fixed authored widths can qualify. Container sizing, responsive legends, compositions,
 remote drawing data, local-time axes, expressions, image marks, custom fonts and unverified glyphs
 remain pending. The current portable-font admission is deliberately limited to basic Latin text.
 

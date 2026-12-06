@@ -2,9 +2,13 @@ import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 
+import {cacheTestAssets} from '@typerionlabs/config/testAssets';
+import {readLibraryRecordedFigure} from '@typerionlabs/library/recorded-figures';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import {fillSandboxConfig, readSandboxFile} from '@typerionlabs/runtime/pages';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
+import {FIGURE_PADDING, RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
+import {RUNTIME_CHANNEL} from '@typerionlabs/runtime/schemas';
 import {chromium} from 'playwright-core';
 import type {Page} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
@@ -44,6 +48,53 @@ const REFUSED_IMAGE = 'https://photos.example/observatory.jpg';
 /** More figures than captures at once, so a bound that leaks would open more painters. */
 const CONCURRENT_FIGURES = 5;
 const PICTURE_CONCURRENCY = 2;
+
+/**
+ * A library figure of each native kind, drawn by the real display frame. The Vega-Lite spec gets a width
+ * of its own, which a saved picture needs.
+ */
+const NATIVE_FIGURES = [
+  {
+    kind: 'Matplotlib',
+    language: 'py',
+    source: 'import matplotlib.pyplot as plt\nplt.bar([1, 2, 3], [4, 5, 6])\nplt.show()',
+    record: 'python-packages',
+    hash: '583aa369a322ea4b8b0f20990f57462ed62f2c289e10d011f8de88c46f32be7f'
+  },
+  {
+    kind: 'ggplot',
+    language: 'r',
+    source: 'library(ggplot2)\nd = data.frame(x=c(1,2), y=c(3,4))\nggplot(d, aes(x,y)) + geom_col()',
+    record: 'parts-and-flows',
+    hash: 'e7d011ca23067fe809630eaef2369e91b50fb2d6b243567ce7993f2b7d5a057e'
+  },
+  {
+    kind: 'base R',
+    language: 'r',
+    source: 'plot(c(1, 2, 3), c(4, 5, 6))',
+    record: 'charts',
+    hash: '2a930e46cf3798688052ef81f88a45ddb15aa915acc44a0a40b52c183b55396f',
+    // Its one degree sign is outside the chart font's Basic Latin, which no saved picture borrows.
+    replace: ['°', ' deg']
+  },
+  {
+    kind: 'Vega-Lite',
+    language: 'py',
+    source: 'chart = 1',
+    record: 'charts',
+    hash: '52c293e236a68bb55155f9b3e4682f01ed00c06743b4232c6500c9feac62a1cf',
+    specWidth: 300
+  }
+] as const;
+
+/** A secure origin, which Vega-Lite's pinned libraries need to check their digests. */
+const NATIVE_ORIGIN = 'http://record.localhost';
+
+/** A whole native picture records in seconds, and the check after it paints every width twice. */
+const NATIVE_FIGURE_TIMEOUT_MS = 120_000;
+
+/** Antialiasing may round a box edge by one CSS pixel. */
+const BOX_TOLERANCE = 1;
 
 const KEPT_IMAGE =
   'data:image/svg+xml,' +
@@ -310,6 +361,57 @@ test('figures capture at most the configured number of pictures at once, and eve
     expect(pictures.get(name)).toMatchObject({display: {image: {hash: expect.any(String)}}});
   }
 }, 60_000);
+
+for (const figure of NATIVE_FIGURES) {
+  test(
+    `a ${figure.kind} picture takes its live figure's box at every recorded width`,
+    async () => {
+      const browser = await chromium.launch({headless: true});
+      onTestFinished(() => browser.close());
+      const context = await browser.newContext({deviceScaleFactor: 2});
+      // Vega-Lite draws with its pinned libraries, which the machine's test cache holds.
+      await cacheTestAssets({context});
+      const page = await context.newPage();
+      const json = await readNativeFigure(figure);
+      const cell = await recordNativeFigurePage(page, json, figure);
+      expect(cell.display.native?.eligibility).toMatchObject({isEligible: true});
+      const pictureHash = cell.display.image!.hash;
+      const picture = await readRecordedFigure(pictureHash, cell.assets.get(pictureHash)!);
+      if (picture.kind !== 'svg') {
+        throw new Error('A native picture is an SVG.');
+      }
+      const {intrinsicWidth, intrinsicHeight} = cell.display.native!.envelope;
+      const {data: _data, ...display} = JSON.parse(json) as Record<string, unknown>;
+      const viewer = await browser.newPage();
+      for (const width of RECORDED_DRAWING_WIDTHS) {
+        const live = await paintLiveFigure(page, display, width);
+        await viewer.setViewportSize({width: Math.ceil(width), height: 1000});
+        const padding = 2 * FIGURE_PADDING;
+        const scaled = (Math.min(width - padding, intrinsicWidth) * intrinsicHeight) / intrinsicWidth;
+        const height = Math.ceil(padding + scaled);
+        const source = `data:image/svg+xml;base64,${Buffer.from(picture.markup).toString('base64')}`;
+        await viewer.setContent(
+          `<!doctype html><style>body{box-sizing:border-box;margin:0;width:${width}px;height:${height}px;padding:${FIGURE_PADDING}px}img{display:block;max-width:100%;height:auto;margin-inline:auto}</style><img src="${source}">`
+        );
+        const saved = await viewer.evaluate(async () => {
+          const image = document.querySelector('img')!;
+          await image.decode();
+          const body = document.body.getBoundingClientRect();
+          const box = image.getBoundingClientRect();
+          return {height: body.height, box: [box.x - body.x, box.y - body.y, box.width, box.height]};
+        });
+        const differences = [
+          Math.abs(saved.height - live.height),
+          ...saved.box.map((edge, index) => Math.abs(edge - live.box[index]!))
+        ];
+        expect(Math.max(...differences), `${width}px: ${JSON.stringify({saved, live})}`).toBeLessThanOrEqual(
+          BOX_TOLERANCE
+        );
+      }
+    },
+    NATIVE_FIGURE_TIMEOUT_MS
+  );
+}
 
 test('a picture concurrency below one is refused rather than capturing nothing', async () => {
   const browser = await chromium.launch({headless: true});
@@ -605,7 +707,10 @@ test('no samples fit nothing, and one holds its height', () => {
  * Helpers.
  */
 
-function readPictureSandboxFile(url: URL): {readonly contentType: string; readonly body: Buffer} | undefined {
+function readPictureSandboxFile(
+  url: URL,
+  appOrigin = 'http://record.example'
+): {readonly contentType: string; readonly body: Buffer} | undefined {
   if (url.pathname.endsWith('/display.html') && !url.searchParams.has('parent')) {
     return undefined;
   }
@@ -616,7 +721,7 @@ function readPictureSandboxFile(url: URL): {readonly contentType: string; readon
   }
   const body =
     pathname === '/display.html'
-      ? fillSandboxConfig(file.content.toString(), {appOrigins: ['http://record.example']})
+      ? fillSandboxConfig(file.content.toString(), {appOrigins: [appOrigin]})
       : file.content;
   return {contentType: file.contentType, body: Buffer.from(body)};
 }
@@ -670,6 +775,127 @@ async function recordFigurePage(
   );
   const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS, ...options});
   return new Map(record.manifest.cells);
+}
+
+/** The library figure `figure` names, as its file's text, with a Vega-Lite spec's own width. */
+async function readNativeFigure(figure: (typeof NATIVE_FIGURES)[number]): Promise<string> {
+  const json = await readLibraryRecordedFigure('examples', figure.record, figure.hash);
+  if (json === undefined) {
+    throw new Error(`The library has no figure ${figure.hash}.`);
+  }
+  if ('replace' in figure) {
+    return json.replaceAll(...figure.replace);
+  }
+  if (!('specWidth' in figure)) {
+    return json;
+  }
+  const drawing = JSON.parse(json) as {specJson: string};
+  const spec = {...JSON.parse(drawing.specJson), width: figure.specWidth};
+  return JSON.stringify({...drawing, specJson: JSON.stringify(spec)});
+}
+
+/**
+ * Records a page whose one cell shows `json` in the real display frame, with `figure`'s source admitted.
+ * @sideEffect Routes `page`'s context and records the page.
+ */
+async function recordNativeFigurePage(
+  page: Page,
+  json: string,
+  figure: (typeof NATIVE_FIGURES)[number]
+): Promise<{
+  readonly display: {
+    readonly image?: {readonly hash: string};
+    readonly native?: {
+      readonly eligibility: {readonly isEligible: boolean};
+      readonly envelope: {readonly intrinsicWidth: number; readonly intrinsicHeight: number};
+    };
+  };
+  readonly assets: ReadonlyMap<string, string>;
+}> {
+  const hash = createHash('sha256').update(json).digest('hex');
+  await page.context().route(`${NATIVE_ORIGIN}/**`, async route => {
+    const url = new URL(route.request().url());
+    const file = readPictureSandboxFile(url, NATIVE_ORIGIN);
+    if (file !== undefined) {
+      await route.fulfill(file);
+      return;
+    }
+    await route.fulfill({
+      contentType: url.pathname === '/style.css' ? 'text/css' : 'text/html',
+      body:
+        url.pathname === '/'
+          ? `<link rel="stylesheet" href="/style.css"><section data-cell="chart"><figure data-pending="false"><iframe title="Figure of cell chart" src="${NATIVE_ORIGIN}/display.html" style="height:100px;border:0"></iframe></figure></section>`
+          : '<body style="margin:0"></body>'
+    });
+  });
+  await page.goto(`${NATIVE_ORIGIN}/`);
+  await page.evaluate(
+    ({name, hash, json, figure}) => {
+      Object.assign(window, {
+        [name]: {
+          ran: Promise.resolve(),
+          pictureSource: {
+            hasImports: false,
+            cells: [{name: 'chart', language: figure.language, source: figure.source}]
+          },
+          finish: async (sizing: unknown) => ({
+            manifest: {cells: [['chart', {status: 'finished', display: {kind: 'figure', hash}}]], sizing},
+            assets: [[hash, json]],
+            stuck: []
+          })
+        }
+      });
+    },
+    {name: PAGE_RECORDER, hash, json, figure}
+  );
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+  const [, cell] = record.manifest.cells[0] as unknown as [string, {display: never}];
+  return {display: cell.display, assets: new Map(record.assets)};
+}
+
+/**
+ * The live figure's height and drawing box, painted fresh at `width` in the real display frame.
+ * @sideEffect Replaces `page`'s document.
+ */
+async function paintLiveFigure(
+  page: Page,
+  display: Record<string, unknown>,
+  width: number
+): Promise<{readonly height: number; readonly box: readonly number[]}> {
+  await page.setViewportSize({width: Math.ceil(width), height: 1000});
+  await page.goto(`${NATIVE_ORIGIN}/style.css`);
+  const height = await page.evaluate(
+    ({display, width, channel, origin}) =>
+      new Promise<number>((resolve, reject) => {
+        const frame = document.createElement('iframe');
+        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+        frame.style.cssText = `display:block;border:0;width:${width}px`;
+        window.addEventListener('message', event => {
+          const message = event.data as Record<string, unknown>;
+          if (message.type === 'display-failed') {
+            reject(new Error('The live figure failed.'));
+          }
+          const isSettled = message.width === frame.clientWidth && message.isPending !== true;
+          if (message.type === 'view-size' && isSettled) {
+            frame.style.height = `${message.height as number}px`;
+            resolve(message.height as number);
+          }
+        });
+        frame.onload = () =>
+          frame.contentWindow?.postMessage({channel, type: 'show-display', display, theme: 'light'}, '*');
+        frame.src = `${origin}/display.html?parent=${encodeURIComponent(origin)}&theme=light`;
+        document.body.append(frame);
+      }),
+    {display, width, channel: RUNTIME_CHANNEL, origin: NATIVE_ORIGIN}
+  );
+  const frame = page.mainFrame().childFrames()[0]!;
+  const box = await frame.evaluate(async () => {
+    await document.fonts.ready;
+    const body = document.body.getBoundingClientRect();
+    const drawing = document.querySelector('[data-display] svg')!.getBoundingClientRect();
+    return [drawing.x - body.x, drawing.y - body.y, drawing.width, drawing.height];
+  });
+  return {height, box};
 }
 
 /** A sizing's height at `width`, rounded up to a whole pixel as the page's styles round it. */

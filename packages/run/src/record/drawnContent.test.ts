@@ -4,8 +4,13 @@ import type {Browser} from 'playwright-core';
 import {afterAll, beforeAll, expect, test} from 'vite-plus/test';
 
 import evidence from '#/record/drawnContent.fixture.json';
-import {compareDrawnContent, computeDrawingEligibility, readDrawnContent} from '#/record/drawnContent.ts';
-import type {DrawnContent, DrawingProof} from '#/record/drawnContent.ts';
+import {
+  compareDrawnContent,
+  computeDrawingEligibility,
+  readDrawnContent,
+  scaleDrawnGeometry
+} from '#/record/drawnContent.ts';
+import type {DrawnContent, DrawingProof, DrawingWidthCheck} from '#/record/drawnContent.ts';
 
 /*
  * Types.
@@ -192,6 +197,89 @@ test('admission requires every observed width and appearance and rejects late la
     return {...proof, first: drawing, live: drawing, settled: drawing};
   });
   expect(computeDrawingEligibility('intrinsic-svg', staleFrame).isEligible).toBe(false);
+});
+
+test('full proofs at the widest and narrowest widths admit every width that a geometry check holds', () => {
+  const drawing = (width: number): DrawnContent => ({
+    frame: {width, height: 245},
+    ink: {x: 12, y: 12, width: Math.min(width - 24, 640), height: 200},
+    anchors: [{kind: 'legend', name: 'Customers', box: {x: 112, y: 22, width: 60, height: 14}, fontSize: 12}],
+    tickCount: 2
+  });
+  const [narrowest] = RECORDED_DRAWING_WIDTHS;
+  const widest = RECORDED_DRAWING_WIDTHS.at(-1)!;
+  const proofs: readonly DrawingProof[] = [
+    ...RECORDED_DRAWING_APPEARANCES.map(appearance => {
+      const content = drawing(widest);
+      return {appearance, width: widest, first: content, live: content, settled: content};
+    }),
+    {
+      appearance: 'light',
+      width: narrowest,
+      first: drawing(narrowest),
+      live: drawing(narrowest),
+      settled: drawing(narrowest)
+    }
+  ];
+  const checks: readonly DrawingWidthCheck[] = RECORDED_DRAWING_WIDTHS.slice(1, -1).map(width => {
+    const {ink: _ink, ...geometry} = drawing(width);
+    return {appearance: 'light', width, expected: geometry, live: geometry};
+  });
+  expect(computeDrawingEligibility('intrinsic-svg', proofs, checks)).toEqual({
+    isEligible: true,
+    verifier: 'drawn-content-v1',
+    widths: RECORDED_DRAWING_WIDTHS
+  });
+  expect(computeDrawingEligibility('intrinsic-svg', proofs).isEligible).toBe(false);
+  expect(
+    computeDrawingEligibility(
+      'intrinsic-svg',
+      proofs,
+      checks.filter(check => check.width !== 519.5)
+    ).isEligible
+  ).toBe(false);
+  const movedLegend = checks.map(check => {
+    if (check.width !== 600) {
+      return check;
+    }
+    const legend = check.live.anchors[0]!;
+    const moved = {...legend, box: {...legend.box, x: legend.box.x + 2}};
+    return {...check, live: {...check.live, anchors: [moved]}};
+  });
+  expect(computeDrawingEligibility('intrinsic-svg', proofs, movedLegend).isEligible).toBe(false);
+  const tallerFrame = checks.map(check => {
+    if (check.width !== 768) {
+      return check;
+    }
+    return {...check, live: {...check.live, frame: {...check.live.frame, height: 247}}};
+  });
+  expect(computeDrawingEligibility('intrinsic-svg', proofs, tallerFrame).isEligible).toBe(false);
+  const otherWidth = checks.map(check => {
+    if (check.width !== 519.5) {
+      return check;
+    }
+    return {...check, live: {...check.live, frame: {...check.live.frame, width: 520}}};
+  });
+  expect(computeDrawingEligibility('intrinsic-svg', proofs, otherWidth).isEligible).toBe(false);
+});
+
+test('a drawing scales its anchors and type evenly into a smaller box', () => {
+  expect(
+    scaleDrawnGeometry(
+      {
+        frame: {width: 1000, height: 244},
+        anchors: [{kind: 'text', name: '60', box: {x: 412, y: 22, width: 20, height: 10}, fontSize: 10}],
+        tickCount: 1
+      },
+      {x: 162, y: 12, width: 676, height: 220},
+      {x: 12, y: 12, width: 338, height: 110},
+      {width: 362, height: 134}
+    )
+  ).toEqual({
+    frame: {width: 362, height: 134},
+    anchors: [{kind: 'text', name: '60', box: {x: 137, y: 17, width: 10, height: 5}, fontSize: 5}],
+    tickCount: 1
+  });
 });
 
 for (const change of [

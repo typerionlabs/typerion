@@ -1,7 +1,20 @@
 import {createHash} from 'node:crypto';
 
-import {computeDrawingEligibility, readDrawnContent} from '@typerionlabs/run/drawing-guard';
-import type {DrawingLayout, DrawingProof, DrawnContent} from '@typerionlabs/run/drawing-guard';
+import {
+  compareDrawnGeometry,
+  computeDrawingEligibility,
+  readDrawnContent,
+  readDrawnGeometry,
+  scaleDrawnGeometry
+} from '@typerionlabs/run/drawing-guard';
+import type {
+  DrawingBox,
+  DrawingLayout,
+  DrawingProof,
+  DrawingWidthCheck,
+  DrawnContent,
+  DrawnGeometry
+} from '@typerionlabs/run/drawing-guard';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {
   FIGURE_PADDING,
@@ -22,6 +35,14 @@ export type RecordedPicture = {
 };
 
 type Appearance = (typeof RECORDED_DRAWING_APPEARANCES)[number];
+
+/** A fresh live frame, which `resize` lays out again at another width as a reader's resized window would. */
+type LivePaint = {
+  readonly frame: Frame;
+  readonly description: string;
+  readonly resize: (width: number) => Promise<void>;
+};
+
 type NativeCapture = {
   readonly markup: string;
   readonly width: number;
@@ -59,6 +80,14 @@ type CapturedFont = {
  */
 
 const CAPTURE_WIDTH = 1000;
+
+/**
+ * Widths proven in full, with fresh documents and screenshots of their ink: the widest, where a picture
+ * shows at its own size, and the narrowest, where it scales down the most. A fixed-aspect picture only
+ * scales between them, which geometry checks confirm at every other width.
+ */
+const WIDEST_WIDTH = RECORDED_DRAWING_WIDTHS.at(-1)!;
+const NARROWEST_WIDTH = RECORDED_DRAWING_WIDTHS[0];
 const COMPOSITIONS = ['facet', 'repeat', 'concat', 'hconcat', 'vconcat'] as const;
 const EXPRESSION_FIELDS = ['expr', 'signal', 'calculate', 'labelExpr'] as const;
 
@@ -82,7 +111,11 @@ export async function recordNativeDrawing(
   paint: (
     width: number,
     appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number]
-  ) => Promise<{readonly frame: Frame; readonly description: string}>,
+  ) => Promise<{
+    readonly frame: Frame;
+    readonly description: string;
+    readonly resize: (width: number) => Promise<void>;
+  }>,
   admission:
     | {readonly isEligible: true}
     | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}> = {isEligible: true},
@@ -130,22 +163,12 @@ export async function recordNativeDrawing(
     const layout = computeNativeLayout(captures, specJson, admission, admissionScope);
     const markup =
       layout === 'intrinsic-svg' ? await computeAppearanceMarkup(page, captures, base.capture) : undefined;
-    const proofs =
+    const evidence =
       markup === undefined
-        ? []
-        : await proveDrawing(preview, markup, base.capture, captures, async (width, appearance) => {
-            const {frame} = await paint(width, appearance);
-            const live = await readDrawnContent(frame);
-            await frame.evaluate(
-              () =>
-                new Promise<void>(resolve =>
-                  requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-                )
-            );
-            const settled = await readDrawnContent(frame);
-            return {live, settled};
-          });
-    const verified = computeDrawingEligibility(layout, proofs);
+        ? {proofs: [], checks: []}
+        : await proveDrawing(preview, markup, base.capture, captures, paint);
+    const {proofs} = evidence;
+    const verified = computeDrawingEligibility(layout, proofs, evidence.checks);
     const picture =
       verified.isEligible && markup !== undefined
         ? await choosePicture(page, captures, base.capture, markup, specJson)
@@ -207,38 +230,135 @@ export async function recordNativeDrawing(
 }
 
 /**
- * Every width and appearance's proof, in order. `paintLive` paints a fresh live frame and reads it as it
- * first reports and once settled. A reader's first paint from `markup` is then read in `preview`, a page of
- * its own, while the next live frame paints, so each proof's two documents still open fresh and alone.
- * @sideEffect Paints through `paintLive`, and opens a fresh preview document for each proof.
+ * Each appearance's full proof at the widest width, the light appearance's at the narrowest, and a
+ * geometry check at every other width for each distinct proven geometry. A full proof reads a fresh
+ * live frame as it first reports and once settled, and a reader's fresh first paint from `markup` in
+ * `preview`, a page of its own. A geometry check resizes that widest live frame, as a reader's window
+ * would, and holds its frame, anchors, type and ticks to the proven drawing scaled into the picture's
+ * box at that width.
+ * @sideEffect Paints through `paint`, and opens fresh preview documents.
  */
 async function proveDrawing(
   preview: Page,
   markup: string,
   capture: NativeCapture,
   captures: readonly CapturedAppearance[],
-  paintLive: (
+  paint: (width: number, appearance: Appearance) => Promise<LivePaint>
+): Promise<{readonly proofs: readonly DrawingProof[]; readonly checks: readonly DrawingWidthCheck[]}> {
+  const proveWidth = async (
     width: number,
     appearance: Appearance
-  ) => Promise<{readonly live: DrawnContent; readonly settled: DrawnContent}>
-): Promise<readonly DrawingProof[]> {
-  const proofs: Promise<DrawingProof>[] = [];
-  // `let` for the preview queue's tail: each first paint waits for the one before it in the same page.
-  let previewTail: Promise<unknown> = Promise.resolve();
-  for (const {appearance} of captures) {
-    for (const width of RECORDED_DRAWING_WIDTHS) {
-      const {live, settled} = await paintLive(width, appearance);
-      const proof = previewTail.then(async () => {
-        const first = await readFirstPaint(preview, markup, capture, width, appearance, live.frame.height);
-        return {appearance, width, first, live, settled};
+  ): Promise<{readonly proof: DrawingProof; readonly painted: LivePaint}> => {
+    const painted = await paint(width, appearance);
+    const live = await readDrawnContent(painted.frame);
+    await painted.frame.evaluate(
+      () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    );
+    const settled = await readDrawnContent(painted.frame);
+    const first = await readFirstPaint(preview, markup, capture, width, appearance, live.frame.height);
+    return {proof: {appearance, width, first, live, settled}, painted};
+  };
+  const widest = await captures.reduce(
+    async (previous, {appearance}) => {
+      const completed = await previous;
+      const {proof, painted} = await proveWidth(WIDEST_WIDTH, appearance);
+      // Appearances whose proven drawings place everything alike scale alike, so one of them is checked.
+      const isChecked = completed.checked.some(
+        checked => compareDrawnGeometry(checked.live, proof.live).length === 0
+      );
+      const checks = isChecked ? [] : await checkWidths(preview, markup, capture, painted, proof);
+      return {
+        proofs: [...completed.proofs, proof],
+        checked: isChecked ? completed.checked : [...completed.checked, proof],
+        checks: [...completed.checks, ...checks]
+      };
+    },
+    Promise.resolve({
+      proofs: [] as readonly DrawingProof[],
+      checked: [] as readonly DrawingProof[],
+      checks: [] as readonly DrawingWidthCheck[]
+    })
+  );
+  const {proof: narrowest} = await proveWidth(NARROWEST_WIDTH, RECORDED_DRAWING_APPEARANCES[0]);
+  return {proofs: [...widest.proofs, narrowest], checks: widest.checks};
+}
+
+/**
+ * Geometry checks at every width between the full proofs, narrowing one live frame and one reader's
+ * first paint from `proof`'s width.
+ * @sideEffect Resizes `painted`'s frame and opens one preview document.
+ */
+async function checkWidths(
+  preview: Page,
+  markup: string,
+  capture: NativeCapture,
+  painted: LivePaint,
+  proof: DrawingProof
+): Promise<readonly DrawingWidthCheck[]> {
+  const proven = await painted.frame.evaluate(readDrawingBox);
+  const widths = RECORDED_DRAWING_WIDTHS.filter(
+    width => width !== WIDEST_WIDTH && width !== NARROWEST_WIDTH
+  ).toReversed();
+  await openPreview(preview, markup, capture, proof.width, proof.appearance, proof.live.frame.height);
+  return widths.reduce(
+    async (previous, width) => {
+      const completed = await previous;
+      await painted.resize(width);
+      const live = await readDrawnGeometry(painted.frame);
+      const liveBox = await painted.frame.evaluate(readDrawingBox);
+      await preview.setViewportSize({width: Math.ceil(width), height: Math.ceil(live.frame.height)});
+      const picture = await preview.evaluate(readPictureBox, {
+        width,
+        height: computePreviewHeight(width, capture)
       });
-      // A failure surfaces through `Promise.all` below, and a stopped capture leaves the rest unread.
-      proof.catch(() => undefined);
-      previewTail = proof;
-      proofs.push(proof);
-    }
+      const expected = scaleDrawnGeometry(proof.live, proven, picture.image, picture.frame);
+      return [
+        ...completed,
+        {
+          appearance: proof.appearance,
+          width,
+          expected: withDrawingAnchor(expected, picture.image),
+          live: withDrawingAnchor(live, liveBox)
+        }
+      ];
+    },
+    Promise.resolve([] as readonly DrawingWidthCheck[])
+  );
+}
+
+/** The drawing's own box joins its anchors, so a drawing that moves or stretches cannot pass. */
+function withDrawingAnchor(geometry: DrawnGeometry, box: DrawingBox): DrawnGeometry {
+  return {...geometry, anchors: [...geometry.anchors, {kind: 'plot', name: 'drawing', box}]};
+}
+
+/** @sideEffect Reads the live drawing's box within its surface. */
+function readDrawingBox(): DrawingBox {
+  const svg = document.querySelector('[data-display] svg');
+  if (svg === null) {
+    throw new Error('The native figure painter found no SVG.');
   }
-  return Promise.all(proofs);
+  const body = document.body.getBoundingClientRect();
+  const box = svg.getBoundingClientRect();
+  return {x: box.x - body.x, y: box.y - body.y, width: box.width, height: box.height};
+}
+
+/** @sideEffect Resizes the reader's surface to `width` and reads its picture's box. */
+function readPictureBox({width, height}: {readonly width: number; readonly height: number}): {
+  readonly frame: {readonly width: number; readonly height: number};
+  readonly image: DrawingBox;
+} {
+  const image = document.querySelector('img');
+  if (image === null) {
+    throw new Error('The picture preview has no image.');
+  }
+  document.body.style.width = `${width}px`;
+  document.body.style.height = `${height}px`;
+  const body = document.body.getBoundingClientRect();
+  const box = image.getBoundingClientRect();
+  return {
+    frame: {width: body.width, height: body.height},
+    image: {x: box.x - body.x, y: box.y - body.y, width: box.width, height: box.height}
+  };
 }
 
 /** @sideEffect Opens a fresh document in `preview` at `width` and `appearance`, and reads its first paint. */
@@ -250,6 +370,19 @@ async function readFirstPaint(
   appearance: Appearance,
   height: number
 ): Promise<DrawnContent> {
+  await openPreview(preview, markup, capture, width, appearance, height);
+  return readDrawnContent(preview);
+}
+
+/** @sideEffect Opens a fresh document in `preview` at `width` and `appearance`. */
+async function openPreview(
+  preview: Page,
+  markup: string,
+  capture: NativeCapture,
+  width: number,
+  appearance: Appearance,
+  height: number
+): Promise<void> {
   await preview.setViewportSize({width: Math.ceil(width), height: Math.ceil(height)});
   await preview.emulateMedia({
     colorScheme: appearance.endsWith('dark') ? 'dark' : 'light',
@@ -259,7 +392,6 @@ async function readFirstPaint(
   // A reader opens at this width, without a previous proof's resized paint surface.
   await preview.goto('about:blank');
   await preview.setContent(computePreviewDocument(markup, width, capture));
-  return readDrawnContent(preview);
 }
 
 /**
@@ -526,11 +658,14 @@ function readNativeSvg(fontFamily: string): NativeCapture {
   };
 }
 
-function computePreviewDocument(markup: string, width: number, capture: NativeCapture): string {
+/** The reader's reserved height for the picture at `width`: its padding and its scaled drawing. */
+function computePreviewHeight(width: number, capture: NativeCapture): number {
   const padding = 2 * FIGURE_PADDING;
-  const height = Math.ceil(
-    padding + (Math.min(width - padding, capture.width) * capture.height) / capture.width
-  );
+  return Math.ceil(padding + (Math.min(width - padding, capture.width) * capture.height) / capture.width);
+}
+
+function computePreviewDocument(markup: string, width: number, capture: NativeCapture): string {
+  const height = computePreviewHeight(width, capture);
   return `<!doctype html><style>:root{color-scheme:light dark}body{box-sizing:border-box;margin:0;width:${width}px;height:${height}px;padding:${FIGURE_PADDING}px}img{display:block;max-width:100%;height:auto;margin-inline:auto}</style><img src="data:image/svg+xml;base64,${Buffer.from(markup).toString('base64')}">`;
 }
 
