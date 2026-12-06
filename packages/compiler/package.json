@@ -14,6 +14,7 @@
     "./native-files": "./src/nativeFiles.ts",
     "./node": "./src/node.ts",
     "./python-license": "./src/vendor/ty/LICENSE",
+    "./python-types-license": "./src/vendor/python-types/LICENSES",
     "./run-problems": "./src/runProblems.ts"
   },
   "scripts": {

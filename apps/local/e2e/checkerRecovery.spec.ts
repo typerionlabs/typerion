@@ -85,6 +85,38 @@ __all__ = ['wettest']
   await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
 });
 
+test('the editor shows the pandas findings a publish enforces and accepts label indexing', async ({page}) => {
+  await openNotebookText(
+    page,
+    'pandas-checking.typerion.md',
+    `---
+typerion: 1
+title: Pandas checking
+---
+
+\`\`\`python {#growth}
+import pandas as pd
+
+frame = pd.DataFrame({'year': [2023, 2024], 'ppm': [2.5, 3.4]})
+peak = frame.loc[frame['ppm'].idxmax()]
+peak_year = int(peak['year'])
+__all__ = ['peak_year']
+\`\`\`
+
+<!-- cell note -->
+The largest jump came in \${cell.growth.peak_year}.
+`
+  );
+  const cell = page.getByRole('article', {name: 'Cell growth', exact: true});
+  await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
+  const source = cell.getByRole('textbox', {name: 'Source of cell growth', exact: true});
+  const original = await source.innerText();
+  await source.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(original.replace('pd.DataFrame', 'pd.DataFram'));
+  await expect(cell.getByRole('list', {name: 'Type errors'})).toContainText('DataFram');
+});
+
 test('a deep Python cell leaves neighboring diagnostics available and recovers after editing', async ({
   page
 }) => {

@@ -471,8 +471,15 @@ ${computeReactModuleTypes('typerion:react', 'react')}
 declare module 'typerion:text' {
   import type {Signal} from 'typerion:signal';
   export type Displayable = string | number | bigint | boolean | Date | undefined | null;
+  /**
+   * A value typed \`unknown\`, such as one from Python, R, SQL or Lua whose type the checker can't know,
+   * is shown as it arrives, so only a value known to be unshowable is refused.
+   */
+  type Shown<Value> = unknown extends Value ? Value : Displayable | Signal<Displayable>;
   /** How a text cell shows its \`\${…}\` values. A signal shows its current value and follows it. */
-  export function display(...values: readonly (Displayable | Signal<Displayable>)[]): void;
+  export function display<const Values extends readonly unknown[]>(
+    ...values: {readonly [Index in keyof Values]: Shown<Values[Index]>}
+  ): void;
 }
 
 declare module 'typerion:sql' {

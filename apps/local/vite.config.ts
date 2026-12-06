@@ -119,11 +119,12 @@ function isolateDependencyCache(): Plugin {
   };
 }
 
-/** Fonts and embedded Wasm carry notices beyond npm's package-level license inventory. */
+/** Fonts, embedded Wasm and vendored stubs carry notices beyond npm's package-level inventory. */
 function textRenderingNotices(): Plugin {
   const supplementUrls = [
     new URL(import.meta.resolve('@typerionlabs/editor/text-notice')),
     new URL(import.meta.resolve('@typerionlabs/compiler/python-license')),
+    new URL(import.meta.resolve('@typerionlabs/compiler/python-types-license')),
     new URL(import.meta.resolve('@typerionlabs/ui/fonts/LICENSE-NebulaSans.txt')),
     new URL(import.meta.resolve('@typerionlabs/ui/fonts/OFL-Michroma.txt')),
     new URL(import.meta.resolve('@typerionlabs/ui/fonts/OFL-IoskeleyMono.txt'))

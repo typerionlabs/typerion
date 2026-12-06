@@ -4,7 +4,7 @@ import type {PinnedFileStore} from '@typerionlabs/lua';
 
 import {createCompileTools} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
-import {createScientificPythonTypes} from '#/scientificPythonTypes.ts';
+import {createScientificPythonTypes, SCIENTIFIC_TYPES_URL} from '#/scientificPythonTypes.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 
 /*
@@ -44,7 +44,10 @@ export async function loadCompileTools(options: LoadOptions = {}): Promise<Compi
     undefined,
     undefined,
     options.pythonPackageTypes === 'scientific'
-      ? createScientificPythonTypes(options.fetch ?? fetch)
+      ? createScientificPythonTypes(
+          options.fetch ?? fetch,
+          async () => new Uint8Array(await readFile(SCIENTIFIC_TYPES_URL))
+        )
       : undefined,
     async () => {
       const {loadLuaAnalyzer} = await import('#/luaChecker/luaChecker.ts');

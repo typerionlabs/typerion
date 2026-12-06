@@ -83,19 +83,21 @@ The build records the packaged DuckDB engine's SHA-256 after path normalization.
 it before native loading, which can otherwise abort outside DuckDB's loading promise or leave
 that promise pending.
 
-## Node scientific package types
+## Scientific package types
 
 `loadCompileTools({pythonPackageTypes: 'scientific'})` from `@typerionlabs/compiler/node` adds the
-vendored pandas and NumPy type pack after package validation. The CLI opts in. Other Node callers
-and browser compilers retain their existing defaults.
+vendored pandas and NumPy type pack after package validation. The CLI and the hosted compiler opt in.
+The browser editor's checker always does, so the editor shows the same pandas and NumPy findings a
+publish enforces.
 Use `copyNativeCompilers({pythonPackageTypes: 'scientific'})` from
 `@typerionlabs/compiler/native-files` to ship the pack beside a bundled Node checker.
 
 The pack loads only for relevant Python imports or their pinned SDK dependencies. Its bytes and
-runtime package versions are verified before use. It changes checker sources, not runtime wheels,
-locks or emitted notebook code. Pins, licenses and extraction rules live in
-`packages/compiler/src/vendor/python-types/`. Refresh it with the Pyodide pin and compare diagnostics
-on every Python library notebook before landing an update.
+runtime package versions are verified before use, compressed or as a server's expanded copy. It
+changes checker sources, not runtime wheels, locks or emitted notebook code. Pins, licenses,
+extraction rules and the one stub correction live in `packages/compiler/src/vendor/python-types/`.
+Refresh it with the Pyodide pin and compare diagnostics on every Python library notebook before
+landing an update.
 
 ## Python package identities
 

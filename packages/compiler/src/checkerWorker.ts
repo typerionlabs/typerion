@@ -2,6 +2,7 @@ import {createPythonProjectFinder} from '@typerionlabs/python/pypi';
 
 import {serveNotebookChecker} from '#/checkerService.ts';
 import {createCompileTools, loadBrowserPythonChecker} from '#/compileTools.ts';
+import {createScientificPythonTypes, SCIENTIFIC_TYPES_URL} from '#/scientificPythonTypes.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 import type {CheckerPort} from '#/types/checker.ts';
 
@@ -29,6 +30,14 @@ serveNotebookChecker(globalThis as unknown as CheckerPort, async (reportProgress
       return createPythonPackageResolver(reportingFetch);
     },
     // The editor pins the PyPI project an unpinned import names, on first use.
-    createPythonProjectFinder(reportingFetch)
+    createPythonProjectFinder(reportingFetch),
+    // The same pandas and NumPy declarations a publish checks, so the editor shows what publishing enforces.
+    createScientificPythonTypes(reportingFetch, async () => {
+      const response = await reportingFetch(SCIENTIFIC_TYPES_URL);
+      if (!response.ok) {
+        throw new Error(`The Python type pack couldn’t load: HTTP ${response.status}.`);
+      }
+      return new Uint8Array(await response.arrayBuffer());
+    })
   );
 });

@@ -1,6 +1,6 @@
 pandas and NumPy checker types
 
-The CLI and hosted agent compiler opt into this pack. Browser compilers do not load it.
+The CLI, the hosted compiler and the browser editor's checker load this pack.
 The files are type-checker inputs only. They are never imported into a Python runtime.
 
 NumPy 2.4.6, BSD-3-Clause with the accompanying permissive component notices:
@@ -28,6 +28,9 @@ no indentation, and separators ',' and ':'. Gzip at level 9 with mtime 0.
 pandas-numpy.json.gz: 1,151,536 bytes
 SHA-256: 05b6057c931921baedd37e9d0cc2c61b5badc2c7bdcd13a29b9a69860663518f
 Expanded JSON: 5,845,415 bytes. The separate LICENSES file retains all wheel notices.
+
+Loading corrects Series idxmax and idxmin to return Any instead of Hashable, so
+`.loc` accepts their labels. Loading fails if that correction no longer matches.
 
 Refresh this pack with the Pyodide pin. Compare diagnostics on every Python library
 notebook and on invalid pandas and NumPy calls under both Node and Bun before updating.
