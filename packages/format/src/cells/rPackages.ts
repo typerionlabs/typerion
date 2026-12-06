@@ -21,14 +21,20 @@ const NAME = CRAN_PACKAGE_NAME_PATTERN.source.slice(1, -1);
  */
 const ATTACH_PATTERN = new RegExp(String.raw`\b(?:library|require)\(\s*(["']?)(${NAME})\1\s*([,)])`, 'dg');
 
-/** `requireNamespace("glue")`, which takes its package's name as text, so a bare name is a variable. */
-const NAMESPACE_CALL_PATTERN = new RegExp(String.raw`\brequireNamespace\(\s*(["'])(${NAME})\1`, 'dg');
+/**
+ * `requireNamespace("glue")` or `loadNamespace("glue")`, which take their package's name as text, so a
+ * bare name is a variable.
+ */
+const NAMESPACE_CALL_PATTERN = new RegExp(
+  String.raw`\b(?:requireNamespace|loadNamespace)\(\s*(["'])(${NAME})\1`,
+  'dg'
+);
 
 /** `glue::glue` or `glue:::inner`, but not a name read from a list, as `x$y::z`. */
 const NAMESPACE_READ_PATTERN = new RegExp(String.raw`(?<![\w.$@])(${NAME}):::?`, 'dg');
 
 /** The call a string names its package in, which the string ends. */
-const PACKAGE_ARGUMENT_PATTERN = /\b(?:library|require|requireNamespace)\(\s*$/;
+const PACKAGE_ARGUMENT_PATTERN = /\b(?:library|require|requireNamespace|loadNamespace)\(\s*$/;
 
 const CHARACTER_ONLY_PATTERN = /\bcharacter\.only\b/;
 
@@ -83,7 +89,9 @@ export function listRPackages(source: string): readonly string[] {
 export function listRPackageUses(source: string): readonly RPackageUse[] {
   const code = blankRStringsAndComments(source, before => PACKAGE_ARGUMENT_PATTERN.test(before));
   const attached = [...code.matchAll(ATTACH_PATTERN)].flatMap(match => {
-    const isByVariable = match[3] === ',' && CHARACTER_ONLY_PATTERN.test(readCallRest(code, match));
+    // A name in quotes is the package itself, with `character.only` or without.
+    const isByVariable =
+      match[1] === '' && match[3] === ',' && CHARACTER_ONLY_PATTERN.test(readCallRest(code, match));
     return isByVariable ? [] : [readUse(match, 2)];
   });
   const named = [...code.matchAll(NAMESPACE_CALL_PATTERN)].map(match => readUse(match, 2));

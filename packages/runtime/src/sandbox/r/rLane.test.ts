@@ -1386,61 +1386,6 @@ values <- paste(cell.a::value, cell.b::value, cell.c::token, sep = ":")`
   );
 
   test(
-    'keep an export with no plain-data form in R, live for R cells and refused by a TypeScript importer',
-    async () => {
-      const owner = `library(rsample)
-library(ggplot2)
-setClass("Gauge", representation(level = "numeric"))
-#' @export
-split <- initial_split(mtcars)
-#' @export
-fit <- lm(mpg ~ wt, mtcars)
-#' @export
-plot <- ggplot(mtcars, aes(wt, mpg))
-#' @export
-twice <- function(x) x * 2
-#' @export
-store <- new.env()
-#' @export
-gauge <- new("Gauge", level = 3)
-#' @export
-counter <- R6::R6Class("Counter", public = list(n = 2))$new()`;
-      const {results} = await runShared([
-        {name: 'owner', language: 'r', source: owner},
-        {
-          name: 'reader',
-          language: 'r',
-          source: `library(rsample)
-#' @export
-rows <- nrow(training(cell.owner::split)) + nrow(testing(cell.owner::split))
-#' @export
-kinds <- paste(class(cell.owner::fit)[1], class(cell.owner::plot)[1], cell.owner::twice(2),
-  is.environment(cell.owner::store), cell.owner::gauge@level, cell.owner::counter$n)`
-        },
-        {
-          name: 'typescript',
-          javascript: "import {split} from 'cell:owner';\nexport const kind = typeof split;"
-        }
-      ]);
-      expect(readExports(results.find(result => result.name === 'owner'))).toEqual([
-        ['split', 'R initial_split'],
-        ['fit', 'R lm'],
-        ['plot', 'R ggplot2::ggplot'],
-        ['twice', 'R function'],
-        ['store', 'R environment'],
-        ['gauge', 'R Gauge'],
-        ['counter', 'R Counter']
-      ]);
-      expect(readExports(results.find(result => result.name === 'reader'))).toEqual([
-        ['rows', '32'],
-        ['kinds', '"lm ggplot2::ggplot 4 TRUE 3 2"']
-      ]);
-      expect(readFailure(results, 'typescript')).toContain("'split'");
-    },
-    WEBR_PACKAGES_TIMEOUT_MS
-  );
-
-  test(
     'reports the native missing package without guessing from ordinary errors or false requires',
     async () => {
       const {results} = await runShared([
@@ -1544,6 +1489,85 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
       });
     },
     WEBR_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'keep an export with no plain-data form in R, live for R cells and refused by a TypeScript importer',
+    async () => {
+      const owner = `library(rsample)
+library(ggplot2)
+setClass("Gauge", representation(level = "numeric"))
+#' @export
+split <- initial_split(mtcars)
+#' @export
+fit <- lm(mpg ~ wt, mtcars)
+#' @export
+plot <- ggplot(mtcars, aes(wt, mpg))
+#' @export
+twice <- function(x) x * 2
+#' @export
+store <- new.env()
+#' @export
+gauge <- new("Gauge", level = 3)
+#' @export
+counter <- R6::R6Class("Counter", public = list(n = 2))$new()`;
+      const {results} = await runShared([
+        {name: 'owner', language: 'r', source: owner},
+        {
+          name: 'reader',
+          language: 'r',
+          source: `library(rsample)
+#' @export
+rows <- nrow(training(cell.owner::split)) + nrow(testing(cell.owner::split))
+#' @export
+kinds <- paste(class(cell.owner::fit)[1], class(cell.owner::plot)[1], cell.owner::twice(2),
+  is.environment(cell.owner::store), cell.owner::gauge@level, cell.owner::counter$n)`
+        },
+        {
+          name: 'typescript',
+          javascript: "import {split} from 'cell:owner';\nexport const kind = typeof split;"
+        }
+      ]);
+      expect(readExports(results.find(result => result.name === 'owner'))).toEqual([
+        ['split', 'R initial_split'],
+        ['fit', 'R lm'],
+        ['plot', 'R ggplot2::ggplot'],
+        ['twice', 'R function'],
+        ['store', 'R environment'],
+        ['gauge', 'R Gauge'],
+        ['counter', 'R Counter']
+      ]);
+      expect(readExports(results.find(result => result.name === 'reader'))).toEqual([
+        ['rows', '32'],
+        ['kinds', '"lm ggplot2::ggplot 4 TRUE 3 2"']
+      ]);
+      expect(readFailure(results, 'typescript')).toContain("'split'");
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'say how to install a package another package asks for, and install one a cell loads by name',
+    async () => {
+      const engine = await runShared([
+        {
+          name: 'engine',
+          language: 'r',
+          source: `library(parsnip)
+nearest_neighbor(mode = "classification") |> set_engine("kknn") |> fit_xy(iris[1:4], iris$Species)`
+        }
+      ]);
+      expect(readFailure(engine.results, 'engine')).toContain(
+        'kknn package to use this engine.\nPackages install here when a cell first uses one, as library(kknn), at the version the notebook pins and checked against its hash.'
+      );
+      const loaded = await runShared([
+        {name: 'loaded', language: 'r', source: `#' @export\nloaded <- isNamespace(loadNamespace("kknn"))`}
+      ]);
+      expect(readExports(loaded.results.find(result => result.name === 'loaded'))).toEqual([
+        ['loaded', 'true']
+      ]);
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
   );
 });
 

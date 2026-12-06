@@ -454,6 +454,7 @@
         unread <- read_unread_url(e)
         if (!is.null(unread)) return(list(error = describe("Error", e), unread = unread))
         note <- explain(e)
+        if (is.null(note)) note <- explain_unloaded(e)
         text <- describe("Error", e)
         package <- if (inherits(e, "packageNotFoundError") && is.character(e$package) &&
             length(e$package) == 1 && !is.na(e$package) && nzchar(e$package)) e$package else NULL
@@ -2455,13 +2456,50 @@
     result
   }
 
+  # How a package installs here, by the call that names it.
+  install_sentence <- function(package) {
+    paste0("Packages install here when a cell first uses one, as library(", package, "), at the version the ",
+      "notebook pins and checked against its hash.")
+  }
+
   # R's own installers, which would install a package unchecked, say how a package installs here
   # instead, wherever a cell calls them from.
   refuse_install <- function(...) {
-    stop(paste(
-      "Packages install here when a cell first uses one, as library(glue), at the version the",
-      "notebook pins and checked against its hash."
-    ), call. = FALSE)
+    stop(install_sentence("glue"), call. = FALSE)
+  }
+
+  # The packages a running cell's code asked R to load, as a package's own requireNamespace asks for an
+  # engine it suggests. A cell's source names its packages, which install before it runs, so one only
+  # a package asks for is missing.
+  asked <- new.env(parent = emptyenv())
+  asked$names <- character()
+
+  # @sideEffect Notes a package a running cell's code asked R to load.
+  note_namespace_ask <- function(package) {
+    if (is.character(package) && length(package) == 1L && !is.na(package)) {
+      asked$names <- union(asked$names, package)
+    }
+  }
+
+  # @sideEffect Traces loadNamespace, which library and requireNamespace call, for the running cell.
+  start_namespace_asks <- function() {
+    asked$names <- character()
+    suppressMessages(trace("loadNamespace", tracer = quote(.typerion$note_namespace_ask(package)),
+      print = FALSE, where = baseenv()))
+    function() suppressMessages(untrace("loadNamespace", where = baseenv()))
+  }
+
+  # A package the cell's code asked for that isn't installed, when the error names it, as parsnip's
+  # "Package install is required for kknn." does, said as how that package installs here.
+  explain_unloaded <- function(condition) {
+    text <- conditionMessage(condition)
+    named <- Filter(function(package) {
+      !nzchar(system.file(package = package)) &&
+        grepl(paste0("(?<![[:alnum:]._])", gsub(".", "\\.", package, fixed = TRUE), "(?![[:alnum:]._])"),
+          text, perl = TRUE)
+    }, asked$names)
+    if (length(named) == 0L) return(NULL)
+    install_sentence(named[[1]])
   }
   for (installer in list(c("utils", "install.packages"), c("webr", "install"), c("webr", "mount"))) {
     places <- list(asNamespace(installer[1]))
@@ -2572,6 +2610,8 @@
     setwd(folder)
     restore_capture <- start_plain_capture()
     on.exit(restore_capture(), add = TRUE)
+    restore_asks <- start_namespace_asks()
+    on.exit(restore_asks(), add = TRUE)
     failed <- evaluate(code, env)
     if (!is.null(failed)) return(file_outcome(failed))
     failed <- tryCatch({

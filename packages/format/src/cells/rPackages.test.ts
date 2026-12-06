@@ -26,6 +26,8 @@ describe('listRPackages', () => {
           'library(glue)',
           'require("cli")',
           "requireNamespace('rlang')",
+          'loadNamespace("kknn")',
+          'library("glmnet", character.only = TRUE)',
           'x <- dplyr::filter(df, n > 1) |> stats::na.omit()',
           'y <- cell.source::value',
           '# library(commented)',
@@ -34,7 +36,7 @@ describe('listRPackages', () => {
           'library(glue)'
         ].join('\n')
       )
-    ).toEqual(['glue', 'cli', 'tidyr', 'rlang', 'dplyr', 'magrittr']);
+    ).toEqual(['glue', 'cli', 'glmnet', 'tidyr', 'rlang', 'kknn', 'dplyr', 'magrittr']);
   });
 
   test('lists the packages a ggplot2 layer calls on, which an author never names', () => {
@@ -64,6 +66,7 @@ describe('listRPackages', () => {
           'message("see std::vector")',
           'library(pkg, character.only = TRUE)',
           'requireNamespace(name)',
+          'loadNamespace(name)',
           'z <- x$y::z'
         ].join('\n')
       )
