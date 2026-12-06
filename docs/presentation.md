@@ -402,8 +402,10 @@ until a reader points at, focuses or touches a control, moves an input, or reque
 hydration and visibility alone do not start those engines. The reader remembers cells already reached,
 so focusing a distant input does not leave their results behind when the first run starts. Early moves
 queue through the existing control handoff, with pending feedback on results rather than controls. A
-recorder's window marker still admits every cell automatically. Missing, unreadable or incomplete records
-run on reach to obtain their results, including outputs whose network dependencies cannot be saved.
+recorder's window marker still admits every cell automatically. A page with no readable record runs
+every cell at once, in reading order, so its figures and prose values fill in without a scroll. An
+incomplete record's left-out cells run on reach to obtain their results, including outputs whose
+network dependencies cannot be saved.
 
 To store a prepared reader, write it with `writeReaderBuild` from `@typerionlabs/editor/schemas`,
 which holds the notebook as its file text, and read it back with `readReaderBuild`, given the reviewed

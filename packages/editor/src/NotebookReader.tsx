@@ -75,7 +75,17 @@ export type ReaderBrowser = {
 
 const NO_RESTORED_CELLS: ReadonlySet<string> = new Set();
 
-const SPEECH_BY_ADMISSION: Readonly<Record<'near' | 'all', RunSpeech>> = {near: 'silent', all: 'summary'};
+/**
+ * How a reader's run is asked for: `near` admits cells as they're reached, `reading` admits every cell
+ * in reading order without a word, as a page with no record starts, and `all` is a reader's own ask.
+ */
+type ReaderAsk = 'near' | 'reading' | 'all';
+
+const SPEECH_BY_ASK: Readonly<Record<ReaderAsk, RunSpeech>> = {
+  near: 'silent',
+  reading: 'silent',
+  all: 'summary'
+};
 
 const WINDOW_BROWSER: ReaderBrowser = {
   reload: () => window.location.reload(),
@@ -246,7 +256,7 @@ function ReaderSession({
   const cells = source.page.cells.map(cell => ({id: cell.name, cell}));
 
   /** @sideEffect Admits the complete build and associates its exact prose expressions with the run. */
-  const runProgram = async (asked: 'near' | 'all', cellName?: string): Promise<void> => {
+  const runProgram = async (asked: ReaderAsk, cellName?: string): Promise<void> => {
     const runtime = runtimeRef.current;
     if (runtime === undefined) {
       throw new Error('This notebook can’t run right now.');
@@ -255,8 +265,8 @@ function ReaderSession({
     const identity =
       recordingIdentity === undefined ? undefined : {...recordingIdentity, ...computeRecordingCells(source)};
     const recording = await openReaderRecording(identity, source);
-    const admission = recording === undefined ? asked : 'all';
-    await session.runningRecord.prepareRun(admission === 'all' ? 'every cell' : 'automatic');
+    const {admission, preparation} = computeRunAdmission(asked, recording);
+    await session.runningRecord.prepareRun(preparation);
     const holdRuns = await loadRunHolds(session.runningRecord.readFrozenCells);
     // Run admission loads after the recorded first view, with the existing asynchronous run preparation.
     const {createReaderCellAdmission, restoreReaderState, runReaderProgram} =
@@ -301,7 +311,7 @@ function ReaderSession({
     }
     const cellNames = new Set(source.page.cells.map(cell => cell.name));
     withRunAnnouncer(runs, announcer =>
-      announcer.expect({runId: nextRunId, speech: SPEECH_BY_ADMISSION[asked], cellNames, cellName})
+      announcer.expect({runId: nextRunId, speech: SPEECH_BY_ASK[asked], cellNames, cellName})
     );
     recording?.begin(runs, nextRunId, cellName => runtime.exportTable(cellName));
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
@@ -310,7 +320,7 @@ function ReaderSession({
     reachMovedCells(admitted.current, runs.read());
     setAdmittedRun({frameKey, runId: nextRunId});
   };
-  useStartReader(frameKey, activation, requestedCell, runProgram);
+  useStartReader(frameKey, activation, requestedCell, computeFirstAsk(record), runProgram);
 
   const runtime: ReaderRuntime = {
     runs,
@@ -478,10 +488,11 @@ function useStartReader(
   frameKey: number,
   activation: 'automatic' | 'held',
   requestedCell: {readonly name: string} | undefined,
-  run: (asked: 'near' | 'all', cellName?: string) => Promise<void>
+  firstAsk: 'near' | 'reading',
+  run: (asked: ReaderAsk, cellName?: string) => Promise<void>
 ) {
   const start = useEffectEvent(
-    () => void run(requestedCell === undefined ? 'near' : 'all', requestedCell?.name)
+    () => void run(requestedCell === undefined ? firstAsk : 'all', requestedCell?.name)
   );
   useEffect(() => {
     if (activation === 'automatic') {
@@ -628,6 +639,28 @@ function reachAdmittedCell(
     return;
   }
   admission.runtime.startCells(admission.reach(cellName));
+}
+
+/** A page with no record has nothing to show until it runs, so it runs whole rather than as it's reached. */
+function computeFirstAsk(record: RecordedViewSnapshot | undefined): 'near' | 'reading' {
+  return record === undefined ? 'reading' : 'near';
+}
+
+/**
+ * Which cells a run admits, and which cells a crash held it frees: every one for a reader's or a
+ * recording's own ask, and none for a page that starts by itself. A recording admits every cell.
+ */
+function computeRunAdmission(
+  asked: ReaderAsk,
+  recording: Awaited<ReturnType<typeof openReaderRecording>>
+): {readonly admission: 'near' | 'all'; readonly preparation: 'automatic' | 'every cell'} {
+  if (recording !== undefined) {
+    return {admission: 'all', preparation: 'every cell'};
+  }
+  if (asked === 'all') {
+    return {admission: 'all', preparation: 'every cell'};
+  }
+  return {admission: asked === 'near' ? 'near' : 'all', preparation: 'automatic'};
 }
 
 function checkHasCompleteRecord(record: RecordedViewSnapshot | undefined): boolean {

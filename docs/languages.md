@@ -258,8 +258,8 @@ Used interpreters still reset when the admitted wheel environment changes.
 Library articles and Preview preload Python and Lua after page load and idle, once a cell that needs
 the engine is within three screen heights. The margin follows viewport resizing. Only a reported `4g`
 connection without data saving permits this speculative download. Slow or unknown connections wait
-until reached output needs the engine, and R never preloads. Core readers run reached output live
-rather than showing a recorded first render. Draft editors run the whole notebook on opening,
+until reached output needs the engine, and R never preloads. A reader with no record runs every cell
+live, in reading order, rather than showing a recorded first render. Draft editors run the whole notebook on opening,
 regardless of connection speed.
 
 ## R exports

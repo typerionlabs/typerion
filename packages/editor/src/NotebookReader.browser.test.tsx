@@ -150,7 +150,7 @@ test(
 );
 
 test(
-  'holds an offscreen shown body, then starts it and its hidden dependency before it enters the viewport',
+  'a recorded reader holds an offscreen shown body, then starts it and its hidden dependency before it enters the viewport',
   async () => {
     const source = await prepare(
       [
@@ -188,23 +188,48 @@ test(
         '<!-- cell tail -->\n\n' + LONG_PROSE
       ].join('\n\n')
     );
-    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const record = await recordReader(source);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} record={record} />
+    );
     await expectProse('Observed 1, source starts 0.');
     const later = screen.getByRole('listitem', {name: 'Cell later', exact: true}).element();
     expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     await nudgeAmount(1);
     await expectProse('Observed 2, source starts 0.');
-    expect(readValue('later', 'reached')).toBeUndefined();
 
+    const started = waitForStart('later');
     window.scrollBy({
       top: later.getBoundingClientRect().top - window.innerHeight - NEAR_SCREEN_GAP_PX,
       behavior: 'instant'
     });
-    await waitForValue('later', 'reached', '42');
+    await started;
     expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     screen.getByRole('slider', {name: 'Amount'}).element().scrollIntoView({block: 'center'});
     await nudgeAmount(1);
     await expectProse('Observed 103, source starts 0.');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a reader with no record runs its offscreen cells and fills the prose that reads them without a scroll',
+  async () => {
+    const source = await prepare(
+      [
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '```ts {#later}\nexport const reached = 6 * 7;\n```',
+        '<!-- cell said -->\n\nThe answer is ${cell.later.reached}.',
+        '<!-- cell tail -->\n\n' + LONG_PROSE
+      ].join('\n\n')
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const later = screen.getByRole('listitem', {name: 'Cell later', exact: true}).element();
+    expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    await expectProse('The answer is 42.');
+    await waitForValue('later', 'reached', '42');
+    expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    expect(window.scrollY).toBe(0);
   },
   TEST_TIMEOUT_MS
 );
@@ -373,7 +398,7 @@ test(
 );
 
 test.each(['python', 'r'] as const)(
-  'a slow reader holds an imported %s notebook while independent controls run, then starts its caller',
+  'a slow reader with no record runs an imported %s notebook and its offscreen caller without a scroll',
   async language => {
     Object.defineProperty(navigator, 'connection', {
       value: {effectiveType: '3g', saveData: false},
@@ -403,11 +428,9 @@ test.each(['python', 'r'] as const)(
     await expectProse('Total 14.');
     await nudgeAmount(1);
     await expectProse('Total 21.');
-    expect(await commands.readPythonPrestart()).toEqual([]);
-    expect(readValue('caller', 'result')).toBeUndefined();
-
-    screen.getByRole('listitem', {name: 'Cell caller', exact: true}).element().scrollIntoView();
     await waitForValue('caller', 'result', '43');
+    const caller = screen.getByRole('listitem', {name: 'Cell caller', exact: true}).element();
+    expect(caller.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     expect(await commands.readPythonPrestart()).toContainEqual(
       expect.stringContaining(language === 'python' ? 'pyodide.mjs' : 'webr.mjs')
     );
