@@ -21,7 +21,9 @@ const WEBKIT_SUITES = [
   // Repainted controls must retain reader input through native hydration in every engine.
   'src/earlyInput.test.tsx',
   // Where focus lands when its control is removed is the engine's.
-  'src/IconButtonStandIn.test.tsx'
+  'src/IconButtonStandIn.test.tsx',
+  // Each engine exposes the meter role and its value text, and resolves the theme's colors, its own way.
+  'src/Meter.test.tsx'
 ];
 
 /** WOFF2's index of a table it names by number rather than tag. */
@@ -73,7 +75,8 @@ export default defineConfig({
             'src/Popover.test.tsx',
             'src/Menu.test.tsx',
             'src/earlyInput.test.tsx',
-            'src/IconButtonStandIn.test.tsx'
+            'src/IconButtonStandIn.test.tsx',
+            'src/Meter.test.tsx'
           ]
         }
       ]

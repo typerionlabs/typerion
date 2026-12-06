@@ -137,6 +137,7 @@ export type {NewTabLinkProps} from '#/NewTabLink.tsx';
 export {readMediaQuery, useMediaQuery} from '#/lib/mediaQuery.ts';
 export {Menu, MenuItem, MenuSection, MenuSeparator, MenuTrigger} from '#/Menu.tsx';
 export type {MenuItemProps, MenuProps, MenuSectionProps} from '#/Menu.tsx';
+export {Meter} from '#/Meter.tsx';
 export {CheckboxMenuSection} from '#/CheckboxMenuSection.tsx';
 export type {CheckboxMenuSectionProps} from '#/CheckboxMenuSection.tsx';
 export {RadioMenuSection} from '#/RadioMenuSection.tsx';

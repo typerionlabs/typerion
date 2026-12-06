@@ -19,6 +19,7 @@ import {iconRecipe} from './src/recipes/icon.ts';
 import {inlineSeparatorRecipe} from './src/recipes/inlineSeparator.ts';
 import {linkRecipe} from './src/recipes/link.ts';
 import {menuRecipe} from './src/recipes/menu.ts';
+import {meterRecipe} from './src/recipes/meter.ts';
 import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
 import {noticeRecipe} from './src/recipes/notice.ts';
 import {numberFieldRecipe} from './src/recipes/numberField.ts';
@@ -197,6 +198,7 @@ export default defineConfig({
       dialog: dialogRecipe,
       fileField: fileFieldRecipe,
       menu: menuRecipe,
+      meter: meterRecipe,
       nativeSelect: nativeSelectRecipe,
       notice: noticeRecipe,
       numberField: numberFieldRecipe,
