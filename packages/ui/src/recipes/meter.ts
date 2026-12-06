@@ -1,11 +1,6 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
-/*
- * Constants.
- */
-
-/** How full the bar is, as a percentage the component sets through `style`. */
-export const METER_FILL_VAR = '--meter-fill';
+import {METER_FILL_VAR} from '#/theme/controlVars.ts';
 
 /*
  * Recipes.

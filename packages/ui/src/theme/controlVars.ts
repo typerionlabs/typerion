@@ -20,3 +20,6 @@ export const VALUE_BOX_VARS = {shown: '--ty-value-shown', widest: '--ty-value-wi
 
 /** A series' color, beside a pill's words. */
 export const SWATCH_COLOR_VAR = '--ty-swatch-color';
+
+/** How full a meter's bar is, as a percentage. */
+export const METER_FILL_VAR = '--ty-meter-fill';

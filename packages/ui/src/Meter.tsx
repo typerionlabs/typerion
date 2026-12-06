@@ -2,7 +2,7 @@ import type {CSSProperties, ReactNode} from 'react';
 import {useId} from 'react';
 import {Label, Meter as AriaMeter} from 'react-aria-components';
 
-import {METER_FILL_VAR} from '#/recipes/meter.ts';
+import {METER_FILL_VAR} from '#/theme/controlVars.ts';
 import {meter} from '#styled-system/recipes/index.js';
 
 /*
