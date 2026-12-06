@@ -83,5 +83,9 @@ export async function listLuaPackageVersions(
   name: string,
   fetchFile: FetchFile = fetch
 ): Promise<readonly string[]> {
-  return versionsInManifest(await readManifest(fetchFile), name);
+  const manifest = await readManifest(fetchFile);
+  if (!Object.hasOwn(manifest, name)) {
+    throw new Error(`LuaRocks has no package named ${name}.`);
+  }
+  return versionsInManifest(manifest, name);
 }

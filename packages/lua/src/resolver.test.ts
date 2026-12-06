@@ -1,7 +1,7 @@
 import {strToU8, zipSync} from 'fflate';
 import {describe, expect, it} from 'vitest';
 
-import {createLuaPackageResolver, loadLuaPackageFiles} from '#/index.ts';
+import {createLuaPackageResolver, listLuaPackageVersions, loadLuaPackageFiles} from '#/index.ts';
 import type {FetchFile, PinnedFileStore} from '#/types.ts';
 import {compareVersions, matchesVersion} from '#/versions.ts';
 
@@ -244,4 +244,12 @@ describe('LuaRocks resolution', () => {
       'installed files or module providers do not match the lock'
     );
   });
+});
+
+it('says LuaRocks has no package named one its manifest lacks, as the other registries say it', async () => {
+  const {fetchFile} = fixtureFetch();
+  expect(await listLuaPackageVersions('alpha', fetchFile)).toEqual(['2.0-1', '1.0-1']);
+  await expect(listLuaPackageVersions('luafoo-nonexistent-rock', fetchFile)).rejects.toThrow(
+    'LuaRocks has no package named luafoo-nonexistent-rock.'
+  );
 });
