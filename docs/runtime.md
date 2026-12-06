@@ -247,6 +247,11 @@ with `pictureTimeoutMs`. A failed or expired capture leaves only that picture ou
 figure gets its turn. Partial capture assets are discarded. Pictures finish before the host's
 optional cover work. Drawing admission and byte limits are unchanged.
 
+A page's saved native pictures may total 8 MiB, each at most 256 KiB, admitted in cell order. Each
+is a file apart from the page, so the total bounds storage and the recorder's answer, not a first
+view. A reader loads the first four saved pictures in page order with the page, and each later one
+only as it nears the screen, into the box its recorded size already reserves.
+
 `pictureConcurrency`, 1 by default, captures that many figures at once, each in its own painter and
 preview pages, starting in cell order. Byte admission still runs in cell order, so the record is the
 same at any concurrency. Within one figure, each proof's first-paint document is read in the preview
