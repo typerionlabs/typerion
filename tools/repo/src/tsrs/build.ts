@@ -42,12 +42,29 @@ const WASM_OPT_VERSION = '133';
 const WASM_OPT = 'wasm-opt';
 const REQUIRED_TOOLS = ['git', 'node', 'rustup', WASM_OPT];
 const WASM_TARGET = 'wasm32-wasip1';
-const VENDORED_FILES = ['COMMIT', 'LICENSE', 'NOTICE', 'core.d.ts', 'core.js', 'tsrs.wasm'];
+const VENDORED_FILES = ['COMMIT', 'LICENSE', 'LICENSES', 'NOTICE', 'core.d.ts', 'core.js', 'tsrs.wasm'];
 
 /** The files the release's `npm/tsrs-wasm` package ships that the build vendors beside the module. */
 const HOST_FILES = ['core.js', 'core.d.ts'];
 
 const PATCH_PATH = join(REPO_ROOT, 'packages/compiler/scripts/tsrs/language-service.patch');
+const RUST_LICENSES = join(REPO_ROOT, 'packages/compiler/scripts/rust-licenses.sh');
+
+/** Upstream license texts for linked crates whose archives ship none, as `<name>-<version>`. */
+const LICENSE_OVERRIDES = join(REPO_ROOT, 'packages/compiler/scripts/tsrs/licenses');
+
+/** The release's own sources ported from Go carry Go's license, which its NOTICE leaves out. */
+const GO_LICENSE = 'licenses/Go-LICENSE';
+
+const LICENSES_HEADER = [
+  'Licenses of the Go-derived sources, Rust crates, standard library and C library linked into tsrs.wasm',
+  '',
+  'Each crate is the crates.io release of that name and version. Crates from the',
+  'source repository, named in COMMIT, are covered by the LICENSE and NOTICE beside this file.',
+  '',
+  ''
+].join('\n');
+
 const VENDOR_DIR = join(REPO_ROOT, 'packages/compiler/src/vendor/tsrs');
 
 const EXIT_FAILED = 1;
@@ -126,6 +143,13 @@ async function buildInto(cloneDir: string, outDir: string): Promise<void> {
   }
   await copyFile(join(cloneDir, 'LICENSE'), join(outDir, 'LICENSE'));
   await copyFile(join(cloneDir, 'NOTICE'), join(outDir, 'NOTICE'));
+  const goLicense = await readFile(join(cloneDir, GO_LICENSE), 'utf8');
+  const crateLicenses =
+    await $`bash ${RUST_LICENSES} ${cloneDir} tsrs_wasm ${WASM_TARGET} ${LICENSE_OVERRIDES}`.text();
+  await Bun.write(
+    join(outDir, 'LICENSES'),
+    `${LICENSES_HEADER}# go ${TSRS_TAG} (BSD-3-Clause)\n\n## ${GO_LICENSE}\n\n${goLicense}\n\n${crateLicenses}`
+  );
   await Bun.write(join(outDir, 'COMMIT'), await $`git -C ${cloneDir} rev-parse HEAD`.text());
 }
 

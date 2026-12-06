@@ -4,7 +4,16 @@ Copyright 2026 Greg Linscheid
 This package's own code is licensed under the Apache License, Version 2.0.
 
 Bundled third-party components retain their own licenses and notices:
-- tsrs: dist/vendor/tsrs/LICENSE and dist/vendor/tsrs/NOTICE.
-- ty SDK and Wasm: dist/vendor/ty/LICENSE, with source provenance in
-  dist/vendor/ty/COMMIT and dist/vendor/ty/SOURCE.
-- Bundled npm packages and HYG star data: dist/THIRD_PARTY_NOTICES.md.
+- tsrs: dist/vendor/tsrs/LICENSE and dist/vendor/tsrs/NOTICE, with its linked
+  crates, Rust standard library, WASI C library and Go-derived sources in
+  dist/vendor/tsrs/LICENSES.
+- ty SDK and Wasm: dist/vendor/ty/LICENSE, with its embedded typeshed stubs,
+  linked crates and Rust standard library in dist/vendor/ty/LICENSES, and source
+  provenance in dist/vendor/ty/COMMIT and dist/vendor/ty/SOURCE.
+- EmmyLua analyzer Wasm: dist/vendor/emmylua/LICENSE, with its linked crates and
+  Rust standard library in dist/vendor/emmylua/LICENSES, and source provenance in
+  dist/vendor/emmylua/SOURCE.
+- pandas-stubs and NumPy type declarations: dist/vendor/python-types/LICENSES
+  and dist/vendor/python-types/SOURCE.
+- DuckDB Wasm engine, its components and Emscripten runtime, bundled npm
+  packages and HYG star data: dist/THIRD_PARTY_NOTICES.md.

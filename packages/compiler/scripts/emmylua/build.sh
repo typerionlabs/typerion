@@ -60,53 +60,16 @@ if LC_ALL=C grep -aEq '/Users/|/home/[^/[:space:]]+/|C:\\Users\\' "$work/out/che
   echo 'The rebuilt EmmyLua Wasm contains a home path.' >&2
   exit 1
 fi
-# Credit every crate linked into the Wasm with the license and notice files its source ships.
-# A crate whose archive ships none takes its upstream repository's text from licenses/<name>-<version>.
-cargo_home=${CARGO_HOME:-$HOME/.cargo}
-(cd "$work/checker" && cargo tree --locked --offline --target wasm32-unknown-unknown --edges normal,no-proc-macro --prefix none --format '{p}|{l}') \
-  | sed 's/ (\*)$//' | LC_ALL=C sort -u > "$work/crates"
+# Credit everything linked into the Wasm. A crate whose archive ships no license text takes its
+# upstream repository's text from licenses/<name>-<version>.
 {
-  echo 'Licenses of the Rust crates linked into checker_bg.wasm'
+  echo 'Licenses of the Rust crates and standard library linked into checker_bg.wasm'
   echo
   echo 'Each crate is the crates.io release of that name and version. SOURCE names the'
   echo 'patches applied to emmy_lsp_types and emmylua_code_analysis.'
   echo
+  bash "$script_dir/../rust-licenses.sh" "$work/checker" lua-checker-probe wasm32-unknown-unknown "$script_dir/licenses"
 } > "$work/out/LICENSES"
-while IFS='|' read -r package license; do
-  name=${package%% *}
-  version=${package#* v}
-  version=${version%% *}
-  if [[ "$name" == lua-checker-probe ]]; then
-    continue
-  fi
-  if [[ -z "$license" ]]; then
-    echo "$name $version names no license, so the build can't credit it." >&2
-    exit 1
-  fi
-  if [[ "$package" == *' ('*')' ]]; then
-    dir=${package#* (}
-    dir=${dir%)}
-  else
-    dirs=("$cargo_home"/registry/src/*/"$name-$version")
-    dir=${dirs[0]}
-  fi
-  files=$(cd "$dir" && find . -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'unlicense*' -o -iname 'notice*' \) | sed 's|^\./||' | LC_ALL=C sort)
-  printf '# %s %s (%s)\n\n' "$name" "$version" "$license" >> "$work/out/LICENSES"
-  if [[ -n "$files" ]]; then
-    while read -r file; do
-      printf '## %s\n\n' "$file" >> "$work/out/LICENSES"
-      cat "$dir/$file" >> "$work/out/LICENSES"
-      printf '\n\n' >> "$work/out/LICENSES"
-    done <<< "$files"
-  elif [[ -f "$script_dir/licenses/$name-$version" ]]; then
-    printf '## LICENSE (upstream repository)\n\n' >> "$work/out/LICENSES"
-    cat "$script_dir/licenses/$name-$version" >> "$work/out/LICENSES"
-    printf '\n\n' >> "$work/out/LICENSES"
-  else
-    echo "$name $version ships no license text. Add its upstream text as licenses/$name-$version." >&2
-    exit 1
-  fi
-done < "$work/crates"
 mkdir -p "$vendor_dir"
 for file in checker.js checker.d.ts checker_bg.wasm checker_bg.wasm.d.ts LICENSES; do
   if [[ "$mode" == --check ]]; then

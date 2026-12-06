@@ -26,9 +26,11 @@ export type AssetEmitter = {
 const NATIVE_FILES = [
   'vendor/tsrs/tsrs.wasm',
   'vendor/tsrs/LICENSE',
+  'vendor/tsrs/LICENSES',
   'vendor/tsrs/NOTICE',
   'vendor/ty/ty.wasm',
   'vendor/ty/LICENSE',
+  'vendor/ty/LICENSES',
   'vendor/ty/COMMIT',
   'vendor/ty/SOURCE',
   'vendor/emmylua/checker_bg.wasm',

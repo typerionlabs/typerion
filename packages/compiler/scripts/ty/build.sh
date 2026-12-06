@@ -6,6 +6,7 @@ revision=fbf83e2268b833326bb102dcc5e6830b20b0891d
 rust_version=1.99.0
 wasm_pack_version=0.13.1
 wasm_opt_version=133
+script_dir="$(cd "$(dirname "$0")" && pwd -P)"
 vendor="$(git rev-parse --show-toplevel)/packages/compiler/src/vendor/ty"
 mode="${1:-write}"
 if [[ "$mode" != write && "$mode" != --check ]]; then
@@ -46,13 +47,28 @@ export RUSTUP_TOOLCHAIN="$rust_version"
 
 mv "$work/out/ty_wasm_bg.wasm" "$work/out/ty.wasm"
 cp "$source_dir/LICENSE" "$work/out/LICENSE"
+# Credit everything linked into the Wasm beyond the repository's own LICENSE: the typeshed stubs
+# ty embeds, every crate, and the standard library. A crate whose archive ships no license text
+# takes its upstream repository's text from licenses/<name>-<version>.
+typeshed="$source_dir/crates/ty_vendored/vendor/typeshed"
+{
+  echo 'Licenses of the typeshed stubs, Rust crates and standard library linked into ty.wasm'
+  echo
+  echo 'Each crate is the crates.io release of that name and version. Crates from the'
+  echo 'source repository, named in SOURCE, are covered by the LICENSE beside this file.'
+  echo
+  printf '# typeshed %s (Apache-2.0 AND MIT)\n\n## crates/ty_vendored/vendor/typeshed/LICENSE\n\n' "$(cat "$typeshed/source_commit.txt")"
+  cat "$typeshed/LICENSE"
+  printf '\n\n'
+  bash "$script_dir/../rust-licenses.sh" "$source_dir" ty_wasm wasm32-unknown-unknown "$script_dir/licenses"
+} > "$work/out/LICENSES"
 printf '%s\n' "$revision" > "$work/out/COMMIT"
 # Check the bytes, not `strings` lines, including paths in short or non-ASCII strings.
 if LC_ALL=C grep -aEq '/Users/|/home/[^/[:space:]]+/|C:\\Users\\' "$work/out/ty.wasm"; then
   printf 'The rebuilt ty Wasm contains a home path.\n' >&2
   exit 1
 fi
-for file in ty.wasm ty_wasm.js ty_wasm.d.ts LICENSE COMMIT; do
+for file in ty.wasm ty_wasm.js ty_wasm.d.ts LICENSE LICENSES COMMIT; do
   if [[ "$mode" == --check ]]; then
     cmp "$work/out/$file" "$vendor/$file"
   else

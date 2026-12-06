@@ -35,3 +35,6 @@ their upstream repository's license from packages/compiler/scripts/emmylua/licen
 emmylua_code_analysis and emmylua_parser at the analyzer revision above,
 include_dir at d742c6fffce99ee89da91b934e7ce6fb2a82680c, luars at
 2f8c204bcd4fc28ba054caa8cee89c18112ebb41, and rust-i18n-support at tag v3.1.5.
+LICENSES then credits the Rust standard library the toolchain links: the Rust
+project's license and compiler-builtins' notices at the toolchain's commit, and
+each crates.io crate the target's sysroot holds, from Rust's library/Cargo.lock.

@@ -37,7 +37,16 @@ CARGO_TARGET_DIR is unset so each build compiles in its own clean checkout.
 
 The script copies ty_wasm.js and ty_wasm.d.ts unchanged, renames
 ty_wasm_bg.wasm to ty.wasm, and copies LICENSE and the source revision into
-COMMIT. It rejects home paths in the resulting Wasm before copying artifacts.
+COMMIT. It writes LICENSES for what LICENSE leaves out: the typeshed stubs ty
+embeds (Apache-2.0 and MIT, at the typeshed commit the source vendors), every
+crate cargo tree resolves for wasm32-unknown-unknown with each crate's shipped
+license and notice files, and the Rust standard library the toolchain links.
+Crates whose archives ship none take their upstream text from
+packages/compiler/scripts/ty/licenses: seahash from its LICENSE at
+3088c5c912b70b586d27bf553fbe964e025a2c89, added upstream after the 4.1.0 tag,
+and version-ranges from pubgrub's LICENSE at
+51d38dd22078b1dca05bb595f74ee5262e60c46f, which its archive left out as a
+symbolic link. It rejects home paths in the resulting Wasm before copying artifacts.
 Its temporary checkout, build and output are removed on exit.
 
 Artifact attestation

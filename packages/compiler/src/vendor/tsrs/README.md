@@ -14,3 +14,7 @@ names whatever is missing.
 
 Licence: Apache-2.0 (`LICENSE`). tsrs is a derivative of TypeScript, and `NOTICE` carries both projects'
 notices.
+`LICENSES` carries what those leave out: Go's licence for the sources tsrs ports from Go, every crate the
+module links, the Rust standard library and WASI's C library. `packages/compiler/scripts/tsrs/licenses` holds
+upstream texts for linked crates whose archives ship none: `wasip1` takes `LICENSE-MIT` from
+bytecodealliance/wasi-rs at `e55b3b02fcda2a016f5df14573ff05c5b1e313d6`, one of its three licence choices.
