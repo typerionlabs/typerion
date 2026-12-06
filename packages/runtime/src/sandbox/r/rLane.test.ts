@@ -632,6 +632,56 @@ inside <- picked$contains(c(1, 2, 3), c(2, 4, 6))`
   );
 
   test(
+    "read a public URL through readr, jsonlite, curl's download and download.file once curl is installed",
+    async () => {
+      const origin = inject('beaconOrigin');
+      const csv = JSON.stringify(`${origin}/stars.csv`);
+      const blocked = `${origin}/private-stars.csv`;
+      const {results} = await runShared([
+        {
+          name: 'with-readr',
+          language: 'r',
+          source: `library(curl)\n#' @export\npeak <- readr::read_csv(${csv}, show_col_types = FALSE)$peak[1]\n`
+        },
+        {
+          name: 'with-jsonlite',
+          language: 'r',
+          source: `library(curl)\n#' @export\npeak <- jsonlite::fromJSON(${JSON.stringify(`${origin}/stars.json`)})$peak[1]\n`
+        },
+        {
+          name: 'with-curl',
+          language: 'r',
+          source: `saved <- tempfile()\ncurl::curl_download(${csv}, saved)\n#' @export\npeak <- read.csv(saved)$peak[1]\n`
+        },
+        {
+          name: 'with-download',
+          language: 'r',
+          source: `library(curl)\nsaved <- tempfile()\ndownload.file(${csv}, saved, quiet = TRUE)\n#' @export\npeak <- read.csv(saved)$peak[1]\n`
+        },
+        {
+          name: 'blocked-readr',
+          language: 'r',
+          source: `library(curl)\nstars <- readr::read_csv(${JSON.stringify(blocked)}, show_col_types = FALSE)\n`
+        }
+      ]);
+
+      expect(
+        results.map(result => [
+          result.name,
+          result.type === 'cell-failed' ? result.error : readExports(result)
+        ])
+      ).toEqual([
+        ['with-readr', [['peak', '500']]],
+        ['with-jsonlite', [['peak', '500']]],
+        ['with-curl', [['peak', '500']]],
+        ['with-download', [['peak', '500']]],
+        ['blocked-readr', `Error: ${describeUnreadUrl(blocked)}`]
+      ]);
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'word a read no answer came back from, name the status of one the site refused, and leave tryCatch catching',
     async () => {
       const origin = inject('beaconOrigin');

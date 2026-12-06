@@ -2362,6 +2362,39 @@
   setHook(packageEvent("plotly", "onLoad"), install_plotly_theme)
   if (isNamespaceLoaded("plotly")) install_plotly_theme()
 
+  # webR's build of curl reaches the web only through a local proxy a page never has, so its reads
+  # time out. Its connection and its download, which readr and vroom read an address with, go through
+  # the browser as url() and download.file() do, with their reach and their words for a failed read. A
+  # call given its own handle keeps curl's, since the browser can't apply a handle's options.
+  is_web_address <- function(url) {
+    is.character(url) && length(url) == 1L && !is.na(url) && grepl("^https?://", url, ignore.case = TRUE)
+  }
+  route_curl <- function(...) {
+    ns <- asNamespace("curl")
+    open_with_curl <- ns$curl
+    download_with_curl <- ns$curl_download
+    routed <- list(
+      curl = function(url = "https://hb.cran.dev/get", open = "", handle = curl::new_handle()) {
+        if (missing(handle) && is_web_address(url)) return(base::url(url, open = open))
+        open_with_curl(url, open, handle)
+      },
+      curl_download = function(url, destfile, quiet = TRUE, mode = "wb", handle = curl::new_handle()) {
+        if (!missing(handle) || !is_web_address(url)) {
+          return(download_with_curl(url, destfile, quiet, mode, handle))
+        }
+        utils::download.file(url, destfile, quiet = quiet, mode = mode)
+        invisible(destfile)
+      }
+    )
+    for (name in names(routed)) {
+      unlockBinding(name, ns)
+      assign(name, routed[[name]], envir = ns)
+      lockBinding(name, ns)
+    }
+  }
+  setHook(packageEvent("curl", "onLoad"), route_curl)
+  if (isNamespaceLoaded("curl")) route_curl()
+
   # lattice's look on the page: a mark that groups nothing in the first category color, groups in the
   # category colors, and a level plot's regions along the sequential scale. lattice keeps a theme for each
   # kind of device from the first plot it draws there, which takes this as its default unless the author

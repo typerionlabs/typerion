@@ -98,6 +98,11 @@ const BEACON_CSV_PATH = '/stars.csv';
 
 const BEACON_CSV = 'name,peak\nsun,500\n';
 
+/** The same table as JSON, as a cell reads an API's answer. */
+const BEACON_JSON_PATH = '/stars.json';
+
+const BEACON_JSON = '[{"name":"sun","peak":500}]';
+
 /** The same table from a host that doesn't let other pages read it, as most sites don't. */
 const BEACON_PRIVATE_CSV_PATH = '/private-stars.csv';
 
@@ -121,7 +126,8 @@ const BEACON_ANSWERS: ReadonlyMap<string, (response: ServerResponse) => void> = 
   [BEACON_PRIVATE_CSV_PATH, sendCsv],
   [BEACON_MISSING_CSV_PATH, sendNotFound],
   [BEACON_SILENT_PATH, () => undefined],
-  [BEACON_SLOW_CSV_PATH, sendCsvSlowly]
+  [BEACON_SLOW_CSV_PATH, sendCsvSlowly],
+  [BEACON_JSON_PATH, sendJson]
 ]);
 
 /*
@@ -229,8 +235,9 @@ function serveSandboxFile(
 }
 
 /**
- * A server that answers every request empty, but for a small CSV at `/stars.csv`, and lists the paths
- * it got at `/hits`, to any page. `/private-stars.csv` serves the CSV to no page but its own, and
+ * A server that answers every request empty, but for a small CSV at `/stars.csv` and as JSON at
+ * `/stars.json`, and lists the paths it got at `/hits`, to any page. `/private-stars.csv` serves the
+ * CSV to no page but its own, and
  * `/missing-stars.csv` answers not found. `/silent-stars.csv` never answers, and `/slow-stars.csv`
  * sends its headers at once and the CSV after `SLOW_BODY_DELAY_MS`.
  * @sideEffect Starts a server on loopback until its `close`.
@@ -272,6 +279,12 @@ function answerBeacon(path: string, response: ServerResponse, hits: string[]): v
 function sendCsv(response: ServerResponse): void {
   response.setHeader('Content-Type', 'text/csv');
   response.end(BEACON_CSV);
+}
+
+/** @sideEffect Answers `response` with the JSON table. */
+function sendJson(response: ServerResponse): void {
+  response.setHeader('Content-Type', 'application/json');
+  response.end(BEACON_JSON);
 }
 
 /** @sideEffect Answers `response` not found. */
