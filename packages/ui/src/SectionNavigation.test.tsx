@@ -104,6 +104,23 @@ test('an addressed section opens its detail immediately on a phone', async () =>
   expect(getComputedStyle(screen.container.querySelector('[role="tablist"]')!).display).toBe('none');
 });
 
+test('an addressed section takes focus without scrolling a sheet that is still sliding in', async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  onTestFinished(() => page.viewport(DESKTOP.width, DESKTOP.height));
+  // As a sheet's track holds it out of sight, one window over, before it slides in.
+  const screen = await render(
+    <div data-testid="track" style={{display: 'flex', width: PHONE.width, overflowX: 'hidden'}}>
+      <div style={{flex: 'none', width: PHONE.width}} />
+      <div style={{flex: 'none', width: PHONE.width}}>
+        <Sections initial="files" />
+      </div>
+    </div>
+  );
+  const panel = screen.getByRole('tabpanel', {name: 'Files'});
+  await expect.element(panel).toHaveFocus();
+  expect(screen.getByTestId('track').element().scrollLeft).toBe(0);
+});
+
 /*
  * Helpers.
  */

@@ -48,13 +48,14 @@ export function SectionNavigation({
     if (!readMediaQuery(`(width < ${breakpoints.panelSheet})`)?.matches) {
       return;
     }
-    // React Aria finishes the press before focus leaves the now-hidden list or Back button.
+    // React Aria finishes the press before focus leaves the now-hidden list or Back button. An addressed
+    // section's focus never scrolls, since a sheet still sliding in would stop where the panel first shows.
     const frame = window.requestAnimationFrame(() => {
       if (shouldRestoreFocus.current) {
         shouldRestoreFocus.current = false;
         root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
       } else if (selected !== undefined) {
-        root.current?.querySelector<HTMLElement>('[role="tabpanel"]')?.focus();
+        root.current?.querySelector<HTMLElement>('[role="tabpanel"]')?.focus({preventScroll: true});
       }
     });
     return () => window.cancelAnimationFrame(frame);
