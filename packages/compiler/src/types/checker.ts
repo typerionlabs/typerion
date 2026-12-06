@@ -13,6 +13,7 @@ import type {
   ResolvedCompletion,
   LanguageCompletionItem
 } from '#/types/language.ts';
+import type {PythonCheckRecovery} from '#/types/python.ts';
 
 /*
  * Types.
@@ -72,6 +73,7 @@ export type CheckerRequest =
       readonly id: number;
       readonly notebook: Notebook;
       readonly importPolicy: 'pinned' | 'update';
+      readonly pythonRecovery?: PythonCheckRecovery;
     }
   | {readonly kind: 'ask'; readonly id: number; readonly question: LanguageQuestion}
   | {readonly kind: 'sqlCatalog'; readonly id: number; readonly notebook: Notebook; readonly cell: string}
@@ -81,7 +83,7 @@ export type CheckerRequest =
  * What the worker sends back. A check or question that failed answers `crashed`.
  */
 export type CheckerReply =
-  | (CheckOutcome & {readonly id: number})
+  | (CheckOutcome & {readonly id: number; readonly pythonCell?: string})
   | {readonly kind: 'answered'; readonly id: number; readonly answer: LanguageAnswer}
   | {readonly kind: 'sqlCatalog'; readonly id: number; readonly value: SqlCompletionCatalog}
   | {

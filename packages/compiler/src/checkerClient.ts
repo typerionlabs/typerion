@@ -8,6 +8,7 @@ import type {
   CheckOutcome,
   LanguageAnswers,
   LanguageFeature,
+  CheckerRequest,
   LanguageQuestion
 } from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
@@ -22,6 +23,7 @@ import type {
   ResolvedCompletion,
   LanguageCompletionItem
 } from '#/types/language.ts';
+import type {PythonCheckRecovery} from '#/types/python.ts';
 
 /*
  * Types.
@@ -149,6 +151,8 @@ export function createCheckerClient(
   const lanes = new Map<QuestionLane, Lane>();
   // `let` because each sign of progress starts it again.
   let watchdog: ReturnType<typeof setTimeout> | undefined;
+  // A later check must start with normal settings, while questions retain this check's recovery.
+  let hasRecoveredWorker = false;
 
   const rearm = (): void => {
     clearTimeout(watchdog);
@@ -316,13 +320,48 @@ export function createCheckerClient(
 
   return {
     check: (notebook, options) => {
-      const id = nextId;
-      nextId += 1;
-      const outcome = new Promise<CheckOutcome>(settle => {
-        pending.set(id, reply => settle(readCheckOutcome(reply)));
+      if (hasRecoveredWorker) {
+        stop(STOPPED_MESSAGE);
+        hasRecoveredWorker = false;
+      }
+      const recovery = new Map<string, PythonCheckRecovery[string]>();
+      return new Promise<CheckOutcome>(settle => {
+        const dispatch = (): void => {
+          const id = nextId;
+          nextId += 1;
+          pending.set(id, reply => {
+            if (
+              reply.kind === 'crashed' &&
+              reply.pythonCell !== undefined &&
+              notebook.cells.some(
+                cell =>
+                  cell.name === reply.pythonCell && CHECKING_LANGUAGES[cell.language].checker === 'python'
+              ) &&
+              recovery.get(reply.pythonCell) !== 'unavailable'
+            ) {
+              const cell = reply.pythonCell;
+              recovery.set(cell, recovery.get(cell) === 'opaque' ? 'unavailable' : 'opaque');
+              hasRecoveredWorker = true;
+              // `stop` retired the trapped instance before this settlement.
+              dispatch();
+              return;
+            }
+            settle(readCheckOutcome(reply));
+          });
+          const request: Extract<CheckerRequest, {kind: 'check'}> = {
+            kind: 'check',
+            id,
+            notebook,
+            importPolicy: options?.imports ?? 'pinned'
+          };
+          if (recovery.size > 0) {
+            send(id, {...request, pythonRecovery: Object.fromEntries(recovery)});
+            return;
+          }
+          send(id, request);
+        };
+        dispatch();
       });
-      send(id, {kind: 'check', id, notebook, importPolicy: options?.imports ?? 'pinned'});
-      return outcome;
     },
     sqlCompletionCatalog: (at, options = {}) => {
       if (options.signal?.aborted === true) {

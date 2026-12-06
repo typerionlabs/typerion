@@ -4,6 +4,7 @@ import {listPythonExports, readNativeNotebookSpecifier} from '@typerionlabs/form
 import {listTypedDicts} from '#/pythonChecker/pythonTypedDicts.ts';
 import type {
   PythonSharedName,
+  PythonCheckRecovery,
   PythonTypedDict,
   PythonValueDefinition,
   TypeScriptStubs
@@ -38,6 +39,7 @@ export type PythonProject = {
   readonly sharedNames: ReadonlyMap<number, PythonSharedName>;
   readonly typedDicts: readonly PythonTypedDict[];
   readonly imports: readonly string[];
+  readonly recovery?: PythonCheckRecovery;
 };
 
 export const PROJECT_ROOT = '/notebook';

@@ -1,3 +1,5 @@
+import type {Locator} from '@playwright/test';
+
 import {openNotebookText} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
@@ -25,16 +27,12 @@ __all__ = ['volume']
   );
   await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
   const source = page.locator('.cm-content[aria-label="Source of cell units"]');
-  await source.click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.insertText('volume: int = "one cup"\n__all__ = ["volume"]\n');
+  await replaceSource(source, 'volume: int = "one cup"\n__all__ = ["volume"]\n');
   const errors = page
     .getByRole('article', {name: 'Cell units', exact: true})
     .getByRole('list', {name: 'Type errors'});
   await expect(errors).toContainText('invalid-assignment');
-  await source.click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.insertText('volume: str = "one cup"\n__all__ = ["volume"]\n');
+  await replaceSource(source, 'volume: str = "one cup"\n__all__ = ["volume"]\n');
   await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
 });
 
@@ -79,13 +77,61 @@ __all__ = ['wettest']
   await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
   await expect(page.getByRole('status').filter({hasText: 'The type checker crashed:'})).toHaveCount(0);
   const source = cell.getByRole('textbox', {name: 'Source of cell months', exact: true});
-  const original = await source.innerText();
   await source.click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.insertText(`${original}\nbad: int = 'wrong'\n`);
+  await source.press('ControlOrMeta+End');
+  await source.pressSequentially("\nbad: int = 'wrong'\n");
   await expect(cell.getByRole('list', {name: 'Type errors'})).toContainText('invalid-assignment');
-  await source.click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.insertText('value: int = 42\n__all__ = ["value"]\n');
+  await replaceSource(source, 'value: int = 42\n__all__ = ["value"]\n');
   await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
 });
+
+test('an exhausted Python cell leaves neighboring diagnostics available and recovers after editing', async ({
+  page
+}) => {
+  const attributeDepth = 256;
+  await openNotebookText(
+    page,
+    'deep-checking.typerion.md',
+    `---
+typerion: 1
+title: Deep checking
+---
+
+\`\`\`python {#deep}
+import pandas as pd
+value = pd${'.unknown'.repeat(attributeDepth)}
+__all__ = ['value']
+\`\`\`
+
+\`\`\`python {#neighbor}
+value: int = 'wrong'
+__all__ = ['value']
+\`\`\`
+`
+  );
+  const deep = page.getByRole('article', {name: 'Cell deep', exact: true});
+  const neighbor = page.getByRole('article', {name: 'Cell neighbor', exact: true});
+  await expect(neighbor.getByRole('list', {name: 'Type errors'})).toContainText('invalid-assignment');
+  if (page.context().browser()?.browserType().name() === 'webkit') {
+    await expect(deep.getByRole('list', {name: 'Type errors'})).toContainText(
+      "Typerion couldn't check this cell."
+    );
+  }
+  await expect(page.getByRole('status').filter({hasText: 'The type checker crashed:'})).toHaveCount(0);
+  const source = deep.getByRole('textbox', {name: 'Source of cell deep', exact: true});
+  await replaceSource(source, 'value: int = 42\n__all__ = ["value"]\n');
+  await expect(deep.getByRole('list', {name: 'Type errors'})).toHaveCount(0);
+  await expect(neighbor.getByRole('list', {name: 'Type errors'})).toContainText('invalid-assignment');
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Replaces the source through native key events in each engine. */
+async function replaceSource(source: Locator, text: string): Promise<void> {
+  await source.click();
+  await source.press('ControlOrMeta+A');
+  await source.pressSequentially(text);
+  await expect(source).toHaveText(text, {useInnerText: true});
+}

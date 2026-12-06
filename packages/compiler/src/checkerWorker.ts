@@ -1,7 +1,7 @@
 import {createPythonProjectFinder} from '@typerionlabs/python/pypi';
 
 import {serveNotebookChecker} from '#/checkerService.ts';
-import {createCompileTools} from '#/compileTools.ts';
+import {createCompileTools, loadBrowserPythonChecker} from '#/compileTools.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 import type {CheckerPort} from '#/types/checker.ts';
 
@@ -18,12 +18,12 @@ const TSRS_WASM_URL = new URL('./vendor/tsrs/tsrs.wasm', import.meta.url);
 
 // The checker recurses deeply, and a worker's stack is larger than the page's.
 // Each fetch that settles tells the page the check is still making progress.
-serveNotebookChecker(globalThis as unknown as CheckerPort, async reportProgress => {
+serveNotebookChecker(globalThis as unknown as CheckerPort, async (reportProgress, recovery) => {
   const reportingFetch: typeof fetch = (input, init) => fetch(input, init).finally(reportProgress);
   return createCompileTools(
     await loadTsrsChecker(await reportingFetch(TSRS_WASM_URL)),
     reportingFetch,
-    undefined,
+    () => loadBrowserPythonChecker(reportingFetch, recovery),
     async () => {
       const {createPythonPackageResolver} = await import('@typerionlabs/python/resolver');
       return createPythonPackageResolver(reportingFetch);

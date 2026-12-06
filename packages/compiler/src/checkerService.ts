@@ -10,6 +10,7 @@ import {readEmittedModule} from '#/emittedJavaScript.ts';
 import {answerLanguageQuestion, answerSharedSymbol, answerSqlImport} from '#/languageService.ts';
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {computeNotebookProgram} from '#/notebookProgram.ts';
+import {PythonCellStackError} from '#/pythonStackError.ts';
 import {answerRDefinition} from '#/rDefinition.ts';
 import {describeOutsideRefusal} from '#/rename.ts';
 import {describeRenameCollision} from '#/renameCollisions.ts';
@@ -25,7 +26,7 @@ import type {SqlReadCell, SqlSymbol} from '#/sqlSymbols.ts';
 import type {CheckerPort, CheckerRequest, LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
 import type {CellHover, CellOffset, DefinitionTarget} from '#/types/language.ts';
-import type {PythonSharedTypes} from '#/types/python.ts';
+import type {PythonCheckRecovery, PythonSharedTypes} from '#/types/python.ts';
 import {describeUnfollowedReaders, listRReaders} from '#/unfollowedReaders.ts';
 import type {RReader} from '#/unfollowedReaders.ts';
 
@@ -62,18 +63,18 @@ const SQL_FEATURES: ReadonlySet<string> = new Set<SqlFeature>([
  */
 export function serveNotebookChecker(
   port: CheckerPort,
-  loadTools: (reportProgress: () => void) => Promise<CompileTools>
+  loadTools: (reportProgress: () => void, recovery?: PythonCheckRecovery) => Promise<CompileTools>
 ): void {
   const reportProgress = (): void => {
     port.postMessage({kind: 'progress'});
   };
   // `let` because a failed load is dropped, so the next check loads again.
   let tools: Promise<CompileTools> | undefined;
-  const readTools = (): Promise<CompileTools> => {
+  const readTools = (recovery?: PythonCheckRecovery): Promise<CompileTools> => {
     if (tools !== undefined) {
       return tools;
     }
-    const loading = loadTools(reportProgress);
+    const loading = loadTools(reportProgress, recovery);
     tools = loading;
     loading.catch(() => {
       if (tools === loading) {
@@ -93,12 +94,17 @@ export function serveNotebookChecker(
   };
   const check = async (request: Extract<CheckerRequest, {kind: 'check'}>): Promise<void> => {
     try {
-      const current = await readTools();
+      const current = await readTools(request.pythonRecovery);
       const startMs = performance.now();
       const result = await buildNotebook(current, request.notebook, resolve, {imports: request.importPolicy});
       port.postMessage({kind: 'checked', id: request.id, result, checkMs: performance.now() - startMs});
     } catch (error) {
-      port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
+      port.postMessage({
+        kind: 'crashed',
+        id: request.id,
+        message: describeError(error),
+        pythonCell: error instanceof PythonCellStackError ? error.cell : undefined
+      });
     }
   };
   const ask = async (request: Extract<CheckerRequest, {kind: 'ask'}>): Promise<void> => {

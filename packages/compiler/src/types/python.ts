@@ -26,6 +26,9 @@ export type TypeScriptStub = {
  */
 export type TypeScriptStubs = ReadonlyMap<string, TypeScriptStub>;
 
+/** A browser check retries an exhausted cell once before leaving only that cell unchecked. */
+export type PythonCheckRecovery = Readonly<Record<string, 'opaque' | 'unavailable'>>;
+
 /** A notebook export reached through a generated language stub. */
 export type SharedSymbol = {readonly cell: string; readonly name: string};
 

@@ -5,6 +5,7 @@ import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
 import {askPythonLanguage, askPythonSymbol} from '#/pythonChecker/pythonLanguage.ts';
 import {computePythonProject, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
+import {computeRecoveredPythonProject, describePythonUnavailable} from '#/pythonChecker/pythonRecovery.ts';
 import {findPythonImporters} from '#/pythonChecker/pythonSymbols.ts';
 import {createTypedDictReader} from '#/pythonChecker/pythonTypedDicts.ts';
 import {readOwnedPythonTypes} from '#/pythonChecker/pythonTypeOwners.ts';
@@ -14,12 +15,14 @@ import {
   consumePythonRange,
   withPythonWorkspace
 } from '#/pythonChecker/pythonWorkspace.ts';
+import {readPythonCell} from '#/pythonStackError.ts';
 import {PYTHON_TYPE_CODE_PREFIX} from '#/runProblems.ts';
 import {describeComputedPythonShares, describeUnsharedValue} from '#/shareHints.ts';
 import type {ProblemFix, SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';
 import type {
   PythonChecker,
+  PythonCheckRecovery,
   PythonDefinitions,
   PythonSharedName,
   PythonSharedType,
@@ -103,7 +106,10 @@ let initialization: Promise<unknown> | undefined;
  * Loads only ty and its embedded standard library, from disk bytes or a browser response.
  * @sideEffect Compiles and instantiates WebAssembly.
  */
-export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<PythonChecker> {
+export async function loadPythonChecker(
+  wasm: Uint8Array | Response,
+  recovery?: PythonCheckRecovery
+): Promise<PythonChecker> {
   if (!(wasm instanceof Uint8Array) && !wasm.ok) {
     throw new Error(`Couldn't load the Python checker: ${wasm.url} answered ${wasm.status}.`);
   }
@@ -127,7 +133,10 @@ export async function loadPythonChecker(wasm: Uint8Array | Response): Promise<Py
     notebookSources?: ReadonlyMap<string, string>,
     typeScriptStubs?: TypeScriptStubs
   ): CheckedProject => {
-    const project = computePythonProject(cells, packageSources, notebookSources, typeScriptStubs);
+    const project = computeRecoveredPythonProject(
+      computePythonProject(cells, packageSources, notebookSources, typeScriptStubs),
+      recovery
+    );
     const known = cached.find(
       candidate => checkIsSameDraft(candidate.cells, cells) && checkIsSameProject(candidate.project, project)
     );
@@ -285,31 +294,41 @@ function readCheckedProject(current: CheckedProject): {
   }
   if (current.project.sourcePathByCell.size === 0) {
     current.types = new Map();
-    current.problems = [];
+    current.problems = describePythonUnavailable(current.project);
     return {types: current.types, problems: current.problems};
   }
-  const checked = withPythonWorkspace(
-    current.project,
-    (workspace, handles) => {
-      const problems = [...current.project.sourcePathByCell].flatMap(([cell, path]) => {
-        const handle = handles.get(path);
-        const source = current.project.files.get(path);
-        return handle === undefined || source === undefined
-          ? []
-          : readCellProblems(workspace, handle, current.project, cell, source);
-      });
-      const reveal = handles.get(REVEAL_PATH);
-      const types =
-        current.project.sharedNames.size === 0 || reveal === undefined
-          ? new Map<string, ReadonlyMap<string, string>>()
-          : readSharedTypes(workspace, reveal, current.project);
-      return {types, problems};
-    },
-    'check'
-  );
+  const checked = readProject(current.project);
   current.types = checked.types;
   current.problems = checked.problems;
   return checked;
+}
+
+/** @sideEffect Reads types and diagnostics in one fresh native workspace. */
+function readProject(project: PythonProject): {
+  readonly types: PythonSharedTypes;
+  readonly problems: readonly SourceProblem[];
+} {
+  return withPythonWorkspace(
+    project,
+    (workspace, handles) => {
+      const problems = [...project.sourcePathByCell].flatMap(([cell, path]) => {
+        const handle = handles.get(path);
+        const source = project.files.get(path);
+        if (handle === undefined || source === undefined) {
+          return [];
+        }
+        return readPythonCell(cell, () => readCellProblems(workspace, handle, project, cell, source));
+      });
+      const reveal = handles.get(REVEAL_PATH);
+      const types =
+        project.sharedNames.size === 0 || reveal === undefined
+          ? new Map<string, ReadonlyMap<string, string>>()
+          : readSharedTypes(workspace, reveal, project);
+      const unavailable = describePythonUnavailable(project);
+      return {types, problems: unavailable.length === 0 ? problems : [...problems, ...unavailable]};
+    },
+    'check'
+  );
 }
 
 /**
@@ -708,7 +727,9 @@ function readPythonDefinition(
   }
   const column = REVEAL_PREFIX.length + shared.expression.length - shared.name.length + 1;
   // The native query consumes its `Position`. Returned locations remain caller-owned.
-  const locations = workspace.gotoDefinition(reveal, new Position(line, column));
+  const locations = readPythonCell(shared.cellName, () =>
+    workspace.gotoDefinition(reveal, new Position(line, column))
+  );
   try {
     const location = locations[0];
     if (locations.length !== 1 || location === undefined || location.path !== path) {

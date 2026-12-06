@@ -49,6 +49,45 @@ it('accepts the runtime display global without replacing an authored display bin
   );
 });
 
+it('uses opaque package inference only for the recovered cell', async () => {
+  const source = 'import depth_package\nvalue: int = depth_package.value\n__all__ = ["value"]';
+  const cells = [pythonCell('deep', source), pythonCell('neighbor', source)];
+  const packages = new Map([['depth_package/__init__.pyi', 'value: str\n']]);
+  const ordinary = await readChecker();
+  expect((await ordinary.readProblems(cells, packages)).map(problem => problem.cell)).toEqual([
+    'deep',
+    'neighbor'
+  ]);
+  const recovered = await loadPythonChecker(
+    await readFile(new URL('../vendor/ty/ty.wasm', import.meta.url)),
+    {deep: 'opaque'}
+  );
+  expect((await recovered.readProblems(cells, packages)).map(problem => problem.cell)).toEqual(['neighbor']);
+});
+
+it('keeps unavailable-cell exports opaque without losing neighboring type errors and definitions', async () => {
+  const cells = [
+    pythonCell('deep', 'value = 42\n__all__ = ["value"]'),
+    pythonCell('neighbor', 'from cell.deep import value\nother: int = "wrong"\n__all__ = ["other"]')
+  ];
+  const recovered = await loadPythonChecker(
+    await readFile(new URL('../vendor/ty/ty.wasm', import.meta.url)),
+    {deep: 'unavailable'}
+  );
+  expect(
+    (await recovered.readProblems(cells)).map(({cell, code, severity}) => ({cell, code, severity}))
+  ).toEqual([
+    {cell: 'neighbor', code: 'ty-invalid-assignment', severity: 'error'},
+    {cell: 'deep', code: 'ty-check-unavailable', severity: 'info'}
+  ]);
+  const definitions = await recovered.readDefinitions(cells);
+  expect(definitions.has('deep')).toBe(false);
+  expect(definitions.get('neighbor')?.get('other')).toEqual({
+    from: cells[1]!.source.indexOf('other:'),
+    to: cells[1]!.source.indexOf('other:') + 'other'.length
+  });
+});
+
 it('checks wide string data without losing finite record keys or small enums', async () => {
   const keys = Array.from({length: 365}, (_, index) => `day-${index}`);
   const {stub, code} = computeTypeScriptStub(

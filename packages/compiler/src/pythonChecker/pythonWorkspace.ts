@@ -1,5 +1,9 @@
+import {listPythonImports} from '@typerionlabs/python/imports';
+import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
+
 import {PACKAGE_ROOT, PROJECT_ROOT} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
+import {checkIsPythonStackError, PythonCellStackError, readPythonCell} from '#/pythonStackError.ts';
 import type {CellSpan} from '#/types/language.ts';
 import {Position, PositionEncoding, Workspace} from '#/vendor/ty/ty_wasm.js';
 import type {FileHandle, Range} from '#/vendor/ty/ty_wasm.js';
@@ -53,23 +57,16 @@ function readWorkspace<T>(
 ): {readonly kind: 'read'; readonly value: T} | {readonly kind: 'failed'; readonly error: unknown} {
   try {
     for (const [path, source] of project.files) {
-      handles.set(path, workspace.openFile(path, source));
+      handles.set(path, openPythonFile(project, workspace, path, source));
     }
-    if ([...project.files.keys()].some(path => path.startsWith(`${PACKAGE_ROOT}/`))) {
-      workspace.updateOptions({
-        environment: {
-          'python-version': PYTHON_VERSION,
-          'extra-paths': [PROJECT_ROOT, PACKAGE_ROOT]
-        }
-      });
-    }
+    configurePythonWorkspace(project, workspace);
     if (entry === 'query') {
       // Infer from authored cells before an importing query adds native frames. WebKit's stack is
       // too small for cold inference through the shared-types module or a definition request.
-      for (const path of project.sourcePathByCell.values()) {
+      for (const [cell, path] of project.sourcePathByCell) {
         const handle = handles.get(path);
         if (handle !== undefined) {
-          for (const diagnostic of workspace.checkFile(handle)) {
+          for (const diagnostic of readPythonCell(cell, () => workspace.checkFile(handle))) {
             diagnostic.free();
           }
         }
@@ -79,6 +76,53 @@ function readWorkspace<T>(
   } catch (error) {
     return {kind: 'failed', error};
   }
+}
+
+/** @sideEffect Opens a native file and identifies a cell whose parsing exhausts the stack. */
+function openPythonFile(
+  project: PythonProject,
+  workspace: Workspace,
+  path: string,
+  source: string
+): FileHandle {
+  try {
+    return workspace.openFile(path, source);
+  } catch (error) {
+    const cell = [...project.sourcePathByCell].find(([, sourcePath]) => path === sourcePath)?.[0];
+    if (cell !== undefined && checkIsPythonStackError(error)) {
+      throw new PythonCellStackError(cell, error);
+    }
+    throw error;
+  }
+}
+
+/** @sideEffect Applies package paths and the failed cell's cheaper inference settings. */
+function configurePythonWorkspace(project: PythonProject, workspace: Workspace): void {
+  const hasPackages = [...project.files.keys()].some(path => path.startsWith(`${PACKAGE_ROOT}/`));
+  const overrides = [...project.sourcePathByCell]
+    .filter(([cell]) => project.recovery?.[cell] === 'opaque')
+    .map(([, path]) => {
+      const packages = listPythonImports(project.files.get(path) ?? '')
+        .map(entry => entry.module)
+        .filter(module => module !== 'cell' && module !== 'typerion' && !STANDARD_PYTHON_MODULES.has(module));
+      return {
+        include: [path.slice(PROJECT_ROOT.length + 1)],
+        analysis: {
+          'return-type-inference': 'never',
+          'replace-imports-with-any': packages.flatMap(module => [module, `${module}.**`])
+        }
+      };
+    });
+  if (!hasPackages && overrides.length === 0) {
+    return;
+  }
+  const environment: {'python-version': string; 'extra-paths'?: readonly string[]} = {
+    'python-version': PYTHON_VERSION
+  };
+  if (hasPackages) {
+    environment['extra-paths'] = [PROJECT_ROOT, PACKAGE_ROOT];
+  }
+  workspace.updateOptions({environment, overrides});
 }
 
 export function computePythonLines(source: string): readonly CellSpan[] {

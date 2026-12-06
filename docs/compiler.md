@@ -26,13 +26,19 @@ enter the server output even though the server never starts that worker.
 A crashed reply retires the browser worker and settles its other requests as unavailable. The next
 edit or explicit check starts a fresh worker, so a trapped WebAssembly checker cannot leave later
 checks using poisoned native state. Python workspace cleanup preserves the original query error
-when a native trap also prevents releasing a borrowed Rust value. The editor keeps its existing
-failed-check message visible, rather than reporting an empty diagnostic result as success.
+when a native trap also prevents releasing a borrowed Rust value. Other worker failures retain the
+existing failed-check message rather than reporting an empty diagnostic result as success.
 
 Python checks each authored cell before querying its generated shared-types module. Definition,
 hover and completion workspaces also infer the authored cells first. These queries then reuse ty's
 native inference cache instead of adding import and query frames to cold inference. This keeps
 ordinary chained pandas plots within WebKit's native stack without changing types or diagnostics.
+
+An exhausted Python cell retries once in a fresh worker, with return inference disabled and that
+cell's third-party imports replaced by `Any`. A second failure leaves only that cell unchecked,
+with the existing cell-check notice at informational severity. Its exports become opaque and its
+source queries have no answer. Neighboring cells retain their diagnostics and definition positions.
+The next check starts with normal settings. A retry never reuses the trapped WebAssembly instance.
 
 ## Lua loading
 

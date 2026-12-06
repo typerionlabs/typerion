@@ -16,6 +16,7 @@ import type {SourceProblem, TypeScriptCheck, TypeScriptChecker, TypeScriptSessio
 import type {CellReferences} from '#/types/language.ts';
 import type {
   PythonChecker,
+  PythonCheckRecovery,
   PythonDefinitions,
   PythonPackageCheck,
   PythonSharedTypes,
@@ -623,9 +624,12 @@ function disposeCrashed(session: TypeScriptSession): void {
 }
 
 /** @sideEffect Loads the Python checker and its Wasm after a Python notebook asks for them. */
-async function loadBrowserPythonChecker(fetchFile: typeof fetch): Promise<PythonChecker> {
+export async function loadBrowserPythonChecker(
+  fetchFile: typeof fetch,
+  recovery?: PythonCheckRecovery
+): Promise<PythonChecker> {
   const {loadPythonChecker} = await import('#/pythonChecker/pythonChecker.ts');
-  return loadPythonChecker(await fetchFile(new URL('./vendor/ty/ty.wasm', import.meta.url)));
+  return loadPythonChecker(await fetchFile(new URL('./vendor/ty/ty.wasm', import.meta.url)), recovery);
 }
 
 async function loadBrowserLuaChecker(fetchFile: typeof fetch): Promise<LuaAnalyzer> {

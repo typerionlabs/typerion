@@ -359,6 +359,42 @@ export const exact: 42 = answer;
     expect(second.kind).toBe('checked');
   });
 
+  it('retries a Python overflow once in a fresh worker, isolates a second failure, and resets after editing', async () => {
+    const notebook = readNotebook('---\ntyperion: 1\n---\n```python {#deep}\nvalue = 42\n```\n');
+    const workers = Array.from({length: 4}, () => createSilentWorker());
+    const remaining = [...workers];
+    checker = createCheckerClient(() => remaining.shift()!, resolveConstants);
+    const held = checker.check(notebook);
+    workers[0]!.reply({
+      kind: 'crashed',
+      id: 0,
+      pythonCell: 'deep',
+      message: 'Maximum call stack size exceeded.'
+    });
+    expect(workers[0]!.readIsTerminated()).toBe(true);
+    expect(workers[1]!.sent[0]).toMatchObject({kind: 'check', pythonRecovery: {deep: 'opaque'}});
+    workers[1]!.reply({
+      kind: 'crashed',
+      id: 1,
+      pythonCell: 'deep',
+      message: 'Maximum call stack size exceeded.'
+    });
+    expect(workers[1]!.readIsTerminated()).toBe(true);
+    expect(workers[2]!.sent[0]).toMatchObject({kind: 'check', pythonRecovery: {deep: 'unavailable'}});
+    workers[2]!.reply({
+      kind: 'checked',
+      id: 2,
+      result: {problems: [], built: undefined, lockAdditions: {}, packageFailures: []}
+    });
+    expect((await held).kind).toBe('checked');
+    const changed = {...notebook, cells: notebook.cells.map(cell => ({...cell, source: 'value = 43'}))};
+    const next = checker.check(changed);
+    expect(workers[2]!.readIsTerminated()).toBe(true);
+    expect(workers[3]!.sent[0]).not.toHaveProperty('pythonRecovery');
+    checker.dispose();
+    expect((await next).kind).toBe('unanswered');
+  });
+
   it('settles a check held by a worker that died as unanswered, and starts a new worker for the next', async () => {
     const silent = createSilentWorker();
     const workers: CheckerWorker[] = [silent, startChannelWorker(() => Promise.resolve(tools))];
