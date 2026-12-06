@@ -243,6 +243,18 @@ test('Escape then Tab leaves the untouched offer for its keyboard-reachable acti
   await expect.element(editor).toHaveFocus();
 });
 
+test('the offer shows its action alone, and Tab still accepts it', async () => {
+  const {screen, source} = await renderExample('ts');
+  const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+  await expect.element(screen.getByRole('button', {name: 'Use this example'})).toBeVisible();
+  expect(screen.getByRole('note').element().textContent).toBe(
+    'Optional slider example. Tab accepts it.Use this example'
+  );
+  await userEvent.click(editor);
+  await userEvent.keyboard('{Tab}');
+  expect(source.current).toBe(readFirstCellExample('ts'));
+});
+
 test('every modifier advertised by the editor description runs without editing the source', async () => {
   const {screen, source, onRun} = await renderExample('ts');
   const editor = screen.getByRole('textbox', {name: 'Source of cell first'});

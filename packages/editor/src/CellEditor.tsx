@@ -189,9 +189,6 @@ function ExampleEditor({
           <span id={hintId} className={exampleDescription}>
             Optional slider example. Tab accepts it.
           </span>
-          <span className={exampleShortcut} aria-hidden="true">
-            Tab to use this example.
-          </span>
           <Button variant="quiet" size="sm" onPress={onAccept}>
             Use this example
           </Button>
@@ -374,8 +371,6 @@ const exampleCode = css({
   overflowWrap: 'anywhere',
   tabSize: '2'
 });
-
-const exampleShortcut = css({_pointerCoarse: {display: 'none'}});
 
 const exampleDescription = css({srOnly: true});
 
