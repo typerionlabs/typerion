@@ -112,10 +112,10 @@ const NOTEBOOK_MESSAGES = [
   'Loading the type checker…',
   'Loading the runtime…',
   'Type-checking…',
-  'No type errors · 12345 ms',
-  '123 type errors · 12345 ms',
-  '123 notices · 12345 ms',
-  '123 errors · 12345 ms',
+  'No type errors',
+  '123 type errors',
+  '123 notices',
+  '123 errors',
   'Fix type errors in 123 cells to run',
   'Fix errors in 123 cells to run',
   'Fix values that don’t fit in 123 cells to run',
@@ -394,7 +394,7 @@ test.each([390, 360, 320])('notebook messages wrap inside their row at $0 px', a
   for (const message of NOTEBOOK_MESSAGES) {
     runtime.report({channel: 'typerion-runtime', type: 'uncaught', error: message});
     await expect.element(screen.getByRole('status').filter({hasText: message})).toBeVisible();
-    const text = status.querySelector('[aria-hidden]')!;
+    const text = status.lastElementChild!;
     const range = document.createRange();
     range.selectNodeContents(text);
     const box = status.getBoundingClientRect();
@@ -1088,7 +1088,7 @@ test("a missing R package reads as 1 error on the notebook's line and its cell's
   const header = screen.getByRole('article', {name: 'Cell plot'}).getByRole('status').first();
   await expect.element(header).toHaveAttribute('title', '1 error');
   await expect
-    .element(document.querySelector<HTMLElement>('p[role="status"] > [aria-hidden="true"]'))
+    .element(document.querySelector<HTMLElement>('p[role="status"] > :last-child'))
     .toHaveTextContent('1 error');
   const runs = vi.mocked(host.run).mock.calls.length;
   await pressRunAll();
@@ -1111,7 +1111,7 @@ test('a diagram Mermaid cannot read reads as an error at its line, in the proble
   const problems = cell.getByRole('list', {name: 'Type errors'});
   await expect.element(problems).toHaveTextContent('5:1Mermaid can’t read line 2 of this diagram.');
   await expect
-    .element(document.querySelector<HTMLElement>('p[role="status"] > [aria-hidden="true"]'))
+    .element(document.querySelector<HTMLElement>('p[role="status"] > :last-child'))
     .toHaveTextContent('1 error');
 
   await userEvent.click(cell.getByRole('button', {name: 'Edit text of cell notes'}));
@@ -1725,7 +1725,7 @@ test('retained results become edited only after the check debounce and stay edit
 });
 
 function assertCheckRowEdge(status: HTMLElement, title: Element, cell: HTMLElement): void {
-  const text = status.querySelector('[aria-hidden]')!.getBoundingClientRect();
+  const text = status.lastElementChild!.getBoundingClientRect();
   const titleStyle = getComputedStyle(title);
   const titleLeft =
     title.getBoundingClientRect().left +

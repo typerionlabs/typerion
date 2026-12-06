@@ -56,9 +56,9 @@ for (const {name, source} of WIDE_SOURCES) {
       await editor.click();
       await page.keyboard.press('ControlOrMeta+A');
       await page.keyboard.insertText(BEFORE_KEY);
-      await expect(
-        page.getByRole('status').filter({has: page.getByText(/^[1-9]\d* type errors?$/)})
-      ).toBeVisible({timeout: FIRST_CHECK_MS});
+      await expect(page.getByRole('status').filter({hasText: /^[1-9]\d* type errors?$/})).toBeVisible({
+        timeout: FIRST_CHECK_MS
+      });
 
       await page.keyboard.press('ControlOrMeta+A');
       await page.keyboard.insertText(`${source}\n${BEFORE_KEY}`);

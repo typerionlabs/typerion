@@ -395,7 +395,7 @@ async function measureEdit(
     {
       event: 'input',
       source,
-      selector: 'p[role="status"] > [aria-hidden="true"]',
+      selector: 'p[role="status"] > :last-child',
       answer: status,
       diagnosticName
     },
