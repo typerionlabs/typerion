@@ -1,5 +1,5 @@
 import {execFile} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -91,6 +91,44 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
     );
     const checked = await run(executable, [CLI, file, '--json', '--cache-dir', CACHE], INSTALL);
     expect(checked).toEqual({code: 0, stdout: '[]\n', stderr: ''});
+  });
+
+  it('rejects a changed DuckDB engine before native loading, with a machine-readable reason', async () => {
+    const file = join(INSTALL, 'sql-engine.typerion.md');
+    const engine = join(INSTALL, 'node_modules/@typerionlabs/check/dist/vendor/sql/duckdb-eh.wasm');
+    const original = readFileSync(engine);
+    const changed = Buffer.from(original);
+    changed[changed.length - 1] = changed[changed.length - 1]! ^ 1;
+    writeFileSync(file, '---\ntyperion: 1\n---\n```sql {#query}\nselect sum(i) from range(3) as t(i)\n```\n');
+    try {
+      writeFileSync(engine, changed);
+      const checked = await run(executable, [CLI, file, '--json', '--cache-dir', CACHE], INSTALL);
+      const message = "DuckDB's engine doesn't match its pinned SHA-256.";
+      expect(checked.code).toBe(2);
+      expect(JSON.parse(checked.stdout)).toEqual([
+        {cell: null, line: null, column: null, severity: 'error', message, language: null}
+      ]);
+      expect(checked.stderr).toContain(message);
+    } finally {
+      writeFileSync(engine, original);
+    }
+  });
+
+  it('includes a corrupt webR pin in machine-readable output', async () => {
+    const cache = join(INSTALL, 'corrupt-r-cache');
+    const files = ['webr.mjs', 'webr-worker.js', 'R.js', 'R.wasm', 'libRblas.so', 'libRlapack.so'];
+    mkdirSync(join(cache, 'webr-0.6.0'), {recursive: true});
+    for (const name of files) {
+      writeFileSync(join(cache, 'webr-0.6.0', name), 'changed');
+    }
+    const file = join(INSTALL, 'r-engine.typerion.md');
+    writeFileSync(file, '---\ntyperion: 1\n---\n```r {#main}\nvalue <- 1\n```\n');
+    const checked = await run(executable, [CLI, file, '--json', '--cache-dir', cache], INSTALL);
+    expect(checked.code).toBe(2);
+    const [problem] = JSON.parse(checked.stdout);
+    expect(problem).toMatchObject({cell: null, severity: 'error', language: null});
+    expect(problem.message).toMatch(/^webR's webr\.mjs doesn't match the hash check pins/);
+    expect(checked.stderr).toContain(problem.message);
   });
 
   it('retains package failure wording in human output', async () => {

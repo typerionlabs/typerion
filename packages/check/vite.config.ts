@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname} from 'node:path';
@@ -65,10 +66,16 @@ function writeThirdPartyNotices(): Plugin {
         fileName: 'vendor/sql/duckdb-node-blocking.cjs',
         source
       });
+      const engine = readSqlEngine(require.resolve('@duckdb/duckdb-wasm/dist/duckdb-eh.wasm'));
       this.emitFile({
         type: 'asset',
         fileName: 'vendor/sql/duckdb-eh.wasm',
-        source: readSqlEngine(require.resolve('@duckdb/duckdb-wasm/dist/duckdb-eh.wasm'))
+        source: engine
+      });
+      this.emitFile({
+        type: 'asset',
+        fileName: 'vendor/sql/duckdb-eh.wasm.sha256',
+        source: `${createHash('sha256').update(engine).digest('hex')}\n`
       });
       const moduleIds = [
         client,

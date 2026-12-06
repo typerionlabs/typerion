@@ -8,6 +8,8 @@
  * checked, or the arguments are wrong.
  */
 
+import {createHash} from 'node:crypto';
+import {createReadStream} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {homedir} from 'node:os';
@@ -109,8 +111,22 @@ const declarationFetch = await prepareCacheRoot(cacheRoot)
 
 const checked = await loadCompileTools({pythonPackageTypes: 'scientific', fetch: declarationFetch})
   .then(tools => checkNotebook(tools, source, resolveImports, loadCachedRParser, checkSqlCells))
-  .catch((error: unknown) => {
-    console.error(`Couldn't check ${file}: ${describeError(error)}`);
+  .catch(async (error: unknown) => {
+    const reason = describeError(error);
+    console.error(`Couldn't check ${file}: ${reason}`);
+    if (isJson) {
+      const problem: Problem = {
+        cell: null,
+        line: null,
+        column: null,
+        severity: 'error',
+        message: reason,
+        language: null
+      };
+      await new Promise<void>(resolve => {
+        process.stdout.write(`${JSON.stringify([problem], undefined, 2)}\n`, () => resolve());
+      });
+    }
     process.exit(EXIT_UNCHECKED);
   });
 for (const notice of checked.notices) {
@@ -144,17 +160,28 @@ function loadCachedRParser(): ReturnType<typeof loadRParser> {
 }
 
 /** @sideEffect Checks extension availability with the bundled SQL engine, without executing cells. */
-function checkSqlCells(notebook: Notebook): Promise<readonly Problem[]> {
+async function checkSqlCells(notebook: Notebook): Promise<readonly Problem[]> {
   if (!notebook.cells.some(isQueryCell)) {
-    return Promise.resolve([]);
+    return [];
   }
   const require = createRequire(import.meta.url);
-  return checkSqlExtensions(
-    notebook,
-    fileURLToPath(new URL('./vendor/sql/duckdb-eh.wasm', import.meta.url)),
-    (): typeof DuckDB =>
-      require(fileURLToPath(new URL('./vendor/sql/duckdb-node-blocking.cjs', import.meta.url)))
+  const mainModule = fileURLToPath(new URL('./vendor/sql/duckdb-eh.wasm', import.meta.url));
+  await verifySqlEngine(mainModule);
+  return checkSqlExtensions(notebook, mainModule, (): typeof DuckDB =>
+    require(fileURLToPath(new URL('./vendor/sql/duckdb-node-blocking.cjs', import.meta.url)))
   );
+}
+
+/** @sideEffect Verifies the packaged engine before Emscripten can abort outside its loading promise. */
+async function verifySqlEngine(mainModule: string): Promise<void> {
+  const expected = await readFile(`${mainModule}.sha256`, 'utf8');
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(mainModule)) {
+    hash.update(chunk);
+  }
+  if (hash.digest('hex') !== expected.trim()) {
+    throw new Error("DuckDB's engine doesn't match its pinned SHA-256.");
+  }
 }
 
 /** Whether a text cell of `notebook` holds a Mermaid or Graphviz diagram. */

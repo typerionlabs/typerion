@@ -77,6 +77,11 @@ The checker package probes SQL calls in their authored expression or relation po
 cache keys include that position, so a scalar or aggregate success cannot mask a table-call error.
 The browser checks the authored query instead and does not use these probes.
 
+Checker setup failures keep exit code `2`. With `--json`, they also emit a notebook-level error
+with the original reason, while stderr retains the file context. The build records the SHA-256
+of the packaged DuckDB engine after path normalization. The CLI verifies it before native loading,
+which can otherwise abort outside DuckDB's loading promise or leave that promise pending.
+
 ## Node scientific package types
 
 `loadCompileTools({pythonPackageTypes: 'scientific'})` from `@typerionlabs/compiler/node` adds the
