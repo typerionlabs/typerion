@@ -15,6 +15,7 @@ import type {ReactNode} from 'react';
 import {ChartData} from '#/ChartData.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
+import type {LiveRun} from '#/DisplayFrame.tsx';
 import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import type {CellRun} from '#/runStates.ts';
 import type {ReaderCell} from '#/types/reader.ts';
@@ -74,7 +75,8 @@ export function computeFigure(
     readonly onControlChange: (controlId: number, value: ControlValue) => void;
     readonly onLoadFigure?: LoadRecordedFigure | undefined;
   },
-  copiedSizing: RecordedCellSizing | undefined
+  copiedSizing: RecordedCellSizing | undefined,
+  liveRun: 'pending' | 'ended' = 'pending'
 ): ReactNode {
   const queryPhase = run.status === 'running' ? 'running' : 'ready';
   if (run.display?.kind === 'table') {
@@ -110,7 +112,7 @@ export function computeFigure(
       sandboxOrigin={sandboxOrigin}
       figure={figure}
       sizing={run.sizing?.display ?? copiedSizing?.display}
-      recordedInputs={run.hasRecordedResult && run.outdated !== undefined ? 'changed' : 'matching'}
+      liveRun={readLiveRun(run, liveRun)}
       control={chartControl}
       queryPhase={queryPhase}
       onQuery={tables.onQueryTable}
@@ -119,6 +121,14 @@ export function computeFigure(
       onLoadFigure={tables.onLoadFigure}
     />
   );
+}
+
+/** A recorded figure's live run: from changed inputs, ended without drawing, or drawing from the same. */
+function readLiveRun(run: CellRun, liveRun: 'pending' | 'ended'): LiveRun {
+  if (run.hasRecordedResult && run.outdated !== undefined) {
+    return 'changed';
+  }
+  return liveRun === 'ended' ? 'ended' : 'matching';
 }
 
 /** The figure a display frame draws, or `undefined` for none, or for a table, which no frame draws. */

@@ -445,7 +445,7 @@ test('changed recorded inputs hide the picture and cannot reveal a late recorded
         sandboxOrigin={`http://changed.localhost:${SANDBOX_PORT}`}
         display={display}
         sizing={RECORDED_SIZING}
-        recordedInputs={inputs}
+        liveRun={inputs}
         picking={undefined}
         onLoadFigure={load}
         renderFoot={() => undefined}
@@ -517,6 +517,35 @@ test.each(['live-data', 'unverified-execution'] as const)(
     expect(screen.container.querySelector('figure')).toHaveAttribute('data-display-state', 'ready');
   }
 );
+
+test('a figure waiting for a live run that failed or was skipped says it couldn’t be drawn', async () => {
+  const saved: Runtime.DeferredFigure = {
+    ...DEFERRED,
+    native: {
+      ...NATIVE,
+      layout: 'fixed',
+      appearances: undefined,
+      eligibility: {isEligible: false, reason: 'live-data'}
+    }
+  };
+  const paint = (liveRun: 'matching' | 'ended') => (
+    <DisplayFrame
+      cellName="ended"
+      sandboxOrigin={window.location.origin}
+      display={saved}
+      sizing={RECORDED_SIZING}
+      liveRun={liveRun}
+      picking={undefined}
+      onLoadFigure={async () => ({kind: 'svg' as const, markup: NATIVE_MARKUP})}
+      renderFoot={() => undefined}
+    />
+  );
+  const screen = await render(paint('matching'));
+  await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
+  await screen.rerender(paint('ended'));
+  await expect.element(screen.getByText('The figure couldn’t be drawn.')).toBeVisible();
+  expect(screen.getByRole('status', {name: 'Loading the view…'}).query()).toBeNull();
+});
 
 test('a saved image remains painted until the first live drawing is ready', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();

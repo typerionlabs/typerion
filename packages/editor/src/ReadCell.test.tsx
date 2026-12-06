@@ -225,6 +225,55 @@ test.each([
   }
 );
 
+test('a cell skipped behind an input with a recorded result keeps its own, or waits, and runs once the input finishes', async () => {
+  const runtime = idleRuntime();
+  const recorded = {...IDLE_RUN, status: 'finished' as const, hasRecordedResult: true};
+  const skipped = {...IDLE_RUN, status: 'skipped' as const, blockedBy: 'c32'};
+  const setCells = (cells: readonly (readonly [string, CellRun])[]): void =>
+    runtime.runs.update(run => ({...run, cells: new Map(cells)}));
+  setCells([
+    ['c32', {...recorded, status: 'running'}],
+    ['kept', {...skipped, hasRecordedResult: true, exports: [{name: 'total', preview: '365'}]}],
+    ['fresh', skipped]
+  ]);
+  const screen = await render(
+    <ol>
+      {['kept', 'fresh'].map(name => (
+        <ReadCell
+          key={name}
+          entry={{
+            id: name,
+            cell: {name, language: 'py', source: 'from cell.c32 import days\ntotal = len(days)'}
+          }}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[]}
+          runtime={runtime}
+        />
+      ))}
+    </ol>
+  );
+  await expect.element(screen.getByRole('treegrid', {name: 'Values of cell kept'})).toBeVisible();
+  expect(screen.container.textContent).not.toContain('Skipped because');
+  expect(screen.container.textContent).not.toContain('did not finish');
+  expect(runtime.onRunCell).not.toHaveBeenCalled();
+
+  setCells([
+    ['c32', {...recorded, status: 'failed', error: 'MemoryError'}],
+    ['fresh', skipped]
+  ]);
+  await expect
+    .element(screen.getByRole('group', {name: 'Error of cell fresh'}))
+    .toHaveTextContent('MemoryError');
+  expect(screen.container.textContent).not.toContain('Skipped because');
+
+  setCells([
+    ['c32', {...IDLE_RUN, status: 'finished', completedRevision: 1}],
+    ['fresh', skipped]
+  ]);
+  await expect.poll(() => vi.mocked(runtime.onRunCell).mock.calls).toEqual([['fresh']]);
+});
+
 test('a blank query keeps an earlier result until its empty source has run, then leaves no output', async () => {
   const runtime = idleRuntime();
   const result = {

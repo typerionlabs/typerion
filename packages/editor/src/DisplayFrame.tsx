@@ -46,6 +46,13 @@ type LibraryLoad = 'loading' | 'retried' | 'failed';
 
 type DrawingFailure = 'draw' | 'load' | 'timeout';
 
+/**
+ * How a recorded figure's live run stands against its recording: drawing from the same inputs, from
+ * changed ones, or `ended` once it failed or was skipped, so a figure waiting for its drawing says it
+ * couldn't be drawn rather than wait for one that won't come.
+ */
+export type LiveRun = 'matching' | 'changed' | 'ended';
+
 type FrameAddress = {
   readonly sandboxOrigin: string;
   readonly generation: number;
@@ -128,7 +135,7 @@ export function DisplayFrame({
   sandboxOrigin,
   display,
   sizing,
-  recordedInputs = 'matching',
+  liveRun = 'matching',
   picking,
   onRedrawChart,
   onLoadFigure,
@@ -139,7 +146,7 @@ export function DisplayFrame({
   display: FigureValue | DeferredFigure;
   /** The frame's recorded height against its width, which its box holds until the frame reports. */
   sizing?: FrameSizing | undefined;
-  recordedInputs?: 'matching' | 'changed';
+  liveRun?: LiveRun;
   picking:
     | {
         readonly control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>;
@@ -151,7 +158,7 @@ export function DisplayFrame({
   onLoadFigure?: LoadRecordedFigure | undefined;
   renderFoot: (zoom: ChartZoom) => ReactNode;
 }) {
-  const hasChangedInputs = checkShouldAwaitLive(display, recordedInputs);
+  const hasChangedInputs = checkShouldAwaitLive(display, liveRun);
   const hasRecordedLegend = display.legendPick !== undefined;
   const {native, frameSizing} = useNativeReservation(display, sizing);
   const {
@@ -171,7 +178,11 @@ export function DisplayFrame({
     onError: onImageError
   } = useRecordedImage(display, height, hasChangedInputs ? 'changed' : 'matching');
   const {canDraw, requestDrawing} = useFigureAdmission(figureRef, display, imageSrc);
-  const {failure, retry, zoom} = useLiveDrawing({
+  const {
+    failure: liveFailure,
+    retry,
+    zoom
+  } = useLiveDrawing({
     frame,
     sandboxOrigin,
     generation,
@@ -184,6 +195,7 @@ export function DisplayFrame({
     onRedrawChart,
     reloadFrame
   });
+  const failure = readShownFailure(liveFailure, hasChangedInputs, liveRun);
   const shown = computeDrawingState({
     failure,
     displayState,
@@ -1265,6 +1277,18 @@ function checkIsRedrawOwner(
   );
 }
 
+/** A figure waiting for a live run that ended without drawing won't be drawn by it. */
+function readShownFailure(
+  failure: DrawingFailure | undefined,
+  shouldAwaitLive: boolean,
+  liveRun: LiveRun
+): DrawingFailure | undefined {
+  if (failure !== undefined || !shouldAwaitLive || liveRun !== 'ended') {
+    return failure;
+  }
+  return 'draw';
+}
+
 function readFailure({
   isUndrawn,
   isUnavailable,
@@ -1297,10 +1321,7 @@ function readSavedImage(display: FigureValue | DeferredFigure): DeferredFigure |
   return display;
 }
 
-export function checkShouldAwaitLive(
-  display: FigureValue | DeferredFigure,
-  inputs: 'matching' | 'changed'
-): boolean {
+export function checkShouldAwaitLive(display: FigureValue | DeferredFigure, inputs: LiveRun): boolean {
   if (display.kind !== 'figure') {
     return false;
   }

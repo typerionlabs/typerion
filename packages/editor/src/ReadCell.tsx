@@ -2,7 +2,7 @@ import type {ReadPart} from '@typerionlabs/format';
 import {isQueryCell, isTextCell, readLanguageKind} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {Button, TabBar} from '@typerionlabs/ui';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
@@ -26,7 +26,7 @@ import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {READING_LANGUAGES} from '#/readerLanguages.ts';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
-import {useRunValue} from '#/runStore.ts';
+import {useCellRun, useRunValue} from '#/runStore.ts';
 import type {ArticleCell, PreparedTemplate, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
 import {useValueInspection} from '#/valueInspection.ts';
 import type {ValueInspection} from '#/valueInspection.ts';
@@ -75,7 +75,7 @@ export function ReadCell({
 }) {
   const {cell, id} = entry;
   const anchor = useCellAnchor<HTMLLIElement>(cell.name);
-  const {run, turn, fileWait} = useCellRunWithFileWait(runtime.runs, cell.name);
+  const {run, liveRun, turn, fileWait} = useShownRun(cell.name, runtime);
   const parts = cell.read ?? DEFAULT_READ_PARTS;
   const showsCode = parts.includes('code') || markedLine !== undefined;
   const showsOutput = checkCanShowOutput(cell, run, parts);
@@ -114,6 +114,7 @@ export function ReadCell({
           runtime={runtime}
           view={view}
           canStop={canStop}
+          liveRun={liveRun}
         />
       )}
     </li>
@@ -174,7 +175,8 @@ function ReadOutput({
   reason,
   runtime,
   view,
-  canStop
+  canStop,
+  liveRun
 }: {
   readonly entry: ArticleCell;
   readonly prepared: PreparedTemplate | undefined;
@@ -185,6 +187,7 @@ function ReadOutput({
   readonly runtime: ReaderRuntime;
   readonly view: ReactNode;
   readonly canStop: boolean;
+  readonly liveRun: 'pending' | 'ended';
 }) {
   const {cell} = entry;
   const drawing = readFigure(run.display);
@@ -201,7 +204,8 @@ function ReadOutput({
       onControlChange: (controlId, value) => runtime.onControlChange(cell.name, controlId, value),
       onLoadFigure: runtime.onLoadFigure
     },
-    undefined
+    undefined,
+    liveRun
   );
   const layout = readLayout(cell.language);
   const cellControls =
@@ -625,8 +629,67 @@ const errorText = css({
 });
 
 /*
+ * Hooks.
+ */
+
+/**
+ * A cell's run as a reader sees it, beside whether its live run ended without finishing.
+ * @sideEffect Asks the runtime to run the cell once an input it skipped behind finishes.
+ */
+function useShownRun(cellName: string, runtime: ReaderRuntime) {
+  const {run: liveRun, turn, fileWait} = useCellRunWithFileWait(runtime.runs, cellName);
+  const blocker = useCellRun(runtime.runs, liveRun.blockedBy ?? cellName);
+  useRunAfterBlocker(cellName, liveRun, blocker, runtime);
+  return {
+    run: computeShownRun(liveRun, liveRun.blockedBy === undefined ? undefined : blocker),
+    liveRun:
+      liveRun.status === 'failed' || liveRun.status === 'skipped' ? ('ended' as const) : ('pending' as const),
+    turn,
+    fileWait
+  };
+}
+
+/**
+ * A cell skipped while its input was still running live asks to run again once that input finishes, so
+ * it never waits on an input that already finished.
+ * @sideEffect Asks the runtime to run the cell.
+ */
+function useRunAfterBlocker(cellName: string, run: CellRun, blocker: CellRun, runtime: ReaderRuntime): void {
+  const isStale =
+    run.status === 'skipped' &&
+    run.blockedBy !== undefined &&
+    blocker.status === 'finished' &&
+    !blocker.hasRecordedResult;
+  const blockerRevision = blocker.completedRevision;
+  const {onRunCell} = runtime;
+  useEffect(() => {
+    if (isStale) {
+      onRunCell(cellName);
+    }
+  }, [isStale, blockerRevision, cellName, onRunCell]);
+}
+
+/*
  * Helpers.
  */
+
+/**
+ * What a reader sees of a run that skipped because an input with a recorded result has not finished
+ * live: the cell's own recorded result, or else the pending form while that input runs and its failure
+ * once it fails. Such an input's recorded result is there to read, so the cell is never called skipped.
+ */
+function computeShownRun(run: CellRun, blocker: CellRun | undefined): CellRun {
+  if (run.status !== 'skipped' || blocker === undefined || !blocker.hasRecordedResult) {
+    return run;
+  }
+  if (run.hasRecordedResult) {
+    return {...run, status: 'finished', blockedBy: undefined};
+  }
+  if (blocker.status === 'failed' && blocker.error !== undefined) {
+    return {...run, status: 'failed', blockedBy: undefined, error: blocker.error};
+  }
+  return {...run, status: 'running', blockedBy: undefined};
+}
 
 /**
  * A cell's classes: a card for code, and prose for a text cell, which has no card, so its controls and

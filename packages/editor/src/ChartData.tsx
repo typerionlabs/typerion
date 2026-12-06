@@ -16,7 +16,7 @@ import type {ComponentProps} from 'react';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
-import type {ChartZoom} from '#/DisplayFrame.tsx';
+import type {ChartZoom, LiveRun} from '#/DisplayFrame.tsx';
 import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {TablePicks} from '#/runStates.ts';
@@ -55,7 +55,7 @@ export function ChartData({
   sandboxOrigin,
   figure,
   sizing,
-  recordedInputs = 'matching',
+  liveRun = 'matching',
   control,
   queryPhase,
   onQuery,
@@ -68,7 +68,7 @@ export function ChartData({
   /** The figure, or a recorded one deferred, whose data shows here while its drawing loads. */
   figure: FigureValue | DeferredFigure;
   sizing?: FrameSizing | undefined;
-  recordedInputs?: 'matching' | 'changed';
+  liveRun?: LiveRun;
   control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
   queryPhase?: ComponentProps<typeof DataTable>['queryPhase'];
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
@@ -95,7 +95,7 @@ export function ChartData({
         sandboxOrigin={sandboxOrigin}
         display={figure}
         sizing={sizing}
-        recordedInputs={recordedInputs}
+        liveRun={liveRun}
         picking={picking}
         onRedrawChart={onRedrawChart}
         onLoadFigure={onLoadFigure}
