@@ -6,6 +6,7 @@ import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import {fillSandboxConfig, readSandboxFile} from '@typerionlabs/runtime/pages';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {chromium} from 'playwright-core';
+import type {Page} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
 
 import {fitFrameSizing, guardSteps, recordPage, sweepWidths} from '#/record/recordPage.ts';
@@ -39,6 +40,10 @@ const TALL_CELL_PAGE = `<body style="margin: 0">
 
 /** A photo on another host, which a recorder's network refuses as a deployed egress does. */
 const REFUSED_IMAGE = 'https://photos.example/observatory.jpg';
+
+/** More figures than captures at once, so a bound that leaks would open more painters. */
+const CONCURRENT_FIGURES = 5;
+const PICTURE_CONCURRENCY = 2;
 
 const KEPT_IMAGE =
   'data:image/svg+xml,' +
@@ -284,6 +289,36 @@ for (const stop of ['cancel', 'timeout'] as const) {
     expect(context.pages()).toEqual([page]);
   }, 30_000);
 }
+
+test('figures capture at most the configured number of pictures at once, and every picture lands in its cell', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const names = Array.from({length: CONCURRENT_FIGURES}, (_, index) => `figure-${index}`);
+  const open = {now: 0, most: 0};
+  context.on('page', painter => {
+    open.now += 1;
+    open.most = Math.max(open.most, open.now);
+    painter.once('close', () => {
+      open.now -= 1;
+    });
+  });
+  const pictures = await recordFigurePage(page, names, {pictureConcurrency: PICTURE_CONCURRENCY});
+  expect(open.most).toBe(PICTURE_CONCURRENCY);
+  for (const name of names) {
+    expect(pictures.get(name)).toMatchObject({display: {image: {hash: expect.any(String)}}});
+  }
+}, 60_000);
+
+test('a picture concurrency below one is refused rather than capturing nothing', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const page = await (await browser.newContext()).newPage();
+  await expect(recordFigurePage(page, ['figure-0'], {pictureConcurrency: 0})).rejects.toThrow(
+    'Picture concurrency must be a whole number of at least 1, not 0.'
+  );
+});
 
 test('a figure under tall code loads its frame and is sized, though its cell already shows its top', async () => {
   const browser = await chromium.launch({headless: true});
@@ -574,7 +609,7 @@ function readPictureSandboxFile(url: URL): {readonly contentType: string; readon
   if (url.pathname.endsWith('/display.html') && !url.searchParams.has('parent')) {
     return undefined;
   }
-  const pathname = url.pathname.replace(/^\/(?:first|slow|last)/, '');
+  const pathname = url.pathname.replace(/^\/(?:first|slow|last|figure-\d+)/, '');
   const file = readSandboxFile(pathname);
   if (file === undefined) {
     return undefined;
@@ -584,6 +619,57 @@ function readPictureSandboxFile(url: URL): {readonly contentType: string; readon
       ? fillSandboxConfig(file.content.toString(), {appOrigins: ['http://record.example']})
       : file.content;
   return {contentType: file.contentType, body: Buffer.from(body)};
+}
+
+/**
+ * Records a page whose cells `names` each show one figure, through `readPictureSandboxFile`'s display.
+ * @sideEffect Routes `page`'s context and records the page.
+ */
+async function recordFigurePage(
+  page: Page,
+  names: readonly string[],
+  options: {readonly pictureConcurrency: number}
+): Promise<ReadonlyMap<string, unknown>> {
+  const markup =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="red"/></svg>';
+  const json = JSON.stringify({kind: 'svg', markup});
+  const hash = createHash('sha256').update(json).digest('hex');
+  await page.context().route('http://record.example/**', async route => {
+    const url = new URL(route.request().url());
+    const file = readPictureSandboxFile(url);
+    if (file !== undefined) {
+      await route.fulfill(file);
+      return;
+    }
+    await route.fulfill({
+      contentType: url.pathname === '/style.css' ? 'text/css' : 'text/html',
+      body:
+        url.pathname === '/'
+          ? `<link rel="stylesheet" href="/style.css">${names.map(name => `<section data-cell="${name}"><figure data-pending="false"><iframe title="Figure of cell ${name}" src="http://record.example/${name}/display.html" style="height:100px;border:0"></iframe></figure></section>`).join('')}`
+          : `<body style="margin:0">${markup}</body>`
+    });
+  });
+  await page.goto('http://record.example/');
+  await page.evaluate(
+    ({name, names, hash, json}) => {
+      Object.assign(window, {
+        [name]: {
+          ran: Promise.resolve(),
+          finish: async (sizing: unknown) => ({
+            manifest: {
+              cells: names.map(name => [name, {status: 'finished', display: {kind: 'figure', hash}}]),
+              sizing
+            },
+            assets: [[hash, json]],
+            stuck: []
+          })
+        }
+      });
+    },
+    {name: PAGE_RECORDER, names, hash, json}
+  );
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS, ...options});
+  return new Map(record.manifest.cells);
 }
 
 /** A sizing's height at `width`, rounded up to a whole pixel as the page's styles round it. */

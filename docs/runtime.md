@@ -247,6 +247,11 @@ with `pictureTimeoutMs`. A failed or expired capture leaves only that picture ou
 figure gets its turn. Partial capture assets are discarded. Pictures finish before the host's
 optional cover work. Drawing admission and byte limits are unchanged.
 
+`pictureConcurrency`, 1 by default, captures that many figures at once, each in its own painter and
+preview pages, starting in cell order. Byte admission still runs in cell order, so the record is the
+same at any concurrency. Within one figure, each proof's first-paint document is read in the preview
+page while the next proof's live frame paints. Every proof still opens fresh documents.
+
 Recorded results stay unmarked until their inputs change or live results replace them. A recorded
 result awaiting its engine or first reach uses the same delayed sweep as a queued or running result,
 without visible changed-input words. Its accessible changed-input description and announcement remain.

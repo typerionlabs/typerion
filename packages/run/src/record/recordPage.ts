@@ -38,6 +38,11 @@ export type RecordOptions = {
   readonly pictureSignal?: AbortSignal;
   /** A single optional figure's budget, independent of the remaining figures. */
   readonly pictureTimeoutMs?: number;
+  /**
+   * How many figures' pictures are captured at once, each in its own painter and preview pages. A host
+   * sizes it to its machine, since each holds a drawing engine's memory. One by default.
+   */
+  readonly pictureConcurrency?: number;
 };
 
 type FrameKind = keyof RecordedCellSizing;
@@ -596,20 +601,30 @@ async function addRecordedImages(
     hashes: new Set(),
     originals: new Set(record.assets.map(([hash]) => hash))
   };
-  for (const {name, cell, display} of figures) {
-    if (checkIsStopped()) {
-      break;
-    }
-    const drawingHash = display.hash;
-    const capturedAssets = new Map(assets);
+  // Each figure stages its assets in its own copy, and admission below follows cell order, so the record
+  // is the same whichever capture finishes first.
+  const captured = await mapWithin(figures, readPictureConcurrency(options), checkIsStopped, async figure => {
+    const capturedAssets = new Map(record.assets);
     const picture = await captureOptionalPicture(page, address, options, painter =>
-      captureFigurePicture(page, painter, name, drawingHash, capturedAssets, source, pictureBudget)
+      captureFigurePicture(page, painter, figure.name, figure.display.hash, capturedAssets, source)
     );
-    if (picture === undefined) {
+    return picture === undefined ? undefined : {picture, capturedAssets};
+  });
+  for (const [index, {name, cell, display}] of figures.entries()) {
+    const capture = captured[index];
+    if (capture === undefined) {
       continue;
     }
+    const picture =
+      capture.picture.native === undefined
+        ? capture.picture
+        : admitPicture(
+            {native: capture.picture.native, image: capture.picture.image},
+            capture.capturedAssets,
+            pictureBudget
+          );
     cells.set(name, {...cell, display: {...display, ...picture}});
-    for (const [hash, json] of capturedAssets) {
+    for (const [hash, json] of capture.capturedAssets) {
       assets.set(hash, json);
     }
   }
@@ -621,6 +636,39 @@ async function addRecordedImages(
     },
     assets: [...assets]
   };
+}
+
+/**
+ * `run` over `items`, at most `limit` at once and starting in order, with each answer at its item's index.
+ * Once `checkIsStopped` holds, no item starts, and each unstarted item answers `undefined`.
+ * @sideEffect Calls `run`.
+ */
+async function mapWithin<Item, Answer>(
+  items: readonly Item[],
+  limit: number,
+  checkIsStopped: () => boolean,
+  run: (item: Item) => Promise<Answer>
+): Promise<readonly (Answer | undefined)[]> {
+  const answers: (Answer | undefined)[] = items.map(() => undefined);
+  const cursor = {next: 0};
+  const work = async (): Promise<void> => {
+    while (cursor.next < items.length && !checkIsStopped()) {
+      const index = cursor.next;
+      cursor.next += 1;
+      answers[index] = await run(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({length: Math.min(limit, items.length)}, work));
+  return answers;
+}
+
+/** @throws When the host asks for no capture or a fraction of one. */
+function readPictureConcurrency(options: RecordOptions): number {
+  const concurrency = options.pictureConcurrency ?? 1;
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
+    throw new Error(`Picture concurrency must be a whole number of at least 1, not ${concurrency}.`);
+  }
+  return concurrency;
 }
 
 /** @sideEffect Reads an inert same-origin resource for the isolated painter's address space. */
@@ -675,8 +723,7 @@ async function captureFigurePicture(
   name: string,
   drawingHash: string,
   assets: Map<string, string>,
-  source: PageRecorder['pictureSource'],
-  budget: PictureBudget
+  source: PageRecorder['pictureSource']
 ): Promise<Partial<RecordedPicture>> {
   const json = assets.get(drawingHash);
   if (json === undefined) {
@@ -702,7 +749,7 @@ async function captureFigurePicture(
       await computePictureEligibility(source, {cellName: name, drawingKind: drawing.kind}),
       'all'
     );
-    return admitPicture(captured, assets, budget);
+    return {native: captured.native, image: captured.image};
   }
   const image = await paintRecordedImage((width, mode) =>
     paintFigureFrame(painter, frameUrl, drawing, width, mode)

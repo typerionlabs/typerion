@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 
 import {computeDrawingEligibility, readDrawnContent} from '@typerionlabs/run/drawing-guard';
-import type {DrawingLayout, DrawingProof} from '@typerionlabs/run/drawing-guard';
+import type {DrawingLayout, DrawingProof, DrawnContent} from '@typerionlabs/run/drawing-guard';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {
   FIGURE_PADDING,
@@ -131,44 +131,20 @@ export async function recordNativeDrawing(
     const markup =
       layout === 'intrinsic-svg' ? await computeAppearanceMarkup(page, captures, base.capture) : undefined;
     const proofs =
-      markup !== undefined
-        ? await captures.reduce(
-            async (previous, {appearance}) => {
-              const completed = await previous;
-              const appearanceProofs = await RECORDED_DRAWING_WIDTHS.reduce(
-                async (previous, width) => {
-                  const completed = await previous;
-                  const {frame} = await paint(width, appearance);
-                  const live = await readDrawnContent(frame);
-                  await frame.evaluate(
-                    () =>
-                      new Promise<void>(resolve =>
-                        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-                      )
-                  );
-                  const settled = await readDrawnContent(frame);
-                  await preview.setViewportSize({
-                    width: Math.ceil(width),
-                    height: Math.ceil(live.frame.height)
-                  });
-                  await preview.emulateMedia({
-                    colorScheme: appearance.endsWith('dark') ? 'dark' : 'light',
-                    contrast: appearance.startsWith('more-') ? 'more' : 'no-preference',
-                    forcedColors: appearance.startsWith('forced-') ? 'active' : 'none'
-                  });
-                  // A reader opens at this width, without a previous proof's resized paint surface.
-                  await preview.goto('about:blank');
-                  await preview.setContent(computePreviewDocument(markup, width, base.capture));
-                  const first = await readDrawnContent(preview);
-                  return [...completed, {appearance, width, first, live, settled}];
-                },
-                Promise.resolve([] as readonly DrawingProof[])
-              );
-              return [...completed, ...appearanceProofs];
-            },
-            Promise.resolve([] as readonly DrawingProof[])
-          )
-        : [];
+      markup === undefined
+        ? []
+        : await proveDrawing(preview, markup, base.capture, captures, async (width, appearance) => {
+            const {frame} = await paint(width, appearance);
+            const live = await readDrawnContent(frame);
+            await frame.evaluate(
+              () =>
+                new Promise<void>(resolve =>
+                  requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+                )
+            );
+            const settled = await readDrawnContent(frame);
+            return {live, settled};
+          });
     const verified = computeDrawingEligibility(layout, proofs);
     const picture =
       verified.isEligible && markup !== undefined
@@ -228,6 +204,62 @@ export async function recordNativeDrawing(
       await preview.close();
     }
   }
+}
+
+/**
+ * Every width and appearance's proof, in order. `paintLive` paints a fresh live frame and reads it as it
+ * first reports and once settled. A reader's first paint from `markup` is then read in `preview`, a page of
+ * its own, while the next live frame paints, so each proof's two documents still open fresh and alone.
+ * @sideEffect Paints through `paintLive`, and opens a fresh preview document for each proof.
+ */
+async function proveDrawing(
+  preview: Page,
+  markup: string,
+  capture: NativeCapture,
+  captures: readonly CapturedAppearance[],
+  paintLive: (
+    width: number,
+    appearance: Appearance
+  ) => Promise<{readonly live: DrawnContent; readonly settled: DrawnContent}>
+): Promise<readonly DrawingProof[]> {
+  const proofs: Promise<DrawingProof>[] = [];
+  // `let` for the preview queue's tail: each first paint waits for the one before it in the same page.
+  let previewTail: Promise<unknown> = Promise.resolve();
+  for (const {appearance} of captures) {
+    for (const width of RECORDED_DRAWING_WIDTHS) {
+      const {live, settled} = await paintLive(width, appearance);
+      const proof = previewTail.then(async () => {
+        const first = await readFirstPaint(preview, markup, capture, width, appearance, live.frame.height);
+        return {appearance, width, first, live, settled};
+      });
+      // A failure surfaces through `Promise.all` below, and a stopped capture leaves the rest unread.
+      proof.catch(() => undefined);
+      previewTail = proof;
+      proofs.push(proof);
+    }
+  }
+  return Promise.all(proofs);
+}
+
+/** @sideEffect Opens a fresh document in `preview` at `width` and `appearance`, and reads its first paint. */
+async function readFirstPaint(
+  preview: Page,
+  markup: string,
+  capture: NativeCapture,
+  width: number,
+  appearance: Appearance,
+  height: number
+): Promise<DrawnContent> {
+  await preview.setViewportSize({width: Math.ceil(width), height: Math.ceil(height)});
+  await preview.emulateMedia({
+    colorScheme: appearance.endsWith('dark') ? 'dark' : 'light',
+    contrast: appearance.startsWith('more-') ? 'more' : 'no-preference',
+    forcedColors: appearance.startsWith('forced-') ? 'active' : 'none'
+  });
+  // A reader opens at this width, without a previous proof's resized paint surface.
+  await preview.goto('about:blank');
+  await preview.setContent(computePreviewDocument(markup, width, capture));
+  return readDrawnContent(preview);
 }
 
 /**
