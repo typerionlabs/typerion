@@ -42,14 +42,14 @@ window.__vite_plugin_react_preamble_installed__ = true;
  * Tests.
  */
 
+// Each reader is its own test, so a browser whose interpreter reruns slower still finishes each within the
+// test budget.
 for (const kind of KINDS) {
-  test(`${kind} legends follow their pick contract on editor, live and recorded readers`, async ({page}) => {
-    if (page.context().browser()?.browserType().name() === 'chromium') {
-      await page.context().grantPermissions(['local-network-access'], {origin: BASE_URL});
-    }
-    const hasColorPick = kind !== 'ggplotly';
-    const text = notebook(kind);
-    await openNotebookText(page, 'legend-matrix.typerion.md', text);
+  const hasColorPick = kind !== 'ggplotly';
+
+  test(`${kind} legends follow their pick contract in the editor`, async ({page}) => {
+    await grantLocalNetwork(page);
+    await openNotebookText(page, 'legend-matrix.typerion.md', notebook(kind));
     await page.getByRole('button', {name: 'Run cell native', exact: true}).click();
     await expect(figure(page, 'native').locator('svg').first()).toBeVisible({timeout: DRAW_MS});
     if (hasColorPick) {
@@ -60,14 +60,20 @@ for (const kind of KINDS) {
     if (hasColorPick) {
       await exerciseBound(page, kind);
     }
+  });
 
-    await mountReader(page, text);
+  test(`${kind} legends follow their pick contract on a live reader`, async ({page}) => {
+    await grantLocalNetwork(page);
+    await mountReader(page, notebook(kind));
     await exerciseNative(page, kind);
     if (hasColorPick) {
       await exerciseBound(page, kind);
     }
-    const record = await readRecord(page, kind, text);
-    await restoreRecord(page, record);
+  });
+
+  test(`${kind} legends follow their pick contract on a recorded reader`, async ({page}) => {
+    await grantLocalNetwork(page);
+    await mountRecordedReader(page, kind);
     await exerciseRecordedMarks(page, kind);
     await exerciseNative(page, kind);
     await expect(page.getByTitle('Notebook runtime')).not.toHaveAttribute('src');
@@ -89,9 +95,7 @@ for (const kind of KINDS) {
 for (const kind of KINDS.filter(kind => kind !== 'ggplotly')) {
   for (const gesture of ['shift', 'double'] as const) {
     test(`${kind} recorded first ${gesture} follows its chips`, async ({page}) => {
-      if (page.context().browser()?.browserType().name() === 'chromium') {
-        await page.context().grantPermissions(['local-network-access'], {origin: BASE_URL});
-      }
+      await grantLocalNetwork(page);
       const record = await mountRecordedReader(page, kind);
       if (gesture === 'shift') {
         await legend(page, figure(page, 'bound'), kind, 'A', gesture);
@@ -109,6 +113,13 @@ for (const kind of KINDS.filter(kind => kind !== 'ggplotly')) {
 /*
  * Helpers.
  */
+
+/** @sideEffect Grants Chromium's local network permission, which only Chromium asks for. */
+async function grantLocalNetwork(page: Page): Promise<void> {
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    await page.context().grantPermissions(['local-network-access'], {origin: BASE_URL});
+  }
+}
 
 async function mountRecordedReader(page: Page, kind: Kind): Promise<RecordedPage> {
   const text = notebook(kind);
