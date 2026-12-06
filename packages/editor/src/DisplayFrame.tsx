@@ -166,6 +166,7 @@ export function DisplayFrame({
   const {
     src: imageSrc,
     description: imageDescription,
+    loading: imageLoading,
     onError: onImageError
   } = useRecordedImage(display, height, shouldAwaitLive ? 'changed' : 'matching');
   const {canDraw, requestDrawing} = useFigureAdmission(figureRef, display, imageSrc);
@@ -244,6 +245,7 @@ export function DisplayFrame({
         <SavedImage
           cellName={cellName}
           src={imageSrc}
+          loading={imageLoading}
           height={height}
           native={native}
           isPending={failure === undefined}
@@ -267,6 +269,7 @@ export function DisplayFrame({
 function SavedImage({
   cellName,
   src,
+  loading,
   height,
   native,
   isPending,
@@ -274,6 +277,7 @@ function SavedImage({
 }: {
   cellName: string;
   src: string | undefined;
+  loading: 'eager' | 'lazy';
   height: number | undefined;
   native: RecordedNativeDrawing | undefined;
   isPending: boolean;
@@ -292,6 +296,7 @@ function SavedImage({
           }
         }}
         className={recordedImage}
+        loading={loading}
         src={src}
         alt=""
         data-recorded-figure={cellName}
@@ -660,6 +665,7 @@ function useRecordedImage(
   return {
     src,
     description: src === undefined ? undefined : image?.image?.description,
+    loading: image?.imageLoading ?? 'eager',
     onError: () => setFailed(src)
   };
 }

@@ -98,3 +98,40 @@ test('a record that defers its figures runs live on a page whose host reads no f
   });
   logged.mockRestore();
 });
+
+test("a long page's first saved pictures load with it, and each later one only as a reader nears it", () => {
+  const pictured = (index: number): RecordedCellSnapshot => ({
+    ...SHOWN,
+    status: 'finished',
+    exports: [],
+    controls: [],
+    display: {
+      kind: 'figure',
+      hash: String(index).repeat(64),
+      image: {hash: String(index).repeat(64), description: `Week ${index}`}
+    }
+  });
+  const unpictured: RecordedCellSnapshot = {
+    ...SHOWN,
+    status: 'finished',
+    exports: [],
+    controls: [],
+    display: {kind: 'figure', hash: 'f'.repeat(64)}
+  };
+  const names = ['w1', 'w2', 'drawn', 'w3', 'w4', 'w5', 'w6'];
+  const record = {
+    version: 2,
+    notebookHash: '',
+    frameCssHash: '',
+    cells: new Map(names.map((name, index) => [name, name === 'drawn' ? unpictured : pictured(index)])),
+    omitted: []
+  } as const;
+
+  const run = readRecordedRun(record, new Map(), 'readable', hash => `/records/${hash}.svg`);
+
+  const loading = names.map(name => {
+    const display = run?.cells.get(name)?.display;
+    return display?.kind === 'figure' ? display.imageLoading : undefined;
+  });
+  expect(loading).toEqual(['eager', 'eager', undefined, 'eager', 'eager', 'lazy', 'lazy']);
+});

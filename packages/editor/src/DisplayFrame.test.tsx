@@ -881,6 +881,49 @@ test('an offscreen saved image supplies its description while its live drawing s
   expect(await commands.readDisplayRequests(requestStart)).toEqual([]);
 });
 
+test('a later saved picture is fetched only as a reader nears it, into a box already its final size', async () => {
+  window.scrollTo(0, 0);
+  // A full timing buffer records nothing more, and earlier tests fill it.
+  performance.clearResourceTimings();
+  // A same-origin address that answers, unlike a data URL, which browsers never defer.
+  const imageURL = `${location.origin}/later-picture-${crypto.randomUUID()}.svg`;
+  const html = renderToString(
+    <DisplayFrame
+      cellName="later"
+      sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+      display={{
+        ...DEFERRED,
+        native: {...NATIVE, layout: 'fixed'},
+        image: {hash: 'd'.repeat(64), description: 'Saved week'},
+        imageURL,
+        imageLoading: 'lazy'
+      }}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      onLoadFigure={async () => VALID_REPLACEMENT}
+      renderFoot={() => undefined}
+    />
+  );
+  const screen = await render(
+    <div
+      style={{paddingTop: OFF_SCREEN_PX, paddingBottom: OFF_SCREEN_PX}}
+      dangerouslySetInnerHTML={{__html: html}}
+    />
+  );
+  const figure = screen.container.querySelector('figure')!;
+  await settleViewport();
+  const first = figure.getBoundingClientRect();
+  expect(first.height).toBeGreaterThan(0);
+  expect(performance.getEntriesByName(imageURL)).toEqual([]);
+  // Nor does the page head ask for it ahead of the scripts a first view needs.
+  expect(html).not.toContain('rel="preload"');
+
+  figure.scrollIntoView({block: 'center'});
+  await vi.waitFor(() => expect(performance.getEntriesByName(imageURL)).toHaveLength(1));
+  const shown = figure.getBoundingClientRect();
+  expect([shown.width, shown.height]).toEqual([first.width, first.height]);
+});
+
 test('a recorded figure holds its recorded height over a taller one remembered from an older visit', async () => {
   localStorage.clear();
   // The page's own origin serves no display page, so this frame reports only when the test says so.

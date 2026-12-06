@@ -341,6 +341,8 @@ export type DeferredRecordedFigure = v.InferOutput<typeof deferredRecordedFigure
 export type DeferredFigure = Omit<DeferredRecordedFigure, 'data'> & {
   readonly data: FigureValue['data'];
   readonly imageURL?: string;
+  /** When the saved picture loads: with the page, or only as a reader nears it. With the page when absent. */
+  readonly imageLoading?: 'eager' | 'lazy';
 };
 
 /**

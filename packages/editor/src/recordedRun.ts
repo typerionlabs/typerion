@@ -10,6 +10,17 @@ import {IDLE_RUN, NO_RUN} from '#/runStates.ts';
 import type {CellRun, NotebookRun, RunSources} from '#/runStates.ts';
 
 /*
+ * Constants.
+ */
+
+/**
+ * How many saved pictures, in page order, load with the page: enough to fill a first screen at any
+ * width. Each later one loads only as a reader nears it, so a long page's pictures never compete with
+ * its first view.
+ */
+const EAGER_PICTURES = 4;
+
+/*
  * Helpers.
  */
 
@@ -46,9 +57,14 @@ function computeRecordedRun(
   sources: RunSources,
   imageURL: ((hash: string) => string | undefined) | undefined
 ): NotebookRun {
+  const pictured = [...record.cells].flatMap(([cellName, snapshot]) =>
+    checkHasSavedPicture(snapshot) ? [cellName] : []
+  );
+  const later = new Set(pictured.slice(EAGER_PICTURES));
   const cells = new Map<string, CellRun>();
   for (const [cellName, snapshot] of record.cells) {
-    cells.set(cellName, computeRecordedCell(snapshot, sources.get(cellName), imageURL));
+    const loading = later.has(cellName) ? 'lazy' : 'eager';
+    cells.set(cellName, computeRecordedCell(snapshot, sources.get(cellName), imageURL, loading));
   }
   return {...NO_RUN, cells};
 }
@@ -56,7 +72,8 @@ function computeRecordedRun(
 function computeRecordedCell(
   snapshot: RecordedCellSnapshot,
   textSource: CellRun['textSource'],
-  imageURL: ((hash: string) => string | undefined) | undefined
+  imageURL: ((hash: string) => string | undefined) | undefined,
+  imageLoading: 'eager' | 'lazy'
 ): CellRun {
   const shared: CellRun = {
     ...IDLE_RUN,
@@ -83,7 +100,7 @@ function computeRecordedCell(
       hasRecordedResult: true,
       exports: [...snapshot.exports],
       controls: reviveRecordedControls(snapshot.controls),
-      display: computeRecordedCellDisplay(snapshot.display, imageURL)
+      display: computeRecordedCellDisplay(snapshot.display, imageURL, imageLoading)
     };
   }
   if (snapshot.status === 'failed') {
@@ -99,14 +116,25 @@ function computeRecordedCell(
 
 function computeRecordedCellDisplay(
   display: Extract<RecordedCellSnapshot, {status: 'finished'}>['display'],
-  imageURL: ((hash: string) => string | undefined) | undefined
+  imageURL: ((hash: string) => string | undefined) | undefined,
+  imageLoading: 'eager' | 'lazy'
 ): CellRun['display'] {
   if (display === undefined) {
     return undefined;
   }
-  const image = display.kind === 'figure' ? display.image : undefined;
-  const url = image === undefined ? undefined : requireImageURL(image.hash, imageURL);
-  return reviveRecordedDisplay(display, url);
+  if (display.kind !== 'figure' || display.image === undefined) {
+    return reviveRecordedDisplay(display, undefined);
+  }
+  const shown = reviveRecordedDisplay(display, requireImageURL(display.image.hash, imageURL));
+  return shown.kind === 'figure' ? {...shown, imageLoading} : shown;
+}
+
+function checkHasSavedPicture(snapshot: RecordedCellSnapshot): boolean {
+  return (
+    snapshot.status === 'finished' &&
+    snapshot.display?.kind === 'figure' &&
+    snapshot.display.image !== undefined
+  );
 }
 
 function requireImageURL(hash: string, imageURL: ((hash: string) => string | undefined) | undefined): string {
