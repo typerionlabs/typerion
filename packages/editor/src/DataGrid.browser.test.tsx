@@ -77,6 +77,34 @@ test('typing, Enter growth, cancellation and undo/redo preserve CSV and focus', 
   expect(screen.getByRole('grid').element().getAttribute('aria-rowcount')).toBe('3');
 });
 
+test('the status line sets identifiers as code and reads as the same sentence as the column tooltip', async () => {
+  const screen = await render(<Grid source={SOURCE} />);
+  await userEvent.click(field(screen.container, 0, 0));
+  const status = [...screen.container.querySelectorAll('p')].find(line =>
+    line.textContent?.startsWith('Import rows')
+  );
+  expect(status?.textContent).toBe(
+    'Import rows for the whole table, or byKey or byName to look up a row by its unique name.'
+  );
+  expect([...(status?.querySelectorAll('code') ?? [])].map(code => code.textContent)).toEqual([
+    'rows',
+    'byKey',
+    'byName'
+  ]);
+  await userEvent.click(field(screen.container, 0, 1));
+  const plain = [...screen.container.querySelectorAll('p')].find(line =>
+    line.textContent?.startsWith('Each count')
+  );
+  expect(plain?.textContent).toBe('Each count is a number. Its type is Row["count"].');
+  expect([...(plain?.querySelectorAll('code') ?? [])].map(code => code.textContent)).toEqual([
+    'Row["count"]'
+  ]);
+  const typeLabel = [...screen.container.querySelectorAll('[title]')].find(label =>
+    label.getAttribute('title')?.startsWith('Each count')
+  );
+  expect(typeLabel?.getAttribute('title')).toBe(plain?.textContent);
+});
+
 test('selection copies and cuts a range, paste grows it and normalizes checkbox values', async () => {
   const screen = await render(<Grid source={SOURCE} />);
   await userEvent.click(field(screen.container, 0, 1));

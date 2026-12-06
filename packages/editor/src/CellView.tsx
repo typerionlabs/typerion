@@ -425,7 +425,11 @@ function renderTextProse(
     <>
       {mode === 'article' && initialSource.trim() === '' && (
         <p>
-          Tap to write. Markdown, with live values as {'${'}expression{'}'}.
+          Tap to write. Markdown, with live values as{' '}
+          <code>
+            {'${'}expression{'}'}
+          </code>
+          .
         </p>
       )}
       <Prose

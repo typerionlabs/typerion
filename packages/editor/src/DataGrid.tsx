@@ -137,6 +137,7 @@ import {token} from '#styled-system/tokens/index.js';
  * Types.
  */
 
+type SentencePart = {readonly kind: 'text' | 'code'; readonly text: string};
 type GridDocument = Readonly<ReturnType<typeof useGridDocument>>;
 type GridNavigation = Readonly<ReturnType<typeof useGridSelection>>;
 type GridEditing = Readonly<ReturnType<typeof useGridEditing>>;
@@ -610,7 +611,7 @@ function GridHeader({
             ) : (
               <>
                 <span className={gridColumnName}>{name}</span>
-                <span className={gridColumnType} title={explainColumnType(info)}>
+                <span className={gridColumnType} title={joinSentence(explainColumnType(info))}>
                   {describeColumnType(info)}
                 </span>
                 <Button
@@ -917,7 +918,9 @@ function GridStatus({
       <p className={gridStatus}>
         <span>
           {selectedValues.length <= 1
-            ? explainColumnType(focusedColumn)
+            ? explainColumnType(focusedColumn).map((part, index) =>
+                part.kind === 'code' ? <code key={index}>{part.text}</code> : part.text
+              )
             : summarizeSelection(selectedValues).text}
         </span>
         {issue !== undefined && (
@@ -3053,25 +3056,55 @@ function describeColumnType(column: DataColumn | undefined): string {
 
 /**
  * `Row[name]` names any column's type, whatever its header, while a key or set alias exists only for a
- * header that is already a name.
+ * header that is already a name. The sentence is parts, so the status line sets identifiers as code and
+ * the header tooltip joins the same words as plain text.
  */
-function explainColumnType(column: DataColumn | undefined): string {
+function explainColumnType(column: DataColumn | undefined): readonly SentencePart[] {
   if (column === undefined) {
-    return '';
+    return [];
   }
-  const valueType = `Row[${JSON.stringify(column.name)}]`;
+  const valueType = {kind: 'code', text: `Row[${JSON.stringify(column.name)}]`} as const;
   if (column.role === 'key') {
-    const lookups = ['byKey', computeKeyLookupName(column.name)]
-      .filter(name => name !== undefined)
-      .join(' or ');
-    return `Import rows for the whole table, or ${lookups} to look up a row by its unique ${column.name}.`;
+    const lookups = ['byKey', computeKeyLookupName(column.name)].filter(name => name !== undefined);
+    return [
+      {kind: 'text', text: 'Import '},
+      {kind: 'code', text: 'rows'},
+      {kind: 'text', text: ' for the whole table, or '},
+      ...lookups.flatMap((name, index): readonly SentencePart[] =>
+        index === 0
+          ? [{kind: 'code', text: name}]
+          : [
+              {kind: 'text', text: ' or '},
+              {kind: 'code', text: name}
+            ]
+      ),
+      {kind: 'text', text: ` to look up a row by its unique ${column.name}.`}
+    ];
   }
   if (column.role === 'set') {
-    return `Each ${column.name} is one of a fixed set: the values this column holds. Its type is ${valueType}.`;
+    return [
+      {
+        kind: 'text',
+        text: `Each ${column.name} is one of a fixed set: the values this column holds. Its type is `
+      },
+      valueType,
+      {kind: 'text', text: '.'}
+    ];
   }
   // A blank checkbox is unchecked, so it needs no mention.
   const isBlankNamed = column.hasBlank && column.type !== 'boolean';
-  return `Each ${column.name} is ${TYPE_WORDS[column.type]}${isBlankNamed ? ', or blank' : ''}. Its type is ${valueType}.`;
+  return [
+    {
+      kind: 'text',
+      text: `Each ${column.name} is ${TYPE_WORDS[column.type]}${isBlankNamed ? ', or blank' : ''}. Its type is `
+    },
+    valueType,
+    {kind: 'text', text: '.'}
+  ];
+}
+
+function joinSentence(parts: readonly SentencePart[]): string {
+  return parts.map(part => part.text).join('');
 }
 
 /** Whether a column shows checkboxes: a plain column typed as one, since a key or set is text. */
