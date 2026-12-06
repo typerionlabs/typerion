@@ -342,7 +342,11 @@ describe('typerion-check', () => {
       const notebook = fileURLToPath(new URL('clean.typerion.md', FIXTURES));
       const checked = await runFile(process.execPath, [CLI, notebook, '--cache-dir', 'cache'], directory);
       expect(checked.code).toBe(0);
-      expect(readdirSync(join(directory, 'cache'))).toEqual(['npm-types']);
+      expect(readdirSync(join(directory, 'cache')).toSorted()).toEqual([
+        'npm-types',
+        'package-files',
+        'pinned'
+      ]);
     } finally {
       rmSync(directory, {recursive: true, force: true});
     }

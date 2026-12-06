@@ -2,7 +2,7 @@ import {strToU8, zipSync} from 'fflate';
 import {describe, expect, it} from 'vitest';
 
 import {createLuaPackageResolver, loadLuaPackageFiles} from '#/index.ts';
-import type {FetchFile} from '#/types.ts';
+import type {FetchFile, PinnedFileStore} from '#/types.ts';
 import {compareVersions, matchesVersion} from '#/versions.ts';
 
 const encoder = new TextEncoder();
@@ -21,7 +21,11 @@ function archive(name: string, version: string, dependencies: string, module: st
   });
 }
 
-function fixtureFetch(): {fetchFile: FetchFile; requests: string[]} {
+function fixtureFetch(): {
+  fetchFile: FetchFile;
+  requests: string[];
+  files: Readonly<Record<string, Uint8Array>>;
+} {
   const files: Record<string, Uint8Array> = {
     'manifest-5.4': encoder.encode(manifest),
     'alpha-1.0-1.src.rock': archive(
@@ -42,7 +46,18 @@ function fixtureFetch(): {fetchFile: FetchFile; requests: string[]} {
     const data = files[path];
     return data ? new Response(new Uint8Array(data)) : new Response(null, {status: 404});
   };
-  return {fetchFile, requests};
+  return {fetchFile, requests, files};
+}
+
+function memoryStore(): PinnedFileStore & {files: Map<string, Uint8Array>} {
+  const files = new Map<string, Uint8Array>();
+  return {
+    files,
+    read: async sha256 => files.get(sha256),
+    write: async (sha256, bytes) => {
+      files.set(sha256, bytes);
+    }
+  };
 }
 
 describe('LuaRocks versions', () => {
@@ -192,6 +207,28 @@ describe('LuaRocks resolution', () => {
     await expect(loadLuaPackageFiles([altered], fixture.fetchFile)).rejects.toThrow(
       'file missing.lua SHA-256'
     );
+  });
+
+  it('reads pinned archives from its store, and downloads again for bytes that miss the pin', async () => {
+    const fixture = fixtureFetch();
+    const store = memoryStore();
+    const first = await createLuaPackageResolver(fixture.fetchFile, store).prepare({
+      packages: {luarocks: {alpha: {version: '1.0-1', sha256: undefined}}},
+      resolved: {}
+    });
+    const lock = {packages: {luarocks: first.packages}, resolved: {luarocks: first.resolved}};
+    expect([...store.files.keys()].toSorted()).toEqual(first.environment.map(pin => pin.sha256).toSorted());
+    fixture.requests.length = 0;
+    const warm = await createLuaPackageResolver(fixture.fetchFile, store).prepare(lock, 'locked');
+    expect(fixture.requests).toEqual([]);
+    expect(warm.sources).toEqual(first.sources);
+
+    const alpha = first.resolved.alpha!.sha256!;
+    store.files.set(alpha, encoder.encode('tampered'));
+    const repaired = await createLuaPackageResolver(fixture.fetchFile, store).prepare(lock, 'locked');
+    expect(fixture.requests).toEqual(['alpha-1.0-1.src.rock']);
+    expect(repaired.sources).toEqual(first.sources);
+    expect(store.files.get(alpha)).toEqual(fixture.files['alpha-1.0-1.src.rock']);
   });
 
   it('rejects invented module providers despite a valid archive and file hash', async () => {

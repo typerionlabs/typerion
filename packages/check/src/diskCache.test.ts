@@ -6,7 +6,7 @@ import {checkNotebook} from '@typerionlabs/compiler/check';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {afterEach, expect, it, vi} from 'vite-plus/test';
 
-import {createDeclarationFetch} from '#/declarationCache.ts';
+import {createDeclarationFetch, createPackageFileFetch, createPinnedFileStore} from '#/diskCache.ts';
 
 /*
  * Constants.
@@ -18,6 +18,8 @@ const IMMUTABLE = {'cache-control': 'public, max-age=31536000, immutable'};
 const DECLARATION = 'export declare const value: number;';
 const directories = new Set<string>();
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ROCK = 'https://cdn.jsdelivr.net/gh/rocks-moonscript-org/moonrocks-mirror@master/say-1.4.1-3.src.rock';
+const WEEK = {'cache-control': 'public, max-age=604800'};
 
 /*
  * Tests.
@@ -218,6 +220,50 @@ it('keeps TypeScript diagnostics on a second notebook check with the network una
   expect(second.notices).toEqual([]);
   expect(network).toHaveBeenCalledTimes(2);
   expect(offline).not.toHaveBeenCalled();
+});
+
+it('answers package files from the cache while fresh, and from an expired copy only offline', async () => {
+  const root = await createDirectory();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  const network = vi.fn<typeof fetch>().mockImplementation(async () => new Response('rock', {headers: WEEK}));
+  expect(await (await (await createPackageFileFetch(root, network))(ROCK)).text()).toBe('rock');
+  expect(await (await (await createPackageFileFetch(root, network))(ROCK)).text()).toBe('rock');
+  expect(network).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(1_000_000 + 8 * DAY_MS);
+  const offline = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'));
+  expect(await (await (await createPackageFileFetch(root, offline))(ROCK)).text()).toBe('rock');
+  expect(offline).toHaveBeenCalledTimes(1);
+  const renewed = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response('newer', {headers: WEEK}));
+  expect(await (await (await createPackageFileFetch(root, renewed))(ROCK)).text()).toBe('newer');
+  await expect((await createDeclarationFetch(root, offline))(PINNED)).rejects.toThrow('offline');
+});
+
+it('never stores a failed package download', async () => {
+  const root = await createDirectory();
+  const network = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response('missing', {status: 404, headers: WEEK}));
+  expect((await (await createPackageFileFetch(root, network))(ROCK)).status).toBe(404);
+  expect(await readdir(join(root, 'package-files'))).toEqual([]);
+  const offline = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'));
+  await expect((await createPackageFileFetch(root, offline))(ROCK)).rejects.toThrow('offline');
+});
+
+it('keeps whole pinned files through concurrent writes, and misses an absent one', async () => {
+  const root = await createDirectory();
+  const digest = 'b'.repeat(64);
+  const bytes = new Uint8Array(4_000_000).fill(7);
+  const stores = await Promise.all([createPinnedFileStore(root), createPinnedFileStore(root)]);
+  const reads = await Promise.all(
+    stores.flatMap(store => [store.write(digest, bytes), store.read(digest), store.write(digest, bytes)])
+  );
+  for (const read of reads) {
+    expect(read === undefined || Buffer.compare(Buffer.from(read), Buffer.from(bytes)) === 0).toBe(true);
+  }
+  expect(await readdir(join(root, 'pinned'))).toEqual([`${digest}.cache`]);
+  expect(await stores[0].read('c'.repeat(64))).toBeUndefined();
 });
 
 /*

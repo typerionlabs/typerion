@@ -1,5 +1,6 @@
 import {execFile} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -18,6 +19,7 @@ const CLI = join(INSTALL, 'node_modules/@typerionlabs/check/dist/cli.js');
 const CACHE = join(INSTALL, 'cache');
 const OFFLINE = join(INSTALL, 'offline.mjs');
 const RUNTIMES = [process.execPath, 'bun'];
+const LOCKED = fileURLToPath(new URL('../fixtures/lua-locked.typerion.md', import.meta.url));
 
 /*
  * Tests.
@@ -53,14 +55,13 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
     expect(JSON.parse(checked.stdout)).toEqual(problems);
   });
 
-  it('reports the same offline package failure in JSON and text, even after an online check', async () => {
+  it('names the LuaRocks download that failed offline, in JSON and text', async () => {
     const source = cases.find(item => item.name === 'package-declared')!.source;
     const file = join(INSTALL, 'offline.typerion.md');
     writeFileSync(file, source);
-    const online = await run(executable, [CLI, file, '--json', '--cache-dir', CACHE], INSTALL);
-    expect(online.code).toBe(0);
+    const empty = mkdtempSync(join(INSTALL, 'empty-cache-'));
     for (const format of ['json', 'text']) {
-      const args = ['--import', OFFLINE, CLI, file, '--cache-dir', CACHE];
+      const args = ['--import', OFFLINE, CLI, file, '--cache-dir', empty];
       const checked = await run(executable, format === 'json' ? [...args, '--json'] : args, INSTALL);
       expect(checked.code).toBe(1);
       expect(checked.stderr).toBe('');
@@ -81,6 +82,49 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
         expect(checked.stdout).toContain(`error ${message}`);
       }
     }
+  });
+
+  it('downloads locked packages once, then checks them with no requests, even offline', async () => {
+    const cache = mkdtempSync(join(INSTALL, 'locked-cache-'));
+    const cold = await runCounted(executable, LOCKED, cache);
+    expect(cold.checked).toEqual({code: 0, stdout: '[]\n', stderr: ''});
+    expect(cold.requests.length).toBeGreaterThan(0);
+    const warm = await runCounted(executable, LOCKED, cache);
+    expect(warm).toEqual({checked: cold.checked, requests: []});
+    const offline = await run(
+      executable,
+      ['--import', OFFLINE, CLI, LOCKED, '--json', '--cache-dir', cache],
+      INSTALL
+    );
+    expect(offline).toEqual(cold.checked);
+  });
+
+  it('replaces a tampered cached package instead of trusting it', async () => {
+    const cache = mkdtempSync(join(INSTALL, 'tampered-cache-'));
+    const first = await run(executable, [CLI, LOCKED, '--json', '--cache-dir', cache], INSTALL);
+    expect(first.code).toBe(0);
+    const pinned = join(cache, 'pinned');
+    const entries = readdirSync(pinned);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      writeFileSync(join(pinned, entry), 'tampered');
+    }
+    const checked = await run(executable, [CLI, LOCKED, '--json', '--cache-dir', cache], INSTALL);
+    expect(checked).toEqual(first);
+    for (const entry of entries) {
+      const digest = createHash('sha256')
+        .update(readFileSync(join(pinned, entry)))
+        .digest('hex');
+      expect(`${digest}.cache`).toBe(entry);
+    }
+  });
+
+  it('runs two checks at once against one empty cache', async () => {
+    const cache = join(INSTALL, `parallel-cache-${executable === 'bun' ? 'bun' : 'node'}`);
+    const args = [CLI, LOCKED, '--json', '--cache-dir', cache];
+    const [left, right] = await Promise.all([run(executable, args, INSTALL), run(executable, args, INSTALL)]);
+    expect(left).toEqual({code: 0, stdout: '[]\n', stderr: ''});
+    expect(right).toEqual(left);
   });
 
   it('keeps scalar and aggregate calls out of table-function probes', async () => {
@@ -153,6 +197,33 @@ it('installs with no runtime package dependencies', () => {
 /*
  * Helpers.
  */
+
+/** @sideEffect Checks `file` with a `fetch` that records each request it sees. */
+async function runCounted(
+  executable: string,
+  file: string,
+  cache: string
+): Promise<{checked: Awaited<ReturnType<typeof run>>; requests: readonly string[]}> {
+  const log = mkdtempSync(join(INSTALL, 'requests-'));
+  const preload = join(log, 'count.mjs');
+  const requests = join(log, 'requests.txt');
+  writeFileSync(
+    preload,
+    `import {appendFileSync} from 'node:fs';\n` +
+      `const original = globalThis.fetch;\n` +
+      `globalThis.fetch = (input, init) => {\n` +
+      `  appendFileSync(${JSON.stringify(requests)}, new Request(input, init).url + '\\n');\n` +
+      `  return original(input, init);\n` +
+      `};\n`
+  );
+  const checked = await run(
+    executable,
+    ['--import', preload, CLI, file, '--json', '--cache-dir', cache],
+    INSTALL
+  );
+  const lines = existsSync(requests) ? readFileSync(requests, 'utf8').split('\n').filter(Boolean) : [];
+  return {checked, requests: lines};
+}
 
 function run(
   file: string,

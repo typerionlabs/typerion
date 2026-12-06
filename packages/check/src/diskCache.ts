@@ -2,17 +2,62 @@ import {createHash, randomUUID} from 'node:crypto';
 import {mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
+import type {LoadOptions} from '@typerionlabs/compiler/node';
+
+/*
+ * Types.
+ */
+
+type CachePolicy = {
+  readonly folder: string;
+  /** Only requests under these prefixes are cached. Every other request passes through. */
+  readonly prefixes: readonly string[];
+  readonly maxEntryBytes: number;
+  /**
+   * What a request gets when its entry has expired and the network fails. `stale` suits files whose
+   * every reader verifies them against a pin, so an older copy can't change what a check accepts.
+   */
+  readonly whenOffline: 'fail' | 'stale';
+};
+
+type CachedEntry = {readonly response: Response; readonly isFresh: boolean};
+
 /*
  * Constants.
  */
 
-const CDN_ORIGIN = 'https://esm.sh';
 const MAX_REDIRECTS = 20;
-const MAX_ENTRY_BYTES = 8_000_000;
 const SECOND_MS = 1000;
 const UNUSED_MS = 90 * 24 * 60 * 60 * SECOND_MS;
 const CACHE_FILE = /^[a-f0-9]{64}\.cache$/;
+const SHA256 = /^[a-f0-9]{64}$/;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+const DECLARATIONS: CachePolicy = {
+  folder: 'npm-types',
+  prefixes: ['https://esm.sh/'],
+  maxEntryBytes: 8_000_000,
+  whenOffline: 'fail'
+};
+
+/**
+ * Package catalogs, release metadata and archives. Each reader checks what it reads against a pin: the
+ * Pyodide catalog against the hash this package ships, and wheels and rocks against the notebook's
+ * lock. The exception is LuaRocks files read to resolve a lock with no hashes yet, where an expired
+ * copy only resolves to what the mirror listed when it was saved.
+ */
+const PACKAGE_FILES: CachePolicy = {
+  folder: 'package-files',
+  prefixes: [
+    'https://cdn.jsdelivr.net/gh/rocks-moonscript-org/moonrocks-mirror@master/',
+    'https://raw.githubusercontent.com/rocks-moonscript-org/moonrocks-mirror/master/',
+    'https://cdn.jsdelivr.net/pyodide/',
+    'https://pypi.org/pypi/',
+    'https://files.pythonhosted.org/packages/'
+  ],
+  maxEntryBytes: 64_000_000,
+  whenOffline: 'stale'
+};
 
 /*
  * Helpers.
@@ -23,28 +68,86 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
  * keep their own lifetime, so a range never inherits its pinned destination's immutable policy.
  * @sideEffect Creates and prunes the declaration cache. The returned fetch reads and writes it.
  */
-export async function createDeclarationFetch(root: string, fetchFile: typeof fetch): Promise<typeof fetch> {
-  const directory = join(root, 'npm-types');
+export function createDeclarationFetch(root: string, fetchFile: typeof fetch): Promise<typeof fetch> {
+  return createCachedFetch(root, fetchFile, DECLARATIONS);
+}
+
+/**
+ * Caches package downloads for their HTTP freshness lifetime, as a browser would. With the network
+ * down, an expired copy still answers.
+ * @sideEffect Creates and prunes the package file cache. The returned fetch reads and writes it.
+ */
+export function createPackageFileFetch(root: string, fetchFile: typeof fetch): Promise<typeof fetch> {
+  return createCachedFetch(root, fetchFile, PACKAGE_FILES);
+}
+
+/**
+ * Keeps files a lock pins under `pinned/`, named by their SHA-256. The store never checks them: its
+ * reader compares the bytes with the pin, and downloads again when they differ.
+ * @sideEffect Creates and prunes the store's folder. The returned store reads and writes it.
+ */
+export async function createPinnedFileStore(root: string): Promise<NonNullable<LoadOptions['pinnedFiles']>> {
+  const directory = join(root, 'pinned');
+  await mkdir(directory, {recursive: true});
+  await removeUnusedEntries(directory);
+  const locate = (sha256: string): string => {
+    if (!SHA256.test(sha256)) {
+      throw new Error(`Not a SHA-256 digest: ${sha256}.`);
+    }
+    return join(directory, `${sha256}.cache`);
+  };
+  return {
+    read: async sha256 => {
+      const path = locate(sha256);
+      try {
+        const bytes = await readFile(path);
+        const now = new Date();
+        await utimes(path, now, now);
+        return bytes;
+      } catch {
+        return undefined;
+      }
+    },
+    write: (sha256, bytes) => writeAtomically(locate(sha256), bytes)
+  };
+}
+
+/** @sideEffect Creates and prunes `policy`'s folder. The returned fetch reads and writes it. */
+async function createCachedFetch(
+  root: string,
+  fetchFile: typeof fetch,
+  policy: CachePolicy
+): Promise<typeof fetch> {
+  const directory = join(root, policy.folder);
   await mkdir(directory, {recursive: true});
   await removeUnusedEntries(directory);
 
   const readResponse = async (request: Request): Promise<Response> => {
     const path = join(directory, `${hash(`${request.method} ${request.url}`)}.cache`);
     const cached = await readEntry(path);
-    if (cached !== undefined) {
-      return cached;
+    if (cached?.isFresh === true) {
+      return cached.response;
     }
     const started = Date.now();
-    const response = await fetchFile(new Request(request, {redirect: 'manual'}));
+    const response = await fetchFile(new Request(request, {redirect: 'manual'})).catch((error: unknown) => {
+      if (cached !== undefined && policy.whenOffline === 'stale') {
+        return cached.response;
+      }
+      throw error;
+    });
+    if (response === cached?.response) {
+      return response;
+    }
+    await cached?.response.body?.cancel();
     const expires = computeExpiry(response.headers, started);
     if (expires > Date.now() && (response.ok || REDIRECT_STATUSES.has(response.status))) {
-      return cacheResponse(path, response, request.url, expires, request.method);
+      return cacheResponse(path, response, request.url, expires, request.method, policy.maxEntryBytes);
     }
     return response;
   };
 
   const follow = async (request: Request, redirects: number): Promise<Response> => {
-    if (!checkIsCacheableRequest(request)) {
+    if (!checkIsCacheableRequest(request, policy)) {
       return fetchFile(request);
     }
     const response = await readResponse(request);
@@ -53,7 +156,7 @@ export async function createDeclarationFetch(root: string, fetchFile: typeof fet
       return response;
     }
     if (redirects >= MAX_REDIRECTS) {
-      throw new Error(`Too many esm.sh redirects for ${request.url}.`);
+      throw new Error(`Too many redirects for ${request.url}.`);
     }
     await response.body?.cancel();
     return follow(new Request(new URL(location, request.url), request), redirects + 1);
@@ -62,10 +165,10 @@ export async function createDeclarationFetch(root: string, fetchFile: typeof fet
   return (input, init) => follow(new Request(input, init), 0);
 }
 
-function checkIsCacheableRequest(request: Request): boolean {
+function checkIsCacheableRequest(request: Request, policy: CachePolicy): boolean {
   const url = new URL(request.url);
   return (
-    url.origin === CDN_ORIGIN &&
+    policy.prefixes.some(prefix => url.href.startsWith(prefix)) &&
     url.username === '' &&
     url.password === '' &&
     (request.method === 'HEAD' || request.method === 'GET') &&
@@ -87,8 +190,8 @@ function computeExpiry(headers: Headers, started: number): number {
   return started + seconds * SECOND_MS - Math.max(age, apparentAge);
 }
 
-/** @sideEffect Reads and touches a hash-verified response. Corrupt and expired entries are misses. */
-async function readEntry(path: string): Promise<Response | undefined> {
+/** @sideEffect Reads and touches a hash-verified response. A corrupt entry is a miss. */
+async function readEntry(path: string): Promise<CachedEntry | undefined> {
   try {
     const bytes = await readFile(path);
     const separator = bytes.indexOf(10);
@@ -102,7 +205,7 @@ async function readEntry(path: string): Promise<Response | undefined> {
     }
     const [expiry, statusText, url, ...headerLines] = payload.subarray(0, headerEnd).toString().split('\n');
     const status = Number(statusText);
-    if (Number(expiry) <= Date.now() || !Number.isFinite(Number(expiry)) || url === undefined) {
+    if (!Number.isFinite(Number(expiry)) || url === undefined) {
       return undefined;
     }
     const headers = new Headers(
@@ -116,7 +219,7 @@ async function readEntry(path: string): Promise<Response | undefined> {
     Object.defineProperty(response, 'url', {value: url});
     const now = new Date();
     await utimes(path, now, now);
-    return response;
+    return {response, isFresh: Number(expiry) > Date.now()};
   } catch {
     return undefined;
   }
@@ -131,13 +234,14 @@ async function cacheResponse(
   response: Response,
   url: string,
   expires: number,
-  method: string
+  method: string,
+  maxEntryBytes: number
 ): Promise<Response> {
   if (method === 'HEAD' || REDIRECT_STATUSES.has(response.status) || response.body === null) {
     await writeEntry(path, response, url, expires, method, Buffer.alloc(0));
     return response;
   }
-  if (Number(response.headers.get('content-length')) > MAX_ENTRY_BYTES) {
+  if (Number(response.headers.get('content-length')) > maxEntryBytes) {
     return response;
   }
   const chunks: Uint8Array[] = [];
@@ -146,7 +250,7 @@ async function cacheResponse(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         size.bytes += chunk.byteLength;
-        if (size.bytes <= MAX_ENTRY_BYTES) {
+        if (size.bytes <= maxEntryBytes) {
           chunks.push(chunk);
         } else {
           chunks.length = 0;
@@ -154,7 +258,7 @@ async function cacheResponse(
         controller.enqueue(chunk);
       },
       async flush() {
-        if (size.bytes <= MAX_ENTRY_BYTES) {
+        if (size.bytes <= maxEntryBytes) {
           await writeEntry(path, response, url, expires, method, Buffer.concat(chunks, size.bytes));
         }
       }
@@ -188,9 +292,17 @@ async function writeEntry(
     ...[...headers].map(([name, value]) => `${name}: ${value}`)
   ].join('\n');
   const payload = Buffer.concat([Buffer.from(`${metadata}\n\n`), body]);
+  await writeAtomically(path, Buffer.concat([Buffer.from(`${hash(payload)}\n`), payload]));
+}
+
+/**
+ * Readers see the old file or the whole new one, never part of it, even with two checks running.
+ * @sideEffect Writes a private temporary file, then renames it over `path`.
+ */
+async function writeAtomically(path: string, bytes: Uint8Array): Promise<void> {
   const part = `${path}.${randomUUID()}.part`;
   try {
-    await writeFile(part, Buffer.concat([Buffer.from(`${hash(payload)}\n`), payload]), {flag: 'wx'});
+    await writeFile(part, bytes, {flag: 'wx'});
     await rename(part, path);
   } finally {
     await rm(part, {force: true});

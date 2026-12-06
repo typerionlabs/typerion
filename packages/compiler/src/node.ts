@@ -1,5 +1,7 @@
 import {readFile} from 'node:fs/promises';
 
+import type {PinnedFileStore} from '@typerionlabs/lua';
+
 import {createCompileTools} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {createScientificPythonTypes} from '#/scientificPythonTypes.ts';
@@ -14,6 +16,8 @@ export type LoadOptions = {
   readonly fetch?: typeof fetch;
   /** Adds pinned pandas and NumPy declarations without changing browser defaults. */
   readonly pythonPackageTypes?: 'scientific';
+  /** Keeps the LuaRocks archives a lock pins, verified on every read. None by default. */
+  readonly pinnedFiles?: PinnedFileStore;
 };
 
 /*
@@ -45,6 +49,7 @@ export async function loadCompileTools(options: LoadOptions = {}): Promise<Compi
     async () => {
       const {loadLuaAnalyzer} = await import('#/luaChecker/luaChecker.ts');
       return loadLuaAnalyzer(await readFile(new URL('./vendor/emmylua/checker_bg.wasm', import.meta.url)));
-    }
+    },
+    options.pinnedFiles
   );
 }

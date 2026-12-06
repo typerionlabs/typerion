@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /*
  * Checks one notebook file on this machine and prints its problems. It runs no cell and sends nothing
- * to Typerion. It fetches the types of the notebook's npm imports from esm.sh, as the editor does,
- * and webR's Node build once to parse R cells.
+ * to Typerion. It fetches the types of the notebook's npm imports from esm.sh and its Python and Lua
+ * packages, as the editor does, and webR's Node build once to parse R cells. All of it is cached.
  *
  * Exit codes: 0 when the notebook has no errors, 1 when it has some, 2 when the file can't be read or
  * checked, or the arguments are wrong.
@@ -26,7 +26,7 @@ import {isQueryCell, isTextCell} from '@typerionlabs/format/languages';
 import {createLibraryResolver} from '@typerionlabs/library';
 
 import {computeCacheRoot, prepareCacheRoot} from '#/cache.ts';
-import {createDeclarationFetch} from '#/declarationCache.ts';
+import {createDeclarationFetch, createPackageFileFetch, createPinnedFileStore} from '#/diskCache.ts';
 import {computeWebRCacheDir, loadRParser} from '#/rParser.ts';
 import {checkSqlExtensions} from '#/sqlExtensions.ts';
 
@@ -102,14 +102,17 @@ const source = await readFile(file, 'utf8').catch((error: unknown) => {
 
 const cacheRoot =
   cacheOverride === undefined ? computeCacheRoot(process.platform, homedir()) : resolve(cacheOverride);
-const declarationFetch = await prepareCacheRoot(cacheRoot)
-  .then(() => createDeclarationFetch(cacheRoot, fetch))
+const {cachedFetch, pinnedFiles} = await prepareCacheRoot(cacheRoot)
+  .then(async () => ({
+    cachedFetch: await createDeclarationFetch(cacheRoot, await createPackageFileFetch(cacheRoot, fetch)),
+    pinnedFiles: await createPinnedFileStore(cacheRoot)
+  }))
   .catch((error: unknown) => {
     console.error(`Couldn't use cache folder ${cacheRoot}: ${describeError(error)}`);
     process.exit(EXIT_UNCHECKED);
   });
 
-const checked = await loadCompileTools({pythonPackageTypes: 'scientific', fetch: declarationFetch})
+const checked = await loadCompileTools({pythonPackageTypes: 'scientific', fetch: cachedFetch, pinnedFiles})
   .then(tools => checkNotebook(tools, source, resolveImports, loadCachedRParser, checkSqlCells))
   .catch(async (error: unknown) => {
     const reason = describeError(error);

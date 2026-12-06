@@ -1,5 +1,5 @@
 import type {Cell, Notebook} from '@typerionlabs/format';
-import type {LuaPackagePolicy, LuaPackageResolution} from '@typerionlabs/lua';
+import type {LuaPackagePolicy, LuaPackageResolution, PinnedFileStore} from '@typerionlabs/lua';
 import type {PythonPackageResolver, PythonProjectFinder} from '@typerionlabs/python';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
@@ -171,7 +171,8 @@ export function createCompileTools(
     notebook: Notebook,
     packages: PythonPackageCheck
   ) => Promise<ReadonlyMap<string, string>>,
-  loadLua: () => Promise<LuaAnalyzer> = () => loadBrowserLuaChecker(fetchFile)
+  loadLua: () => Promise<LuaAnalyzer> = () => loadBrowserLuaChecker(fetchFile),
+  pinnedFiles?: PinnedFileStore
 ): CompileTools {
   let session:
     | {readonly key: string; readonly session: TypeScriptSession; readonly base: BaseFiles}
@@ -222,7 +223,7 @@ export function createCompileTools(
     }
     // Load the rock resolver only for notebooks that use Lua or retain LuaRocks pins.
     luaPackages.resolver ??= import('@typerionlabs/lua').then(({createLuaPackageResolver}) =>
-      createLuaPackageResolver(fetchFile)
+      createLuaPackageResolver(fetchFile, pinnedFiles)
     );
     return (await luaPackages.resolver).prepare(notebook.lock, policy);
   };

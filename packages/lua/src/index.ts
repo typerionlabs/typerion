@@ -4,11 +4,11 @@ import {sha256} from '#/archive.ts';
 import type {Table} from '#/metadata.ts';
 import {download, readManifest, validateName, validateVersion, versionsInManifest} from '#/mirror.ts';
 import {inspectRock, readRock, type Rock} from '#/rock.ts';
-import type {FetchFile} from '#/types.ts';
+import type {FetchFile, PinnedFileStore} from '#/types.ts';
 import {matchesVersion} from '#/versions.ts';
 
 export {listLuaPackageVersions} from '#/mirror.ts';
-export type {FetchFile} from '#/types.ts';
+export type {FetchFile, PinnedFileStore} from '#/types.ts';
 
 /*
  * Types.
@@ -41,21 +41,19 @@ const LUA_VERSION = '5.4';
 
 class LuaResolutionError extends Error {}
 
+/** @sideEffect Downloads each pinned archive that `store` doesn't hold intact, and saves it there. */
 export async function loadLuaPackageFiles(
   environment: LuaPackageEnvironment,
-  fetchFile: FetchFile = fetch
+  fetchFile: FetchFile = fetch,
+  store?: PinnedFileStore
 ): Promise<ReadonlyMap<string, string>> {
   const modules = new Map<string, string>();
   const versions = new Map(environment.map(pin => [pin.name, pin.version]));
   versions.set('lua', LUA_VERSION);
   for (const pin of environment) {
     validatePin(pin);
-    const bytes = await download(`${pin.name}-${pin.version}.src.rock`, fetchFile);
-    const digest = await sha256(bytes);
-    if (digest !== pin.sha256) {
-      throw new Error(`LuaRocks ${pin.name} ${pin.version} archive SHA-256 does not match the lock.`);
-    }
-    const rock = await inspectRock(pin.name, pin.version, bytes, digest);
+    const bytes = await readPinnedRock(pin, fetchFile, store);
+    const rock = await inspectRock(pin.name, pin.version, bytes, pin.sha256);
     validateRockLock(pin, rock);
     validateRockRequirements(rock, versions);
     addRockModules(modules, rock);
@@ -63,7 +61,11 @@ export async function loadLuaPackageFiles(
   return modules;
 }
 
-export function createLuaPackageResolver(fetchFile: FetchFile = fetch): {
+/** `store` keeps archives the lock pins, so a locked notebook resolves without downloading them again. */
+export function createLuaPackageResolver(
+  fetchFile: FetchFile = fetch,
+  store?: PinnedFileStore
+): {
   prepare(
     lock: Pick<Lock, 'packages' | 'resolved'>,
     policy?: LuaPackagePolicy
@@ -128,12 +130,12 @@ export function createLuaPackageResolver(fetchFile: FetchFile = fetch): {
       return {packages: {}, resolved: {}, environment: [], sources: []};
     }
     if (hasUnchangedRoots) {
-      return loadSavedResolution(requested, previous, roots, cachedFetch);
+      return loadSavedResolution(requested, previous, roots, cachedFetch, store);
     }
     const manifest = await readManifest(cachedFetch);
     const requirements = roots.map(root => ({name: root.name, constraints: root.constraints}));
     const selected = await solve(requirements, new Map(), manifest, rock);
-    return resolveSelected(roots, selected, cachedFetch);
+    return resolveSelected(roots, selected, cachedFetch, store);
   }
   return {prepare};
 }
@@ -141,7 +143,8 @@ export function createLuaPackageResolver(fetchFile: FetchFile = fetch): {
 async function resolveSelected(
   roots: readonly Root[],
   selected: ReadonlyMap<string, Rock>,
-  cachedFetch: FetchFile
+  cachedFetch: FetchFile,
+  store: PinnedFileStore | undefined
 ): Promise<LuaPackageResolution> {
   const entries: Record<string, LockEntry> = Object.create(null) as Record<string, LockEntry>;
   for (const [name, selectedRock] of selected) {
@@ -162,7 +165,7 @@ async function resolveSelected(
     entries[root.name] = {...selectedRoot, isRoot: true, closureSha256: digest};
   }
   const environment = environmentFor(entries);
-  const loaded = await loadLuaPackageFiles(environment, cachedFetch);
+  const loaded = await loadLuaPackageFiles(environment, cachedFetch, store);
   return {
     packages,
     resolved: entries,
@@ -174,6 +177,27 @@ async function resolveSelected(
 /*
  * Helpers.
  */
+
+/**
+ * A stored archive counts only when its bytes match the pin. Anything else is downloaded again.
+ * @sideEffect Reads `store`, may download the archive, and saves a verified download to `store`.
+ */
+async function readPinnedRock(
+  pin: LuaPackagePin,
+  fetchFile: FetchFile,
+  store: PinnedFileStore | undefined
+): Promise<Uint8Array> {
+  const stored = await store?.read(pin.sha256);
+  if (stored !== undefined && (await sha256(stored)) === pin.sha256) {
+    return stored;
+  }
+  const bytes = await download(`${pin.name}-${pin.version}.src.rock`, fetchFile);
+  if ((await sha256(bytes)) !== pin.sha256) {
+    throw new Error(`LuaRocks ${pin.name} ${pin.version} archive SHA-256 does not match the lock.`);
+  }
+  await store?.write(pin.sha256, bytes);
+  return bytes;
+}
 
 function validateRockLock(pin: LuaPackagePin, rock: Rock): void {
   for (const [path, expected] of Object.entries(pin.lua.files)) {
@@ -223,7 +247,8 @@ async function loadSavedResolution(
   requested: Readonly<Record<string, LockEntry>>,
   previous: Readonly<Record<string, LockEntry>>,
   roots: readonly Root[],
-  cachedFetch: FetchFile
+  cachedFetch: FetchFile,
+  store: PinnedFileStore | undefined
 ): Promise<LuaPackageResolution> {
   if (roots.some(root => JSON.stringify(root.entry.lua) !== JSON.stringify(previous[root.name]?.lua))) {
     throw new Error('The saved LuaRocks root metadata does not match the resolved lock.');
@@ -233,7 +258,7 @@ async function loadSavedResolution(
   if (roots.some(root => previous[root.name]?.closureSha256 !== digest)) {
     throw new Error('The saved LuaRocks closure SHA-256 does not match the lock.');
   }
-  const loaded = await loadLuaPackageFiles(environment, cachedFetch);
+  const loaded = await loadLuaPackageFiles(environment, cachedFetch, store);
   return {
     packages: requested,
     resolved: previous,
