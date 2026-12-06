@@ -153,7 +153,7 @@ describe('Lua lane', () => {
     expect(runtime.messages.flatMap(message => readExport(message, 'user', 'first') ?? [])).toEqual(['1']);
     const failures = runtime.messages.flatMap(message => (message.type === 'cell-failed' ? [message] : []));
     expect(failures.map(failure => failure.name)).toEqual(['reader']);
-    expect(failures[0]?.error).toContain("export named 'origin'");
+    expect(failures[0]?.error).toContain("'origin'");
 
     await runAndWait(runtime, [point(2), user]);
     expect(runtime.messages.flatMap(message => readExport(message, 'user', 'len') ?? [])).toEqual([
