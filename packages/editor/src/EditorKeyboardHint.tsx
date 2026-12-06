@@ -34,13 +34,16 @@ export function EditorKeyboardHint() {
   );
 }
 
-/** Names the run binding without changing the hint's box when static HTML acquires its platform. */
+/**
+ * Names the run binding without changing the hint's box when static HTML acquires its platform. A touch
+ * screen has no keys to press, so it shows nothing there.
+ */
 export function RunHint() {
   return (
-    <>
+    <span className={keyboardOnly}>
       Run or <ModifierKey />
       +Enter runs this cell. Shift+Enter runs code and moves to the next cell.
-    </>
+    </span>
   );
 }
 
@@ -49,3 +52,5 @@ export function RunHint() {
  */
 
 const hint = css({srOnly: true});
+
+const keyboardOnly = css({_pointerCoarse: {display: 'none'}});

@@ -7,6 +7,7 @@ import {renderTallCell} from '#/cellFill.fixture.tsx';
 import {holdViewport, LONG_CELL_NAME, PHONE_PX, RAN_RUN, renderPhoneHeader} from '#/cellHeader.fixture.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {FIXABLE_PROBLEM, FixableCell} from '#/fixableCell.fixture.tsx';
+import {IDLE_RUN} from '#/runStates.ts';
 
 /*
  * Constants.
@@ -106,6 +107,13 @@ test('on a touch phone, Run is a finger wide and the header still fits beside a 
   expect(run.getBoundingClientRect().width).toBe(TOUCH_TARGET_PX);
   await expect.element(screen.getByRole('button', {name: 'No exports'})).toBeVisible();
   expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+});
+
+test('on a touch screen an empty output names no keys to press', async () => {
+  const {screen} = await renderPhoneHeader(IDLE_RUN, 'idle');
+  const output = screen.getByRole('region', {name: 'Output of cell idle'});
+  await expect.element(output).toBeVisible();
+  expect((output.element() as HTMLElement).innerText).not.toMatch(/Enter/);
 });
 
 test('on a touch screen a Run that waits for the runtime reads as unavailable', async () => {
