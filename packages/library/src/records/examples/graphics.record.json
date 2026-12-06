@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "5dcd062182c02771f747b5cf269a6f9f581efefb6072e03eac10ffd05facaa3a",
-  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
+  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
   "cells": [
     [
       "level",
@@ -61,7 +61,12 @@
         "controls": [],
         "viewImage": {
           "hash": "f597021f6f90d1224cb86536473edcb363dc60adf647b63618f3e270a6079c2b",
-          "description": "View of cell canvas"
+          "description": "View of cell canvas",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -94,7 +99,12 @@
         "controls": [],
         "viewImage": {
           "hash": "2077bb92e968ff5e835166fb3574450d0f0fe753f006be617c7166c44acf4e8f",
-          "description": "View of cell svg"
+          "description": "View of cell svg",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -112,11 +122,46 @@
             },
             {
               "fromWidth": 201,
-              "height": 201,
-              "slope": 1
+              "height": 202,
+              "slope": 0.83333
             },
             {
-              "fromWidth": 264,
+              "fromWidth": 207,
+              "height": 207,
+              "slope": 9
+            },
+            {
+              "fromWidth": 208,
+              "height": 216,
+              "slope": -2
+            },
+            {
+              "fromWidth": 210,
+              "height": 212,
+              "slope": 0.6
+            },
+            {
+              "fromWidth": 215,
+              "height": 215,
+              "slope": 10
+            },
+            {
+              "fromWidth": 216,
+              "height": 232,
+              "slope": -10
+            },
+            {
+              "fromWidth": 217,
+              "height": 218,
+              "slope": 0.92857
+            },
+            {
+              "fromWidth": 231,
+              "height": 231,
+              "slope": 10
+            },
+            {
+              "fromWidth": 232,
               "height": 264,
               "slope": 0
             },
@@ -132,7 +177,12 @@
         "controls": [],
         "viewImage": {
           "hash": "957d733c1d9115939b24ecea0ba3674d9985e757694b52907ce7a049a6126672",
-          "description": "View of cell pixi"
+          "description": "View of cell pixi",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -161,7 +211,12 @@
         "controls": [],
         "viewImage": {
           "hash": "955f27363043f14e6a629d4aa0925b57cbe9fc18bb749e23a3f6b01022fd6616",
-          "description": "View of cell three"
+          "description": "View of cell three",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ]

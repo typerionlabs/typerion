@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "016784a7b82a731573925c3835c20b7ceac3c12a249730e175779833d102578e",
-  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
+  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
   "cells": [
     [
       "days",
@@ -127,12 +127,12 @@
               "slope": 0
             },
             {
-              "fromWidth": 522,
+              "fromWidth": 521,
               "height": 300,
               "slope": -10
             },
             {
-              "fromWidth": 523,
+              "fromWidth": 522,
               "height": 250,
               "slope": 0
             },
@@ -512,7 +512,12 @@
           "hash": "bca256f2ba9176554ce67f7c977efaecfded1f5fed4c684cded6ad05a4a473fe",
           "image": {
             "hash": "22d8e478660202cf97b7fb6662de358a587748af46627b9304b45079b33c2f8f",
-            "description": "Seattle's days of 2025 by kind, a square for every five days, drawn with Observable Plot"
+            "description": "Seattle's days of 2025 by kind, a square for every five days, drawn with Observable Plot",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -574,7 +579,12 @@
           "hash": "74a2e717c7f2c50c5bf2f850c74fc868d7f383d51a0b1b0435f3d8e18d5b74e2",
           "image": {
             "hash": "a8d321f658e568e4c151c541308e1814f023c5aca1bac73aeddc0423093cb27e",
-            "description": "Seattle's days of 2025 by season and kind. Treemap of Summer, Spring, Autumn, Winter"
+            "description": "Seattle's days of 2025 by season and kind. Treemap of Summer, Spring, Autumn, Winter",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -697,7 +707,12 @@
           "hash": "be2705c81b32a2c55f47664bf553a9ef0229ec95d84959a923f5700231cc7221",
           "image": {
             "hash": "25297f6574f870ddd6b67bdd9520f8b9f7139d77275523d457e13e559a5d34a3",
-            "description": "Seattle's days of 2025 by season and kind. Treemap of Autumn, Spring, Summer, Winter"
+            "description": "Seattle's days of 2025 by season and kind. Treemap of Autumn, Spring, Summer, Winter",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -759,7 +774,12 @@
           "hash": "e07f3702b0cec07d088402281559e538cb1bbbfa1596b44a5ffc9977f15c303a",
           "image": {
             "hash": "620b6bb531ac70ba9052ee4983be1f7e6933e95c859ee09f85d4c9bf33dbe6f1",
-            "description": "Seattle's days of 2025 by season and kind. Sunburst of Summer, Spring, Autumn, Winter"
+            "description": "Seattle's days of 2025 by season and kind. Sunburst of Summer, Spring, Autumn, Winter",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -821,7 +841,12 @@
           "hash": "5bedbc98b7e4db77c4f87084734f853b58d2227bbcfc7cbaa976f78a707e554a",
           "image": {
             "hash": "76235491e09ee7f2b56708ed416afa69cd0bcece85ca1c8442d75aa98a1fe73b",
-            "description": "Seattle's days of 2025 by season and kind. Sunburst of Autumn, Spring, Summer, Winter"
+            "description": "Seattle's days of 2025 by season and kind. Sunburst of Autumn, Spring, Summer, Winter",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -882,7 +907,12 @@
           "hash": "ade8f2de477d09bd65c30ea07b2d15f0e2c56e107b9db3a91770d792809fb7de",
           "image": {
             "hash": "f63e4c58b4daeed2549e060c094751f6ec7113a140150deffc65d3e26bbaf11d",
-            "description": "Seattle's days of 2025 as a tree of seasons and kinds of day, drawn with Observable Plot"
+            "description": "Seattle's days of 2025 as a tree of seasons and kinds of day, drawn with Observable Plot",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -1079,7 +1109,12 @@
           "hash": "9df38373c32186a752a8fc1c980040e7a95c4a4042ccbf6420a68fd49a8e2052",
           "image": {
             "hash": "3c5f3444c8d078fec6c10ff1e855e07c884339e75cf791ac110b0422d7fa9389",
-            "description": "waterfall chart of Average high (°C) by Month"
+            "description": "waterfall chart of Average high (°C) by Month",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -1334,7 +1369,12 @@
           "hash": "d8f1b2e6f1c84c6e39bed62745387d094dfe6c97a170e0dc2fc768731afe1e3d",
           "image": {
             "hash": "6dd3adccfc8ffd265cc6fabd33d988844808398baa4c0d8188691b99e79f3336",
-            "description": "funnel chart of Step by Days"
+            "description": "funnel chart of Step by Days",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -1462,7 +1502,12 @@
           "hash": "b68fb9ddf87181ca798a2fd0c690463d05741b4fd02ea35d439084b0d86f26cb",
           "image": {
             "hash": "abe994804219d322b7303a550f294c9bc2aba164c4412f5d4dd0f27e4d25c248",
-            "description": "Sankey from Winter, Spring, Summer, Autumn to wet, cloudy, clear, snow"
+            "description": "Sankey from Winter, Spring, Summer, Autumn to wet, cloudy, clear, snow",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -1509,7 +1554,12 @@
           "hash": "535b375484a68a94f5b0c93b401cef138ffdb84ba9cf1b837e1a4dbc2d13eb1d",
           "image": {
             "hash": "eaefb9c8e80abeaacbf25f92a231d2e7715741c3c33e5001c11fd0ac40380a08",
-            "description": "Sankey from Winter, Spring, Summer, Autumn to clear, cloudy, snow, wet"
+            "description": "Sankey from Winter, Spring, Summer, Autumn to clear, cloudy, snow, wet",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }

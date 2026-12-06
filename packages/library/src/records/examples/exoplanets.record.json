@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "9993f9ca2d53295f2eecdef706084e6b584d5e49426c0b94cf9a35e3adfb05cd",
-  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
+  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
   "cells": [
     [
       "catalog",
@@ -703,8 +703,13 @@
           }
         ],
         "viewImage": {
-          "hash": "92d57f8a0430e2fdf23c59efc9ef37fdc5235595e7cc9075c2005d2fe4285fc2",
-          "description": "View of cell explorer"
+          "hash": "4e171b23cb112fef9e85ef63c917c0a73d9ec35305c81294f1c20824ef148bd5",
+          "description": "View of cell explorer",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],

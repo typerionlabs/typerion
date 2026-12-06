@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dd0126277ef93006ce8eb0c2456851ddc7774f7df063950be83da7d5369f4163",
-  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
+  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
   "cells": [
     [
       "level",
@@ -59,8 +59,13 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "9933975cc8bbeb2344bafe4335cec1a4d57e4dc33353eb73d980d72443fa287c",
-          "description": "View of cell react"
+          "hash": "c77c1136c9a0b77a89b97e03cc4fdfee0baf024268380f95c8744d09df1d4932",
+          "description": "View of cell react",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -88,7 +93,12 @@
         "controls": [],
         "viewImage": {
           "hash": "66174a4b7ad115079e75e54b36d4dec144299450824f7af5322201d66f946977",
-          "description": "View of cell dom"
+          "description": "View of cell dom",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -115,8 +125,13 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "a7c534e45bbcf48e755073e6c649b2c82ad2c7da6b69374ed50e2d942cf83161",
-          "description": "View of cell vue"
+          "hash": "8d2e7cb7fa1f60f2f2d005c95158874be0533643c5545b90d525ad5f3b3b6916",
+          "description": "View of cell vue",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -144,7 +159,12 @@
         "controls": [],
         "viewImage": {
           "hash": "1eaeae86b4ea086cca2b32f76c1111c448855ef3e7c49b26a4d6ae053401cf05",
-          "description": "View of cell solid"
+          "description": "View of cell solid",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -172,8 +192,13 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "0a0607b45da4a78647e0d825f87b3bafe98e204c9a5a49197d4e695609d8eccb",
-          "description": "View of cell lit"
+          "hash": "ff3798584dd466542ddc445cd7c8d9e08cd3081a8f510c11b7bb41dd91b1351f",
+          "description": "View of cell lit",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ]

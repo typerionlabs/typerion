@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "b63feb14ea25aac327d3ea468e2041739c03f40dc4e518d0ae039aacdf5526ca",
-  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
+  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
   "cells": [
     [
       "inks",
@@ -58,7 +58,12 @@
         "controls": [],
         "viewImage": {
           "hash": "c6cb500b559190027fe755c643f6fba680e8b8b6c41aaa157438f9e049d858f0",
-          "description": "View of cell inks"
+          "description": "View of cell inks",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -184,7 +189,12 @@
         ],
         "viewImage": {
           "hash": "ab84b03ef2cc2546050ea19f41b46bf5b5936ff10f77911ab7ecbe7ab4cc0508",
-          "description": "View of cell gauge"
+          "description": "View of cell gauge",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -778,7 +788,12 @@
           "hash": "09125a0e7f859184f7838f6accdc7fc8f67d948ed0d6fbdb0661cb873e609036",
           "image": {
             "hash": "cae67cc95aa11df406f11c7245070643cad9ad28029ebe43a2c00517bd35a66d",
-            "description": "The week, today at 40%"
+            "description": "The week, today at 40%",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -817,7 +832,12 @@
         "controls": [],
         "viewImage": {
           "hash": "7f4b661bba732633864a78108de06e4a3324b0fa867763b523b0f3bee136801a",
-          "description": "View of cell environment"
+          "description": "View of cell environment",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -893,7 +913,12 @@
         "controls": [],
         "viewImage": {
           "hash": "3bfc98539bd9174c58bacfa2febc754d3f3fcd3f7c1193478a17e6a5e48f8e33",
-          "description": "View of cell star-colors"
+          "description": "View of cell star-colors",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],

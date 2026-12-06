@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "f1e2b590674cf9aec52feb53568014c0aa3ff7b738e8010c7e8de7a47d4379eb",
-  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
+  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
   "cells": [
     [
       "seeds",
@@ -96,8 +96,13 @@
           }
         ],
         "viewImage": {
-          "hash": "57b3a668d22ca578162750e290d8f6cd26058cc7225be8ba2710f6950463b0a8",
-          "description": "View of cell spiral"
+          "hash": "d7395c3a0d930c9bb278afcb1c315c962b55999ce1677d99324d5d77831992bd",
+          "description": "View of cell spiral",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ],
@@ -240,7 +245,12 @@
         "controls": [],
         "viewImage": {
           "hash": "bbc49802dc5b0ea0b23aa29f92d3571055ad13f7dc81c01eb6b42a86be73318c",
-          "description": "View of cell arms"
+          "description": "View of cell arms",
+          "widths": [
+            356,
+            734,
+            926
+          ]
         }
       }
     ]

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dc9132b4fde747fca054aed17d761322dd87c9a62776932215f980842257f676",
-  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
+  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
   "cells": [
     [
       "days",
@@ -2520,7 +2520,12 @@
           "hash": "a1982a7cfdd5614e7cd8747e6157a2f0c5e01fd83bc74361297b5de1215a5ffe",
           "image": {
             "hash": "340e91c96a4193fb7a27aa6013669a62f6795eee1c854a6c457878401106f579",
-            "description": "How many of Seattle's days in 2025 reached each high at each time of year, drawn with Observable Plot"
+            "description": "How many of Seattle's days in 2025 reached each high at each time of year, drawn with Observable Plot",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -2596,7 +2601,12 @@
           "hash": "ac27bf894190123d792d5e2609516e8ab61eb3ff1bc2d5d19e1b3d98d2f6090c",
           "image": {
             "hash": "36a68123126cf22539fd3d3c7c2ea8437bc0cc75d86d52bac133c32c2c960543",
-            "description": "Estimated density of Seattle's 2025 days by day of year and daily high, drawn with Observable Plot"
+            "description": "Estimated density of Seattle's 2025 days by day of year and daily high, drawn with Observable Plot",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
@@ -2858,7 +2868,12 @@
           "hash": "9f86c7790ac50e99c80791edaad0c3c7a2a147e957b3dff80441c193aa4238e8",
           "image": {
             "hash": "9d200c5d338543e4008e4d6c9e802859160baccb382ceac16d0b39b6495bdda5",
-            "description": "Seattle's days in 2025 counted in hexagons by time of year and high, drawn with Observable Plot"
+            "description": "Seattle's days in 2025 counted in hexagons by time of year and high, drawn with Observable Plot",
+            "widths": [
+              356,
+              734,
+              926
+            ]
           }
         }
       }
