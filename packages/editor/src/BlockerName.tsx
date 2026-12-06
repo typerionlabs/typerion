@@ -1,3 +1,5 @@
+import {INLINE_CODE_CLASS} from '@typerionlabs/ui/inline-code';
+
 /*
  * Constants.
  */
@@ -12,11 +14,11 @@ const IMPORTED_PREFIX = 'typerion:';
 /** A cell by its name, or an imported cell by its import spelling, which already says what it is. */
 export function BlockerName({blockedBy}: {blockedBy: string | undefined}) {
   if (blockedBy?.startsWith(IMPORTED_PREFIX) === true) {
-    return <code>{blockedBy}</code>;
+    return <code className={INLINE_CODE_CLASS}>{blockedBy}</code>;
   }
   return (
     <>
-      cell <code>{blockedBy}</code>
+      cell <code className={INLINE_CODE_CLASS}>{blockedBy}</code>
     </>
   );
 }

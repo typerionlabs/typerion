@@ -14,6 +14,7 @@ import {
   useIsHydrated,
   useMediaQuery
 } from '@typerionlabs/ui';
+import {INLINE_CODE_CLASS} from '@typerionlabs/ui/inline-code';
 import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import type {ComponentProps, ReactNode, RefObject} from 'react';
 
@@ -426,7 +427,7 @@ function renderTextProse(
       {mode === 'article' && initialSource.trim() === '' && (
         <p>
           Tap to write. Markdown, with live values as{' '}
-          <code>
+          <code className={INLINE_CODE_CLASS}>
             {'${'}expression{'}'}
           </code>
           .
@@ -653,8 +654,10 @@ function useSpokenStatus(status: CellStatus): void {
 function LeakedGlobalsNotice({names}: {names: readonly string[]}) {
   return (
     <p className={outputNotice}>
-      This cell sets {names.length === 1 ? 'a global' : 'globals'}: <code>{names.join(', ')}</code>. Share
-      values with <code>export</code> instead, so other cells can import them and rerun when they change.
+      This cell sets {names.length === 1 ? 'a global' : 'globals'}:{' '}
+      <code className={INLINE_CODE_CLASS}>{names.join(', ')}</code>. Share values with{' '}
+      <code className={INLINE_CODE_CLASS}>export</code> instead, so other cells can import them and rerun when
+      they change.
     </p>
   );
 }

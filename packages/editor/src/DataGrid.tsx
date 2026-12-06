@@ -18,6 +18,7 @@ import {
   Button,
   Checkbox,
   HiddenFileInput,
+  InlineCode,
   SearchField,
   TextArea,
   Menu,
@@ -382,6 +383,7 @@ export function DataGrid({
     showPending,
     menus.focusPlace
   );
+  const cellFocus = useCellFocus(gridRef, menus.onFocus);
   const {focus, range} = navigation.view;
   const focusedIssue = doc.issues.get(`${focus.row}:${focus.column}`);
   function fixColumnType(name: string, type: DataType): void {
@@ -393,7 +395,7 @@ export function DataGrid({
       className={dataGrid}
       ref={frameRef}
       data-dropping={files.isDropping}
-      onFocus={menus.onFocus}
+      onFocus={cellFocus.onFocus}
       onBlur={menus.onBlur}
       onDragOver={files.onDragOver}
       onDragLeave={files.onDragLeave}
@@ -442,6 +444,7 @@ export function DataGrid({
         selection={navigation.selection}
         columns={doc.columnView}
         issue={focusedIssue}
+        columnHelp={cellFocus.columnHelp}
         onFixType={fixColumnType}
       />
       <GridContextMenu
@@ -896,6 +899,7 @@ function GridStatus({
   selection,
   columns,
   issue,
+  columnHelp,
   onFixType
 }: {
   readonly cellName: string;
@@ -903,12 +907,10 @@ function GridStatus({
   readonly selection: GridSelection;
   readonly columns: GridColumns;
   readonly issue: DataIssue | undefined;
+  /** The focused column's help describes where the author is, so it waits for a cell to take focus. */
+  readonly columnHelp: 'hidden' | 'shown';
   readonly onFixType: (name: string, type: DataType) => void;
 }) {
-  const selectedValues = listSelectedCells(records, selection).map(({value, column}) => ({
-    value,
-    type: readPlainColumnType(columns.byIndex.get(column))
-  }));
   const focusedColumn = columns.byIndex.get(selection.focus.column);
   const fix = issue?.fixType;
   const rowCount = records.length - 1;
@@ -916,13 +918,7 @@ function GridStatus({
   return (
     <>
       <p className={gridStatus}>
-        <span>
-          {selectedValues.length <= 1
-            ? explainColumnType(focusedColumn).map((part, index) =>
-                part.kind === 'code' ? <code key={index}>{part.text}</code> : part.text
-              )
-            : summarizeSelection(selectedValues).text}
-        </span>
+        <GridSummary records={records} selection={selection} columns={columns} columnHelp={columnHelp} />
         {issue !== undefined && (
           <span className={gridFlagMessage} data-flag={issue.severity}>
             <DiagnosticText message={issue.message} />
@@ -930,7 +926,7 @@ function GridStatus({
         )}
         {fix !== undefined && focusedColumn !== undefined && (
           <Button className={gridButton} type="button" onPress={() => onFixType(focusedColumn.name, fix)}>
-            Make column {focusedColumn.name} {TYPE_LABELS[fix].toLowerCase()}
+            Make column <InlineCode>{focusedColumn.name}</InlineCode> {TYPE_LABELS[fix].toLowerCase()}
           </Button>
         )}
       </p>
@@ -939,6 +935,39 @@ function GridStatus({
       )}
       <SizeRefusalNote cellName={cellName} />
     </>
+  );
+}
+
+/** A selection of several cells, summed up, or else the focused column's help once it may show. */
+function GridSummary({
+  records,
+  selection,
+  columns,
+  columnHelp
+}: {
+  readonly records: GridRecords;
+  readonly selection: GridSelection;
+  readonly columns: GridColumns;
+  readonly columnHelp: 'hidden' | 'shown';
+}) {
+  const selectedValues = listSelectedCells(records, selection).map(({value, column}) => ({
+    value,
+    type: readPlainColumnType(columns.byIndex.get(column))
+  }));
+  if (selectedValues.length > 1) {
+    return <span>{summarizeSelection(selectedValues).text}</span>;
+  }
+  return (
+    <span>
+      {columnHelp === 'shown' && <ColumnHelp column={columns.byIndex.get(selection.focus.column)} />}
+    </span>
+  );
+}
+
+/** The focused column's type and how to import its rows, with the names an author types set as code. */
+function ColumnHelp({column}: {readonly column: DataColumn | undefined}) {
+  return explainColumnType(column).map((part, index) =>
+    part.kind === 'code' ? <InlineCode key={index}>{part.text}</InlineCode> : part.text
   );
 }
 
@@ -1182,6 +1211,24 @@ function RowMenu({
       </MenuItem>
     </>
   );
+}
+
+/**
+ * Whether a cell of the grid has had focus, by keyboard or pointer, beside the frame's own focus
+ * tracking.
+ */
+function useCellFocus(
+  gridRef: RefObject<HTMLDivElement | null>,
+  onFrameFocus: (event: FocusEvent<HTMLDivElement>) => void
+) {
+  const [columnHelp, setColumnHelp] = useState<'hidden' | 'shown'>('hidden');
+  function onFocus(event: FocusEvent<HTMLDivElement>): void {
+    onFrameFocus(event);
+    if (event.target instanceof Element && event.target.closest('[role="grid"]') === gridRef.current) {
+      setColumnHelp('shown');
+    }
+  }
+  return {columnHelp, onFocus};
 }
 
 function useGridElements() {

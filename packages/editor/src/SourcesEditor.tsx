@@ -1,4 +1,4 @@
-import {NativeButton} from '@typerionlabs/ui';
+import {InlineCode, NativeButton} from '@typerionlabs/ui';
 import {useId, useState} from 'react';
 
 import {CellEditor} from '#/CellEditor.tsx';
@@ -48,7 +48,7 @@ export function SourcesEditor({
       </h2>
       <p className={sourcesHint}>
         BibTeX entries, pasted from a reference manager or written out. Cite one in text as{' '}
-        <code>[@key]</code>, or <code>[@key, p. 3]</code> for a place in it.
+        <InlineCode>[@key]</InlineCode>, or <InlineCode>[@key, p. 3]</InlineCode> for a place in it.
       </p>
       <div className={sourcesBody}>
         <CellEditor

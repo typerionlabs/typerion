@@ -269,9 +269,7 @@ export const gridStatus = css({
   margin: 'none',
   fontSize: 'dataGrid',
   color: 'text.muted',
-  fontVariantNumeric: 'tabular-nums',
-  // Code in the line keeps its text's size and sits inside the line box, so a row never grows for it.
-  '& code': {fontSize: 'inherit', lineHeight: 'control'}
+  fontVariantNumeric: 'tabular-nums'
 });
 export const gridFlagMessage = css({
   color: 'text',

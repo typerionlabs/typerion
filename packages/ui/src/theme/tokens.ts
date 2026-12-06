@@ -427,8 +427,8 @@ export const semanticTokens = defineSemanticTokens({
     code: {
       bg: {
         DEFAULT: computeRole('codeBg'),
-        // Code set in a line of prose. Dark's code well sinks below the surface, too close to it to read as
-        // a chip, so dark lifts it with a tint that holds its step on any surface.
+        // A chip set in a line: inline code, a key, a label. Dark's code well sinks below the surface, too
+        // close to it to read as a chip, so dark lifts it with a tint that holds its step on any surface.
         inline: {
           value: computeSchemeModes(
             (ref, {scheme}) =>
@@ -554,6 +554,7 @@ export const semanticTokens = defineSemanticTokens({
   },
   lineHeights: {
     control: {value: '{lineHeights.1}'},
+    inlineCode: {value: '{lineHeights.1}'},
     body: {value: '{lineHeights.1.5}'},
     code: {value: '{lineHeights.1.6}'},
     tip: {value: '{lineHeights.1.4}'},
@@ -823,6 +824,7 @@ export const semanticTokens = defineSemanticTokens({
     sidePanel: {DEFAULT: {value: '{spacing.4}'}, gap: {value: '{spacing.2.4}'}},
     spinner: {value: '{spacing.em40}'},
     chip: {block: {value: '{spacing.0.5}'}, inline: {value: '{spacing.1.5}'}},
+    inlineCode: {value: '{spacing.2}'},
     card: {block: {value: '{spacing.3.6}'}, inline: {value: '{spacing.4}'}, gap: {value: '{spacing.1}'}},
     cardGrid: {gap: {value: '{spacing.3}'}},
     // Between author controls, across and down, wider than between a control's name and its field.

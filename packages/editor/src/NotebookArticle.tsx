@@ -4,6 +4,7 @@ import {computeCellAnchor} from '@typerionlabs/format/text-targets';
 import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import type {ReaderImports, RuntimeHost} from '@typerionlabs/runtime';
 import {Button, StatusNotice} from '@typerionlabs/ui';
+import {INLINE_CODE_CLASS} from '@typerionlabs/ui/inline-code';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {MouseEvent, Ref} from 'react';
 
@@ -186,7 +187,7 @@ export function NotebookArticle({
         <div className={readingColumn}>
           <StatusNotice>
             <p>
-              This notebook doesn’t define <code>{shown.name}</code>.
+              This notebook doesn’t define <code className={INLINE_CODE_CLASS}>{shown.name}</code>.
             </p>
           </StatusNotice>
         </div>

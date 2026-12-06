@@ -115,6 +115,7 @@ export {
 export {blueskyGlyph, hackerNewsGlyph, redditGlyph, xLogoGlyph} from '#/socialGlyphs.tsx';
 export {HYDRATING_ATTRIBUTE} from '#/hydratingMark.ts';
 export {Icon} from '#/Icon.tsx';
+export {InlineCode} from '#/InlineCode.tsx';
 export {InlineSeparator} from '#/InlineSeparator.tsx';
 export type {Glyph, IconProps} from '#/Icon.tsx';
 export {IconButton} from '#/IconButton.tsx';

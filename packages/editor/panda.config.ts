@@ -1,4 +1,5 @@
 import {defineConfig} from '@pandacss/dev';
+import {INLINE_CODE_STYLE} from '@typerionlabs/ui/inline-code';
 
 /*
  * Config.
@@ -92,14 +93,7 @@ export default defineConfig({
         outlineOffset: 'focusRing.offset'
       },
       '& code, & pre': {fontFamily: 'code', color: 'code.text', background: 'code.bg'},
-      // Contrast modes bound the chip, since a fill alone can't set it apart there.
-      '& :not(pre) > code': {
-        paddingInline: 'tip.entry.inline',
-        borderRadius: 'row',
-        background: 'code.bg.inline',
-        _moreContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
-        _highContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'}
-      },
+      '& :not(pre) > code': INLINE_CODE_STYLE,
       '& :is(pre, table, img)': {maxWidth: 'fill'},
       '& pre': {padding: 'control.inline', overflowX: 'auto', whiteSpace: 'pre'},
       '& blockquote': {
@@ -309,7 +303,8 @@ export default defineConfig({
             compactRowHeader: {value: '{sizes.9}'},
             addColumn: {value: '{sizes.9}'},
             compactAddColumn: {value: '{sizes.8}'},
-            status: {value: '{sizes.em140}'}
+            // One line of the status's own text, so a line with nothing to say yet holds its place.
+            status: {value: '{sizes.lh100}'}
           },
           // A legend's swatch is a short thick stroke, the shape a drawn line has in the picture.
           legendSwatch: {value: '{sizes.4.5}'},

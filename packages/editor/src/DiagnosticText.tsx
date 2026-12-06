@@ -1,3 +1,5 @@
+import {INLINE_CODE_CLASS} from '@typerionlabs/ui/inline-code';
+
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -9,8 +11,7 @@ const messageStyle = css({
   fontSize: 'log',
   lineHeight: 'body',
   whiteSpace: 'pre-wrap',
-  overflowWrap: 'anywhere',
-  '& code': {fontFamily: 'code', fontSize: 'inherit'}
+  overflowWrap: 'anywhere'
 });
 
 /*
@@ -22,7 +23,13 @@ export function DiagnosticText({message}: {readonly message: string}) {
   return (
     <span className={messageStyle}>
       {splitMessage(message).map((part, index) =>
-        part.isCode ? <code key={index}>{part.text}</code> : part.text
+        part.isCode ? (
+          <code key={index} className={INLINE_CODE_CLASS}>
+            {part.text}
+          </code>
+        ) : (
+          part.text
+        )
       )}
     </span>
   );
@@ -39,6 +46,7 @@ export function createDiagnosticText(message: string): HTMLElement {
   for (const part of splitMessage(message)) {
     if (part.isCode) {
       const code = document.createElement('code');
+      code.className = INLINE_CODE_CLASS;
       code.textContent = part.text;
       element.append(code);
     } else {

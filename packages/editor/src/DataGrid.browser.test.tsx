@@ -105,6 +105,19 @@ test('the status line sets identifiers as code and reads as the same sentence as
   expect(typeLabel?.getAttribute('title')).toBe(plain?.textContent);
 });
 
+test("the column's help waits for a cell to take focus, in the same reserved row", async () => {
+  const screen = await render(<Grid source={SOURCE} />);
+  const line = screen.container.querySelector('[data-dropping] > p');
+  const height = line?.getBoundingClientRect().height;
+  expect(line?.textContent).toBe('');
+  expect(height).toBeGreaterThan(0);
+
+  await userEvent.click(field(screen.container, 0, 1));
+
+  await expect.poll(() => line?.textContent).toBe('Each count is a number. Its type is Row["count"].');
+  expect(line?.getBoundingClientRect().height).toBe(height);
+});
+
 test('selection copies and cuts a range, paste grows it and normalizes checkbox values', async () => {
   const screen = await render(<Grid source={SOURCE} />);
   await userEvent.click(field(screen.container, 0, 1));

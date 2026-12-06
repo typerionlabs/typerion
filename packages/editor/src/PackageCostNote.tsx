@@ -4,6 +4,7 @@
  */
 
 import {listRPackages} from '@typerionlabs/format/cells';
+import {InlineCode} from '@typerionlabs/ui';
 import {formatFileSize} from '@typerionlabs/ui/fileSize';
 
 import type {PackageCost} from '#/runStates.ts';
@@ -31,7 +32,7 @@ export function PackageCostNote({cost}: {readonly cost: PackageCost | undefined}
       {packages.map((name, index) => (
         <span key={name}>
           {index > 0 && (index === packages.length - 1 ? ' and ' : ', ')}
-          <code className={packageName}>{name}</code>
+          <InlineCode>{name}</InlineCode>
         </span>
       ))}{' '}
       {packages.length === 1 ? 'adds' : 'add'} {formatFileSize(cost.bytes)} the first time a reader runs this
@@ -45,8 +46,6 @@ export function PackageCostNote({cost}: {readonly cost: PackageCost | undefined}
  */
 
 const note = css({fontSize: 'note', color: 'text.muted', overflowWrap: 'break-word'});
-
-const packageName = css({fontFamily: 'code'});
 
 /*
  * Helpers.
