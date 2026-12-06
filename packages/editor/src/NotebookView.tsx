@@ -301,7 +301,8 @@ type CellRuntimeActions = {
 
 type NotebookCellProps = {
   row: CellRow;
-  example: (() => void) | undefined;
+  /** What a new author is offered: the example to accept, and whether its output says how to run it. */
+  hints: {readonly example: (() => void) | undefined; readonly runHint: 'shown' | 'hidden'};
   mode: NotebookMode;
   readSource: () => string;
   /** Edits from a source surface that isn't one cell's code: a data cell's grid, or a view's shell. */
@@ -1150,10 +1151,12 @@ export function NotebookView({
     },
     listNoteIds: () => listDefinedNoteIds((readCurrentRows() ?? []).map(row => row.cell))
   };
+  // The notebook says how to run a cell once, in the first cell with an output.
+  const runHintRowId = rows.find(row => !isTextCell(row.cell) && !isDataCell(row.cell))?.id;
   const renderCell = (row: CellRow, cell: Cell, cellAuthoring: CellAuthoring): ReactNode => (
     <NotebookCell
       row={row}
-      example={example(cell.name)}
+      hints={{example: example(cell.name), runHint: row.id === runHintRowId ? 'shown' : 'hidden'}}
       mode={mode}
       sourceChanges={{
         onData: (source, settings) => {
@@ -1620,7 +1623,7 @@ function CheckLine({
  */
 function NotebookCell({
   row,
-  example,
+  hints: {example, runHint},
   mode,
   readSource,
   sourceChanges,
@@ -1686,6 +1689,7 @@ function NotebookCell({
       onStop={runtimeActions.onStop}
       onControlChange={runtimeActions.onControlChange}
       onInspectValue={runtimeActions.onInspectValue}
+      runHint={runHint}
       view={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint', copiedSizing)}
       figure={computeFigure(row.cell, run, sandboxOrigin, figure, runtimeActions, copiedSizing)}
       packageCost={readShownPackageCost(mode, row.cell.source, run.packageCost)}

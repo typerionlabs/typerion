@@ -1699,6 +1699,43 @@ test(
   RUNTIME_LOAD_MS * 2
 );
 
+test('only the first cell with an output says how to run it, and every empty output keeps its height', async () => {
+  const host = createMemoryHost({
+    sandboxOrigin: SILENT_SANDBOX_ORIGIN,
+    notebooks: {
+      hints: `---
+typerion: 1
+title: 'Hints'
+summary: ''
+---
+
+<!-- cell intro -->
+Words first.
+
+\`\`\`ts {#first}
+export const first = 1;
+\`\`\`
+
+\`\`\`ts {#second}
+export const second = 2;
+\`\`\`
+`
+    }
+  });
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <DraftPage id="hints" />
+    </AppProvider>
+  );
+  const first = screen.getByRole('region', {name: 'Output of cell first'});
+  const second = screen.getByRole('region', {name: 'Output of cell second'});
+  await expect.poll(() => (first.element() as HTMLElement).innerText).toMatch(/runs this cell/);
+  expect((second.element() as HTMLElement).innerText).not.toMatch(/runs this cell/);
+  expect(second.element().getBoundingClientRect().height).toBe(
+    first.element().getBoundingClientRect().height
+  );
+});
+
 test(
   'a clean cell runs beside a cell with a syntax error, whose reader waits on it with its last output until the fix runs',
   async () => {

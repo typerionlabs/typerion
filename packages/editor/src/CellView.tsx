@@ -60,6 +60,8 @@ import {token} from '#styled-system/tokens/index.js';
 
 type EmptyOutput = 'shown' | 'hidden';
 
+type RunHintVisibility = 'shown' | 'hidden';
+
 /*
  * Constants.
  */
@@ -110,6 +112,11 @@ export function CellView(props: {
   readonly edits: 'edited' | 'unedited';
   /** What the notebook shares, given only to the cell whose exports they are. */
   readonly notebookExports: NotebookExports | undefined;
+  /**
+   * Whether an empty output shows how to run the cell. A notebook says it once, in its first code
+   * cell, and its space stays reserved either way.
+   */
+  readonly runHint?: 'shown' | 'hidden';
   /** A view cell's frame, which draws where its output shows, above its controls. */
   readonly view: ReactNode;
   /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
@@ -199,6 +206,7 @@ export function CellView(props: {
             turn={props.turn}
             runBlock={runBlock}
             fileWait={fileWait}
+            runHint={props.runHint ?? 'shown'}
             view={view}
             figure={figure}
             packageCost={packageCost}
@@ -222,6 +230,7 @@ function CellOutputArea({
   turn,
   runBlock,
   fileWait,
+  runHint,
   view,
   figure,
   packageCost,
@@ -234,6 +243,7 @@ function CellOutputArea({
   readonly run: CellRun;
   readonly runBlock: string | undefined;
   readonly fileWait: string | undefined;
+  readonly runHint: RunHintVisibility;
   readonly view: ReactNode;
   readonly figure: ReactNode | undefined;
   readonly packageCost: PackageCost | undefined;
@@ -261,6 +271,7 @@ function CellOutputArea({
           figure={figure}
           inspection={inspection}
           emptyOutput={view === undefined ? 'shown' : 'hidden'}
+          runHint={runHint}
         />
         {controls}
       </OutputBoundary>
@@ -754,7 +765,8 @@ function CellOutput({
   fileWait,
   figure,
   inspection,
-  emptyOutput
+  emptyOutput,
+  runHint
 }: {
   cellName: string;
   run: CellRun;
@@ -762,9 +774,10 @@ function CellOutput({
   figure: ReactNode | undefined;
   inspection: ValueInspection;
   emptyOutput: EmptyOutput;
+  runHint: RunHintVisibility;
 }) {
   if (run.status === 'idle' && run.error === undefined) {
-    return <IdleOutput run={run} emptyOutput={emptyOutput} />;
+    return <IdleOutput run={run} emptyOutput={emptyOutput} runHint={runHint} />;
   }
   if (fileWait !== undefined) {
     return (
@@ -797,10 +810,20 @@ function CellOutput({
   );
 }
 
-function IdleOutput({run, emptyOutput}: {run: CellRun; emptyOutput: EmptyOutput}) {
+function IdleOutput({
+  run,
+  emptyOutput,
+  runHint
+}: {
+  run: CellRun;
+  emptyOutput: EmptyOutput;
+  runHint: RunHintVisibility;
+}) {
   return (
     <OutputBody emptyOutput={emptyOutput}>
-      {checkShouldShowRunHint(run) && <EmptyOutputHint visibility={emptyOutput} text={<RunHint />} />}
+      {runHint === 'shown' && checkShouldShowRunHint(run) && (
+        <EmptyOutputHint visibility={emptyOutput} text={<RunHint />} />
+      )}
     </OutputBody>
   );
 }
