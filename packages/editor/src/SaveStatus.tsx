@@ -5,7 +5,7 @@ import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import type {SaveState} from '#/draftSaver.ts';
 import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import type {NotebookStore, NotebookSummary} from '#/types/host.ts';
-import {css, cva} from '#styled-system/css/index.js';
+import {css, cva, cx} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -31,6 +31,9 @@ const SETTLED_LABELS: Readonly<Record<SettledKind, string>> = {
  * never moves between them. A conflict's "Not saved" is drawn only when it's the state.
  */
 const RESERVED_KINDS: readonly SettledKind[] = ['saving', 'saved'];
+
+/** The settled state whose words a reserved line measures: the same stacked words as saving. */
+const RESERVED_STATE: Exclude<SaveState, {kind: 'failed'}> = {kind: 'saved'};
 
 /** A failure's short form, for a narrow bar, whose tip holds the whole sentence. */
 const FAILURE_SHORT = 'Not saved';
@@ -86,7 +89,7 @@ export function SaveStatus({
   const editedAt = computeNewer(useListedEditedAt(store, notebookId), confirmedAt);
   const now = useMinuteClock();
   if (saveState === undefined) {
-    return null;
+    return <ReservedLine editedAt={editedAt} now={now} />;
   }
 
   if (saveState.kind === 'failed') {
@@ -121,6 +124,36 @@ export function SaveStatus({
         <SettledLabel saveState={saveState} content="measure" />
         <InlineSeparator />
         <span className={wordsMeasure} data-word={time} />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The room a settled line with a known edited time takes, unseen, while its save state is unchecked, so the
+ * line paints in place and the title beside it never resizes. An unknown time reserves nothing, unless a
+ * pre-hydration painter marks it known.
+ */
+function ReservedLine({editedAt, now}: {editedAt: number | undefined; now: number}) {
+  return (
+    <span
+      className={cx(status({tone: 'quiet'}), reservedLine)}
+      data-save-line="reserved"
+      data-save-reserved={editedAt === undefined ? undefined : ''}
+      aria-hidden
+      inert
+      suppressHydrationWarning
+    >
+      <span className={wordsRoom} />
+      <span className={wordsMeasure}>
+        <SettledLabel saveState={RESERVED_STATE} content="measure" />
+        <InlineSeparator />
+        <span
+          className={wordsMeasure}
+          data-save-time="reserved"
+          data-word={editedAt === undefined ? '' : computeEditedLine(editedAt, now)}
+          suppressHydrationWarning
+        />
       </span>
     </span>
   );
@@ -177,6 +210,8 @@ const status = cva({
   },
   variants: {tone: {quiet: {}, failure: {color: 'danger'}}}
 });
+
+const reservedLine = css({visibility: 'hidden', '&:not([data-save-reserved])': {display: 'none'}});
 
 const withTip = css({display: 'inline-flex', alignItems: 'center', gap: 'saveStatus'});
 
@@ -329,12 +364,33 @@ function useMinuteClock(): number {
  * Helpers.
  */
 
+/** A script that reserves a known edited time's line before hydration, in the live formatter's words. */
+export function computeReservedTimePainterScript(): string {
+  const units = JSON.stringify(EDITED_UNITS, (_key, value: unknown) =>
+    value === Infinity ? Number.MAX_VALUE : value
+  );
+  return `(${createReservedTimePainter.toString()})(${computeEditedLine.toString()}, ${units})`;
+}
+
 /** The later of two times, either of which may be unknown. */
 function computeNewer(first: number | undefined, second: number | undefined): number | undefined {
   if (first === undefined || second === undefined) {
     return first ?? second;
   }
   return Math.max(first, second);
+}
+
+function createReservedTimePainter(computeLine: typeof computeEditedLine, units: readonly EditedUnit[]) {
+  const format = new Intl.RelativeTimeFormat(undefined, {numeric: 'auto'});
+  /** @sideEffect Reserves the line of a known edited time before hydration. */
+  return (root: HTMLElement, editedAt: number | undefined): void => {
+    const time = root.querySelector<HTMLElement>('[data-save-line] [data-save-time="reserved"]');
+    if (time === null || editedAt === undefined) {
+      return;
+    }
+    time.dataset.word = computeLine(editedAt, Date.now(), units, format);
+    time.closest('[data-save-line]')?.setAttribute('data-save-reserved', '');
+  };
 }
 
 /** The reserved words, and a conflict's when it's the state, stacked in one cell. */

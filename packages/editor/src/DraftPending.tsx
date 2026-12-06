@@ -25,7 +25,7 @@ import {
 import type {DraftHeading} from '#/lib/draftHeading.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {pageHeading} from '#/PageHeading.tsx';
-import {SaveStatus} from '#/SaveStatus.tsx';
+import {computeReservedTimePainterScript, SaveStatus} from '#/SaveStatus.tsx';
 import {isOwnedNotebookListCache, watchSnapshotAccess} from '#/SidebarContents.tsx';
 import {draftPanelChanged} from '#/state/dependencies.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -43,6 +43,7 @@ type KeptSummary = {readonly title: string; readonly editedAt: number | undefine
  * Constants.
  */
 
+const RESERVED_TIME_PAINTER = computeReservedTimePainterScript();
 const HEADING_READER = computeDraftHeadingReaderScript();
 const CELLS_READER = computeDraftCellsReaderScript();
 
@@ -208,7 +209,7 @@ export function DraftPending({
         </div>
       </PageFrame>
       {hasPendingSnapshot && (
-        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${CELLS_READER}, ${watchSnapshotAccess.toString()}, ${computePendingHeading.toString()}, ${store.snapshotAdmissionScript ?? 'undefined'});`}</Script>
+        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${RESERVED_TIME_PAINTER}, ${CELLS_READER}, ${watchSnapshotAccess.toString()}, ${computePendingHeading.toString()}, ${store.snapshotAdmissionScript ?? 'undefined'});`}</Script>
       )}
     </div>
   );
@@ -315,6 +316,7 @@ function paintKeptTitle(
   checkCache: typeof isOwnedNotebookListCache,
   findSummary: typeof findKeptSummary,
   readHeading: (key: string | undefined) => DraftHeading | undefined,
+  reserveTime: (root: HTMLElement, editedAt: number | undefined) => void,
   readCells: typeof readDraftCells,
   watchAccess: typeof watchSnapshotAccess,
   computeHeading: typeof computePendingHeading,
@@ -337,6 +339,7 @@ function paintKeptTitle(
   }
   if (title !== undefined) {
     paintHeading(root, title, description);
+    reserveTime(root, summary?.editedAt);
   }
   root.removeAttribute('data-snapshot-pending');
   watchAccess(
@@ -344,6 +347,7 @@ function paintKeptTitle(
     () => admit(notebookId),
     () => {
       root.style.visibility = 'hidden';
+      root.querySelector('[data-save-reserved]')?.removeAttribute('data-save-reserved');
       for (const element of root.querySelectorAll(
         '[data-pending-cells], [data-pending-title], [data-pending-summary]'
       )) {

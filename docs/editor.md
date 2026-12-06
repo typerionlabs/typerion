@@ -162,7 +162,8 @@ only their visual boxes. Drafts with data cells prepare the grid module before r
 so reloads never swap it for CSV.
 
 The header paints its save state and edited time together, never a partial line. An unchecked opening
-or unknown edited time leaves the slot empty. Once opening and recovery have confirmed the state,
+leaves the slot empty. A known edited time keeps the line's room unseen, from before hydration, so the
+title beside it never resizes when the line paints. Once opening and recovery have confirmed the state,
 the whole line may paint while article preparation is still pending. The admitted sidebar list supplies
 the time without another request or storage read. Narrow bars fold the whole settled line away.
 Metadata dots use ui's `InlineSeparator`, with equal preserved spacing on both sides.

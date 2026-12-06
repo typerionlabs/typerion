@@ -13,6 +13,7 @@ import {DraftPending} from '#/DraftPending.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 import {computeDraftHeadingKey} from '#/lib/draftHeading.ts';
 import {NotebookHero} from '#/NotebookHero.tsx';
+import {SaveStatus} from '#/SaveStatus.tsx';
 import {draftPanelChanged} from '#/state/dependencies.ts';
 import {injectEditorStore, useEditorDispatch, useEditorStore} from '#/state/store.ts';
 import type {EditorHost} from '#/types/host.ts';
@@ -24,6 +25,7 @@ import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
 const TITLE = 'A remembered notebook';
 const SOURCE = 'export const answer = 43;';
+const RESERVED_EDIT_AGE_MS = 3 * 60 * 60 * 1000;
 
 /*
  * Tests.
@@ -97,6 +99,45 @@ test.each(['unknown', 'confirmed'] as const)(
     expect(time?.checkVisibility({visibilityProperty: true}) ?? false).toBe(phase === 'confirmed');
   }
 );
+
+test('a streamed pending page reserves a known edited line at its settled width before hydration', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const store = {...base.store, keptListStorageKey: 'reserved-line-list'};
+  const editedAt = Date.now() - RESERVED_EDIT_AGE_MS;
+  const query = new QueryClient();
+  const container = document.createElement('div');
+  onTestFinished(() => {
+    container.remove();
+    query.clear();
+    localStorage.removeItem('reserved-line-list');
+  });
+  localStorage.setItem('reserved-line-list', JSON.stringify([{id: SAMPLE_ID, title: TITLE, editedAt}]));
+  container.innerHTML = renderToString(
+    <AppProvider host={{...base, store}} queryClient={query}>
+      <DraftPending notebookId={SAMPLE_ID} store={store} />
+    </AppProvider>
+  );
+  const restoration = container.querySelector('script')!;
+  const script = document.createElement('script');
+  script.textContent = restoration.textContent;
+  restoration.remove();
+  document.body.append(container);
+  expect(container.querySelector('[data-save-reserved]')).toBeNull();
+  container.append(script);
+  const reserved = container.querySelector('[data-save-reserved]');
+  expect(reserved?.checkVisibility({visibilityProperty: true})).toBe(false);
+  expect(container.querySelector('[data-save-state]')).toBeNull();
+  const screen = await render(
+    <AppProvider host={{...base, store}} queryClient={query}>
+      <SaveStatus saveState={{kind: 'saved'}} notebookId={SAMPLE_ID} store={store} confirmedAt={editedAt} />
+    </AppProvider>
+  );
+  const settled = screen.container.querySelector('[data-save-state="saved"]')!;
+  expect(reserved!.lastElementChild!.getBoundingClientRect().width).toBe(
+    settled.lastElementChild!.getBoundingClientRect().width
+  );
+});
 
 test.each(['cached edit', 'cached preview', 'missing'] as const)(
   'a streamed pending page reveals its heading with %s cells only after restoring the snapshot',
