@@ -27,6 +27,11 @@ type PictureLanguage = {
   readonly normalize: ((source: string) => PictureResult<string>) | undefined;
   readonly checkState: ((source: string) => boolean) | undefined;
   readonly checkImports: ((source: string) => PictureResult<boolean>) | undefined;
+  /**
+   * `listed` admits only known calls from listed modules. `named` admits any call from a pinned package,
+   * as its code is fixed, and still refuses the names of live data, clocks, randomness and dynamic code.
+   */
+  readonly calls: 'listed' | 'named';
   readonly readInputs:
     | ((source: string, cells: PictureSource['cells']) => PictureResult<readonly string[] | undefined>)
     | undefined;
@@ -42,13 +47,10 @@ const LIVE_DATA =
 const DYNAMIC_CODE =
   /\b(?:eval|exec|compile|globals|locals|getattr|setattr|__import__|import_module|Function|globalThis|window|document|navigator|location|screen|localStorage|sessionStorage|Intl|process|require|source|system|Sys|do\.call|get|assign|class|yield)\b|\]\s*\(/;
 const NONDETERMINISTIC =
-  /\b(?:random|rand|randn|randint|default_rng|empty|sample|rnorm|runif|rbinom|rexp|rgamma|rpois|Sys\.time|Sys\.Date|proc\.time|performance|Date|datetime|time|today|now|uuid|secrets|crypto|play|file)\b/;
+  /\b(?:random|rand|randn|randint|default_rng|empty|sample|rnorm|runif|rbinom|rexp|rgamma|rpois|rchisq|rbeta|rcauchy|rf|rgeom|rhyper|rlnorm|rlogis|rmultinom|rnbinom|rsignrank|rt|rweibull|rwilcox|Sys\.time|Sys\.Date|proc\.time|performance|Date|datetime|time|today|now|uuid|secrets|crypto|play|file)\b/;
 const PYTHON_PROCESS_STATE = /\b(?:hash|id)\b/;
 /** Lua loaders also accept a string argument without parentheses. */
 const LUA_DYNAMIC_CODE = /\b(?:load|loadfile|dofile|_G|_ENV|debug|os|io|package)\b/;
-const PYTHON_MODULES =
-  /^(?:matplotlib(?:\.pyplot|\.figure)?|numpy|pandas|math|statistics|io|IPython\.display|typerion\.(?:view|input)|cell\.[\w]+)$/;
-const R_PACKAGES = /^(?:ggplot2|typerion)$/;
 const TS_MODULES = /^(?:typerion:(?:view|input|signal)|cell:[\w-]+)$/;
 const KNOWN_CALLS =
   /^(?:Figure|StringIO|array|arange|linspace|zeros|ones|full|sin|cos|tan|exp|log|log10|sqrt|abs|round|floor|ceil|sum|min|max|mean|median|len|range|list|tuple|dict|str|int|float|enumerate|zip|sorted|subplots|subplot|plot|bar|barh|scatter|hist|imshow|contour|contourf|pie|stem|step|fill_between|axhline|axvline|set_title|set_xlabel|set_ylabel|set_xlim|set_ylim|set_xticks|set_yticks|set_xticklabels|set_yticklabels|set|title|xlabel|ylabel|xlim|ylim|legend|grid|tight_layout|show|suptitle|chart|svg|slider|number|select|checkbox|c|seq|seq_len|seq_along|rep|data\\.frame|tibble|matrix|factor|as\\.factor|aes|ggplot|geom_point|geom_line|geom_col|geom_bar|geom_histogram|geom_tile|geom_raster|geom_boxplot|labs|ggtitle|theme|theme_minimal|theme_classic|library|print|par|lines|points|abline|image|rasterImage|array|map|filter|reduce|join|signal|view|append|mount|addEventListener|getContext|fillRect|clearRect|beginPath|moveTo|lineTo|stroke|fill|arc|fillText|setTransform|translate|scale|save|restore)$/;
@@ -65,6 +67,7 @@ const PICTURE_LANGUAGES = {
     compute: computeStaticPictureEligibility,
     normalize: undefined,
     checkState: undefined,
+    calls: 'listed',
     checkImports: undefined,
     readInputs: undefined,
     hasQueryLineage: undefined
@@ -73,6 +76,7 @@ const PICTURE_LANGUAGES = {
     compute: computeStaticPictureEligibility,
     normalize: undefined,
     checkState: undefined,
+    calls: 'listed',
     checkImports: undefined,
     readInputs: undefined,
     hasQueryLineage: undefined
@@ -81,6 +85,7 @@ const PICTURE_LANGUAGES = {
     compute: computeCodePictureEligibility,
     normalize: undefined,
     checkState: undefined,
+    calls: 'listed',
     checkImports: checkHasTypeScriptImports,
     readInputs: readTypeScriptInputs,
     hasQueryLineage: undefined
@@ -89,7 +94,8 @@ const PICTURE_LANGUAGES = {
     compute: computeCodePictureEligibility,
     normalize: source => source.normalize('NFKC'),
     checkState: source => !PYTHON_PROCESS_STATE.test(source) && !checkHasPythonSets(source),
-    checkImports: checkHasPythonImports,
+    calls: 'named',
+    checkImports: undefined,
     readInputs: listPythonCellImports,
     hasQueryLineage: undefined
   },
@@ -97,7 +103,8 @@ const PICTURE_LANGUAGES = {
     compute: computeCodePictureEligibility,
     normalize: undefined,
     checkState: undefined,
-    checkImports: checkHasRImports,
+    calls: 'named',
+    checkImports: undefined,
     readInputs: listRCellImports,
     hasQueryLineage: undefined
   },
@@ -105,6 +112,7 @@ const PICTURE_LANGUAGES = {
     compute: computeCodePictureEligibility,
     normalize: blankLuaImports,
     checkState: source => !LUA_DYNAMIC_CODE.test(source),
+    calls: 'listed',
     checkImports: checkHasLuaImports,
     readInputs: listLuaCellImports,
     hasQueryLineage: undefined
@@ -113,6 +121,7 @@ const PICTURE_LANGUAGES = {
     compute: computeSqlPictureEligibility,
     normalize: undefined,
     checkState: undefined,
+    calls: 'listed',
     checkImports: undefined,
     readInputs: readSqlInputs,
     hasQueryLineage: true
@@ -124,8 +133,9 @@ const PICTURE_LANGUAGES = {
  */
 
 /**
- * Unknown effects keep pending. A declarative cell checks only its SQL input lineage, leaving
- * non-SQL declarative figures to the independent drawing guard.
+ * Unknown effects keep pending. A figure checks its own cell and the cells it imports, as an unrelated
+ * cell can't change its drawing. A declarative cell checks only its SQL input lineage, leaving non-SQL
+ * declarative figures to the independent drawing guard.
  */
 export async function computePictureEligibility(
   source: PageRecorder['pictureSource'],
@@ -143,8 +153,9 @@ export async function computePictureEligibility(
   if (source.hasImports) {
     return {isEligible: false, reason: 'unverified-execution'};
   }
-  for (const cell of source.cells) {
-    const admission = await computeCellEligibility(cell, source.cells);
+  const cells = target === undefined ? source.cells : await listFigureInputs(source.cells, target.cellName);
+  for (const cell of cells) {
+    const admission = await computeCellEligibility(cell, cells);
     if (!admission.isEligible) {
       return admission;
     }
@@ -192,13 +203,13 @@ async function computeCodePictureEligibility(cell: PictureCell): Promise<Picture
 
 async function checkHasKnownExecution(cell: PictureCell, code: string): Promise<boolean> {
   const language = readPictureLanguage(cell.language);
-  return (
-    !DYNAMIC_CODE.test(code) &&
-    !NONDETERMINISTIC.test(code) &&
-    language?.checkState?.(code) !== false &&
-    (await language?.checkImports?.(cell.source)) === true &&
-    checkHasKnownCalls(code)
-  );
+  if (DYNAMIC_CODE.test(code) || NONDETERMINISTIC.test(code) || language?.checkState?.(code) === false) {
+    return false;
+  }
+  if (language?.calls === 'named') {
+    return true;
+  }
+  return (await language?.checkImports?.(cell.source)) === true && checkHasKnownCalls(code);
 }
 
 function checkHasKnownCalls(code: string): boolean {
@@ -314,22 +325,6 @@ function checkHasSqlSources(query: string, code: string, names: ReadonlySet<stri
       parameter => parameter.exportName !== undefined && names.has(parameter.cellText.toLowerCase())
     ) &&
     !code.replace(/\$cell\.[A-Za-z_]\w*\.[A-Za-z_]\w*/gi, '').includes('$')
-  );
-}
-
-function checkHasPythonImports(source: string): boolean {
-  return Array.from(
-    source.matchAll(/(?:^|[;\n])\s*(?:from\s+(\S+)\s+import\s+([^\n;]+)|import\s+([^\n;]+))/g)
-  ).every(match => {
-    const modules =
-      match[1] === undefined ? match[3]!.split(',').map(value => value.trim().split(/\s+/)[0]!) : [match[1]];
-    return modules.every(module => PYTHON_MODULES.test(module));
-  });
-}
-
-function checkHasRImports(source: string): boolean {
-  return Array.from(source.matchAll(/\b(?:library|require)\s*\(\s*['"]?([\w.]+)|\b([\w.]+)::/g)).every(
-    match => R_PACKAGES.test((match[1] ?? match[2])!)
   );
 }
 

@@ -88,8 +88,6 @@ for (const [language, source, reason] of [
   ['r', 'values = rchisq(10, 3)', 'unverified-execution'],
   ['r', 'values = Sys.time()', 'unverified-execution'],
   ['ts', 'export const value = navigator.hardwareConcurrency', 'unverified-execution'],
-  ['py', 'from unknown import plot\nplot()', 'unverified-execution'],
-  ['py', 'def plot():\n    return computeCurrentReadings()\nplot()', 'unverified-execution'],
   ['ts', 'const values = computeCurrentReadings()', 'unverified-execution'],
   ['lua', 'local view = require("socket")\nview.svg("<svg/>")', 'unverified-execution'],
   ['lua', 'local view = require("cell." .. name)\nview.svg("<svg/>")', 'unverified-execution'],
@@ -118,6 +116,59 @@ test('an effect in an upstream cell refuses every picture, including a literal c
       .isEligible
   ).toBe(false);
   expect((await computePictureEligibility(undefined)).isEligible).toBe(false);
+});
+
+test('an R analysis admits each figure from its own cell and the cells it imports', async () => {
+  const analysis: NonNullable<PageRecorder['pictureSource']> = {
+    hasImports: false,
+    cells: [
+      {name: 'setup', language: 'r', source: 'library(tidyverse)\ntheme_set(theme_light())'},
+      {name: 'penguins', language: 'data', source: 'species,bill\nAdelie,39.1'},
+      {
+        name: 'tidy',
+        language: 'r',
+        source:
+          'penguins <- cell.penguins::rows\n#\' @export\nlong <- penguins %>% pivot_longer(bill, names_to = "metric")'
+      },
+      {
+        name: 'histogram',
+        language: 'r',
+        source:
+          'long <- cell.tidy::long\nlong %>% ggplot(aes(value, fill = species)) + geom_histogram(bins = 20) + facet_wrap(~ metric)'
+      },
+      {name: 'sampled', language: 'r', source: 'tibble(x = rnorm(10)) %>% ggplot(aes(x)) + geom_density()'}
+    ]
+  };
+  expect(await computePictureEligibility(analysis, {cellName: 'histogram', drawingKind: 'svg'})).toEqual({
+    isEligible: true
+  });
+  expect(await computePictureEligibility(analysis, {cellName: 'sampled', drawingKind: 'svg'})).toEqual({
+    isEligible: false,
+    reason: 'unverified-execution'
+  });
+});
+
+test('a figure fed by a cell that reads live data keeps pending', async () => {
+  expect(
+    await computePictureEligibility(
+      {
+        hasImports: false,
+        cells: [
+          {
+            name: 'load',
+            language: 'py',
+            source: 'import pandas as pd\nsales = pd.read_csv("https://example.test/sales.csv")'
+          },
+          {
+            name: 'plot',
+            language: 'py',
+            source: 'from cell.load import sales\nimport seaborn as sns\nsns.histplot(sales)'
+          }
+        ]
+      },
+      {cellName: 'plot', drawingKind: 'svg'}
+    )
+  ).toEqual({isEligible: false, reason: 'live-data'});
 });
 
 test('a saved data → Python slider → SQL → TypeScript chart admits a picture', async () => {

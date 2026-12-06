@@ -414,8 +414,9 @@ first drawing. Fixed authored widths can qualify. Container sizing, responsive l
 remote drawing data, local-time axes, expressions, image marks, custom fonts and unverified glyphs
 remain pending. The current portable-font admission is deliberately limited to basic Latin text.
 
-Fixed SVG pictures from Matplotlib, R and image outputs also require conservatively recognized
-deterministic notebook code. Declarative Vega-Lite and Altair figures otherwise use their captured
+Fixed SVG pictures from Matplotlib, R and image outputs also require the figure's cell and the cells it
+imports to name no network data, clock, randomness or dynamic code. TypeScript and Lua also list their
+known calls and modules. Declarative Vega-Lite and Altair figures otherwise use their captured
 specs and rendered geometry as their admission proof. An unrelated simulation or SQL cell must not
 reject a fixed declarative chart such as Comparing's small multiples.
 

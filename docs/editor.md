@@ -388,9 +388,10 @@ dimensions before hydration. The recorder chooses the smaller verified SVG or sh
 for every appearance. Image markup is capped at 256 KiB per figure, with 2 MiB per page for unique
 optional image assets. A figure above either cap reserves the same envelope while its live renderer
 loads. The cap bounds the optional picture, not the original figure data needed by that renderer.
-Saved pictures require recorded inputs and known deterministic code throughout the notebook.
-Network data, clock or random reads, unknown effects and external notebook imports keep the pending
-state until a fresh run draws. Moving a control hides affected saved pictures immediately.
+Saved pictures require recorded inputs and no named nondeterminism in the figure's cell or the cells
+it imports. Network data, clock or random reads, dynamic code and external notebook imports keep the
+pending state until a fresh run draws.
+R and Python calls into their pinned packages count as known, so an ordinary analysis keeps its pictures. Moving a control hides affected saved pictures immediately.
 Markdown images retain their original source with decoded width, height and a fixed aspect ratio, so
 loading the image cannot change its reserved box. An image the recorder can't load, such as one on
 a host its network refuses, is left out of the record and loads unsized in the reader's browser. The
