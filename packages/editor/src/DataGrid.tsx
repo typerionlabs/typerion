@@ -3080,7 +3080,7 @@ function describeIncoming(fileName: string, records: GridRecords): string {
 
 function describeLargeTable(rowCount: number, columnCount: number): string {
   const values = formatCount(rowCount * columnCount, 'value', 'values');
-  return `Move this to a data file? This table holds ${values}, ${formatCount(rowCount, 'row', 'rows')} by ${formatCount(columnCount, 'column', 'columns')}. Each edit checks the table’s values.`;
+  return `This table holds ${values}, ${formatCount(rowCount, 'row', 'rows')} by ${formatCount(columnCount, 'column', 'columns')}. Each edit checks the table’s values.`;
 }
 
 function formatCount(count: number, one: string, many: string): string {
