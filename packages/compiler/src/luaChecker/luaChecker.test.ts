@@ -195,6 +195,15 @@ return {
     expect(fields?.get('make')).toBe('R');
   });
 
+  it('leaves a table that holds functions, such as a class, Lua-only', async () => {
+    const source =
+      'local Point = {}\nPoint.__index = Point\nfunction Point.new(x) return setmetatable({x=x}, Point) end\nreturn {Point=Point, tools={scale=function(n) return n end}, data={x=1}}';
+    const fields = luaSharedTypes(analyzeLua(await analyzer(), notebook(source))).get('producer');
+    expect(fields?.get('Point')).toBe('R');
+    expect(fields?.get('tools')).toBe('R');
+    expect(fields?.get('data')).toContain('"x": number');
+  });
+
   it('maps trusted value wrapper identities to cross-language data types', async () => {
     const source =
       'local value = require("typerion.value")\nreturn {date=value.date(0), bytes=value.bytes("x"), rows=value.rows({}, {})}';

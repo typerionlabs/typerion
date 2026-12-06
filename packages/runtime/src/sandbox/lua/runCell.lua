@@ -177,12 +177,7 @@ local function run(request)
   if not chunk then error(err, 0) end
   local exports = chunk()
   if type(exports) ~= 'table' then error('A Lua cell must return a table of exports.', 0) end
-  local values, code = {}, {}
-  for name, item in pairs(exports) do
-    if type(name) ~= 'string' then error('A Lua cell export name must be text.', 0) end
-    if type(item) == 'function' then code[name] = 'function' else values[name] = item end
-  end
-  local wire = value.encode({values=values, code=code})
+  local wire = value.encodeExports(exports)
   pending = {path=request.modulePath, exports=exports, packages=packages}
   return wire
 end

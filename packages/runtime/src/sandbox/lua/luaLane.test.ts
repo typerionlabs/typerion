@@ -60,8 +60,9 @@ describe('Lua lane', () => {
       firstLine: "cell.probe.lua:2: attempt to index a nil value (local 'actor')"
     },
     {
-      source: 'return {totals=setmetatable({}, {})}',
-      firstLine: '$["values"]["totals"]: Value cannot cross languages: custom metatable; export a plain table'
+      source: 'return {totals={1, label="sum"}}',
+      firstLine:
+        '$["values"]["totals"]: Value record keys must be strings (mixed array/record table); separate the array and record into named fields'
     }
   ])('keeps the Lua error message without generated frames: $source', async ({source, firstLine}) => {
     const runtime = startRuntime();
@@ -86,6 +87,55 @@ describe('Lua lane', () => {
     expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
     expect(runtime.messages.flatMap(message => readExport(message, 'consumer', 'answer') ?? [])).toEqual([
       '42'
+    ]);
+  });
+
+  test('hands another Lua cell a class, instances, closures and coroutines as live values', async () => {
+    const runtime = startRuntime();
+    const point = (scale: number) => ({
+      name: 'point',
+      language: 'lua' as const,
+      source: `
+        local Point = {}
+        Point.__index = Point
+        Point.__lt = function(a, b) return a:len() < b:len() end
+        function Point.new(x, y) return setmetatable({x = x * ${scale}, y = y * ${scale}}, Point) end
+        function Point:len() return math.sqrt(self.x ^ 2 + self.y ^ 2) end
+        local count = 0
+        local function tick() count = count + 1; return count end
+        local numbers = coroutine.wrap(function() for i = 1, 3 do coroutine.yield(i) end end)
+        local loop = {}
+        loop.self = loop
+        return {Point = Point, origin = Point.new(0, 0), tick = tick, numbers = numbers, loop = loop, scale = ${scale}}
+      `
+    });
+    const user = {
+      name: 'user',
+      language: 'lua' as const,
+      source: `
+        local shapes = require("cell.point")
+        local a, b = shapes.Point.new(3, 4), shapes.origin
+        assert(b < a and getmetatable(a) == shapes.Point and shapes.loop.self == shapes.loop)
+        shapes.tick()
+        return {len = a:len(), ticks = shapes.tick(), first = shapes.numbers()}
+      `
+    };
+    const reader = {
+      name: 'reader',
+      javascript: "import {scale, origin} from 'cell:point'; export const seen = scale;"
+    };
+    await runAndWait(runtime, [point(1), user, reader]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'user', 'len') ?? [])).toEqual(['5']);
+    expect(runtime.messages.flatMap(message => readExport(message, 'user', 'ticks') ?? [])).toEqual(['2']);
+    expect(runtime.messages.flatMap(message => readExport(message, 'user', 'first') ?? [])).toEqual(['1']);
+    const failures = runtime.messages.flatMap(message => (message.type === 'cell-failed' ? [message] : []));
+    expect(failures.map(failure => failure.name)).toEqual(['reader']);
+    expect(failures[0]?.error).toContain("export named 'origin'");
+
+    await runAndWait(runtime, [point(2), user]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'user', 'len') ?? [])).toEqual([
+      '5',
+      '10'
     ]);
   });
 

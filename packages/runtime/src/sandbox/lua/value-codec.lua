@@ -28,11 +28,17 @@ function M.rows(rows, columns)
 end
 local function hex(s) return (s:gsub('.', function(c) return string.format('%02x', string.byte(c)) end)) end
 local function unhex(s) return (s:gsub('..', function(c) return string.char(tonumber(c,16)) end)) end
-function M.encode(value)
+-- Raised in place of a message for a value only Lua can hold, so an export can stay Lua's.
+local lua_only_mt = {}
+local function sized_wire(tag, s) return tag .. #s .. ':' .. hex(s) end
+local function encode_at(value, root)
   local out, holding = {}, {}
   local function put(s) out[#out+1] = s end
-  local function sized(tag, s) put(tag .. #s .. ':' .. hex(s)) end
+  local function sized(tag, s) put(sized_wire(tag, s)) end
   local function fail(path, reason, remedy) error(path .. ': ' .. reason .. '; ' .. remedy,0) end
+  local function keep_in_lua(path, kind, remedy)
+    error(setmetatable({path=path, kind=kind, remedy=remedy}, lua_only_mt), 0)
+  end
   local function enc(v, depth, path, context)
     if depth > 100 then fail(path,'Value nesting exceeds 100','flatten the data') end
     local kind = type(v)
@@ -52,8 +58,8 @@ function M.encode(value)
     if kind == 'string' then
       sized(utf8.len(v) and 's' or 'b',v); return
     end
-    if kind ~= 'table' then fail(path,'Value cannot cross languages: ' .. kind,'keep it Lua-only; export plain data instead') end
-    if holding[v] then fail(path,'Value cannot cross languages: cyclic table','export an acyclic snapshot') end
+    if kind ~= 'table' then keep_in_lua(path,kind,'keep it Lua-only; export plain data instead') end
+    if holding[v] then keep_in_lua(path,'cyclic table','export an acyclic snapshot') end
     holding[v] = true
     local mt = getmetatable(v)
     local is_rows = mt == rows_mt
@@ -72,7 +78,7 @@ function M.encode(value)
       if type(v.value)~='string' then fail(path,'binary payload must be a string','use value.bytes(rawString)') end
       sized('b',v.value)
     elseif mt ~= nil and mt.__jsontype ~= 'array' and mt.__jsontype ~= 'object' then
-      fail(path,'Value cannot cross languages: custom metatable','export a plain table')
+      keep_in_lua(path,'custom metatable','export a plain table')
     else
       local shape = mt and mt.__jsontype
       local packed = shape == 'array' and rawget(v,'n') or nil
@@ -106,8 +112,30 @@ function M.encode(value)
     if is_rows then enc(columns,depth+1,path..'.columnTypes') end
     holding[v] = nil
   end
-  enc(value,0,'$')
+  enc(value,0,root)
   return table.concat(out)
+end
+function M.encode(value)
+  local ok, result = pcall(encode_at, value, '$')
+  if ok then return result end
+  if getmetatable(result) == lua_only_mt then
+    error(result.path .. ': Value cannot cross languages: ' .. result.kind .. '; ' .. result.remedy, 0)
+  end
+  error(result, 0)
+end
+-- Each export that only Lua can hold, such as a function or a table with methods, is left for Lua
+-- cells and named in `code` by its Lua type. Other languages refuse it when they import it.
+function M.encodeExports(exports)
+  local parts, code = {}, {}
+  for name, item in pairs(exports) do
+    if type(name) ~= 'string' then error('A Lua cell export name must be text.', 0) end
+    local ok, result = pcall(encode_at, item, '$["values"][' .. string.format('%q', name) .. ']')
+    if ok then parts[#parts+1] = sized_wire('s', name) .. result
+    elseif getmetatable(result) == lua_only_mt then code[name] = type(item)
+    else error(result, 0) end
+  end
+  return 'o2:' .. sized_wire('s', 'values') .. 'o' .. #parts .. ':' .. table.concat(parts) ..
+    sized_wire('s', 'code') .. M.encode(code)
 end
 function M.decode(wire)
   local p=1

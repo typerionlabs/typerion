@@ -50,7 +50,7 @@ export function luaSharedTypes(result: LuaResult): ReadonlyMap<string, ReadonlyM
           new Map(
             cell.typeGraph.fields.map(field => [
               field.name,
-              field.type.kind === 'function' ? R_ONLY : formatLuaDataType(field.type)
+              checkHoldsFunction(field.type, new Set()) ? R_ONLY : formatLuaDataType(field.type)
             ])
           )
         ] as const
@@ -120,4 +120,24 @@ export async function loadLuaAnalyzer(bytes: Uint8Array | Response): Promise<Lua
   const checker = await import('../vendor/emmylua/checker.js');
   await checker.default({module_or_path: bytes});
   return checker.analyze_cells;
+}
+
+/** A table that holds a function, such as a class, stays Lua's as a function does. */
+function checkHoldsFunction(type: LuaType, seen: Set<LuaType>): boolean {
+  if (seen.has(type)) {
+    return false;
+  }
+  seen.add(type);
+  switch (type.kind) {
+    case 'function':
+      return true;
+    case 'union':
+      return type.members.some(member => checkHoldsFunction(member, seen));
+    case 'array':
+      return checkHoldsFunction(type.element, seen);
+    case 'record':
+      return type.fields.some(field => checkHoldsFunction(field.type, seen));
+    default:
+      return false;
+  }
 }
