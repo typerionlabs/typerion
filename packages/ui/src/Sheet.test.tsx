@@ -1,6 +1,6 @@
 import '#/index.css';
 import axe from 'axe-core';
-import {useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import {Sheet as AriaSheet, SheetContent, SheetOverlay} from 'react-aria-components';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -261,6 +261,34 @@ for (const side of ['start', 'end'] as const) {
   });
 }
 
+// A router that restores scroll offsets, such as TanStack Router's, writes the track's last offset as the
+// sheet mounts, which can be out of sight just as React Aria's slide starts.
+test('a sheet put back out of sight as its slide starts, before any of it showed, slides in', async () => {
+  const onEntered = vi.fn();
+  const screen = await render(
+    <Sheet side="end" isOpen onOpenChange={() => undefined} label={{text: 'Tools'}} onEntered={onEntered}>
+      <PutBackOnFirstScroll />
+    </Sheet>
+  );
+  const sheetContent = screen.getByRole('dialog', {name: 'Tools'}).element();
+
+  await vi.waitFor(() => expect(onEntered).toHaveBeenCalledOnce());
+  expect(checkIsFlush(sheetContent, 'end')).toBe(true);
+});
+
+test('a slide the browser stops short, sending no scrollend, carries on to the edge', async () => {
+  const onEntered = vi.fn();
+  const screen = await render(
+    <Sheet side="end" isOpen onOpenChange={() => undefined} label={{text: 'Tools'}} onEntered={onEntered}>
+      <StopSlideShort />
+    </Sheet>
+  );
+  const sheetContent = screen.getByRole('dialog', {name: 'Tools'}).element();
+
+  await vi.waitFor(() => expect(onEntered).toHaveBeenCalledOnce());
+  expect(checkIsFlush(sheetContent, 'end')).toBe(true);
+});
+
 test('an ordinary opening slides the sheet in over several frames, not at once', async () => {
   const screen = await render(<DrawerDemo onEntered={undefined} />);
   await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
@@ -406,6 +434,60 @@ function DrawerDemo({
 function ResponsiveDrawerDemo({onExited}: {onExited: () => void}) {
   const isSheet = useIsSidePanelSheet();
   return isSheet ? <DrawerDemo onEntered={undefined} onExited={onExited} /> : <p>Panel beside the page</p>;
+}
+
+/** Puts an end sheet's track back out of sight on the slide's first move. */
+function PutBackOnFirstScroll() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const track = ref.current?.closest<HTMLElement>('[data-sheet-scroll]');
+    if (track === null || track === undefined) {
+      throw new Error('A sheet slides on its own scrolling track.');
+    }
+    const putBack = (): void => {
+      track.scrollLeft = 0;
+    };
+    track.addEventListener('scroll', putBack, {once: true});
+    return () => track.removeEventListener('scroll', putBack);
+  }, []);
+  return <span ref={ref} />;
+}
+
+/**
+ * Makes an end sheet's first slide stop two steps in, short of its edge, and drops every `scrollend` the
+ * track sends until it rests, as a browser that stops a smooth scroll can.
+ */
+function StopSlideShort() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const track = ref.current?.closest<HTMLElement>('[data-sheet-scroll]');
+    if (track === null || track === undefined) {
+      throw new Error('A sheet slides on its own scrolling track.');
+    }
+    const scrollTo = track.scrollTo.bind(track);
+    track.scrollTo = () => {
+      track.scrollTo = scrollTo;
+      // Mid-scroll, the track sits between its snap points.
+      track.style.scrollSnapType = 'none';
+      track.scrollLeft = 1;
+      // A few frames on, as a slowed smooth scroll's next step lands.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            track.scrollLeft = 2;
+          })
+        )
+      );
+    };
+    const dropShortEnd = (event: Event): void => {
+      if (event.target === track && track.scrollLeft < window.innerWidth) {
+        event.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('scrollend', dropShortEnd, {capture: true});
+    return () => window.removeEventListener('scrollend', dropShortEnd, {capture: true});
+  }, []);
+  return <span ref={ref} />;
 }
 
 /**

@@ -47,6 +47,12 @@ type SlideGuard = {
 const RESTING_FRAMES = 2;
 
 /**
+ * Frames the track sits still before a slide counts as stopped. More than any slide waits between
+ * moves, and more than a finished slide takes to send its own `scrollend`.
+ */
+const STILL_FRAMES = 6;
+
+/**
  * The overlay as wide as the window. React Aria sizes it to the page's scroll width each time it
  * renders, a width the overlay itself adds to, so a width read while the page was wider, as when the
  * window narrows with a panel open, held the page that wide and it scrolled sideways.
@@ -289,6 +295,8 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
     wheelAt: Number.NEGATIVE_INFINITY
   };
   let frame = 0;
+  let stopStill = (): void => undefined;
+  let stopEntryWatch = (): void => undefined;
   const keyboard = {frame: 0};
   const overlay = readOverlay();
   const track = overlay?.querySelector<HTMLElement>('[data-sheet-scroll]') ?? undefined;
@@ -348,7 +356,54 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
         resume();
       }
     });
+    // One that ends wholly out of sight before any of the sheet showed, as when a router restores the
+    // track's last offset just as the slide starts, carries on too, once the track has stayed still, so
+    // React Aria's own jump out of sight before its slide is left alone.
+    stopStill();
+    stopStill = whenStill(
+      track,
+      () => {
+        const current = readOverlay();
+        const isReaders = heard.isOwned || heard.isPointerDown || heard.isTouchDown;
+        if (!isReaders && !checkIsEntering(current) && !checkIsPartlyOnScreen(current)) {
+          resume();
+        }
+      },
+      'stop'
+    );
   };
+  // A slide with nothing to do, as when a router restored the track to rest before it started, never
+  // moves, so the browser never sends the `scrollend` React Aria waits for, and the sheet would stay
+  // marked as entering. A slide the browser stopped short sends none either. Once an entering track has
+  // stayed still, the one is sent and the other carries on to the edge.
+  const onEnteringChange = (): void => {
+    const current = readOverlay();
+    if (track === undefined || !checkIsEntering(current)) {
+      return;
+    }
+    stopEntryWatch();
+    stopEntryWatch = whenStill(
+      track,
+      () => {
+        const now = readOverlay();
+        const isReaders = heard.isOwned || heard.isPointerDown || heard.isTouchDown;
+        if (isReaders || !checkIsEntering(now)) {
+          return;
+        }
+        if (checkIsAtEdge(now, side)) {
+          track.dispatchEvent(new Event('scrollend'));
+        } else {
+          slideIn(track, now, side);
+        }
+      },
+      'restart'
+    );
+  };
+  const enteringObserver = new MutationObserver(onEnteringChange);
+  if (overlay !== null) {
+    enteringObserver.observe(overlay, {attributes: true, attributeFilter: ['data-entering']});
+  }
+  onEnteringChange();
   overlay?.addEventListener('pointerdown', onPointerDown, {capture: true});
   overlay?.addEventListener('keydown', onKeyDown, {capture: true});
   overlay?.addEventListener('touchstart', onTouch, {capture: true, passive: true});
@@ -370,6 +425,9 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
       return isKnocked;
     },
     stop: () => {
+      stopStill();
+      stopEntryWatch();
+      enteringObserver.disconnect();
       cancelAnimationFrame(frame);
       cancelAnimationFrame(keyboard.frame);
       overlay?.removeEventListener('pointerdown', onPointerDown, {capture: true});
@@ -465,6 +523,36 @@ function watchEntered(
 }
 
 /**
+ * Runs `run` once `track` has stayed still for a few frames. On a move, `'stop'` ends the wait without
+ * running it, for a scroll under way that ends with its own `scrollend`. `'restart'` counts again from
+ * the move, for a scroll that may stop without one.
+ * @sideEffect Reads the track each frame until then. Returns the stop.
+ */
+function whenStill(track: HTMLElement | undefined, run: () => void, onMove: 'stop' | 'restart'): () => void {
+  if (track === undefined) {
+    return () => undefined;
+  }
+  const still = {left: track.scrollLeft, frames: 0, frame: 0};
+  const watch = (): void => {
+    if (track.scrollLeft !== still.left) {
+      if (onMove === 'stop') {
+        return;
+      }
+      still.left = track.scrollLeft;
+      still.frames = 0;
+    }
+    still.frames += 1;
+    if (still.frames >= STILL_FRAMES) {
+      run();
+      return;
+    }
+    still.frame = requestAnimationFrame(watch);
+  };
+  still.frame = requestAnimationFrame(watch);
+  return () => cancelAnimationFrame(still.frame);
+}
+
+/**
  * Runs `run` once React Aria has slid the sheet in `overlay` in, and so put the page behind out of reach.
  * A sheet that closes first never runs it.
  * @sideEffect Observes the overlay until then, or until the returned cancel.
@@ -508,11 +596,13 @@ function checkIsPartlyOnScreen(overlay: HTMLElement | null): boolean {
  * slide does, so the sheet's place is what says it has arrived.
  */
 function checkIsResting(overlay: HTMLElement | null, side: SheetProps['side']): boolean {
+  return !checkIsEntering(overlay) && checkIsAtEdge(overlay, side);
+}
+
+/** Whether the sheet in `overlay` sits flush against its `side`'s edge, whatever React Aria marks. */
+function checkIsAtEdge(overlay: HTMLElement | null, side: SheetProps['side']): boolean {
   const content = overlay?.querySelector('[role="dialog"]');
   if (overlay === null || content === null || content === undefined) {
-    return false;
-  }
-  if (checkIsEntering(overlay)) {
     return false;
   }
   const box = content.getBoundingClientRect();

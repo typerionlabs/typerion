@@ -1,5 +1,5 @@
 import '#/index.css';
-import {useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
@@ -45,6 +45,22 @@ test('the first swipe after closing a sheet scrolls the page during its exit', a
   await vi.waitFor(() => expect(window.scrollY).toBeGreaterThan(0));
 });
 
+// On a touch screen React Aria starts the slide two frames after the sheet mounts. A router that restores
+// scroll offsets, such as TanStack Router's, can move the track to rest in between, so the slide has
+// nothing to do.
+test('a sheet whose track was moved to rest before its slide starts still finishes entering', async () => {
+  const screen = await render(
+    <Sheet side="end" isOpen onOpenChange={() => undefined} label={{text: 'Tools'}}>
+      <MoveTrackToRest />
+    </Sheet>
+  );
+  const sheetContent = screen.getByRole('dialog', {name: 'Tools'}).element();
+  await vi.waitFor(() => expect(sheetContent.closest('[data-entering]')).not.toBeNull());
+
+  await vi.waitFor(() => expect(sheetContent.closest('[data-entering]')).toBeNull());
+  expect(checkIsFlush(sheetContent, 'end')).toBe(true);
+});
+
 /*
  * Helpers.
  */
@@ -59,4 +75,17 @@ function DrawerDemo() {
       </Sheet>
     </>
   );
+}
+
+/** Moves an end sheet's track to rest as the sheet mounts. */
+function MoveTrackToRest() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const track = ref.current?.closest<HTMLElement>('[data-sheet-scroll]');
+    if (track === null || track === undefined) {
+      throw new Error('A sheet slides on its own scrolling track.');
+    }
+    track.scrollLeft = window.innerWidth;
+  }, []);
+  return <span ref={ref} />;
 }
