@@ -638,7 +638,9 @@
       }
       return(list(t = "table", count = nrow(x), names = column_names, columns = columns))
     }
-    dimensions <- dim(x)
+    # The dim attribute, never a class's dim method, as an rsplit's counts its rows and columns while
+    # it holds four parts.
+    dimensions <- attr(x, "dim", exact = TRUE)
     if (identical(purpose, "shared") && !is.null(dimensions)) {
       if (depth + length(dimensions) > max_depth) return(list(t = "r"))
       encode_axis <- function(axis, offset, stride) {
