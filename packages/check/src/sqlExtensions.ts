@@ -11,6 +11,12 @@ import {
 import {isQueryCell} from '@typerionlabs/format/languages';
 
 /*
+ * Types.
+ */
+
+type SqlScope = {query: boolean; relations: boolean; operand: boolean};
+
+/*
  * Constants.
  */
 
@@ -18,6 +24,11 @@ const JSON_EXTENSION = /exists in the json extension\b/;
 
 /** A macro can replace an extension function, so a changed catalog needs the runtime's own check. */
 const CATALOG_STATEMENT = /(?:^|;)\s*(?:create|alter|drop)\b/i;
+
+const SQL_TOKEN = /"(?:[^"]|"")*"|[A-Za-z_\u0080-\uFFFF][A-Za-z_0-9$\u0080-\uFFFF]*|[^\s]/g;
+const QUERY_START = /^(?:;|select)$/;
+const RELATION_END =
+  /^(?:where|on|using|group|order|having|qualify|window|limit|offset|union|except|intersect|select)$/;
 
 /*
  * Helpers.
@@ -42,7 +53,14 @@ export async function checkSqlExtensions(
     if (!isQueryCell(cell) || findSqlCapabilityProblem(cell.source) !== undefined) {
       return [];
     }
-    return listSqlFunctionMentions(cell.source).map(({name, from, to}) => ({cell, name, from, to}));
+    const tableCalls = listTableCallPositions(cell.source);
+    return listSqlFunctionMentions(cell.source).map(({name, from, to}) => ({
+      cell,
+      name,
+      from,
+      to,
+      position: tableCalls.has(from) ? ('table' as const) : ('expression' as const)
+    }));
   });
   if (calls.length === 0) {
     return [];
@@ -61,12 +79,12 @@ export async function checkSqlExtensions(
       'set global autoinstall_known_extensions=false; set global autoload_known_extensions=false'
     );
     const messages = new Map<string, string | undefined>();
-    return calls.flatMap(({cell, name, from, to}): readonly Problem[] => {
-      const folded = name.toLowerCase();
-      if (!messages.has(folded)) {
-        messages.set(folded, readExtensionError(connection, name));
+    return calls.flatMap(({cell, name, from, to, position}): readonly Problem[] => {
+      const key = `${position}:${name.toLowerCase()}`;
+      if (!messages.has(key)) {
+        messages.set(key, readExtensionError(connection, name, position));
       }
-      const error = messages.get(folded);
+      const error = messages.get(key);
       const problem =
         error === undefined ? undefined : readSqlExtensionProblem(cell.source.slice(from, to), error);
       if (problem === undefined) {
@@ -91,20 +109,65 @@ export async function checkSqlExtensions(
 }
 
 /** Only an unavailable extension counts. JSON is available in the browser's pinned engine. */
-function readExtensionError(connection: DuckDBConnection, name: string): string | undefined {
+function readExtensionError(
+  connection: DuckDBConnection,
+  name: string,
+  position: 'table' | 'expression'
+): string | undefined {
   const identifier = `"${name.replaceAll('"', '""')}"`;
-  for (const sql of [`select ${identifier}(NULL)`, `select * from ${identifier}(NULL)`]) {
-    try {
-      connection.prepare(sql).close();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (
-        !JSON_EXTENSION.test(message) &&
-        readSqlExtensionProblem(`${identifier}(NULL)`, message) !== undefined
-      ) {
-        return message;
-      }
+  const sql = position === 'table' ? `select * from ${identifier}(NULL)` : `select ${identifier}(NULL)`;
+  try {
+    connection.prepare(sql).close();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (
+      !JSON_EXTENSION.test(message) &&
+      readSqlExtensionProblem(`${identifier}(NULL)`, message) !== undefined
+    ) {
+      return message;
     }
   }
   return undefined;
+}
+
+/** FROM lists and JOIN operands are relations. Function arguments start a separate expression scope. */
+function listTableCallPositions(source: string): ReadonlySet<number> {
+  const positions = new Set<number>();
+  const scopes: SqlScope[] = [{query: true, relations: false, operand: false}];
+  for (const token of blankSqlStringsAndComments(source).matchAll(SQL_TOKEN)) {
+    const scope = scopes[scopes.length - 1]!;
+    const word = token[0].toLowerCase();
+    if (word === '(') {
+      scopes.push({query: false, relations: scope.operand, operand: scope.operand});
+      scope.operand = false;
+    } else if (word === ')') {
+      if (scopes.length > 1) {
+        scopes.pop();
+      }
+    } else if (advanceSqlScope(scope, word)) {
+      positions.add(token.index);
+    }
+  }
+  return positions;
+}
+
+function advanceSqlScope(scope: SqlScope, word: string): boolean {
+  if (QUERY_START.test(word)) {
+    scope.query = true;
+    scope.relations = false;
+    scope.operand = false;
+  } else if ((word === 'from' && scope.query) || word === 'join') {
+    scope.relations = true;
+    scope.operand = true;
+  } else if (RELATION_END.test(word)) {
+    scope.relations = false;
+    scope.operand = false;
+  } else if (word === ',' && scope.relations) {
+    scope.operand = true;
+  } else if (word !== 'lateral') {
+    const operand = scope.operand;
+    scope.operand = false;
+    return operand;
+  }
+  return false;
 }
