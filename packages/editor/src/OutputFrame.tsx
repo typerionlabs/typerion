@@ -32,6 +32,8 @@ type OutputLabel = {
   readonly freshness?: string;
   /** The result will update, including a recorded result awaiting its engine or first reach. */
   readonly isPending?: boolean;
+  /** An editor's cell header already says it, so its caption says only "Output". */
+  readonly isInHeader?: boolean;
 };
 
 /*
@@ -207,10 +209,14 @@ function computeOutputSigns(
 ): {flag: string | undefined; hasLabel: boolean; sweep: 'none' | 'resting' | 'running'} {
   if (caption === 'result') {
     const hasLabel = content === 'shown' && (state !== undefined || !checkIsTextLanguage(language));
-    return {flag: state?.flag, hasLabel, sweep: 'none'};
+    return {flag: readEditorFlag(state), hasLabel, sweep: 'none'};
   }
   const flag = state?.isPending === true ? undefined : state?.flag;
   return {flag, hasLabel: flag !== undefined, sweep: readSweep(state, language, content)};
+}
+
+function readEditorFlag(state: OutputLabel | undefined): string | undefined {
+  return state?.isInHeader === true ? undefined : state?.flag;
 }
 
 /** Fresh prose has no line. Pending retained prose gets the same zero-height cue as a card. */
@@ -269,7 +275,7 @@ function describeFirstOutput(
     return {flag: 'Not ready', description: 'This cell is running for the first time.', isPending: true};
   }
   return run.status === 'idle'
-    ? {flag: 'Not run', description: 'Run this cell to make its output.'}
+    ? {flag: 'Not run', description: 'Run this cell to make its output.', isInHeader: true}
     : undefined;
 }
 

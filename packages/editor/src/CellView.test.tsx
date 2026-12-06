@@ -636,7 +636,7 @@ test.each([DESKTOP_PX, PHONE_PX])(
     );
     const screen = await render(view('idle'));
     const output = screen.getByRole('region', {name: 'Output of cell empty'});
-    expect(output.element().querySelector('[data-output-label]')!.textContent).toBe('Output · Not run');
+    expect(output.element().querySelector('[data-output-label]')!.textContent).toBe('Output');
     const before = output.element().getBoundingClientRect().height;
     await screen.rerender(view('running'));
     expect(output.element().querySelector('[data-output-label]')!.textContent).toBe('Output · Not ready');
