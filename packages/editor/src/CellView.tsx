@@ -494,7 +494,7 @@ function CellHeader({
   return (
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
-      {renderExportsMarker(notebookExports)}
+      {renderExportsMarker(notebookExports, run)}
       <HiddenInReadMark readParts={authoring.actions.readParts} />
       <ChangeMarkText mark={changeMark} />
       <StatusText status={shownStatus} press={{forText: status.text, onPress: onStatusPress}} />
@@ -1220,9 +1220,12 @@ function computeDataMenuActions(
   return dataActions ?? 'loading';
 }
 
-/** The badge on the cell whose exports are the notebook's, and nothing on any other. */
-function renderExportsMarker(exports: NotebookExports | undefined): ReactNode {
-  if (exports === undefined) {
+/**
+ * The badge on the cell whose exports are the notebook's, and nothing on any other. A cell not yet run
+ * has shared nothing so far, so it has nothing to say until it has.
+ */
+function renderExportsMarker(exports: NotebookExports | undefined, run: CellRun): ReactNode {
+  if (exports === undefined || (exports.names.length === 0 && run.status === 'idle')) {
     return undefined;
   }
   return <NotebookExportsBadge names={exports.names} importText={exports.importText} />;

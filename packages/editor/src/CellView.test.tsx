@@ -727,6 +727,38 @@ test('on a phone a ran cell keeps its badge and clips its timing to the number, 
     .toHaveTextContent(`Run cell ${LONG_CELL_NAME}`);
 });
 
+test('a wide exports cell says it has no exports only once it has run', async () => {
+  const draw = (run: CellRun) => (
+    <Provider store={createEditorStore()}>
+      <ReadyRuntime>
+        <CellView
+          cell={{name: 'last', language: 'ts', source: ''}}
+          notebookExports={{names: [], importText: undefined}}
+          renderSource={() => undefined}
+          links={IDLE_LINKS}
+          problems={[]}
+          run={run}
+          turn="not queued"
+          runBlock={undefined}
+          edits="unedited"
+          view={undefined}
+          figure={undefined}
+          authoring={IDLE_AUTHORING}
+          onStop={() => undefined}
+          onControlChange={() => undefined}
+          onInspectValue={async () => undefined}
+        />
+      </ReadyRuntime>
+    </Provider>
+  );
+  const screen = await renderComponent(draw(IDLE_RUN));
+  await expect.element(screen.getByRole('button', {name: 'Run cell last'})).toBeVisible();
+  expect(screen.getByRole('button', {name: 'No exports'}).query()).toBeNull();
+
+  await screen.rerender(draw(RAN_RUN));
+  await expect.element(screen.getByRole('button', {name: 'No exports'})).toBeVisible();
+});
+
 test('on a phone a cell not yet run keeps its status whole, and its badge leaves for the menu', async () => {
   await holdViewport(PHONE_PX);
   const {screen, header} = await renderPhoneHeader(IDLE_RUN);
