@@ -48,3 +48,16 @@ test('a zone is one the browser knows, and the time is one its clocks show', () 
     'The date and time "Lift-off" is 2026-03-08T02:30, which never happens in America/Los_Angeles: its clocks skip it.'
   );
 });
+
+test('a zone east of UTC, or one that moves by half an hour, skips only the times its clocks jump', () => {
+  expect(() => assertZonedClock('Lift-off', '2026-03-29T00:59', 'Europe/London')).not.toThrow();
+  expect(() => assertZonedClock('Lift-off', '2026-03-29T01:00', 'Europe/London')).toThrow(
+    'its clocks skip it'
+  );
+  expect(() => assertZonedClock('Lift-off', '2026-03-29T02:00', 'Europe/London')).not.toThrow();
+  expect(() => assertZonedClock('Lift-off', '2026-10-04T02:15', 'Australia/Lord_Howe')).toThrow(
+    'its clocks skip it'
+  );
+  expect(() => assertZonedClock('Lift-off', '2026-10-04T02:30', 'Australia/Lord_Howe')).not.toThrow();
+  expect(() => assertZonedClock('Lift-off', '2026-10-29T09:00', 'Asia/Kolkata')).not.toThrow();
+});
