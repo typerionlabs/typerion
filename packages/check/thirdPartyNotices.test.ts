@@ -1,10 +1,17 @@
-import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 import {describe, expect, it} from 'vite-plus/test';
 
 import {computeThirdPartyNotices} from './thirdPartyNotices.ts';
+
+/*
+ * Constants.
+ */
+
+/** The DuckDB engine's notices, which the build supplies because its npm package ships none. */
+const DUCKDB_NOTICES = new URL('../runtime/src/sandbox/sql/LICENSE-DuckDB.txt', import.meta.url);
 
 /*
  * Tests.
@@ -74,6 +81,18 @@ describe('computeThirdPartyNotices', () => {
     expect(() => computeThirdPartyNotices(modules, {'native@2.0.0': 'Other text.'})).toThrow(
       "native@1.0.0 ships no licence text, so the bundle can't credit it."
     );
+  });
+});
+
+describe('the DuckDB engine notices', () => {
+  it('match the pinned engine and credit the Emscripten runtime linked into it', () => {
+    const notices = readFileSync(DUCKDB_NOTICES, 'utf8');
+    const {devDependencies} = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as {
+      readonly devDependencies: Readonly<Record<string, string>>;
+    };
+    expect(notices.split('\n', 1)[0]).toBe(`DuckDB-Wasm ${devDependencies['@duckdb/duckdb-wasm']}`);
+    expect(notices).toContain('\nEmscripten 3.1.71 runtime and system libraries\n');
+    expect(notices).toContain('\nmusl libc, as bundled in Emscripten 3.1.71\n');
   });
 });
 
