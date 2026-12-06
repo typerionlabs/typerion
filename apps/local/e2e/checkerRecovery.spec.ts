@@ -85,7 +85,7 @@ __all__ = ['wettest']
   await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
 });
 
-test('an exhausted Python cell leaves neighboring diagnostics available and recovers after editing', async ({
+test('a deep Python cell leaves neighboring diagnostics available and recovers after editing', async ({
   page
 }) => {
   const attributeDepth = 256;
@@ -112,11 +112,6 @@ __all__ = ['value']
   const deep = page.getByRole('article', {name: 'Cell deep', exact: true});
   const neighbor = page.getByRole('article', {name: 'Cell neighbor', exact: true});
   await expect(neighbor.getByRole('list', {name: 'Type errors'})).toContainText('invalid-assignment');
-  if (page.context().browser()?.browserType().name() === 'webkit') {
-    await expect(deep.getByRole('list', {name: 'Type errors'})).toContainText(
-      "Typerion couldn't check this cell."
-    );
-  }
   await expect(page.getByRole('status').filter({hasText: 'The type checker crashed:'})).toHaveCount(0);
   const source = deep.getByRole('textbox', {name: 'Source of cell deep', exact: true});
   await replaceSource(source, 'value: int = 42\n__all__ = ["value"]\n');

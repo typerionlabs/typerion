@@ -103,8 +103,11 @@ export type TriggeredOptions = QuestionOptions & {
 
 type SettlingReply = Exclude<CheckerReply, {readonly kind: 'resolve' | 'progress'}>;
 
-/** How a pending request ends: the worker's reply, or the worker gone before it replied. */
-type Settlement = SettlingReply | {readonly kind: 'unanswered'; readonly message: string};
+/** A reply, a lost worker, or a replacement that pending checks can retry on. */
+type Settlement =
+  | SettlingReply
+  | {readonly kind: 'unanswered'; readonly message: string}
+  | {readonly kind: 'restarted'};
 
 type Settle = (outcome: LanguageOutcome<unknown>) => void;
 
@@ -153,6 +156,10 @@ export function createCheckerClient(
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   // A later check must start with normal settings, while questions retain this check's recovery.
   let hasRecoveredWorker = false;
+  let checkVersion = 0;
+  let recoveredCheck:
+    | {readonly notebook: Notebook; readonly recovery: ReadonlyMap<string, PythonCheckRecovery[string]>}
+    | undefined;
 
   const rearm = (): void => {
     clearTimeout(watchdog);
@@ -164,21 +171,22 @@ export function createCheckerClient(
     }
   };
 
-  const settleAll = (message: string): void => {
+  const settleAll = (message: string, mode: 'stopped' | 'restarting'): void => {
     for (const lane of lanes.values()) {
-      lane.waiting?.settle({kind: 'crashed', message});
+      lane.waiting?.settle(mode === 'restarting' ? CANCELLED : {kind: 'crashed', message});
       lane.waiting = undefined;
     }
-    for (const settle of pending.values()) {
-      settle({kind: 'unanswered', message});
-    }
+    const waiting = [...pending.values()];
     pending.clear();
+    for (const settle of waiting) {
+      settle(mode === 'restarting' ? {kind: 'restarted'} : {kind: 'unanswered', message});
+    }
   };
 
-  const stop = (message: string): void => {
+  const stop = (message: string, mode: 'stopped' | 'restarting' = 'stopped'): void => {
     worker?.terminate();
     worker = undefined;
-    settleAll(message);
+    settleAll(message, mode);
     rearm();
   };
 
@@ -217,7 +225,7 @@ export function createCheckerClient(
         const settle = pending.get(data.id);
         pending.delete(data.id);
         if (data.kind === 'crashed') {
-          stop(data.message);
+          stop(data.message, data.pythonCell === undefined ? 'stopped' : 'restarting');
         }
         settle?.(data);
       }
@@ -234,9 +242,19 @@ export function createCheckerClient(
     return started;
   };
 
+  const withPythonRecovery = (request: CheckerRequest): CheckerRequest => {
+    const snapshot = recoveredCheck;
+    if (snapshot === undefined || (request.kind !== 'ask' && request.kind !== 'sqlCatalog')) {
+      return request;
+    }
+    const notebook = request.kind === 'ask' ? request.question.notebook : request.notebook;
+    const recovery = readMatchingPythonRecovery(notebook, snapshot.notebook, snapshot.recovery);
+    return recovery === undefined ? request : {...request, pythonRecovery: recovery};
+  };
+
   const send = (id: number, request: Parameters<CheckerWorker['postMessage']>[0]): void => {
     try {
-      readWorker().postMessage(request);
+      readWorker().postMessage(withPythonRecovery(request));
     } catch (error) {
       const settle = pending.get(id);
       pending.delete(id);
@@ -320,28 +338,31 @@ export function createCheckerClient(
 
   return {
     check: (notebook, options) => {
+      checkVersion += 1;
+      const version = checkVersion;
+      recoveredCheck = undefined;
       if (hasRecoveredWorker) {
         stop(STOPPED_MESSAGE);
         hasRecoveredWorker = false;
       }
-      const recovery = new Map<string, PythonCheckRecovery[string]>();
+      let recovery: Map<string, PythonCheckRecovery[string]> | undefined;
       return new Promise<CheckOutcome>(settle => {
         const dispatch = (): void => {
           const id = nextId;
           nextId += 1;
           pending.set(id, reply => {
-            if (
-              reply.kind === 'crashed' &&
-              reply.pythonCell !== undefined &&
-              notebook.cells.some(
-                cell =>
-                  cell.name === reply.pythonCell && CHECKING_LANGUAGES[cell.language].checker === 'python'
-              ) &&
-              recovery.get(reply.pythonCell) !== 'unavailable'
-            ) {
-              const cell = reply.pythonCell;
+            if (reply.kind === 'restarted') {
+              dispatch();
+              return;
+            }
+            const cell = readPythonFailureCell(reply, notebook);
+            if (cell !== undefined && recovery?.get(cell) !== 'unavailable') {
+              recovery ??= new Map();
               recovery.set(cell, recovery.get(cell) === 'opaque' ? 'unavailable' : 'opaque');
               hasRecoveredWorker = true;
+              if (version === checkVersion && recoveredCheck?.recovery !== recovery) {
+                recoveredCheck = {notebook, recovery};
+              }
               // `stop` retired the trapped instance before this settlement.
               dispatch();
               return;
@@ -354,7 +375,7 @@ export function createCheckerClient(
             notebook,
             importPolicy: options?.imports ?? 'pinned'
           };
-          if (recovery.size > 0) {
+          if (recovery !== undefined) {
             send(id, {...request, pythonRecovery: Object.fromEntries(recovery)});
             return;
           }
@@ -379,6 +400,11 @@ export function createCheckerClient(
           options.signal?.removeEventListener('abort', onAbort);
           if (reply.kind === 'sqlCatalog') {
             resolveOutcome({kind: 'answered', value: reply.value});
+          } else if (
+            reply.kind === 'restarted' ||
+            (reply.kind === 'crashed' && reply.pythonCell !== undefined)
+          ) {
+            resolveOutcome(CANCELLED);
           } else if (reply.kind === 'crashed' || reply.kind === 'unanswered') {
             resolveOutcome({kind: 'crashed', message: reply.message});
           } else {
@@ -417,7 +443,35 @@ export function createCheckerClient(
  * Helpers.
  */
 
-function readCheckOutcome(reply: Settlement): CheckOutcome {
+function readMatchingPythonRecovery(
+  notebook: Notebook,
+  snapshot: Notebook,
+  recovery: ReadonlyMap<string, PythonCheckRecovery[string]>
+): PythonCheckRecovery | undefined {
+  const entries: [string, PythonCheckRecovery[string]][] = [];
+  for (const [name, mode] of recovery) {
+    const cell = notebook.cells.find(candidate => candidate.name === name);
+    const source = snapshot.cells.find(candidate => candidate.name === name)?.source;
+    if (
+      cell !== undefined &&
+      CHECKING_LANGUAGES[cell.language].checker === 'python' &&
+      cell.source === source
+    ) {
+      entries.push([name, mode]);
+    }
+  }
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
+}
+
+function readPythonFailureCell(reply: Settlement, notebook: Notebook): string | undefined {
+  if (reply.kind !== 'crashed' || reply.pythonCell === undefined) {
+    return undefined;
+  }
+  const cell = notebook.cells.find(candidate => candidate.name === reply.pythonCell);
+  return cell !== undefined && CHECKING_LANGUAGES[cell.language].checker === 'python' ? cell.name : undefined;
+}
+
+function readCheckOutcome(reply: Exclude<Settlement, {kind: 'restarted'}>): CheckOutcome {
   switch (reply.kind) {
     case 'checked':
       return {kind: 'checked', result: reply.result, checkMs: reply.checkMs};
@@ -431,8 +485,11 @@ function readCheckOutcome(reply: Settlement): CheckOutcome {
   }
 }
 
-/** A language question isn't a check, so a checker gone before it answered is `crashed` here. */
+/** A lost worker fails language requests. Recovery cancels them so the caller can ask again. */
 function readLanguageOutcome(reply: Settlement, feature: LanguageFeature): LanguageOutcome<unknown> {
+  if (reply.kind === 'restarted' || (reply.kind === 'crashed' && reply.pythonCell !== undefined)) {
+    return CANCELLED;
+  }
   if (reply.kind === 'crashed' || reply.kind === 'unanswered') {
     return {kind: 'crashed', message: reply.message};
   }

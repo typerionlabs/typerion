@@ -23,7 +23,7 @@ guard in the public factory. Vite shares worker output between environments and 
 module. If the constructor lives in a module SSR includes, its worker and checker WebAssembly can
 enter the server output even though the server never starts that worker.
 
-A crashed reply retires the browser worker and settles its other requests as unavailable. The next
+An unrecoverable crash retires the browser worker and settles its other requests as unavailable. The next
 edit or explicit check starts a fresh worker, so a trapped WebAssembly checker cannot leave later
 checks using poisoned native state. Python workspace cleanup preserves the original query error
 when a native trap also prevents releasing a borrowed Rust value. Other worker failures retain the
@@ -38,7 +38,10 @@ An exhausted Python cell retries once in a fresh worker, with return inference d
 cell's third-party imports replaced by `Any`. A second failure leaves only that cell unchecked,
 with the existing cell-check notice at informational severity. Its exports become opaque and its
 source queries have no answer. Neighboring cells retain their diagnostics and definition positions.
-The next check starts with normal settings. A retry never reuses the trapped WebAssembly instance.
+Other pending checks restart on the replacement. Language requests are cancelled. The next check
+starts with normal settings. A retry never reuses the trapped WebAssembly instance.
+Tool instances are keyed by recovery settings. Questions retain those settings only while the
+affected Python sources match the latest check.
 
 ## Lua loading
 

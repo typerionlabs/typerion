@@ -395,6 +395,38 @@ export const exact: 42 = answer;
     expect((await next).kind).toBe('unanswered');
   });
 
+  it('keeps a newer check pending when another check exhausts Python’s stack', async () => {
+    const notebook = readNotebook('---\ntyperion: 1\n---\n```python {#deep}\nvalue = 42\n```\n');
+    const workers = Array.from({length: 2}, () => createSilentWorker());
+    const remaining = [...workers];
+    checker = createCheckerClient(() => remaining.shift()!, resolveConstants);
+    const older = checker.check(notebook);
+    const latest = checker.check(notebook);
+    const hover = checker.hover({notebook, cell: 'deep', offset: 0});
+    let wasAnswered = false;
+    void latest.then(() => {
+      wasAnswered = true;
+    });
+    workers[0]!.reply({
+      kind: 'crashed',
+      id: 0,
+      pythonCell: 'deep',
+      message: 'Maximum call stack size exceeded.'
+    });
+    await Promise.resolve();
+    expect(wasAnswered).toBe(false);
+    await expect(hover).resolves.toEqual({kind: 'cancelled'});
+    for (const request of workers[1]!.sent) {
+      workers[1]!.reply({
+        kind: 'checked',
+        id: request.id,
+        result: {problems: [], built: undefined, lockAdditions: {}, packageFailures: []}
+      });
+    }
+    expect((await latest).kind).toBe('checked');
+    expect((await older).kind).toBe('checked');
+  });
+
   it('settles a check held by a worker that died as unanswered, and starts a new worker for the next', async () => {
     const silent = createSilentWorker();
     const workers: CheckerWorker[] = [silent, startChannelWorker(() => Promise.resolve(tools))];

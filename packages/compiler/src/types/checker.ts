@@ -75,8 +75,19 @@ export type CheckerRequest =
       readonly importPolicy: 'pinned' | 'update';
       readonly pythonRecovery?: PythonCheckRecovery;
     }
-  | {readonly kind: 'ask'; readonly id: number; readonly question: LanguageQuestion}
-  | {readonly kind: 'sqlCatalog'; readonly id: number; readonly notebook: Notebook; readonly cell: string}
+  | {
+      readonly kind: 'ask';
+      readonly id: number;
+      readonly question: LanguageQuestion;
+      readonly pythonRecovery?: PythonCheckRecovery;
+    }
+  | {
+      readonly kind: 'sqlCatalog';
+      readonly id: number;
+      readonly notebook: Notebook;
+      readonly cell: string;
+      readonly pythonRecovery?: PythonCheckRecovery;
+    }
   | {readonly kind: 'resolved'; readonly id: number; readonly resolution: DependencyResolution};
 
 /**

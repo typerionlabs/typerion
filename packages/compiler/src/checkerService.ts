@@ -68,17 +68,18 @@ export function serveNotebookChecker(
   const reportProgress = (): void => {
     port.postMessage({kind: 'progress'});
   };
-  // `let` because a failed load is dropped, so the next check loads again.
-  let tools: Promise<CompileTools> | undefined;
+  const toolsByRecovery = new Map<string, Promise<CompileTools>>();
   const readTools = (recovery?: PythonCheckRecovery): Promise<CompileTools> => {
-    if (tools !== undefined) {
-      return tools;
+    const key = recovery === undefined ? '' : JSON.stringify(recovery);
+    const known = toolsByRecovery.get(key);
+    if (known !== undefined) {
+      return known;
     }
     const loading = loadTools(reportProgress, recovery);
-    tools = loading;
+    toolsByRecovery.set(key, loading);
     loading.catch(() => {
-      if (tools === loading) {
-        tools = undefined;
+      if (toolsByRecovery.get(key) === loading) {
+        toolsByRecovery.delete(key);
       }
     });
     return loading;
@@ -92,6 +93,10 @@ export function serveNotebookChecker(
     port.postMessage({kind: 'resolve', id, specifier, pinnedHash});
     return new Promise(settle => resolvers.set(id, settle));
   };
+  const reportFailure = (id: number, error: unknown): void => {
+    const reply = {kind: 'crashed' as const, id, message: describeError(error)};
+    port.postMessage(error instanceof PythonCellStackError ? {...reply, pythonCell: error.cell} : reply);
+  };
   const check = async (request: Extract<CheckerRequest, {kind: 'check'}>): Promise<void> => {
     try {
       const current = await readTools(request.pythonRecovery);
@@ -99,17 +104,12 @@ export function serveNotebookChecker(
       const result = await buildNotebook(current, request.notebook, resolve, {imports: request.importPolicy});
       port.postMessage({kind: 'checked', id: request.id, result, checkMs: performance.now() - startMs});
     } catch (error) {
-      port.postMessage({
-        kind: 'crashed',
-        id: request.id,
-        message: describeError(error),
-        pythonCell: error instanceof PythonCellStackError ? error.cell : undefined
-      });
+      reportFailure(request.id, error);
     }
   };
   const ask = async (request: Extract<CheckerRequest, {kind: 'ask'}>): Promise<void> => {
     try {
-      const current = await readTools();
+      const current = await readTools(request.pythonRecovery);
       const cell = request.question.notebook.cells.find(
         candidate => candidate.name === request.question.cell
       );
@@ -127,12 +127,12 @@ export function serveNotebookChecker(
           refusal === undefined ? answer : {feature: 'rename', value: {kind: 'refused', reason: refusal}}
       });
     } catch (error) {
-      port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
+      reportFailure(request.id, error);
     }
   };
   const sqlCatalog = async (request: Extract<CheckerRequest, {kind: 'sqlCatalog'}>): Promise<void> => {
     try {
-      const current = await readTools();
+      const current = await readTools(request.pythonRecovery);
       const compilers = readCompilers(current);
       const pythonTypes = await compilers.checkPython(request.notebook);
       const program = await computeNotebookProgram(
@@ -160,7 +160,7 @@ export function serveNotebookChecker(
       const value = await readSqlCompletionCatalog(request.notebook, request.cell, exports, pythonTypes);
       port.postMessage({kind: 'sqlCatalog', id: request.id, value});
     } catch (error) {
-      port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
+      reportFailure(request.id, error);
     }
   };
   port.addEventListener('message', ({data}) => {
