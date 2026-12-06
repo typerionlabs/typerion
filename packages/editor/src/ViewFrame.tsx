@@ -92,12 +92,9 @@ export function ViewFrame({
   image?: CellRun['viewImage'];
 }) {
   const [surfaces, setSurfaces] = useViewSurfaces(cellName, viewIdentity, completedRevision, pageText);
-  const figureRef = useReservedHeight(
-    {kind: 'view', mode, cellName},
-    RESERVED_HEIGHT,
-    surfaces.live.height,
-    sizing
-  );
+  const savedImage = selectSavedViewImage(surfaces, completedRevision, image);
+  const live = selectShownLiveSurface(surfaces.live, savedImage);
+  const figureRef = useReservedHeight({kind: 'view', mode, cellName}, RESERVED_HEIGHT, live.height, sizing);
   const reportHeight = (key: number, height: number, accessibleName: string | undefined): void => {
     setSurfaces(current => retainViewReport(current, {key, height, accessibleName}));
   };
@@ -107,22 +104,17 @@ export function ViewFrame({
     '--previous-view-height': previousHeight === undefined ? undefined : `${previousHeight}px`
   } as CSSProperties;
   const figureName = `${surfaces.live.accessibleName ?? 'View'}. Cell ${cellName}.`;
-  const savedImage = selectSavedViewImage(surfaces, completedRevision, image);
   return (
     <figure
       ref={figureRef}
       className={figure}
       aria-label={figureName}
       data-view-cell={cellName}
-      data-view-ready={surfaces.live.height !== undefined}
+      data-view-ready={live.height !== undefined}
     >
       <div className={picture} data-output-card="" {...HELD_OUTPUT}>
         <div className={surfaceStack} style={stackStyle}>
-          <RecordedHeight
-            sizingKey={`${cellName}:view`}
-            sizing={sizing}
-            reportedHeight={surfaces.live.height}
-          />
+          <RecordedHeight sizingKey={`${cellName}:view`} sizing={sizing} reportedHeight={live.height} />
           {savedImage !== undefined && (
             <img className={savedView} src={savedImage.url} alt={savedImage.description} />
           )}
@@ -138,8 +130,8 @@ export function ViewFrame({
             />
           )}
           <ViewSurface
-            key={surfaces.live.key}
-            surface={surfaces.live}
+            key={live.key}
+            surface={live}
             phase={surfaces.previous === undefined ? 'live' : 'waiting'}
             cellName={cellName}
             sandboxOrigin={sandboxOrigin}
@@ -418,6 +410,14 @@ function selectSavedViewImage(
     return undefined;
   }
   return image;
+}
+
+/**
+ * A view document reports its size before its cell's code draws, such as while its imports load, so a
+ * saved image's box holds until the live view replaces it.
+ */
+function selectShownLiveSurface(live: Surface, savedImage: CellRun['viewImage']): Surface {
+  return savedImage === undefined ? live : {...live, height: undefined};
 }
 
 function retainViewReport(

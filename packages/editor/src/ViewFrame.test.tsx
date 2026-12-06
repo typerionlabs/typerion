@@ -132,6 +132,11 @@ const LOAD_TIMEOUT_MS = 30_000;
 
 const TEST_TIMEOUT_MS = 60_000;
 
+const SAVED_VIEW_HEIGHT = 120;
+
+/** An empty view document's height: its body before the cell's code adds anything. */
+const EMPTY_VIEW_HEIGHT = 24;
+
 const SHORTCUT_RESPONSE_TIMEOUT_MS = 5000;
 
 const CDP_MODIFIERS = {Control: 2, Meta: 4, none: 0} as const;
@@ -513,6 +518,40 @@ test('a saved drawing covers the frame until both its live output and size arriv
   expect(image.element().getBoundingClientRect().height).toBe(height);
 });
 
+test('a saved drawing holds its box while the live view reports a smaller size before its run completes', async () => {
+  const props = {
+    cellName: 'sketch',
+    sandboxOrigin: window.location.origin,
+    pageText: {legend: [], readout: undefined, caption: undefined},
+    completedRevision: 0,
+    viewIdentity: 0,
+    mode: 'read' as const,
+    placeholder: 'loading' as const,
+    sizing: [{fromWidth: 0, height: SAVED_VIEW_HEIGHT, slope: 0}],
+    image: {
+      url: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="240" height="120"%3E%3Crect width="240" height="120" fill="red"/%3E%3C/svg%3E',
+      description: 'Two light sources'
+    }
+  };
+  const screen = await render(<ViewFrame {...props} />);
+  const image = screen.getByRole('img', {name: 'Two light sources'});
+  await expect.element(image).toBeVisible();
+  const figure = screen.container.querySelector('figure')!;
+  const before = figure.getBoundingClientRect().height;
+  const frame = screen.container.querySelector('iframe')!;
+
+  // An empty view document reports its size while the cell's imports still load.
+  await reportViewHeight(frame, EMPTY_VIEW_HEIGHT);
+  await settleFrames();
+  expect(image.element().getBoundingClientRect().height).toBe(SAVED_VIEW_HEIGHT);
+  expect(figure.getBoundingClientRect().height).toBe(before);
+
+  await screen.rerender(<ViewFrame {...props} completedRevision={1} />);
+  await reportViewHeight(frame, SAVED_VIEW_HEIGHT);
+  await expect.element(image).not.toBeInTheDocument();
+  await expect.poll(() => figure.getBoundingClientRect().height).toBe(before);
+});
+
 test.each(['loading', 'run-hint'] as const)(
   'only a reader hears a live loading status for the %s placeholder',
   async placeholder => {
@@ -712,4 +751,28 @@ async function replaceViewSource(cellName: string, source: string): Promise<void
   const view = EditorView.findFromDOM(content);
   expect(view).not.toBeNull();
   view!.dispatch({changes: {from: 0, to: view!.state.doc.length, insert: source}});
+}
+
+/** @sideEffect Posts a height report from the same-origin view frame. */
+async function reportViewHeight(frame: HTMLIFrameElement, height: number): Promise<void> {
+  await vi.waitFor(() => {
+    expect(frame.contentDocument?.URL).toBe(frame.src);
+    expect(frame.contentDocument?.readyState).toBe('complete');
+  });
+  const delivered = new Promise(resolve => window.addEventListener('message', resolve, {once: true}));
+  const document = frame.contentDocument!;
+  const script = document.createElement('script');
+  script.textContent = `parent.postMessage(${JSON.stringify({
+    channel: 'typerion-runtime',
+    type: 'view-size',
+    width: frame.clientWidth,
+    height,
+    isPending: false
+  })}, ${JSON.stringify(window.location.origin)})`;
+  document.body.append(script);
+  await delivered;
+}
+
+async function settleFrames(): Promise<void> {
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 }
