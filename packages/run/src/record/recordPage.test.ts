@@ -87,6 +87,24 @@ const NATIVE_FIGURES = [
   }
 ] as const;
 
+/**
+ * A drawing that is not native and lays out again at each width, as a Plotly chart does: its band
+ * stretches to the width while its mark keeps its size. A picture shown at another width than it was taken
+ * would stretch, squeeze or scale the mark.
+ */
+const RESPONSIVE_DRAWING = JSON.stringify({
+  kind: 'svg',
+  markup:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="120"><rect width="100%" height="120" fill="#ff0000"/><circle cx="60" cy="60" r="50" fill="#0000ff"/></svg>'
+});
+
+/** The figure box at a 390, 768 and 1440 px window, and one between, where no capture is near. */
+const READER_BOX_WIDTHS = [356, 734, 926] as const;
+const UNCAPTURED_BOX_WIDTH = 560;
+
+/** How far a picture's mark may sit from the live mark's, in CSS pixels. */
+const MARK_TOLERANCE = 3;
+
 /** A secure origin, which Vega-Lite's pinned libraries need to check their digests. */
 const NATIVE_ORIGIN = 'http://record.localhost';
 
@@ -413,6 +431,40 @@ for (const figure of NATIVE_FIGURES) {
   );
 }
 
+test(
+  "a figure that isn't native, like the Plotly chart that showed narrow and then stretched, keeps its live size and aspect in a reader's box, and shows nothing between",
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    onTestFinished(() => browser.close());
+    const page = await (await browser.newContext()).newPage();
+    const cell = await recordNativeFigurePage(page, RESPONSIVE_DRAWING, {language: 'ts', source: 'chart'});
+    const pictureHash = cell.display.image!.hash;
+    const picture = await readRecordedFigure(pictureHash, cell.assets.get(pictureHash)!);
+    if (picture.kind !== 'svg') {
+      throw new Error('A saved picture is an SVG.');
+    }
+    expect(picture.markup).not.toContain('preserveAspectRatio="none"');
+    const {data: _data, ...display} = JSON.parse(RESPONSIVE_DRAWING) as Record<string, unknown>;
+    const viewer = await browser.newPage();
+    for (const width of READER_BOX_WIDTHS) {
+      const live = await paintLiveFigure(page, display, width);
+      const liveMark = await readMarkBox(await page.locator('iframe').screenshot(), viewer);
+      const savedMark = await readMarkBox(
+        await showPicture(viewer, picture.markup, width, live.height),
+        viewer
+      );
+      const differences = savedMark.map((edge, index) => Math.abs(edge - liveMark[index]!));
+      expect(
+        Math.max(...differences),
+        `${width}px: ${JSON.stringify({savedMark, liveMark})}`
+      ).toBeLessThanOrEqual(MARK_TOLERANCE);
+    }
+    const between = await showPicture(viewer, picture.markup, UNCAPTURED_BOX_WIDTH, 120);
+    expect(await readMarkBox(between, viewer)).toEqual([]);
+  },
+  NATIVE_FIGURE_TIMEOUT_MS
+);
+
 test('a picture concurrency below one is refused rather than capturing nothing', async () => {
   const browser = await chromium.launch({headless: true});
   onTestFinished(() => browser.close());
@@ -564,15 +616,20 @@ test(
     if (drawing.kind !== 'svg') {
       throw new Error('The saved canvas must be an image.');
     }
-    const pixel = await page.evaluate(async svg => {
-      const image = new Image();
-      image.src = `data:image/svg+xml;base64,${btoa(svg)}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      const context = canvas.getContext('2d')!;
-      context.drawImage(image, 0, 0);
-      return [...context.getImageData(10, 10, 1, 1).data];
-    }, drawing.markup);
+    // As a wide window's reader sees it, in a box the width of its widest capture.
+    const shown = await showPicture(await browser.newPage(), drawing.markup, READER_BOX_WIDTHS.at(-1)!, 600);
+    const pixel = await page.evaluate(
+      async source => {
+        const image = new Image();
+        image.src = source;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return [...context.getImageData(10, 10, 1, 1).data];
+      },
+      `data:image/png;base64,${shown.toString('base64')}`
+    );
     expect(image.description).toBe('Red light');
     expect(pixel).toEqual([255, 0, 0, 255]);
   },
@@ -801,7 +858,7 @@ async function readNativeFigure(figure: (typeof NATIVE_FIGURES)[number]): Promis
 async function recordNativeFigurePage(
   page: Page,
   json: string,
-  figure: (typeof NATIVE_FIGURES)[number]
+  figure: {readonly language: string; readonly source: string}
 ): Promise<{
   readonly display: {
     readonly image?: {readonly hash: string};
@@ -902,4 +959,51 @@ async function paintLiveFigure(
 function readHeight(sizing: FrameSizing | undefined, width: number): number | undefined {
   const piece = sizing?.findLast((candidate, index) => index === 0 || candidate.fromWidth <= width);
   return piece === undefined ? undefined : Math.ceil(piece.height + piece.slope * (width - piece.fromWidth));
+}
+
+/**
+ * A screenshot of `markup` as a reader's figure box shows a saved picture: an image stretched over a box
+ * `width` by `height` px, fitted without distortion.
+ * @sideEffect Replaces `viewer`'s document.
+ */
+async function showPicture(viewer: Page, markup: string, width: number, height: number): Promise<Buffer> {
+  await viewer.setViewportSize({width, height});
+  const source = `data:image/svg+xml;base64,${Buffer.from(markup).toString('base64')}`;
+  await viewer.setContent(
+    `<!doctype html><style>body{margin:0}div{display:grid;width:${width}px;height:${height}px}img{grid-area:1/1;justify-self:stretch;align-self:stretch;contain:size;object-fit:contain;min-width:0;min-height:0}</style><div><img src="${source}"></div>`
+  );
+  await viewer.evaluate(() => document.querySelector('img')!.decode());
+  return viewer.screenshot();
+}
+
+/**
+ * The blue mark's box in a screenshot as [x, y, width, height], or none when it shows no blue.
+ * @sideEffect Replaces `viewer`'s document.
+ */
+async function readMarkBox(png: Buffer, viewer: Page): Promise<readonly number[]> {
+  await viewer.setContent('<!doctype html>');
+  return viewer.evaluate(
+    async source => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const {data} = context.getImageData(0, 0, image.width, image.height);
+      const box = {left: Infinity, top: Infinity, right: -1, bottom: -1};
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index + 2]! > 200 && data[index]! < 60 && data[index + 1]! < 60) {
+          const x = (index / 4) % image.width;
+          const y = Math.floor(index / 4 / image.width);
+          box.left = Math.min(box.left, x);
+          box.top = Math.min(box.top, y);
+          box.right = Math.max(box.right, x);
+          box.bottom = Math.max(box.bottom, y);
+        }
+      }
+      return box.right < 0 ? [] : [box.left, box.top, box.right - box.left + 1, box.bottom - box.top + 1];
+    },
+    `data:image/png;base64,${png.toString('base64')}`
+  );
 }

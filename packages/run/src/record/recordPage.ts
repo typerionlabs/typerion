@@ -115,9 +115,17 @@ const STILL_FRAMES = 2;
 const SETTLE_LONGEST_MS = 2000;
 const FRAME_WAIT_MS = 100;
 
-/** Two column sizes keep saved labels legible before the responsive live drawing replaces them. */
-const IMAGE_WIDTHS = [320, 640] as const;
-const IMAGE_BREAKPOINT = 480;
+/**
+ * The widths a reader's figure box takes: a phone's, a tablet's and a wide window's, where the column stops
+ * growing. A drawing that is not native is captured at each, since it may lay itself out again at any width.
+ */
+const IMAGE_WIDTHS = [356, 734, 926] as const;
+
+/**
+ * How far a box may be from a capture's width for the capture to show, scaled evenly to fit. In any other
+ * box the picture draws nothing, so the box holds its place until the live drawing replaces it.
+ */
+const IMAGE_WIDTH_TOLERANCE = 0.05;
 const IMAGE_MODE_RULES = [
   '.mode{display:none}.light{display:inline}',
   '@media(prefers-color-scheme:dark){.light{display:none}.dark{display:inline}}',
@@ -905,15 +913,20 @@ async function paintRecordedImage(
       .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
     return [...completed, {width, mode: mode.name, height, description, png: png.toString('base64')}];
   }, Promise.resolve([]));
-  const wide = captures.find(capture => capture.width === IMAGE_WIDTHS[1]);
+  const wide = captures.find(capture => capture.width === IMAGE_WIDTHS.at(-1));
   if (wide === undefined) {
     throw new Error('The figure painter returned no image.');
   }
-  const groups = IMAGE_WIDTHS.map(
-    (width, index) =>
-      `<g class="size-${index}">${computeImageMarkup(captures.filter(capture => capture.width === width))}</g>`
-  ).join('');
-  const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${IMAGE_WIDTHS[1]}" height="${wide.height}"><style>${IMAGE_MODE_RULES}.size-1{display:none}@media(min-width:${IMAGE_BREAKPOINT}px){.size-0{display:none}.size-1{display:inline}}</style>${groups}</svg>`;
+  const sizes = IMAGE_WIDTHS.map((width, index) => {
+    const shown = captures.filter(capture => capture.width === width);
+    const height = shown[0]?.height ?? 0;
+    return {
+      rule: `@media(min-width:${Math.floor(width * (1 - IMAGE_WIDTH_TOLERANCE))}px) and (max-width:${Math.ceil(width * (1 + IMAGE_WIDTH_TOLERANCE))}px){.size-${index}{display:inline}}`,
+      group: `<svg class="size size-${index}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMin meet">${computeImageMarkup(shown, width, height)}</svg>`
+    };
+  });
+  // No intrinsic size, so the picture fills its box and each capture keeps its own aspect within it.
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg"><style>${IMAGE_MODE_RULES}.size{display:none}${sizes.map(size => size.rule).join('')}</style>${sizes.map(size => size.group).join('')}</svg>`;
   return {markup, description: wide.description};
 }
 
@@ -980,7 +993,11 @@ async function resizeFigureFrame(
   }, parsed.output.height);
 }
 
-function computeImageMarkup(captures: readonly {readonly mode: string; readonly png: string}[]): string {
+function computeImageMarkup(
+  captures: readonly {readonly mode: string; readonly png: string}[],
+  width: number,
+  height: number
+): string {
   const modesByPNG = captures.reduce(
     (groups, {png, mode}) => groups.set(png, [...(groups.get(png) ?? []), mode]),
     new Map<string, readonly string[]>()
@@ -988,7 +1005,7 @@ function computeImageMarkup(captures: readonly {readonly mode: string; readonly 
   return [...modesByPNG]
     .map(
       ([png, modes]) =>
-        `<image class="mode ${modes.join(' ')}" width="100%" height="100%" preserveAspectRatio="none" href="data:image/png;base64,${png}"/>`
+        `<image class="mode ${modes.join(' ')}" width="${width}" height="${height}" href="data:image/png;base64,${png}"/>`
     )
     .join('');
 }
