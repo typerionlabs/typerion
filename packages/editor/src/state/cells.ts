@@ -47,7 +47,6 @@ export type CheckSummary =
       readonly kind: 'checked';
       readonly errorCount: number;
       readonly notebookProblem: string | undefined;
-      readonly checkMs: number | undefined;
     }
   | {readonly kind: 'crashed'; readonly message: string}
   | {readonly kind: 'unanswered'; readonly message: string};

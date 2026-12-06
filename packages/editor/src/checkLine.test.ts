@@ -8,7 +8,7 @@ import type {CheckState} from '#/state/check.ts';
  * Constants.
  */
 
-const CHECKED = {kind: 'checked', errorCount: 0, notebookProblem: undefined, checkMs: 12.4} as const;
+const CHECKED = {kind: 'checked', errorCount: 0, notebookProblem: undefined} as const;
 
 const TYPE_ERROR: CellProblem = {
   from: 0,
@@ -25,16 +25,15 @@ const TYPE_ERROR: CellProblem = {
  * Tests.
  */
 
-test('a count says how long its check took, apart from what screen readers hear', () => {
+test('a count says only what the check found, not how long it took', () => {
   expect(computeCheckLine(CHECKED, undefined, [], 'ready')).toEqual({
     heard: 'No type errors',
     wait: undefined,
-    timing: ' · 12 ms',
     tone: 'ok'
   });
-  expect(computeCheckLine(CHECKED, undefined, [TYPE_ERROR, TYPE_ERROR, TYPE_ERROR], 'ready')).toMatchObject({
+  expect(computeCheckLine(CHECKED, undefined, [TYPE_ERROR, TYPE_ERROR, TYPE_ERROR], 'ready')).toEqual({
     heard: '3 type errors',
-    timing: ' · 12 ms',
+    wait: undefined,
     tone: 'error'
   });
 });

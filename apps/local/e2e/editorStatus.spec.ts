@@ -33,7 +33,7 @@ for (const {keys, scheme, width} of CASES) {
     await page.addInitScript(keys => localStorage.setItem('typerion:key-bindings', keys), keys);
     await openNotebookText(page, 'editor-status.typerion.md', NOTEBOOK);
     await page.getByRole('button', {name: 'Edit text of cell notes', exact: true}).click();
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     await waitForRuntimeIdle(page);
     for (const cell of ['answer', 'notes']) {
       const editor = page.getByRole('textbox', {name: `Source of cell ${cell}`, exact: true});

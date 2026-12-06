@@ -569,7 +569,7 @@ test(
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
 
     await userEvent.click(screen.getByRole('button', {name: 'Run cell rain'}));
@@ -589,7 +589,7 @@ test(
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
 
     await userEvent.click(screen.getByRole('button', {name: 'Run cell broken'}));

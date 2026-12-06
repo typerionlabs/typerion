@@ -1592,7 +1592,6 @@ function CheckLine({
     readShownErrors(rows, cells, added, runCells),
     load
   );
-  const settled = `${line.heard ?? ''}${line.timing}`;
   return (
     <>
       <p
@@ -1600,8 +1599,9 @@ function CheckLine({
         role="status"
         aria-live={runNotice === undefined ? undefined : 'off'}
       >
-        <span className={heardOnly}>{line.heard}</span>
-        <span aria-hidden>{line.wait ?? settled}</span>
+        {/* The outcome keeps its text while a wait shows in its place, so a wait never re-announces it. */}
+        <span className={line.wait === undefined ? undefined : heardOnly}>{line.heard}</span>
+        {line.wait !== undefined && <span aria-hidden>{line.wait}</span>}
       </p>
       {check.kind === 'unanswered' && (
         <Button size="sm" onPress={onCheckAgain}>
@@ -3017,8 +3017,7 @@ function summarizeCheck(outcome: CheckOutcome): CheckSummary {
   return {
     kind: 'checked',
     errorCount: problems.filter(checkStopsPublish).length,
-    notebookProblem: problems.find(problem => problem.kind === 'notebook' && checkStopsRun(problem))?.message,
-    checkMs: outcome.checkMs
+    notebookProblem: problems.find(problem => problem.kind === 'notebook' && checkStopsRun(problem))?.message
   };
 }
 

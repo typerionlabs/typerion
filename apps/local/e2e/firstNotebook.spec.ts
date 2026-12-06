@@ -42,14 +42,10 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
   await page.keyboard.type(MISTYPED_SOURCE);
   await expect(source.locator('.cm-placeholder')).toHaveCount(0);
   await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
-  await expect(
-    page.getByRole('status').filter({has: page.getByText(/^1 type error · \d+ ms$/)})
-  ).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^1 type error$/})).toBeVisible();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type(CELL_SOURCE);
-  await expect(
-    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-  ).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
 
   await page.getByRole('button', {name: 'Run cell cell-1'}).click();
   const exports = page.getByRole('group', {name: 'Exports'});
@@ -63,9 +59,7 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
   await expect(source).toHaveText(CELL_SOURCE, {timeout: EDITOR_LOAD_MS});
   // A reload is this page coming back, never another tab's change to choose against.
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(
-    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-  ).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   const savedSidebar = await openSidebar(page);
   await expect(savedSidebar.getByRole('heading', {name: 'Browser', exact: true})).toBeVisible();
   await expect(savedSidebar.locator(`a[href="${notebookPath}"]`)).toHaveAttribute('aria-current', 'page');
@@ -221,7 +215,7 @@ for (const language of ['ts', 'py', 'r'] as const) {
     }
     await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
     await expect(cell.getByRole('slider')).toHaveCount(0);
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     await expect(cell.getByRole('status', {name: 'Not run', exact: true})).toBeVisible();
     await cell.getByRole('button', {name: 'Run cell cell-1', exact: true}).click();
     const output =

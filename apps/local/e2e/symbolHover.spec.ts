@@ -82,7 +82,7 @@ test('a Python reader renames a TypeScript signal atomically, refuses collisions
 }) => {
   test.setTimeout(LANGUAGE_LOAD_MS);
   await openNotebookText(page, 'linked-rename.typerion.md', CROSS_LANGUAGE_NOTEBOOK);
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   for (const name of CROSS_CELL_NAMES) {
     await expect(sourceOf(page, name)).toBeVisible();
   }
@@ -153,7 +153,7 @@ test('a Python reader renames a TypeScript signal atomically, refuses collisions
   await sourceOf(page, 'owner').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => readCrossSources(page)).toEqual(before);
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
 });
 
 /*
@@ -313,9 +313,7 @@ async function openNotebook(page: Page): Promise<void> {
   await (
     await choosing
   ).setFiles({name: 'symbols.typerion.md', mimeType: 'text/markdown', buffer: Buffer.from(NOTEBOOK)});
-  await expect(
-    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-  ).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   await expect(sourceOf(page, 'use')).toContainText('doubled = speed * 2');
 }
 

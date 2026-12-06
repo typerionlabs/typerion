@@ -7,7 +7,7 @@ import {checkSlice, checkStarted} from '#/state/check.ts';
  * Constants.
  */
 
-const CHECKED = {kind: 'checked', errorCount: 0, notebookProblem: undefined, checkMs: 12} as const;
+const CHECKED = {kind: 'checked', errorCount: 0, notebookProblem: undefined} as const;
 
 /*
  * Tests.

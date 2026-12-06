@@ -198,12 +198,8 @@ test(
   'cells held by one erring cell show their wait without each saying it',
   async () => {
     const speech = recordLiveSpeech();
-    const screen = await renderRunnablePage(HELD_BY_ONE);
-    await expect
-      .element(screen.getByRole('status').filter({has: page.getByText(/^1 type error · \d+ ms$/)}), {
-        timeout: LOAD_TIMEOUT_MS
-      })
-      .toBeVisible();
+    await renderRunnablePage(HELD_BY_ONE);
+    await expect.poll(readLineStatuses, {timeout: LOAD_TIMEOUT_MS}).toContain('1 type error');
     await expect.poll(() => readHeldCount(), {timeout: LOAD_TIMEOUT_MS}).toBe(5);
 
     expect((await settleSpeech(speech)).filter(said => said.startsWith('Waiting'))).toEqual([]);
@@ -239,7 +235,7 @@ test(
   'each blocked press speaks its type error count once, including repeated presses',
   async () => {
     await renderRunnablePage(notebookOf([['bad', 'export const value: number = ;']]));
-    await expect.element(page.getByText(/^1 type error · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect.poll(readLineStatuses, {timeout: LOAD_TIMEOUT_MS}).toContain('1 type error');
     await observeDeferredSpeech();
     for (const attempt of [1, 2]) {
       expect(
@@ -365,10 +361,15 @@ test.each([Current, Failed, RunRequested, ReaderFailed])(
  */
 
 /** @sideEffect Opens `text` and waits until its check and `cellCount` cells have settled. */
+/** The page's line statuses, such as the notebook's check line, apart from each cell header's status. */
+function readLineStatuses(): readonly string[] {
+  return [...document.querySelectorAll('p[role="status"]')].map(line => line.textContent);
+}
+
 async function openSettled(text: string, cellCount: number): Promise<ReturnType<typeof renderRunnablePage>> {
   const screen = await renderRunnablePage(text);
   await expect
-    .element(screen.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)}), {
+    .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {
       timeout: LOAD_TIMEOUT_MS
     })
     .toBeVisible();

@@ -59,8 +59,8 @@ const SIGNATURE_MS = 300;
 const ANSWER_READY_MS = 10_000;
 const TEST_READY_MS = 120_000;
 const SOURCE_SELECTOR = '.cm-content[aria-label="Source of cell cell-0"]';
-const CLEAN_LINE: Answer = {kind: 'sentence', pattern: String.raw`^No type errors · \d+ ms$`};
-const ERROR_LINE: Answer = {kind: 'sentence', pattern: String.raw`^1 type error · \d+ ms$`};
+const CLEAN_LINE: Answer = {kind: 'sentence', pattern: String.raw`^No type errors$`};
+const ERROR_LINE: Answer = {kind: 'sentence', pattern: String.raw`^1 type error$`};
 const HOVER_SELECTOR = '.cm-tooltip-hover .cm-typerion-docs';
 const MEMBER_SELECTOR = '.cm-tooltip-autocomplete .cm-completionLabel';
 const SIGNATURE_SELECTOR = '.cm-typerion-signature';
@@ -102,9 +102,7 @@ test(
     try {
       const openedAt = Date.now();
       await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
-      await expect(
-        page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-      ).toBeVisible({
+      await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
         timeout: OPEN_MS
       });
       timings.openMs = Date.now() - openedAt;
@@ -211,9 +209,7 @@ test(
     try {
       await watchLongTasks(page);
       await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
-      await expect(
-        page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-      ).toBeVisible({
+      await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
         timeout: TEST_READY_MS
       });
       await expect(page.getByRole('article')).toHaveCount(CELL_COUNT);

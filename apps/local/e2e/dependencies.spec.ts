@@ -108,9 +108,7 @@ test('lists imported notebooks and constants with their cell links and notebook 
     page,
     "import {computeGlowColor} from 'typerion:examples/stars';\nimport {GOLDEN_RATIO} from 'typerion:constants/math';\nexport const value = [computeGlowColor, GOLDEN_RATIO];"
   );
-  await expect(
-    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-  ).toBeVisible({
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
     timeout: CHECK_MS
   });
   await openDependencies(page, /^Dependencies/);
@@ -474,7 +472,7 @@ test('a chosen version stays busy through a held resolve and the notebook check,
     await expect(trigger.locator('[data-button-progress]')).toHaveCount(0);
     expect(await row.boundingBox()).toEqual(before);
     await page.keyboard.press('Escape');
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   } finally {
     release.resolve();
   }

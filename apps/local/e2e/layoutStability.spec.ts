@@ -237,7 +237,7 @@ for (const mode of ['edit', 'read'] as const) {
         }, scale);
         await openNotebookText(page, 'code-font.typerion.md', FONT_NOTEBOOK);
         await expect(page.locator('#cell-first .cm-content')).toBeVisible();
-        await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+        await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
         await waitForRuntimeIdle(page);
         const {web, fallback} = await prepareCodeFonts(page);
         if (mode === 'read') {
@@ -312,7 +312,7 @@ test('a new notebook paints its real heading and empty cell without a skeleton',
     await expect(source).toBeFocused();
     await expect(source).toHaveAccessibleName('Source of cell cell-1');
     await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue('');
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     await waitForRuntimeIdle(page);
     await settlePaint(page);
     await expectStable(page);
@@ -529,7 +529,7 @@ test('opening a notebook keeps its first painted anchors still through editor hy
     await settlePaint(page);
     held.resolve();
     await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     await expect(page.getByText('No exports.', {exact: true})).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await settlePaint(page);
@@ -559,7 +559,7 @@ test('Vim bindings keep opening and reload anchors still while loading', async (
       const editor = page.locator('#cell-first [data-cell-editor]');
       await expect(editor).toHaveAttribute('aria-busy', 'true');
       await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
-      await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+      await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await settlePaint(page);
       load.held.resolve();
@@ -578,7 +578,7 @@ for (const keys of ['standard', 'vim'] as const) {
     await expect(page.locator('#cell-empty .cm-content')).toBeVisible();
     await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
     // Saved does not mean the checker worker's imports have finished.
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     const held = Promise.withResolvers<void>();
     await page.route(/\/cellEditorView(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
       await held.promise;
@@ -642,7 +642,7 @@ for (const persistence of ['saved', 'journal'] as const) {
     await openNotebookText(page, 'restored.typerion.md', NOTEBOOK);
     const editor = page.getByRole('textbox', {name: 'Source of cell first', exact: true});
     await expect(editor).toBeVisible();
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     if (persistence === 'journal') {
       await page.evaluate(() => {
         IDBObjectStore.prototype.put = () => {
@@ -801,7 +801,7 @@ test('Edit and Preview keep a populated heading and bar controls still in both d
     NOTEBOOK.replace('summary: ""', `summary: "${RESTORED_SUMMARY}"`)
   );
   await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settlePaint(page);
   const title = page.getByRole('textbox', {name: 'Title', exact: true});
@@ -868,7 +868,7 @@ Find a day in the table above.
   );
   const grid = page.getByRole('grid', {name: 'Data of cell days', exact: true});
   await expect(grid).toBeVisible();
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await waitForRuntimeIdle(page);
   await page.evaluate(() => document.fonts.ready);
@@ -918,7 +918,7 @@ Find a day in the table above.
     await expect(pendingSearch).toHaveValue('');
     held.resolve();
     await expect(grid).toBeVisible();
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     await waitForRuntimeIdle(page);
     await settlePaint(page);
     await expectStable(page);
@@ -1019,7 +1019,7 @@ test('a returning notebook reserves its first frame height before the sandbox ar
     expect(opening?.height).toBe(drawn?.height);
     held.resolve();
     await expect(frame.contentFrame().getByText('A drawing', {exact: true})).toBeVisible();
-    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     await settlePaint(page);
     await expectStable(page);
   } finally {
@@ -1037,7 +1037,7 @@ test('a partially visible cell keeps its offset while the long notebook finishes
     return cell.getBoundingClientRect().top;
   }, VISIBLE_OFFSET);
   await page.evaluate(startMeasurement, {selectors: [DEEP_CELL]});
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeAttached();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeAttached();
   await settlePaint(page);
   expect(await target.evaluate(cell => cell.getBoundingClientRect().top)).toBe(before);
   await expectStable(page);
@@ -1045,7 +1045,7 @@ test('a partially visible cell keeps its offset while the long notebook finishes
 
 test('rechecks and returning Edit cells keep the status still', async ({page}) => {
   await openNotebookText(page, 'layout.typerion.md', NOTEBOOK);
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settlePaint(page);
   const status = 'main p[role="status"]';
@@ -1057,11 +1057,11 @@ test('rechecks and returning Edit cells keep the status still', async ({page}) =
   await editor.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('const answer = missing;\nvoid answer;');
-  await expect(page.getByText(/^1 type error · \d+ ms$/)).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^1 type error$/})).toBeVisible();
   await editor.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('const answer = 43;\nvoid answer;');
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   await settlePaint(page);
   await expectStable(page);
   await choosePreview(page);
@@ -1087,12 +1087,22 @@ test('rechecks and returning Edit cells keep the status still', async ({page}) =
   });
   try {
     await page.reload({waitUntil: 'commit'});
-    await expect(page.locator('[data-pending-cells]').getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(
+      page
+        .locator('[data-pending-cells]')
+        .getByRole('status')
+        .filter({hasText: /^No type errors$/})
+    ).toBeVisible();
     await settlePaint(page);
     opening.resolve();
     await waitForHydration(page);
     // A saved paint keeps the check's words but intentionally has no live role or cell IDs.
-    await expect(page.locator(status).getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(
+      page
+        .locator(status)
+        .getByRole('status')
+        .filter({hasText: /^No type errors$/})
+    ).toBeVisible();
     await settlePaint(page);
     await expectStable(page);
   } finally {

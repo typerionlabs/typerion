@@ -132,7 +132,9 @@ test.each(['clean', 'bad', 'intro'] as const)(
         expect(saved.cells.find(entry => entry.name === name)?.source).toBe('');
       }
       await expect
-        .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: CHECKER_TIMEOUT_MS})
+        .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {
+          timeout: CHECKER_TIMEOUT_MS
+        })
         .toBeVisible();
       expect(cell.element().querySelector('.cm-lintRange-error')).toBeNull();
 
@@ -410,7 +412,9 @@ test.each([
     await waitForSave(host, notebook => notebook.cells.at(-1)?.name === 'cell-1');
 
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: CHECKER_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {
+        timeout: CHECKER_TIMEOUT_MS
+      })
       .toBeVisible();
   },
   TEST_TIMEOUT_MS

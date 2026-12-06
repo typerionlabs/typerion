@@ -188,7 +188,7 @@ test(
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
 
     await userEvent.click(screen.getByRole('button', {name: 'Run cell sketch'}));
@@ -358,7 +358,7 @@ test(
     localStorage.clear();
     const first = await renderRunnablePage(NOTEBOOK);
     await expect
-      .element(first.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(first.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     await userEvent.click(first.getByRole('button', {name: 'Run cell sketch'}));
     const drawn = first.getByTitle('View of cell sketch');
@@ -368,7 +368,7 @@ test(
 
     const second = await renderRunnablePage(NOTEBOOK);
     await expect
-      .element(second.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(second.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     const frame = second.getByTitle('View of cell sketch');
     await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBe(drawnHeight));

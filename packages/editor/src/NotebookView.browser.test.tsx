@@ -231,7 +231,7 @@ test(
     const screen = await renderRunnablePage(notebookWithCell('torture', RESTING_SOURCE));
     const editor = screen.getByRole('textbox', {name: 'Source of cell torture', exact: true});
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: FIRST_CHECK_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: FIRST_CHECK_MS})
       .toBeVisible();
     await vi.waitFor(() => readEditorView('torture'));
     const first = await waitForCheckMeasurement(measurements, RESTING_SOURCE);
@@ -242,7 +242,7 @@ test(
       await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
       await userEvent.fill(editor, source);
       const measured = await waitForCheckMeasurement(measurements, source);
-      await expect.element(screen.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+      await expect.element(screen.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
       warmMs.push(measured.durationMs);
       expect(measured.durationMs).toBeLessThan(first.durationMs);
     }
@@ -260,7 +260,7 @@ test(
     });
     const screen = await renderRunnablePage(notebookWithCell('torture', RESTING_SOURCE));
     const editor = screen.getByRole('textbox', {name: 'Source of cell torture', exact: true});
-    const line = screen.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)});
+    const line = screen.getByRole('status').filter({hasText: /^No type errors$/});
     await expect.element(line, {timeout: FIRST_CHECK_MS}).toBeVisible();
     await vi.waitFor(() => readEditorView('torture'));
     const region = line.element();
@@ -294,7 +294,7 @@ test(
     const screen = await renderRunnablePage(notebookWithCell('torture', RESTING_SOURCE));
     const editor = screen.getByRole('textbox', {name: 'Source of cell torture', exact: true});
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: FIRST_CHECK_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: FIRST_CHECK_MS})
       .toBeVisible();
     await vi.waitFor(() => readEditorView('torture'));
     await userEvent.click(editor);
@@ -307,7 +307,7 @@ test(
     await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
     await expect.poll(() => readEditorView('torture').state.doc.toString()).toBe(RESTING_SOURCE);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: CHECK_RECOVERY_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: CHECK_RECOVERY_MS})
       .toBeVisible();
   },
   FIRST_CHECK_MS * 2

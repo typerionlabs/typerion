@@ -201,7 +201,7 @@ test(
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell knobs'}));
     const reader = screen.getByRole('region', {name: 'Output of cell reader'});
@@ -219,7 +219,7 @@ test(
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell knobs'}));
     const reader = screen.getByRole('region', {name: 'Output of cell reader'});
@@ -237,7 +237,7 @@ test(
   async () => {
     const screen = await renderRunnablePage(WORDS);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell words'}));
     const field = screen.getByRole('textbox', {name: 'note'});
@@ -260,7 +260,7 @@ test(
   async () => {
     const screen = await renderRunnablePage(SCALAR_INPUTS);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell values'}));
     const output = screen.getByRole('region', {name: 'Output of cell values'});
@@ -320,7 +320,7 @@ test(
       </AppProvider>
     );
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell words'}));
     const field = screen.getByRole('textbox', {name: 'note'});
@@ -368,7 +368,7 @@ test(
   async () => {
     const screen = await renderRunnablePage(READER_FILE_NOTEBOOK);
     await expect
-      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .element(screen.getByRole('status').filter({hasText: /^No type errors$/}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell upload'}));
     const reader = screen.getByRole('article', {name: 'Cell reader', exact: true});

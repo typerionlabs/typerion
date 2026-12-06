@@ -85,7 +85,7 @@ test('version pending survives old checks and the install delay, ending only on 
   const {reducer} = dependenciesSlice;
   const landed = checkLanded({
     cells: {},
-    summary: {kind: 'checked', errorCount: 0, checkMs: 1, notebookProblem: undefined},
+    summary: {kind: 'checked', errorCount: 0, notebookProblem: undefined},
     valueExports: undefined
   });
   const preview = reducer(undefined, packageVersionCheckStarted('first'));

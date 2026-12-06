@@ -285,9 +285,7 @@ async function openCells(page: Page, cells: readonly CellSource[]): Promise<void
     ...cells.flatMap(cell => [`\`\`\`${cell.language} {#${cell.name}}`, cell.source, '```', ''])
   ].join('\n');
   await openNotebookText(page, 'scheduling.typerion.md', text);
-  await expect(
-    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-  ).toBeVisible({
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
     timeout: LANGUAGE_LOAD_MS
   });
 }

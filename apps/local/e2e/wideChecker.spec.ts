@@ -50,14 +50,14 @@ for (const {name, source} of WIDE_SOURCES) {
     async ({page}, testInfo) => {
       test.setTimeout(FIRST_CHECK_MS * 2);
       await openNotebookText(page, 'checker.typerion.md', NOTEBOOK);
-      const clean = page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)});
+      const clean = page.getByRole('status').filter({hasText: /^No type errors$/});
       await expect(clean).toBeVisible({timeout: FIRST_CHECK_MS});
       const editor = page.locator('.cm-content[aria-label="Source of cell torture"]');
       await editor.click();
       await page.keyboard.press('ControlOrMeta+A');
       await page.keyboard.insertText(BEFORE_KEY);
       await expect(
-        page.getByRole('status').filter({has: page.getByText(/^[1-9]\d* type errors? · \d+ ms$/)})
+        page.getByRole('status').filter({has: page.getByText(/^[1-9]\d* type errors?$/)})
       ).toBeVisible({timeout: FIRST_CHECK_MS});
 
       await page.keyboard.press('ControlOrMeta+A');

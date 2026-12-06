@@ -14,12 +14,11 @@ import type {CheckState} from '#/state/check.ts';
 /**
  * The check line in two parts. `heard` is the settled outcome, the only part screen readers hear, so a
  * pause in typing says nothing new unless the outcome changed. `wait` is what the line shows in its
- * place while a check or the runtime is on its way, and `timing` how long the outcome's check took.
+ * place while a check or the runtime is on its way.
  */
 type CheckLine = {
   readonly heard: string | undefined;
   readonly wait: string | undefined;
-  readonly timing: string;
   readonly tone: 'muted' | 'ok' | 'error';
 };
 
@@ -29,7 +28,7 @@ type CheckLine = {
 
 /**
  * The notebook's one line about itself: an error thrown outside any cell or why Run all did nothing,
- * then a crash, then what it waits for, then the check's answer with how long it took. Nothing runs
+ * then a crash, then what it waits for, then the check's answer. Nothing runs
  * until the runtime is ready, so a count waits for it.
  */
 export function computeCheckLine(
@@ -46,7 +45,7 @@ export function computeCheckLine(
   }
   const summary = check.kind === 'checking' ? check.previous : check;
   if (summary === undefined) {
-    return {heard: undefined, wait: 'Loading the type checker…', timing: '', tone: 'muted' as const};
+    return {heard: undefined, wait: 'Loading the type checker…', tone: 'muted' as const};
   }
   const outcome = describeOutcome(summary, errors);
   if (summary.kind !== 'checked' && check.kind !== 'checking') {
@@ -72,17 +71,16 @@ function describeOutcome(summary: CheckSummary, errors: readonly CellProblem[]):
   if (summary.notebookProblem !== undefined) {
     return settle(summary.notebookProblem, 'error');
   }
-  const timing = summary.checkMs === undefined ? '' : ` · ${Math.round(summary.checkMs)} ms`;
   const shown = errors.filter(checkCellProblemIsShownAsError);
   if (shown.length > 0) {
-    return {...settle(describeErrors(shown), 'error'), timing};
+    return settle(describeErrors(shown), 'error');
   }
   if (errors.length > 0) {
-    return {...settle(describeNotices(errors.length), 'muted'), timing};
+    return settle(describeNotices(errors.length), 'muted');
   }
-  return {...settle('No type errors', 'ok'), timing};
+  return settle('No type errors', 'ok');
 }
 
 function settle(heard: string, tone: CheckLine['tone']): CheckLine {
-  return {heard, wait: undefined, timing: '', tone};
+  return {heard, wait: undefined, tone};
 }

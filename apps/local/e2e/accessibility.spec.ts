@@ -174,7 +174,7 @@ chart({
 \`\`\`
 `
   );
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   const run = page.getByRole('button', {name: 'Run cell answer', exact: true});
   await run.click();
   const polite = page.locator('[role="log"][aria-live="polite"]');
