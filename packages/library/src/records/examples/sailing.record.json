@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2446d637da3cfc6266b5a1962b0e37a918955b29db454b91d7a1e0f73e5cbd54",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "vectors",
@@ -258,7 +258,7 @@
         "exports": [
           {
             "name": "heading",
-            "preview": "signal 45"
+            "preview": "45"
           }
         ],
         "controls": [
@@ -336,7 +336,7 @@
         "exports": [
           {
             "name": "heading",
-            "preview": "signal 45"
+            "preview": "45"
           }
         ],
         "controls": [
@@ -424,7 +424,7 @@
         "exports": [
           {
             "name": "clock",
-            "preview": "signal 0"
+            "preview": "0"
           },
           {
             "name": "computeArrivalSeconds",
@@ -432,7 +432,7 @@
           },
           {
             "name": "tack",
-            "preview": "signal 50"
+            "preview": "50"
           }
         ],
         "controls": [
@@ -457,7 +457,7 @@
           }
         ],
         "viewImage": {
-          "hash": "e4687e169f9271a412baeb389a83616736abd6e7a9f8cd4fb86fc5eacbec96f4",
+          "hash": "8d304c8479414872da7ed8fd9da07a4070dc607070a2bbd9d601d58ec076a127",
           "description": "View of cell beating"
         }
       }
@@ -491,7 +491,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "850450c0942e1682e8edbab3dff5dc7c5701f9ad29ce602240de0a634fdd1c31",
+          "hash": "8524d4c922a8b49bec814116dccf09a5e16ea1c8a298246d902f3d91d7c36b96",
           "description": "View of cell polar"
         }
       }
@@ -568,11 +568,11 @@
         "exports": [
           {
             "name": "heading",
-            "preview": "signal 50"
+            "preview": "50"
           },
           {
             "name": "helm",
-            "preview": "signal \"autopilot\""
+            "preview": "\"autopilot\""
           }
         ],
         "controls": [

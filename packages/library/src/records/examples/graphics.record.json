@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "5dcd062182c02771f747b5cf269a6f9f581efefb6072e03eac10ffd05facaa3a",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "level",
@@ -12,7 +12,7 @@
         "exports": [
           {
             "name": "level",
-            "preview": "signal 64"
+            "preview": "64"
           }
         ],
         "controls": [
@@ -113,61 +113,6 @@
             {
               "fromWidth": 201,
               "height": 201,
-              "slope": 1
-            },
-            {
-              "fromWidth": 215,
-              "height": 215,
-              "slope": 10
-            },
-            {
-              "fromWidth": 216,
-              "height": 232,
-              "slope": -10
-            },
-            {
-              "fromWidth": 217,
-              "height": 218,
-              "slope": 2
-            },
-            {
-              "fromWidth": 218,
-              "height": 220,
-              "slope": 0
-            },
-            {
-              "fromWidth": 220,
-              "height": 220,
-              "slope": 1
-            },
-            {
-              "fromWidth": 225,
-              "height": 225,
-              "slope": 3
-            },
-            {
-              "fromWidth": 226,
-              "height": 228,
-              "slope": 0
-            },
-            {
-              "fromWidth": 228,
-              "height": 228,
-              "slope": 1
-            },
-            {
-              "fromWidth": 231,
-              "height": 231,
-              "slope": 10
-            },
-            {
-              "fromWidth": 232,
-              "height": 264,
-              "slope": -10
-            },
-            {
-              "fromWidth": 233,
-              "height": 233,
               "slope": 1
             },
             {

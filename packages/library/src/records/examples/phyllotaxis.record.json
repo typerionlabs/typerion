@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "f1e2b590674cf9aec52feb53568014c0aa3ff7b738e8010c7e8de7a47d4379eb",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "seeds",
@@ -51,15 +51,15 @@
         "exports": [
           {
             "name": "angle",
-            "preview": "signal 137.508"
+            "preview": "137.508"
           },
           {
             "name": "count",
-            "preview": "signal 600"
+            "preview": "600"
           },
           {
             "name": "sweep",
-            "preview": "signal 0"
+            "preview": "0"
           }
         ],
         "controls": [
@@ -239,7 +239,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "fd6f2f74e7a904c8487e1df19fd1889f5e03976d663851b497372b91c8a519eb",
+          "hash": "05c757d12e3d0632639ed8e5df2ae6319c820eeb4f0dd845f659aa079533884f",
           "description": "View of cell arms"
         }
       }

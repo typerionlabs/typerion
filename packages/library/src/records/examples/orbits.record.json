@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "90fbf444feec28e6e9da43b140d04df0b2e3b72a069bb7f5d130bbc8c37839a8",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "kepler",
@@ -74,11 +74,11 @@
         "exports": [
           {
             "name": "eccentricity",
-            "preview": "signal 0.6"
+            "preview": "0.6"
           },
           {
             "name": "time",
-            "preview": "signal 0"
+            "preview": "0"
           }
         ],
         "controls": [
@@ -102,7 +102,7 @@
           }
         ],
         "viewImage": {
-          "hash": "d1f9b0b4f407bc40f86709eb974cb1b302c351092b69b14d2475b43fef787a69",
+          "hash": "6c8c7b8618b4d4de38d457d09c66c34bc8b2fb2ce5524181d3ba7c927b5fd0f9",
           "description": "View of cell orbit"
         }
       }
@@ -184,7 +184,7 @@
         "exports": [
           {
             "name": "distance",
-            "preview": "signal 1"
+            "preview": "1"
           }
         ],
         "controls": [
@@ -247,15 +247,15 @@
         "exports": [
           {
             "name": "shownSets",
-            "preview": "signal [\"inner\"]"
+            "preview": "[\"inner\"]"
           },
           {
             "name": "speed",
-            "preview": "signal 0.125"
+            "preview": "0.125"
           },
           {
             "name": "time",
-            "preview": "signal 0"
+            "preview": "0"
           }
         ],
         "controls": [
@@ -296,7 +296,7 @@
           }
         ],
         "viewImage": {
-          "hash": "a66940716e965d05113cd9d7c9aa13c9e0a421e79ec36c4c1f92eede0ea98c8d",
+          "hash": "45f2957357c39a80d8681cc3f9ebb6006def558eae67496af5d9c33cb429eb7b",
           "description": "View of cell system"
         }
       }

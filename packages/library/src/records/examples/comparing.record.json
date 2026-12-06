@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "d39bce7641207a6306d33190212f962828455397680dc5f19ee430d182976144",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "days",
@@ -137,7 +137,7 @@
         "exports": [
           {
             "name": "vegaBars",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
           }
         ],
         "controls": [
@@ -416,10 +416,41 @@
                 "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
               }
             ],
+            "appearances": {
+              "light": "71234e1ae9314be563515d3d22858352a19eb8c20fbbbe1ffdbe3f7d8e38181f",
+              "dark": "71234e1ae9314be563515d3d22858352a19eb8c20fbbbe1ffdbe3f7d8e38181f",
+              "more-light": "71234e1ae9314be563515d3d22858352a19eb8c20fbbbe1ffdbe3f7d8e38181f",
+              "more-dark": "71234e1ae9314be563515d3d22858352a19eb8c20fbbbe1ffdbe3f7d8e38181f",
+              "forced-light": "71234e1ae9314be563515d3d22858352a19eb8c20fbbbe1ffdbe3f7d8e38181f",
+              "forced-dark": "71234e1ae9314be563515d3d22858352a19eb8c20fbbbe1ffdbe3f7d8e38181f"
+            },
             "eligibility": {
-              "isEligible": false,
-              "reason": "unverified-execution"
+              "isEligible": true,
+              "verifier": "drawn-content-v1",
+              "widths": [
+                200,
+                320,
+                330,
+                390,
+                479,
+                480,
+                519,
+                519.5,
+                520,
+                600,
+                640,
+                700,
+                768,
+                927,
+                927.5,
+                928,
+                1000
+              ]
             }
+          },
+          "image": {
+            "hash": "71234e1ae9314be563515d3d22858352a19eb8c20fbbbe1ffdbe3f7d8e38181f",
+            "description": "Chart of Days by Kind"
           }
         }
       }
@@ -503,10 +534,41 @@
                 "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
               }
             ],
+            "appearances": {
+              "light": "3d4fbe5af72a979a305106d1fa03c8dd7d8b15728e0b4c874213742b8ad08d18",
+              "dark": "3d4fbe5af72a979a305106d1fa03c8dd7d8b15728e0b4c874213742b8ad08d18",
+              "more-light": "3d4fbe5af72a979a305106d1fa03c8dd7d8b15728e0b4c874213742b8ad08d18",
+              "more-dark": "3d4fbe5af72a979a305106d1fa03c8dd7d8b15728e0b4c874213742b8ad08d18",
+              "forced-light": "3d4fbe5af72a979a305106d1fa03c8dd7d8b15728e0b4c874213742b8ad08d18",
+              "forced-dark": "3d4fbe5af72a979a305106d1fa03c8dd7d8b15728e0b4c874213742b8ad08d18"
+            },
             "eligibility": {
-              "isEligible": false,
-              "reason": "unverified-execution"
+              "isEligible": true,
+              "verifier": "drawn-content-v1",
+              "widths": [
+                200,
+                320,
+                330,
+                390,
+                479,
+                480,
+                519,
+                519.5,
+                520,
+                600,
+                640,
+                700,
+                768,
+                927,
+                927.5,
+                928,
+                1000
+              ]
             }
+          },
+          "image": {
+            "hash": "3d4fbe5af72a979a305106d1fa03c8dd7d8b15728e0b4c874213742b8ad08d18",
+            "description": "Seattle's days of 2025 by kind, drawn with Matplotlib"
           }
         }
       }
@@ -677,10 +739,41 @@
                 "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
               }
             ],
+            "appearances": {
+              "light": "be60318107e4a28f588a6304f22b0375aff71813ce7fb13801d2526962b74e81",
+              "dark": "be60318107e4a28f588a6304f22b0375aff71813ce7fb13801d2526962b74e81",
+              "more-light": "be60318107e4a28f588a6304f22b0375aff71813ce7fb13801d2526962b74e81",
+              "more-dark": "be60318107e4a28f588a6304f22b0375aff71813ce7fb13801d2526962b74e81",
+              "forced-light": "be60318107e4a28f588a6304f22b0375aff71813ce7fb13801d2526962b74e81",
+              "forced-dark": "be60318107e4a28f588a6304f22b0375aff71813ce7fb13801d2526962b74e81"
+            },
             "eligibility": {
-              "isEligible": false,
-              "reason": "unverified-execution"
+              "isEligible": true,
+              "verifier": "drawn-content-v1",
+              "widths": [
+                200,
+                320,
+                330,
+                390,
+                479,
+                480,
+                519,
+                519.5,
+                520,
+                600,
+                640,
+                700,
+                768,
+                927,
+                927.5,
+                928,
+                1000
+              ]
             }
+          },
+          "image": {
+            "hash": "be60318107e4a28f588a6304f22b0375aff71813ce7fb13801d2526962b74e81",
+            "description": "Seattle's days of 2025 by kind, drawn with lattice"
           }
         }
       }
@@ -713,7 +806,7 @@
         "exports": [
           {
             "name": "vegaPanels",
-            "preview": "signal {isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}"
+            "preview": "{isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -980,7 +1073,7 @@
         "exports": [
           {
             "name": "vegaRanked",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"Dec\", \"Nov\", \"Mar\", \"Feb\", \"Oct\", \"Apr\", \"Jan\", \"May\", \"Aug\", \"Sep\", …"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Dec\", \"Nov\", \"Mar\", \"Feb\", \"Oct\", \"Apr\", \"Jan\", \"May\", \"Aug\", \"Sep\", …"
           }
         ],
         "controls": [
@@ -1272,7 +1365,7 @@
         "exports": [
           {
             "name": "vegaDiverging",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
           }
         ],
         "controls": [

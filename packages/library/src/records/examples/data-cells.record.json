@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2e00d470bdc5ab3c810bf10e3f51f22c62968adbafb988350b2f6243f3bc904b",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "planets",
@@ -147,7 +147,7 @@
         "exports": [
           {
             "name": "picked",
-            "preview": "signal []"
+            "preview": "[]"
           }
         ],
         "controls": [],
@@ -295,7 +295,7 @@
         "exports": [
           {
             "name": "kinds",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"gas giant\", \"ice giant\", \"rocky\"], contains: [Function n]}"
+            "preview": "{isPicked: false, range: undefined, categories: [\"gas giant\", \"ice giant\", \"rocky\"], contains: [Function n]}"
           }
         ],
         "controls": [

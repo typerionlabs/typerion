@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "bff41b683b798bca60a0c00a24d6ad5e0927686db06bfa350b0e93567b7d6e13",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "missions",
@@ -336,11 +336,11 @@
         "exports": [
           {
             "name": "kinds",
-            "preview": "signal [\"orbiter\", \"rover\"]"
+            "preview": "[\"orbiter\", \"rover\"]"
           },
           {
             "name": "since",
-            "preview": "signal 1970"
+            "preview": "1970"
           }
         ],
         "controls": [
@@ -481,7 +481,7 @@
         "exports": [
           {
             "name": "planets",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"Mars\", \"Venus\", \"Jupiter\", \"Mercury\", \"Neptune\", \"Saturn\"], contains:…"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Mars\", \"Venus\", \"Jupiter\", \"Mercury\", \"Neptune\", \"Saturn\"], contains:…"
           }
         ],
         "controls": [

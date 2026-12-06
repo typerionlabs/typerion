@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dc9132b4fde747fca054aed17d761322dd87c9a62776932215f980842257f676",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "days",
@@ -137,7 +137,7 @@
         "exports": [
           {
             "name": "vegaLine",
-            "preview": "signal {isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}"
+            "preview": "{isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -399,7 +399,7 @@
         "exports": [
           {
             "name": "vegaRain",
-            "preview": "signal {isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}"
+            "preview": "{isPicked: false, range: [2025-01-01, 2025-12-31], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -671,7 +671,7 @@
         "exports": [
           {
             "name": "vegaCalendar",
-            "preview": "signal {isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}"
           }
         ],
         "controls": [
@@ -720,12 +720,12 @@
               }
             ],
             "appearances": {
-              "light": "17dd6e3587b7ff0b1820291538fc92e52a93ce90cb5b55cf951b3e633692912a",
-              "dark": "da7347fda8f56a37717fa248d6bf310c7494c3a8d6e2c3e1c7441e5d9a48a62a",
-              "more-light": "17dd6e3587b7ff0b1820291538fc92e52a93ce90cb5b55cf951b3e633692912a",
-              "more-dark": "da7347fda8f56a37717fa248d6bf310c7494c3a8d6e2c3e1c7441e5d9a48a62a",
-              "forced-light": "bc306b826d04be74b090fa07ff9ade4ceb53067b8dfabba1cc1b031045aa23aa",
-              "forced-dark": "9d8119f9acada322b4a00b39fb63a06a77fefe14f284e3351f80905a913f2039"
+              "light": "209ef140c8937b2f25af4dc1b1fc13a7d4d40eb7322b99e2df90df17ed30ca11",
+              "dark": "837cf4094edefc516a58ec04ead390f076452d1b29cfba1abd18efa29d7a647b",
+              "more-light": "209ef140c8937b2f25af4dc1b1fc13a7d4d40eb7322b99e2df90df17ed30ca11",
+              "more-dark": "837cf4094edefc516a58ec04ead390f076452d1b29cfba1abd18efa29d7a647b",
+              "forced-light": "de0064deef76a821ca5e6488df5b1dc2a52a66d1315c21d73c03965bf17ce2fc",
+              "forced-dark": "0f8ce78cf190558e053488f9aec1e70228967d77458a0824e4a4417f78305f6b"
             },
             "eligibility": {
               "isEligible": false,
@@ -818,12 +818,12 @@
               }
             ],
             "appearances": {
-              "light": "17dd6e3587b7ff0b1820291538fc92e52a93ce90cb5b55cf951b3e633692912a",
-              "dark": "da7347fda8f56a37717fa248d6bf310c7494c3a8d6e2c3e1c7441e5d9a48a62a",
-              "more-light": "17dd6e3587b7ff0b1820291538fc92e52a93ce90cb5b55cf951b3e633692912a",
-              "more-dark": "da7347fda8f56a37717fa248d6bf310c7494c3a8d6e2c3e1c7441e5d9a48a62a",
-              "forced-light": "bc306b826d04be74b090fa07ff9ade4ceb53067b8dfabba1cc1b031045aa23aa",
-              "forced-dark": "9d8119f9acada322b4a00b39fb63a06a77fefe14f284e3351f80905a913f2039"
+              "light": "209ef140c8937b2f25af4dc1b1fc13a7d4d40eb7322b99e2df90df17ed30ca11",
+              "dark": "837cf4094edefc516a58ec04ead390f076452d1b29cfba1abd18efa29d7a647b",
+              "more-light": "209ef140c8937b2f25af4dc1b1fc13a7d4d40eb7322b99e2df90df17ed30ca11",
+              "more-dark": "837cf4094edefc516a58ec04ead390f076452d1b29cfba1abd18efa29d7a647b",
+              "forced-light": "de0064deef76a821ca5e6488df5b1dc2a52a66d1315c21d73c03965bf17ce2fc",
+              "forced-dark": "0f8ce78cf190558e053488f9aec1e70228967d77458a0824e4a4417f78305f6b"
             },
             "eligibility": {
               "isEligible": false,
@@ -931,7 +931,7 @@
         "exports": [
           {
             "name": "vegaHighs",
-            "preview": "signal {isPicked: false, range: [0, 34], categories: undefined, contains: [Function n]}"
+            "preview": "{isPicked: false, range: [0, 34], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -1230,7 +1230,7 @@
             ],
             "eligibility": {
               "isEligible": false,
-              "reason": "unverified-execution"
+              "reason": "unsupported-font"
             }
           }
         }
@@ -1259,7 +1259,7 @@
         "exports": [
           {
             "name": "vegaKinds",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
           }
         ],
         "controls": [
@@ -1498,7 +1498,7 @@
             ],
             "eligibility": {
               "isEligible": false,
-              "reason": "unverified-execution"
+              "reason": "unsupported-font"
             }
           }
         }
@@ -1552,7 +1552,7 @@
         "exports": [
           {
             "name": "vegaViolins",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
           }
         ],
         "controls": [
@@ -1663,18 +1663,48 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 142.085,
-              "slope": 0.66347
+              "height": 142.086,
+              "slope": 0.66354
             },
             {
               "fromWidth": 203,
               "height": 144.076,
-              "slope": -0.66347
+              "slope": -0.66354
             },
             {
               "fromWidth": 204,
-              "height": 143.412,
-              "slope": 0.66347
+              "height": 143.413,
+              "slope": 0.66354
+            },
+            {
+              "fromWidth": 228,
+              "height": 159.338,
+              "slope": 1.99042
+            },
+            {
+              "fromWidth": 229,
+              "height": 161.328,
+              "slope": 0
+            },
+            {
+              "fromWidth": 230,
+              "height": 161.328,
+              "slope": 1.328
+            },
+            {
+              "fromWidth": 231,
+              "height": 162.656,
+              "slope": 0.66345
+            },
+            {
+              "fromWidth": 235,
+              "height": 165.31,
+              "slope": -0.66345
+            },
+            {
+              "fromWidth": 236,
+              "height": 164.646,
+              "slope": 0.66345
             },
             {
               "fromWidth": 437,
@@ -1918,7 +1948,7 @@
         "exports": [
           {
             "name": "vegaDensity",
-            "preview": "signal {isPicked: false, range: [0, 35], categories: undefined, contains: [Function n]}"
+            "preview": "{isPicked: false, range: [0, 35], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -2148,7 +2178,7 @@
             ],
             "eligibility": {
               "isEligible": false,
-              "reason": "unverified-execution"
+              "reason": "unsupported-font"
             }
           }
         }
@@ -2177,7 +2207,7 @@
         "exports": [
           {
             "name": "vegaScatter",
-            "preview": "signal {isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+            "preview": "{isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
           }
         ],
         "controls": [
@@ -2443,7 +2473,7 @@
             ],
             "eligibility": {
               "isEligible": false,
-              "reason": "unverified-execution"
+              "reason": "unsupported-font"
             }
           }
         }
@@ -2477,7 +2507,7 @@
         "exports": [
           {
             "name": "plotContour",
-            "preview": "signal {isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+            "preview": "{isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
           }
         ],
         "controls": [
@@ -2553,7 +2583,7 @@
         "exports": [
           {
             "name": "plotDensity",
-            "preview": "signal {isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+            "preview": "{isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
           }
         ],
         "controls": [
@@ -2815,7 +2845,7 @@
         "exports": [
           {
             "name": "plotHexbin",
-            "preview": "signal {isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+            "preview": "{isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
           }
         ],
         "controls": [

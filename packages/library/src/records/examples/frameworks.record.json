@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dd0126277ef93006ce8eb0c2456851ddc7774f7df063950be83da7d5369f4163",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "level",
@@ -12,11 +12,11 @@
         "exports": [
           {
             "name": "count",
-            "preview": "signal 0"
+            "preview": "0"
           },
           {
             "name": "level",
-            "preview": "signal 64"
+            "preview": "64"
           }
         ],
         "controls": [
@@ -143,7 +143,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "a6a32f28ac7880c6d511a64fc3e7452285caa0fb833dc26670376feae45f1d89",
+          "hash": "de2a299143af733b25d26485b352cec40a079ccada38c9a00019adaf1b07652f",
           "description": "View of cell solid"
         }
       }
@@ -172,7 +172,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "ef29d128bf4268d302dfbef0b94dfdb140f54745f14c62cc72fb38722eaa8d5a",
+          "hash": "c5872d31554351ce2594a999055807312fd20ed947c7f06c386f5081ab95e324",
           "description": "View of cell lit"
         }
       }

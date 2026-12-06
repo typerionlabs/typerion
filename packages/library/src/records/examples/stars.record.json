@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "6d0c765dff4dfe1f4ff1a6f8ba4193632fedf1fa0995774a20aa5e0dadec972f",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "light",
@@ -82,11 +82,11 @@
         "exports": [
           {
             "name": "peak",
-            "preview": "signal 502"
+            "preview": "502"
           },
           {
             "name": "temperature",
-            "preview": "signal 5772"
+            "preview": "5772"
           }
         ],
         "controls": [
@@ -105,7 +105,7 @@
           }
         ],
         "viewImage": {
-          "hash": "4fa5831252299a5d0464e731c3bbd7723fa68d77a42dd82bbd499981b6f5a15c",
+          "hash": "17e4848e1611ec4bd1c6b4ed24bac500076c4f775dc5689ce85d2a803bcbb61b",
           "description": "View of cell glow"
         }
       }
@@ -395,7 +395,7 @@
         "exports": [
           {
             "name": "band",
-            "preview": "signal 5800"
+            "preview": "5800"
           }
         ],
         "controls": [
@@ -414,7 +414,7 @@
           }
         ],
         "viewImage": {
-          "hash": "7d683c1715ca7e0cdeea0e6e48ceff8e9ac261bbdfa3fafdeaa0096a57d65b3e",
+          "hash": "ac6c582e6d6932cf33c7b7ba1f260ef3eef798cc96bff0ba2bd2af76957acd9d",
           "description": "View of cell diagram"
         }
       }
@@ -450,7 +450,7 @@
           }
         ],
         "viewImage": {
-          "hash": "065b15487939f3f09f7b6b5735cd692dc4daa87a81d53ea0a5982946c7ab81b0",
+          "hash": "a6cb693af601b6e3278172d56a8c499c93aa488f057db8e9cb2d949aa06c9dbf",
           "description": "View of cell sky"
         }
       }

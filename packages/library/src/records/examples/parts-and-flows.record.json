@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "016784a7b82a731573925c3835c20b7ceac3c12a249730e175779833d102578e",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "days",
@@ -147,7 +147,7 @@
         "exports": [
           {
             "name": "vegaSlices",
-            "preview": "signal {isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}"
           }
         ],
         "controls": [
@@ -382,10 +382,41 @@
                 "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
               }
             ],
+            "appearances": {
+              "light": "a86170f10a3c8186a289bc61f8d6d751ea634807c4750831028e5990157012bd",
+              "dark": "a86170f10a3c8186a289bc61f8d6d751ea634807c4750831028e5990157012bd",
+              "more-light": "a86170f10a3c8186a289bc61f8d6d751ea634807c4750831028e5990157012bd",
+              "more-dark": "a86170f10a3c8186a289bc61f8d6d751ea634807c4750831028e5990157012bd",
+              "forced-light": "a86170f10a3c8186a289bc61f8d6d751ea634807c4750831028e5990157012bd",
+              "forced-dark": "a86170f10a3c8186a289bc61f8d6d751ea634807c4750831028e5990157012bd"
+            },
             "eligibility": {
-              "isEligible": false,
-              "reason": "unverified-execution"
+              "isEligible": true,
+              "verifier": "drawn-content-v1",
+              "widths": [
+                200,
+                320,
+                330,
+                390,
+                479,
+                480,
+                519,
+                519.5,
+                520,
+                600,
+                640,
+                700,
+                768,
+                927,
+                927.5,
+                928,
+                1000
+              ]
             }
+          },
+          "image": {
+            "hash": "a86170f10a3c8186a289bc61f8d6d751ea634807c4750831028e5990157012bd",
+            "description": "Seattle's days of 2025 by kind, drawn with ggplot2"
           }
         }
       }
@@ -453,7 +484,7 @@
         "exports": [
           {
             "name": "plotWaffle",
-            "preview": "signal {isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}"
           }
         ],
         "controls": [
@@ -823,7 +854,7 @@
         "exports": [
           {
             "name": "plotTree",
-            "preview": "signal {isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}"
           }
         ],
         "controls": [
@@ -889,7 +920,7 @@
         "exports": [
           {
             "name": "vegaWaterfall",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
           }
         ],
         "controls": [
@@ -1165,7 +1196,7 @@
         "exports": [
           {
             "name": "vegaFunnel",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"Every day\", \"Dry\", \"Dry, above 15 °C\", \"Dry, above 15 °C, clear\"], co…"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Every day\", \"Dry\", \"Dry, above 15 °C\", \"Dry, above 15 °C, clear\"], co…"
           }
         ],
         "controls": [
@@ -1383,7 +1414,7 @@
             ],
             "eligibility": {
               "isEligible": false,
-              "reason": "unverified-execution"
+              "reason": "unsupported-font"
             }
           }
         }

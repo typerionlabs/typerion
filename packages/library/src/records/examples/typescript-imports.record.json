@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "b63feb14ea25aac327d3ea468e2041739c03f40dc4e518d0ae039aacdf5526ca",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "inks",
@@ -102,23 +102,23 @@
         "exports": [
           {
             "name": "amount",
-            "preview": "signal 40"
+            "preview": "40"
           },
           {
             "name": "clock",
-            "preview": "signal 0"
+            "preview": "0"
           },
           {
             "name": "ink",
-            "preview": "signal \"blue\""
+            "preview": "\"blue\""
           },
           {
             "name": "isFilled",
-            "preview": "signal true"
+            "preview": "true"
           },
           {
             "name": "roll",
-            "preview": "signal 0"
+            "preview": "0"
           }
         ],
         "controls": [
@@ -202,23 +202,23 @@
           },
           {
             "name": "changes",
-            "preview": "signal 1"
+            "preview": "1"
           },
           {
             "name": "restDays",
-            "preview": "signal [\"Saturday\", \"Sunday\"]"
+            "preview": "[\"Saturday\", \"Sunday\"]"
           },
           {
             "name": "summary",
-            "preview": "signal \"40% filled\""
+            "preview": "\"40% filled\""
           },
           {
             "name": "week",
-            "preview": "signal [{day: \"Monday\", amount: 15}, {day: \"Tuesday\", amount: 25}, {day: \"Wednesday\", amount: 40}, {day: \"Thursday\", amount: 2…"
+            "preview": "[{day: \"Monday\", amount: 15}, {day: \"Tuesday\", amount: 25}, {day: \"Wednesday\", amount: 40}, {day: \"Thursday\", amount: 2…"
           },
           {
             "name": "weekday",
-            "preview": "signal \"Wednesday\""
+            "preview": "\"Wednesday\""
           }
         ],
         "controls": [
@@ -323,39 +323,39 @@
         "exports": [
           {
             "name": "away",
-            "preview": "signal [2026-10-27, 2026-10-28]"
+            "preview": "[2026-10-27, 2026-10-28]"
           },
           {
             "name": "band",
-            "preview": "signal [20, 60]"
+            "preview": "[20, 60]"
           },
           {
             "name": "barColor",
-            "preview": "signal \"#4682b4\""
+            "preview": "\"#4682b4\""
           },
           {
             "name": "dayPick",
-            "preview": "signal {isPicked: false, range: undefined, categories: [\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"], …"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"], …"
           },
           {
             "name": "goal",
-            "preview": "signal 20"
+            "preview": "20"
           },
           {
             "name": "notes",
-            "preview": "signal \"\""
+            "preview": "\"\""
           },
           {
             "name": "reminder",
-            "preview": "signal 2026-10-29T16:00:00.000Z"
+            "preview": "2026-10-29T16:00:00.000Z"
           },
           {
             "name": "start",
-            "preview": "signal 2026-10-26"
+            "preview": "2026-10-26"
           },
           {
             "name": "title",
-            "preview": "signal \"The week\""
+            "preview": "\"The week\""
           }
         ],
         "controls": [
@@ -531,7 +531,7 @@
         "exports": [
           {
             "name": "span",
-            "preview": "signal {isPicked: false, range: [2026-10-26, 2026-11-01], categories: undefined, contains: [Function n]}"
+            "preview": "{isPicked: false, range: [2026-10-26, 2026-11-01], categories: undefined, contains: [Function n]}"
           }
         ],
         "controls": [
@@ -612,7 +612,7 @@
           },
           {
             "name": "upload",
-            "preview": "signal"
+            "preview": "a value that throws as it is read"
           }
         ],
         "controls": [
@@ -653,7 +653,7 @@
         "exports": [
           {
             "name": "picked",
-            "preview": "signal []"
+            "preview": "[]"
           }
         ],
         "controls": [],
@@ -892,7 +892,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "2f90674d0d01ee7a7e26080e99886a21a8b2574797f897434d21bb49740c727f",
+          "hash": "23559219859fc3eaf7b4f82146a9c1556c8da8c323d022509887ad008de16cd8",
           "description": "View of cell star-colors"
         }
       }

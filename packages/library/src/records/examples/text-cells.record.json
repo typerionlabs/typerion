@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "f70a83ac7e52aa35914a809e187fcb96c83172949bbb7289f4169d8c5100acfb",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "circle",
@@ -12,11 +12,11 @@
         "exports": [
           {
             "name": "area",
-            "preview": "signal 28.3"
+            "preview": "28.3"
           },
           {
             "name": "radius",
-            "preview": "signal 3"
+            "preview": "3"
           }
         ],
         "controls": [

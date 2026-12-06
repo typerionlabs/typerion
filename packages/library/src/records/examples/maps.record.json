@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "eafc8314db6577ef48c6970f4130cd124e269af7b06a26ccef16a1deeac371f3",
-  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
+  "frameCssHash": "7936dd31183ee1c0d3bdc7560ea02fb190735b3e049470094370cba8aabab94c",
   "cells": [
     [
       "countries",
@@ -168,7 +168,7 @@
         "exports": [
           {
             "name": "vegaCountries",
-            "preview": "signal {isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}"
           }
         ],
         "controls": [
@@ -217,12 +217,12 @@
               }
             ],
             "appearances": {
-              "light": "da6eb74d5043cec75b826cbc1e1c5c710fda9312dfdc2c30da4f10b73ab5bb3f",
-              "dark": "7c55aa9bb775572fd35bba27e67b9f0997c92e1599d790a31182d49c2708bf85",
-              "more-light": "da6eb74d5043cec75b826cbc1e1c5c710fda9312dfdc2c30da4f10b73ab5bb3f",
-              "more-dark": "7c55aa9bb775572fd35bba27e67b9f0997c92e1599d790a31182d49c2708bf85",
-              "forced-light": "b6904829d2f2b3c94ab31754f9dcc0ef0bd7aa411b711d03842a77348cbc68cb",
-              "forced-dark": "acff87b11ff3e483efc17ebaecb325147993c1f2d0ecaa7160d2838c99d9d7a3"
+              "light": "6b29e16e64d593a13a5e9a900e805ca23768c82c098a53f1ff27251fd5939448",
+              "dark": "6a5e7dacacd9dc65e27a1b7d25d96aa74f7539305a27e3ca2057bf51f57515a5",
+              "more-light": "6b29e16e64d593a13a5e9a900e805ca23768c82c098a53f1ff27251fd5939448",
+              "more-dark": "6a5e7dacacd9dc65e27a1b7d25d96aa74f7539305a27e3ca2057bf51f57515a5",
+              "forced-light": "34c20ea298866386c2af846b54d0295ce418bfbda5d138def79b12de2ff95cb0",
+              "forced-dark": "171ed1fb4d598b789cbb05ea938edf0fe9627b5d7296ed52dcc7bb400dc4304f"
             },
             "eligibility": {
               "isEligible": false,
@@ -350,12 +350,12 @@
               }
             ],
             "appearances": {
-              "light": "da6eb74d5043cec75b826cbc1e1c5c710fda9312dfdc2c30da4f10b73ab5bb3f",
-              "dark": "7c55aa9bb775572fd35bba27e67b9f0997c92e1599d790a31182d49c2708bf85",
-              "more-light": "da6eb74d5043cec75b826cbc1e1c5c710fda9312dfdc2c30da4f10b73ab5bb3f",
-              "more-dark": "7c55aa9bb775572fd35bba27e67b9f0997c92e1599d790a31182d49c2708bf85",
-              "forced-light": "b6904829d2f2b3c94ab31754f9dcc0ef0bd7aa411b711d03842a77348cbc68cb",
-              "forced-dark": "acff87b11ff3e483efc17ebaecb325147993c1f2d0ecaa7160d2838c99d9d7a3"
+              "light": "6b29e16e64d593a13a5e9a900e805ca23768c82c098a53f1ff27251fd5939448",
+              "dark": "6a5e7dacacd9dc65e27a1b7d25d96aa74f7539305a27e3ca2057bf51f57515a5",
+              "more-light": "6b29e16e64d593a13a5e9a900e805ca23768c82c098a53f1ff27251fd5939448",
+              "more-dark": "6a5e7dacacd9dc65e27a1b7d25d96aa74f7539305a27e3ca2057bf51f57515a5",
+              "forced-light": "34c20ea298866386c2af846b54d0295ce418bfbda5d138def79b12de2ff95cb0",
+              "forced-dark": "171ed1fb4d598b789cbb05ea938edf0fe9627b5d7296ed52dcc7bb400dc4304f"
             },
             "eligibility": {
               "isEligible": false,
@@ -440,7 +440,7 @@
             ],
             "eligibility": {
               "isEligible": false,
-              "reason": "live-data"
+              "reason": "byte-budget"
             }
           }
         }
