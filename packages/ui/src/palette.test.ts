@@ -36,6 +36,8 @@ const TEXT_ON: readonly (readonly [PaletteRole, readonly PaletteRole[]])[] = [
   ['danger', ['page', 'surface']],
   ['onAccent', ['accent']],
   ['codeText', ['codeBg']],
+  // A label chip's muted words on the code well.
+  ['textMuted', ['codeBg']],
   ['syntaxKeyword', ['codeBg']],
   ['syntaxString', ['codeBg']],
   ['syntaxNumber', ['codeBg']],
@@ -93,7 +95,7 @@ describe('text', () => {
   }
 });
 
-describe('dark inline code', () => {
+describe('dark inline code and label chips', () => {
   const lightStep = computeContrastRatio(
     hexToLinearRgb(PALETTE.light.codeBg),
     hexToLinearRgb(PALETTE.light.surface)
@@ -102,13 +104,14 @@ describe('dark inline code', () => {
     const colors = contrast === 'more' ? {...PALETTE.dark, ...MORE_CONTRAST.dark} : PALETTE.dark;
     const minimum = contrast === 'more' ? AAA_CONTRAST : AA_CONTRAST;
     for (const background of ['page', 'surface'] as const) {
-      test(`stands apart from the ${background} as light's code does from white, with readable text, with ${contrast} contrast`, () => {
+      test(`stands apart from the ${background} as light's code does from white, with readable code and label text, with ${contrast} contrast`, () => {
         const chip = hexToLinearRgb(mixColors(colors[background], colors.text, INLINE_CODE_TINT_PERCENT));
 
         expect(computeContrastRatio(chip, hexToLinearRgb(colors[background]))).toBeGreaterThanOrEqual(
           lightStep
         );
         expect(computeContrastRatio(chip, hexToLinearRgb(colors.codeText))).toBeGreaterThanOrEqual(minimum);
+        expect(computeContrastRatio(chip, hexToLinearRgb(colors.textMuted))).toBeGreaterThanOrEqual(minimum);
       });
     }
   }
