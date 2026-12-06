@@ -57,7 +57,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "1c41e5a6b64192dc9e85223dfc854c460e30911ef8559e85e1ce1943fe3f4d9d",
+          "hash": "c6cb500b559190027fe755c643f6fba680e8b8b6c41aaa157438f9e049d858f0",
           "description": "View of cell inks"
         }
       }
@@ -183,7 +183,7 @@
           }
         ],
         "viewImage": {
-          "hash": "6e4a46da2ae06261b3c3c6da6945b93a88e1c397d354044affe4a7178f12bdd2",
+          "hash": "ab84b03ef2cc2546050ea19f41b46bf5b5936ff10f77911ab7ecbe7ab4cc0508",
           "description": "View of cell gauge"
         }
       }
@@ -777,7 +777,7 @@
           "kind": "figure",
           "hash": "09125a0e7f859184f7838f6accdc7fc8f67d948ed0d6fbdb0661cb873e609036",
           "image": {
-            "hash": "e86d6acff0d2e2a6b9a88785572bb633810d20c92c648733d332d39ee2f52fdc",
+            "hash": "cae67cc95aa11df406f11c7245070643cad9ad28029ebe43a2c00517bd35a66d",
             "description": "The week, today at 40%"
           }
         }
@@ -816,7 +816,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "1e63e98d599215fd4d28a6725496932b982ae4ea8112a4a3562c61f6a2f092eb",
+          "hash": "7f4b661bba732633864a78108de06e4a3324b0fa867763b523b0f3bee136801a",
           "description": "View of cell environment"
         }
       }
@@ -892,7 +892,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "23559219859fc3eaf7b4f82146a9c1556c8da8c323d022509887ad008de16cd8",
+          "hash": "3bfc98539bd9174c58bacfa2febc754d3f3fcd3f7c1193478a17e6a5e48f8e33",
           "description": "View of cell star-colors"
         }
       }

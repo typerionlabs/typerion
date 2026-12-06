@@ -42,7 +42,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "4c7cd407d36d8f63203eaf1413fd1b0bbac98c031c79992f13d33865fea2b09b",
+          "hash": "4a1f0016583f8222d0002680c58878ac8820746e32474bec713256457d095f76",
           "description": "View of cell cube"
         }
       }
@@ -89,7 +89,7 @@
           }
         ],
         "viewImage": {
-          "hash": "73e6839e8bbe5f4039973a7c279277022cff045d806fa67489f27a829793cadc",
+          "hash": "efa57f6efc079f17b2d34a7248533ca3bd41958b30599e778ff04d319b06fbd4",
           "description": "View of cell axis"
         }
       }
@@ -117,7 +117,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "85d836d8039021c475dd5b556162383a9c5b4a7718df37a3c33a918e2f7a4a79",
+          "hash": "a3381fe16a4c42af02961c5cf3d1e208fb265bb6792cf31f471ebfa5f41c922b",
           "description": "View of cell badge"
         }
       }

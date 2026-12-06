@@ -283,7 +283,7 @@
           }
         ],
         "viewImage": {
-          "hash": "6fa45ecfd86d439c99ed0191e28252a2438755ca364f7379af44852cdf580207",
+          "hash": "b5be8db352311c252c24c521e0f00b737fc65110cc0311bd65b8131120662083",
           "description": "View of cell wing"
         }
       }
@@ -361,7 +361,7 @@
           }
         ],
         "viewImage": {
-          "hash": "726e57b91cc5e924b9edbb7980e34a6e63349752716bab0d17e29b739f5a2b47",
+          "hash": "7a32c159affe9795a843ba4a48e98711c289cf6b7fdd7d13c06b6b13b27add28",
           "description": "View of cell keel"
         }
       }
@@ -457,7 +457,7 @@
           }
         ],
         "viewImage": {
-          "hash": "8d304c8479414872da7ed8fd9da07a4070dc607070a2bbd9d601d58ec076a127",
+          "hash": "bc07a67f2f5feabea99fc05f18aaf3c91a1f0baccde2cd2ac4f89efd8e5a5ed6",
           "description": "View of cell beating"
         }
       }
@@ -491,7 +491,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "8524d4c922a8b49bec814116dccf09a5e16ea1c8a298246d902f3d91d7c36b96",
+          "hash": "2ec1aa9981e112c3d87aa5f484578a184cc63f063bcb4ac9878403fc451ff38a",
           "description": "View of cell polar"
         }
       }
@@ -613,7 +613,7 @@
           }
         ],
         "viewImage": {
-          "hash": "b24ed7460043498b32d9521c56ecad69d1f37d09f7c4ed0b797e57541f71c92a",
+          "hash": "42d4036958fc1ac952a16a56a901bc5b3f09767aff7b3d710a380c84c21067cf",
           "description": "View of cell helm"
         }
       }

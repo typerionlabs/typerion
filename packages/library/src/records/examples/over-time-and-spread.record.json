@@ -2519,7 +2519,7 @@
           "kind": "figure",
           "hash": "a1982a7cfdd5614e7cd8747e6157a2f0c5e01fd83bc74361297b5de1215a5ffe",
           "image": {
-            "hash": "1e17e0cafdc1e15eda7d44e11d44202d48cf50e0a4a34dbb927ec2ee413b00b4",
+            "hash": "340e91c96a4193fb7a27aa6013669a62f6795eee1c854a6c457878401106f579",
             "description": "How many of Seattle's days in 2025 reached each high at each time of year, drawn with Observable Plot"
           }
         }
@@ -2595,7 +2595,7 @@
           "kind": "figure",
           "hash": "ac27bf894190123d792d5e2609516e8ab61eb3ff1bc2d5d19e1b3d98d2f6090c",
           "image": {
-            "hash": "d07760beeb4a804f60f7c0a13f12aa41364e4d45508e8cbc7ef4cd42ce3d6f8b",
+            "hash": "36a68123126cf22539fd3d3c7c2ea8437bc0cc75d86d52bac133c32c2c960543",
             "description": "Estimated density of Seattle's 2025 days by day of year and daily high, drawn with Observable Plot"
           }
         }
@@ -2857,7 +2857,7 @@
           "kind": "figure",
           "hash": "9f86c7790ac50e99c80791edaad0c3c7a2a147e957b3dff80441c193aa4238e8",
           "image": {
-            "hash": "f8a2c20ab404d85d3113cd239bbf357b22b16f731cda2913e74aa1eb8f367156",
+            "hash": "9d200c5d338543e4008e4d6c9e802859160baccb382ceac16d0b39b6495bdda5",
             "description": "Seattle's days in 2025 counted in hexagons by time of year and high, drawn with Observable Plot"
           }
         }

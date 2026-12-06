@@ -60,7 +60,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "5ac5f8f6404d1450dd489f22d008eebb66abf306c67e8d4d51f0cbd2dd9a8ffb",
+          "hash": "f597021f6f90d1224cb86536473edcb363dc60adf647b63618f3e270a6079c2b",
           "description": "View of cell canvas"
         }
       }
@@ -93,7 +93,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "e1b394886d0118476582a4b6b4ad03f5cb2c27b3954513f4a22dbd54ba012bb0",
+          "hash": "2077bb92e968ff5e835166fb3574450d0f0fe753f006be617c7166c44acf4e8f",
           "description": "View of cell svg"
         }
       }
@@ -131,7 +131,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "b20a247b6e8863af78465df5a020bff9230cf7613a5d6efd11b06d6199e22955",
+          "hash": "957d733c1d9115939b24ecea0ba3674d9985e757694b52907ce7a049a6126672",
           "description": "View of cell pixi"
         }
       }
@@ -160,7 +160,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "ad99cec21b731fb153fc21466a96110a08e0301c5d1d45959705b5be56f5917c",
+          "hash": "955f27363043f14e6a629d4aa0925b57cbe9fc18bb749e23a3f6b01022fd6616",
           "description": "View of cell three"
         }
       }
