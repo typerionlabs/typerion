@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "1390edcd72e9d505f040f7c0e2d30fab3d09e12a82cf1ed9110ebaad9201d18a",
-  "frameCssHash": "b0a9eb3d684ea9b48d500a06e1dcac58d7becd7679d8aa777aa4e428b86eb202",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "days",
@@ -658,13 +658,13 @@
         "status": "finished",
         "exports": [
           {
-            "name": "pickedDays",
-            "preview": "365"
+            "name": "warmest",
+            "preview": "{day: \"2025-07-16\", kind: \"clear\", rain: 0, high: 33.2}",
+            "isExpandable": true
           },
           {
-            "name": "warmest",
-            "preview": "{day: \"2025-07-16\", rain: 0, high: 33.2, kind: \"clear\"}",
-            "isExpandable": true
+            "name": "pickedDays",
+            "preview": "365"
           }
         ],
         "controls": []
@@ -928,12 +928,12 @@
               "slope": 10
             },
             {
-              "fromWidth": 204,
+              "fromWidth": 201,
               "height": 320,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 519,
               "height": 320,
               "slope": -10
             },
@@ -1160,58 +1160,33 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 304,
-              "slope": 10
-            },
-            {
-              "fromWidth": 204,
               "height": 382,
-              "slope": 0
-            },
-            {
-              "fromWidth": 212,
-              "height": 382,
-              "slope": -4.75
-            },
-            {
-              "fromWidth": 216,
-              "height": 363,
-              "slope": 0
-            },
-            {
-              "fromWidth": 224,
-              "height": 363,
-              "slope": -4.75
-            },
-            {
-              "fromWidth": 228,
-              "height": 344,
-              "slope": 0
+              "slope": -1.1875
             },
             {
               "fromWidth": 232,
               "height": 344,
-              "slope": -4.25
+              "slope": -10
             },
             {
-              "fromWidth": 236,
+              "fromWidth": 233,
               "height": 327,
               "slope": 0
             },
             {
               "fromWidth": 368,
               "height": 327,
-              "slope": -1.5
+              "slope": -6
             },
             {
-              "fromWidth": 372,
+              "fromWidth": 369,
               "height": 321,
               "slope": 0
             },
             {
-              "fromWidth": 392,
+              "fromWidth": 395,
               "height": 321,
-              "slope": -4.25
+              "slope": -10
             },
             {
               "fromWidth": 396,
@@ -1219,9 +1194,9 @@
               "slope": 0
             },
             {
-              "fromWidth": 456,
+              "fromWidth": 458,
               "height": 304,
-              "slope": 0.07031
+              "slope": 0.14063
             },
             {
               "fromWidth": 460,
@@ -2015,14 +1990,14 @@
               "slope": 10
             },
             {
-              "fromWidth": 204,
+              "fromWidth": 201,
               "height": 348,
               "slope": 0
             },
             {
-              "fromWidth": 216,
+              "fromWidth": 219,
               "height": 348,
-              "slope": -9.5
+              "slope": -10
             },
             {
               "fromWidth": 220,
@@ -2032,17 +2007,17 @@
             {
               "fromWidth": 368,
               "height": 310,
-              "slope": -1.5
+              "slope": -6
             },
             {
-              "fromWidth": 372,
+              "fromWidth": 369,
               "height": 304,
               "slope": 0
             },
             {
-              "fromWidth": 456,
+              "fromWidth": 458,
               "height": 304,
-              "slope": 0.07031
+              "slope": 0.14063
             },
             {
               "fromWidth": 460,
@@ -2128,14 +2103,9 @@
               "slope": 0
             },
             {
-              "fromWidth": 332,
+              "fromWidth": 335,
               "height": 304,
-              "slope": 0.19922
-            },
-            {
-              "fromWidth": 336,
-              "height": 304.797,
-              "slope": 0.90002
+              "slope": 0.89947
             },
             {
               "fromWidth": 524,
@@ -2236,9 +2206,9 @@
               "slope": 0
             },
             {
-              "fromWidth": 456,
+              "fromWidth": 458,
               "height": 304,
-              "slope": 0.07031
+              "slope": 0.14063
             },
             {
               "fromWidth": 460,

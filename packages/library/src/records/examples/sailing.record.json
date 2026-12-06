@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2446d637da3cfc6266b5a1962b0e37a918955b29db454b91d7a1e0f73e5cbd54",
-  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "vectors",
@@ -283,7 +283,7 @@
           }
         ],
         "viewImage": {
-          "hash": "4651057abb720730cec60e465107f9e0c789cff6fb9fdba520c22a3bd658e0b8",
+          "hash": "6fa45ecfd86d439c99ed0191e28252a2438755ca364f7379af44852cdf580207",
           "description": "View of cell wing"
         }
       }
@@ -457,7 +457,7 @@
           }
         ],
         "viewImage": {
-          "hash": "8d304c8479414872da7ed8fd9da07a4070dc607070a2bbd9d601d58ec076a127",
+          "hash": "e4687e169f9271a412baeb389a83616736abd6e7a9f8cd4fb86fc5eacbec96f4",
           "description": "View of cell beating"
         }
       }
@@ -491,7 +491,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "8524d4c922a8b49bec814116dccf09a5e16ea1c8a298246d902f3d91d7c36b96",
+          "hash": "850450c0942e1682e8edbab3dff5dc7c5701f9ad29ce602240de0a634fdd1c31",
           "description": "View of cell polar"
         }
       }

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "5dcd062182c02771f747b5cf269a6f9f581efefb6072e03eac10ffd05facaa3a",
-  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "level",
@@ -111,42 +111,57 @@
               "slope": -10
             },
             {
-              "fromWidth": 204,
-              "height": 208,
-              "slope": 0
-            },
-            {
-              "fromWidth": 208,
-              "height": 208,
+              "fromWidth": 201,
+              "height": 201,
               "slope": 1
             },
             {
-              "fromWidth": 212,
-              "height": 212,
-              "slope": 5
+              "fromWidth": 215,
+              "height": 215,
+              "slope": 10
             },
             {
               "fromWidth": 216,
               "height": 232,
-              "slope": -2
+              "slope": -10
             },
             {
-              "fromWidth": 220,
-              "height": 224,
-              "slope": 0
+              "fromWidth": 217,
+              "height": 218,
+              "slope": 0.92857
             },
             {
-              "fromWidth": 224,
-              "height": 224,
-              "slope": 1
-            },
-            {
-              "fromWidth": 228,
-              "height": 228,
-              "slope": 9
+              "fromWidth": 231,
+              "height": 231,
+              "slope": 10
             },
             {
               "fromWidth": 232,
+              "height": 264,
+              "slope": -10
+            },
+            {
+              "fromWidth": 233,
+              "height": 233,
+              "slope": 1
+            },
+            {
+              "fromWidth": 239,
+              "height": 239,
+              "slope": 9
+            },
+            {
+              "fromWidth": 240,
+              "height": 248,
+              "slope": -3
+            },
+            {
+              "fromWidth": 242,
+              "height": 242,
+              "slope": 1
+            },
+            {
+              "fromWidth": 264,
               "height": 264,
               "slope": 0
             },

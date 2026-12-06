@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "9777da13ed18b04c2caee5346c9cd4e086b4d6e481a2ae7120993fad626f59a6",
-  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "digest",
@@ -117,7 +117,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "242b913ebd064e7fca04c8e37c70b2ab88338f8c396c326ef4022aae6c0b3525",
+          "hash": "f84fc45c27abbd95ebf16b7e7faa928f54230614eacdff0528404d1799384c49",
           "description": "View of cell badge"
         }
       }
@@ -131,7 +131,7 @@
         "exports": [
           {
             "name": "coin",
-            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.011028339758720241, p_env_punch: 0.4410504562168201…",
+            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.06856516167784286, p_env_punch: 0.30295707010371054…",
             "isExpandable": true
           }
         ],

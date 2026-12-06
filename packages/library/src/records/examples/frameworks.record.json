@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dd0126277ef93006ce8eb0c2456851ddc7774f7df063950be83da7d5369f4163",
-  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "level",
@@ -172,7 +172,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "ef29d128bf4268d302dfbef0b94dfdb140f54745f14c62cc72fb38722eaa8d5a",
+          "hash": "c5872d31554351ce2594a999055807312fd20ed947c7f06c386f5081ab95e324",
           "description": "View of cell lit"
         }
       }

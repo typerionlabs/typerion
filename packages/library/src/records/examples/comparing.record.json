@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "d39bce7641207a6306d33190212f962828455397680dc5f19ee430d182976144",
-  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "days",
@@ -220,12 +220,12 @@
               "slope": 10
             },
             {
-              "fromWidth": 204,
+              "fromWidth": 201,
               "height": 292,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 519,
               "height": 292,
               "slope": -10
             },
@@ -283,7 +283,33 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "1eaca64a623803675ee0e0dae0407204af887fc9f81b076d9ec98ebea25c8348",
+          "hash": "0dcbd4355dbdaeaf2cdd4fde8cbb94512705f91e2806200002dc998e2d900868",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
+            ],
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Altair legend",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ]
+          },
           "native": {
             "version": 1,
             "envelope": {
@@ -499,13 +525,18 @@
           "display": [
             {
               "fromWidth": 200,
+              "height": 304,
+              "slope": 10
+            },
+            {
+              "fromWidth": 201,
               "height": 321,
               "slope": 0
             },
             {
-              "fromWidth": 228,
+              "fromWidth": 231,
               "height": 321,
-              "slope": -4.25
+              "slope": -10
             },
             {
               "fromWidth": 232,
@@ -513,9 +544,9 @@
               "slope": 0
             },
             {
-              "fromWidth": 456,
+              "fromWidth": 458,
               "height": 304,
-              "slope": 0.07031
+              "slope": 0.14063
             },
             {
               "fromWidth": 460,
@@ -669,15 +700,10 @@
             {
               "fromWidth": 200,
               "height": 120.328,
-              "slope": 0.5473
+              "slope": 0.54734
             },
             {
-              "fromWidth": 604,
-              "height": 341.438,
-              "slope": 0.14063
-            },
-            {
-              "fromWidth": 608,
+              "fromWidth": 605,
               "height": 342,
               "slope": 0
             },
@@ -770,15 +796,10 @@
             {
               "fromWidth": 200,
               "height": 120.328,
-              "slope": 0.5473
+              "slope": 0.54734
             },
             {
-              "fromWidth": 604,
-              "height": 341.438,
-              "slope": 0.14063
-            },
-            {
-              "fromWidth": 608,
+              "fromWidth": 605,
               "height": 342,
               "slope": 0
             },

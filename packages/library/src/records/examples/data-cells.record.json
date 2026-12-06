@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2e00d470bdc5ab3c810bf10e3f51f22c62968adbafb988350b2f6243f3bc904b",
-  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "planets",
@@ -267,15 +267,15 @@
             {
               "fromWidth": 208,
               "height": 289,
-              "slope": -3.25
+              "slope": -10
             },
             {
-              "fromWidth": 212,
+              "fromWidth": 209,
               "height": 276,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 519,
               "height": 276,
               "slope": -10
             },
@@ -330,7 +330,31 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "85e588a482a9a88234a21e2cb4fbd753377def6a5dd5e7e1f21aef00b1f3dfe0",
+          "hash": "210277afc72b1c3b627036fa7aa56498c32e19e2c67ffcb2f9459c1803c16356",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
+            ],
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds",
+                "categories": [
+                  "gas giant",
+                  "ice giant",
+                  "rocky"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756"
+                ]
+              }
+            ]
+          },
           "native": {
             "version": 1,
             "envelope": {

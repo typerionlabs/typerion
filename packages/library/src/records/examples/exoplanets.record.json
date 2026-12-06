@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "9993f9ca2d53295f2eecdef706084e6b584d5e49426c0b94cf9a35e3adfb05cd",
-  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "catalog",
@@ -283,17 +283,17 @@
               "slope": 0
             },
             {
-              "fromWidth": 388,
+              "fromWidth": 389,
               "height": 566,
               "slope": -10
             },
             {
-              "fromWidth": 392,
+              "fromWidth": 390,
               "height": 501,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 519,
               "height": 501,
               "slope": -10
             },
@@ -703,7 +703,7 @@
           }
         ],
         "viewImage": {
-          "hash": "5eebce78cea76f845fdb9d7e783b1025191016d3059ccdfe91055bd7d4e25af8",
+          "hash": "3defd9435aa868fe75e1704eb75089b8b49fbde754fb042c4cfeb3b1665beaa7",
           "description": "View of cell explorer"
         }
       }

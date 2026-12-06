@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "ca08828849248e8257783a4ddfff3dbbe19ff5560a74ca47d67b7bccc3e481c7",
-  "frameCssHash": "1106a6d77735ff275131c1cf65a862ddff43f1455cfb05265a31bec67852c476",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "parsed",
@@ -31,7 +31,7 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{price: 1.5, total: 18, item: \"Pens\", quantity: 12}, {price: 6, total: 24, item: \"Notebooks\", quantity: 4}, {price: 2,…",
+            "preview": "[{quantity: 12, item: \"Pens\", price: 1.5, total: 18}, {quantity: 4, item: \"Notebooks\", price: 6, total: 24}, {quantity:…",
             "isExpandable": true
           }
         ],
@@ -70,7 +70,7 @@
         "logs": [
           {
             "level": "log",
-            "text": "[{\"price\":1.5,\"total\":18,\"item\":\"Pens\",\"quantity\":12},{\"price\":6,\"total\":24,\"item\":\"Notebooks\",\"quantity\":4},{\"price\":2,\"total\":12,\"item\":\"Folders\",\"quantity\":6}]"
+            "text": "[{\"quantity\":12,\"item\":\"Pens\",\"price\":1.5,\"total\":18},{\"quantity\":4,\"item\":\"Notebooks\",\"price\":6,\"total\":24},{\"quantity\":6,\"item\":\"Folders\",\"price\":2,\"total\":12}]"
           }
         ],
         "omittedLogs": 0,
@@ -78,7 +78,7 @@
         "exports": [
           {
             "name": "text",
-            "preview": "\"[{\\\"price\\\":1.5,\\\"total\\\":18,\\\"item\\\":\\\"Pens\\\",\\\"quantity\\\":12},{\\\"price\\\":6,\\\"total\\\":24,\\\"item\\\":\\\"Notebooks\\\",\\\"qua…"
+            "preview": "\"[{\\\"quantity\\\":12,\\\"item\\\":\\\"Pens\\\",\\\"price\\\":1.5,\\\"total\\\":18},{\\\"quantity\\\":4,\\\"item\\\":\\\"Notebooks\\\",\\\"price\\\":6,\\\"t…"
           }
         ],
         "controls": []

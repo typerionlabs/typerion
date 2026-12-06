@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dc9132b4fde747fca054aed17d761322dd87c9a62776932215f980842257f676",
-  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "days",
@@ -651,12 +651,12 @@
               "slope": 10
             },
             {
-              "fromWidth": 204,
+              "fromWidth": 201,
               "height": 376,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 519,
               "height": 376,
               "slope": -10
             },
@@ -725,12 +725,12 @@
               }
             ],
             "appearances": {
-              "light": "79ad2710847afa40d85ecfabdcc6657608711f600f7ccc955ac8a239c4e6a648",
-              "dark": "26212f4e6c4f8a2b3e4c31ac566eb800cf507a4464b718493d186b908ab2986b",
-              "more-light": "79ad2710847afa40d85ecfabdcc6657608711f600f7ccc955ac8a239c4e6a648",
-              "more-dark": "26212f4e6c4f8a2b3e4c31ac566eb800cf507a4464b718493d186b908ab2986b",
-              "forced-light": "971035ad29d7493d297bf238090577ebb041e84608f8d3ba0d152559b36fff60",
-              "forced-dark": "fe0c2e5af0c4aa4e2cea94062e79eb36728f04517d0a1bb479158ee9ac1b6318"
+              "light": "17dd6e3587b7ff0b1820291538fc92e52a93ce90cb5b55cf951b3e633692912a",
+              "dark": "da7347fda8f56a37717fa248d6bf310c7494c3a8d6e2c3e1c7441e5d9a48a62a",
+              "more-light": "17dd6e3587b7ff0b1820291538fc92e52a93ce90cb5b55cf951b3e633692912a",
+              "more-dark": "da7347fda8f56a37717fa248d6bf310c7494c3a8d6e2c3e1c7441e5d9a48a62a",
+              "forced-light": "bc306b826d04be74b090fa07ff9ade4ceb53067b8dfabba1cc1b031045aa23aa",
+              "forced-dark": "9d8119f9acada322b4a00b39fb63a06a77fefe14f284e3351f80905a913f2039"
             },
             "eligibility": {
               "isEligible": false,
@@ -753,12 +753,12 @@
               "slope": 10
             },
             {
-              "fromWidth": 204,
+              "fromWidth": 201,
               "height": 376,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 519,
               "height": 376,
               "slope": -10
             },
@@ -828,12 +828,12 @@
               }
             ],
             "appearances": {
-              "light": "79ad2710847afa40d85ecfabdcc6657608711f600f7ccc955ac8a239c4e6a648",
-              "dark": "26212f4e6c4f8a2b3e4c31ac566eb800cf507a4464b718493d186b908ab2986b",
-              "more-light": "79ad2710847afa40d85ecfabdcc6657608711f600f7ccc955ac8a239c4e6a648",
-              "more-dark": "26212f4e6c4f8a2b3e4c31ac566eb800cf507a4464b718493d186b908ab2986b",
-              "forced-light": "971035ad29d7493d297bf238090577ebb041e84608f8d3ba0d152559b36fff60",
-              "forced-dark": "fe0c2e5af0c4aa4e2cea94062e79eb36728f04517d0a1bb479158ee9ac1b6318"
+              "light": "17dd6e3587b7ff0b1820291538fc92e52a93ce90cb5b55cf951b3e633692912a",
+              "dark": "da7347fda8f56a37717fa248d6bf310c7494c3a8d6e2c3e1c7441e5d9a48a62a",
+              "more-light": "17dd6e3587b7ff0b1820291538fc92e52a93ce90cb5b55cf951b3e633692912a",
+              "more-dark": "da7347fda8f56a37717fa248d6bf310c7494c3a8d6e2c3e1c7441e5d9a48a62a",
+              "forced-light": "bc306b826d04be74b090fa07ff9ade4ceb53067b8dfabba1cc1b031045aa23aa",
+              "forced-dark": "9d8119f9acada322b4a00b39fb63a06a77fefe14f284e3351f80905a913f2039"
             },
             "eligibility": {
               "isEligible": false,
@@ -1527,37 +1527,17 @@
               "slope": 10
             },
             {
-              "fromWidth": 204,
-              "height": 143.406,
-              "slope": 0.66341
+              "fromWidth": 201,
+              "height": 141.422,
+              "slope": 0.66347
             },
             {
-              "fromWidth": 228,
-              "height": 159.328,
-              "slope": -10
-            },
-            {
-              "fromWidth": 232,
-              "height": 117.781,
-              "slope": 10
-            },
-            {
-              "fromWidth": 236,
-              "height": 164.641,
-              "slope": 0.66344
-            },
-            {
-              "fromWidth": 436,
-              "height": 297.328,
-              "slope": 0.16797
-            },
-            {
-              "fromWidth": 440,
+              "fromWidth": 437,
               "height": 298,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 519,
               "height": 298,
               "slope": -10
             },
@@ -1614,7 +1594,33 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "13b7eadd2d7edb08a62bd7c8cface04b0d8cfc72f83444dc33bdae917457db45",
+          "hash": "13e97bb38ccbeb0a25569f09e6bb448b867bde1836119dd8e14401c41189dca9",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
+            ],
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Vega-Lite",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ]
+          },
           "native": {
             "version": 1,
             "envelope": {
@@ -1666,27 +1672,22 @@
               "slope": 10
             },
             {
-              "fromWidth": 204,
-              "height": 143.406,
-              "slope": 0.66346
+              "fromWidth": 201,
+              "height": 141.422,
+              "slope": 0.66347
             },
             {
-              "fromWidth": 436,
-              "height": 297.328,
-              "slope": 0.16797
-            },
-            {
-              "fromWidth": 440,
+              "fromWidth": 437,
               "height": 298,
               "slope": 0
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 519,
               "height": 298,
               "slope": -10
             },
             {
-              "fromWidth": 524,
+              "fromWidth": 520,
               "height": 240,
               "slope": 0
             },
@@ -1739,7 +1740,33 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "46b353a3a01328aec889f80da11c5af2c487bd297505fd819f550304218838e9",
+          "hash": "3b47c2a457cb7990fc3b942556d4bd4748cdd4580432f54333200d3a3f38b3c6",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
+            ],
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Altair",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ]
+          },
           "native": {
             "version": 1,
             "envelope": {
@@ -1838,29 +1865,32 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "a9fb897f7d9710cc58afc6e6c3f4e8de1054511e6cacf5baddf710b032e08eb9",
-          "native": {
-            "version": 1,
-            "layout": "fixed",
-            "envelope": {
-              "padding": 12,
-              "align": "center",
-              "width": "intrinsic-cap",
-              "height": "aspect-ceil",
-              "intrinsicWidth": 672,
-              "intrinsicHeight": 432
-            },
-            "fonts": [
-              {
-                "family": "Typerion Sans",
-                "weight": "400",
-                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
-              }
+          "hash": "ca3f1e54586d4eb4e9e78ec967aee68920ffe9a0f6bc82c65d6e106a8023e0fa",
+          "legendPick": {
+            "controlId": 0,
+            "channels": [
+              "color"
             ],
-            "eligibility": {
-              "isEligible": false,
-              "reason": "unverified-execution"
-            }
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, ggplot2",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4C78A8",
+                  "#F58518",
+                  "#E45756",
+                  "#72B7B2"
+                ]
+              }
+            ]
           }
         }
       }

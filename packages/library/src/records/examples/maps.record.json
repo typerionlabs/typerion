@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "eafc8314db6577ef48c6970f4130cd124e269af7b06a26ccef16a1deeac371f3",
-  "frameCssHash": "aae50793ce026ce6c17dbaed67029dd515d05d7573e4df11a4b583ed328609e6",
+  "frameCssHash": "af5b62b68480fcfc6714df22e36764e904518d6838ccb3e9208ade6cde629f1f",
   "cells": [
     [
       "countries",
@@ -110,16 +110,16 @@
             {
               "fromWidth": 200,
               "height": 104.016,
-              "slope": 7.64063
+              "slope": 10
             },
             {
-              "fromWidth": 204,
-              "height": 134.578,
-              "slope": 0.61433
+              "fromWidth": 201,
+              "height": 132.734,
+              "slope": 0.61434
             },
             {
-              "fromWidth": 516,
-              "height": 326.25,
+              "fromWidth": 519,
+              "height": 328.094,
               "slope": -10
             },
             {
@@ -197,12 +197,12 @@
               }
             ],
             "appearances": {
-              "light": "1b456527c247204722f8589e2d2bd5323b96df85bdce802070b25709f28f5433",
-              "dark": "45d77a03ae6c4ad6bd0c4489b9b55ef93c52761aa06fa35cbe7074a231eee19c",
-              "more-light": "1b456527c247204722f8589e2d2bd5323b96df85bdce802070b25709f28f5433",
-              "more-dark": "45d77a03ae6c4ad6bd0c4489b9b55ef93c52761aa06fa35cbe7074a231eee19c",
-              "forced-light": "7a440e9940bd09c416867561c1e2e3b8df6e6d859b20eff44c1a6a946a15e2e5",
-              "forced-dark": "d9d9e387ff2d68b28dd78ef912f0f9b825057020b259ae2f4709f3f9050f0821"
+              "light": "da6eb74d5043cec75b826cbc1e1c5c710fda9312dfdc2c30da4f10b73ab5bb3f",
+              "dark": "7c55aa9bb775572fd35bba27e67b9f0997c92e1599d790a31182d49c2708bf85",
+              "more-light": "da6eb74d5043cec75b826cbc1e1c5c710fda9312dfdc2c30da4f10b73ab5bb3f",
+              "more-dark": "7c55aa9bb775572fd35bba27e67b9f0997c92e1599d790a31182d49c2708bf85",
+              "forced-light": "b6904829d2f2b3c94ab31754f9dcc0ef0bd7aa411b711d03842a77348cbc68cb",
+              "forced-dark": "acff87b11ff3e483efc17ebaecb325147993c1f2d0ecaa7160d2838c99d9d7a3"
             },
             "eligibility": {
               "isEligible": false,
@@ -222,16 +222,16 @@
             {
               "fromWidth": 200,
               "height": 104.016,
-              "slope": 7.64063
+              "slope": 10
             },
             {
-              "fromWidth": 204,
-              "height": 134.578,
-              "slope": 0.61433
+              "fromWidth": 201,
+              "height": 132.734,
+              "slope": 0.61434
             },
             {
-              "fromWidth": 516,
-              "height": 326.25,
+              "fromWidth": 519,
+              "height": 328.094,
               "slope": -10
             },
             {
@@ -310,12 +310,12 @@
               }
             ],
             "appearances": {
-              "light": "1b456527c247204722f8589e2d2bd5323b96df85bdce802070b25709f28f5433",
-              "dark": "45d77a03ae6c4ad6bd0c4489b9b55ef93c52761aa06fa35cbe7074a231eee19c",
-              "more-light": "1b456527c247204722f8589e2d2bd5323b96df85bdce802070b25709f28f5433",
-              "more-dark": "45d77a03ae6c4ad6bd0c4489b9b55ef93c52761aa06fa35cbe7074a231eee19c",
-              "forced-light": "7a440e9940bd09c416867561c1e2e3b8df6e6d859b20eff44c1a6a946a15e2e5",
-              "forced-dark": "d9d9e387ff2d68b28dd78ef912f0f9b825057020b259ae2f4709f3f9050f0821"
+              "light": "da6eb74d5043cec75b826cbc1e1c5c710fda9312dfdc2c30da4f10b73ab5bb3f",
+              "dark": "7c55aa9bb775572fd35bba27e67b9f0997c92e1599d790a31182d49c2708bf85",
+              "more-light": "da6eb74d5043cec75b826cbc1e1c5c710fda9312dfdc2c30da4f10b73ab5bb3f",
+              "more-dark": "7c55aa9bb775572fd35bba27e67b9f0997c92e1599d790a31182d49c2708bf85",
+              "forced-light": "b6904829d2f2b3c94ab31754f9dcc0ef0bd7aa411b711d03842a77348cbc68cb",
+              "forced-dark": "acff87b11ff3e483efc17ebaecb325147993c1f2d0ecaa7160d2838c99d9d7a3"
             },
             "eligibility": {
               "isEligible": false,
