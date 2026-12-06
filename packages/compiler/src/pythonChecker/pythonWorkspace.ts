@@ -13,14 +13,15 @@ const PYTHON_VERSION = '3.14';
 /** @sideEffect Creates and frees a workspace and every opened file handle. */
 export function withPythonWorkspace<T>(
   project: PythonProject,
-  read: (workspace: Workspace, handles: ReadonlyMap<string, FileHandle>) => T
+  read: (workspace: Workspace, handles: ReadonlyMap<string, FileHandle>) => T,
+  entry: 'query' | 'check' = 'query'
 ): T {
   // Fresh workspaces avoid the SDK's timestamp and directory-discovery caches.
   const workspace = new Workspace(PROJECT_ROOT, PositionEncoding.Utf16, {
     environment: {'python-version': PYTHON_VERSION}
   });
   const handles = new Map<string, FileHandle>();
-  const outcome = readWorkspace(project, workspace, handles, read);
+  const outcome = readWorkspace(project, workspace, handles, read, entry);
   try {
     for (const handle of handles.values()) {
       handle.free();
@@ -47,7 +48,8 @@ function readWorkspace<T>(
   project: PythonProject,
   workspace: Workspace,
   handles: Map<string, FileHandle>,
-  read: (workspace: Workspace, handles: ReadonlyMap<string, FileHandle>) => T
+  read: (workspace: Workspace, handles: ReadonlyMap<string, FileHandle>) => T,
+  entry: 'query' | 'check'
 ): {readonly kind: 'read'; readonly value: T} | {readonly kind: 'failed'; readonly error: unknown} {
   try {
     for (const [path, source] of project.files) {
@@ -60,6 +62,18 @@ function readWorkspace<T>(
           'extra-paths': [PROJECT_ROOT, PACKAGE_ROOT]
         }
       });
+    }
+    if (entry === 'query') {
+      // Infer from authored cells before an importing query adds native frames. WebKit's stack is
+      // too small for cold inference through the shared-types module or a definition request.
+      for (const path of project.sourcePathByCell.values()) {
+        const handle = handles.get(path);
+        if (handle !== undefined) {
+          for (const diagnostic of workspace.checkFile(handle)) {
+            diagnostic.free();
+          }
+        }
+      }
     }
     return {kind: 'read', value: read(workspace, handles)};
   } catch (error) {

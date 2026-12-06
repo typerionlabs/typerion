@@ -288,21 +288,25 @@ function readCheckedProject(current: CheckedProject): {
     current.problems = [];
     return {types: current.types, problems: current.problems};
   }
-  const checked = withPythonWorkspace(current.project, (workspace, handles) => {
-    const reveal = handles.get(REVEAL_PATH);
-    const types =
-      current.project.sharedNames.size === 0 || reveal === undefined
-        ? new Map<string, ReadonlyMap<string, string>>()
-        : readSharedTypes(workspace, reveal, current.project);
-    const problems = [...current.project.sourcePathByCell].flatMap(([cell, path]) => {
-      const handle = handles.get(path);
-      const source = current.project.files.get(path);
-      return handle === undefined || source === undefined
-        ? []
-        : readCellProblems(workspace, handle, current.project, cell, source);
-    });
-    return {types, problems};
-  });
+  const checked = withPythonWorkspace(
+    current.project,
+    (workspace, handles) => {
+      const problems = [...current.project.sourcePathByCell].flatMap(([cell, path]) => {
+        const handle = handles.get(path);
+        const source = current.project.files.get(path);
+        return handle === undefined || source === undefined
+          ? []
+          : readCellProblems(workspace, handle, current.project, cell, source);
+      });
+      const reveal = handles.get(REVEAL_PATH);
+      const types =
+        current.project.sharedNames.size === 0 || reveal === undefined
+          ? new Map<string, ReadonlyMap<string, string>>()
+          : readSharedTypes(workspace, reveal, current.project);
+      return {types, problems};
+    },
+    'check'
+  );
   current.types = checked.types;
   current.problems = checked.problems;
   return checked;

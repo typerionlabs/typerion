@@ -29,6 +29,11 @@ checks using poisoned native state. Python workspace cleanup preserves the origi
 when a native trap also prevents releasing a borrowed Rust value. The editor keeps its existing
 failed-check message visible, rather than reporting an empty diagnostic result as success.
 
+Python checks each authored cell before querying its generated shared-types module. Definition,
+hover and completion workspaces also infer the authored cells first. These queries then reuse ty's
+native inference cache instead of adding import and query frames to cold inference. This keeps
+ordinary chained pandas plots within WebKit's native stack without changing types or diagnostics.
+
 ## Lua loading
 
 `luaChecker.ts` and Lua's cross-type declaration converter load only for Lua checks or imports.

@@ -5,7 +5,7 @@ import {expect, test} from './test.fixture.ts';
  * Tests.
  */
 
-test('editing away a native checker failure restores diagnostics', async ({page}) => {
+test('a Pint cell stays checkable across invalid and corrected edits', async ({page}) => {
   await openNotebookText(
     page,
     'native-checker.typerion.md',
@@ -23,9 +23,7 @@ __all__ = ['volume']
 \`\`\`
 `
   );
-  // Pint's typed package graph can exhaust WebKit's native stack.
-  const status = page.getByRole('status').filter({hasText: /No type errors|The type checker crashed:/});
-  await expect(status).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
   const source = page.locator('.cm-content[aria-label="Source of cell units"]');
   await source.click();
   await page.keyboard.press('ControlOrMeta+A');
@@ -37,5 +35,57 @@ __all__ = ['volume']
   await source.click();
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.insertText('volume: str = "one cup"\n__all__ = ["volume"]\n');
+  await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
+});
+
+test('a cold pandas plotting cell keeps its diagnostics and shared-value definitions', async ({page}) => {
+  await openNotebookText(
+    page,
+    'plot-checking.typerion.md',
+    `---
+typerion: 1
+title: Plot checking
+---
+
+\`\`\`csv {#days key=day set=kind}
+day,high,rain,kind
+2025-01-01,7.2,1.4,wet
+2025-01-02,7.1,2.4,wet
+2025-01-03,8.1,0.0,clear
+\`\`\`
+
+\`\`\`python {#months}
+import pandas as pd
+import matplotlib.pyplot as plt
+from cell.days import rows
+from typerion.view import chart
+
+days = pd.DataFrame(rows)
+days['month'] = pd.to_datetime(days['day']).dt.month_name()
+totals = days.groupby('month', sort=False)['rain'].sum().nlargest(3).round(1)
+wettest = {month: float(rain) for month, rain in totals.items()}
+figure, axes = plt.subplots(figsize=(7, 3))
+totals.plot.barh(ax=axes)
+axes.invert_yaxis()
+axes.set_xlabel('Rainfall (mm)')
+axes.set_title("Seattle's three wettest months")
+figure.tight_layout()
+chart(figure, alt="Seattle's three wettest months, rainfall in millimeters")
+__all__ = ['wettest']
+\`\`\`
+`
+  );
+  const cell = page.getByRole('article', {name: 'Cell months', exact: true});
+  await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText: 'The type checker crashed:'})).toHaveCount(0);
+  const source = cell.getByRole('textbox', {name: 'Source of cell months', exact: true});
+  const original = await source.innerText();
+  await source.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(`${original}\nbad: int = 'wrong'\n`);
+  await expect(cell.getByRole('list', {name: 'Type errors'})).toContainText('invalid-assignment');
+  await source.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText('value: int = 42\n__all__ = ["value"]\n');
   await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
 });
