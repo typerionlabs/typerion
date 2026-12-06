@@ -68,7 +68,7 @@ test('Shift+Enter advances to code and adds a focused empty cell after the last 
   await expect(last.locator('.cm-line')).toHaveCount(1);
   const addedCell = page.getByRole('article', {name: 'Cell cell-1', exact: true});
   await expect(addedCell.getByRole('button', {name: 'Run cell cell-1', exact: true})).toBeVisible();
-  await expect(addedCell.locator('header')).toContainText('Ran in');
+  await expect(addedCell.locator('header > [role="status"]')).toHaveAttribute('title', /^Ran in/);
   await expect(
     page
       .getByRole('article', {name: 'Cell last', exact: true})
@@ -103,7 +103,7 @@ summary: ""
   await expect(page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true})).toBeFocused();
   const added = page.getByRole('article', {name: 'Cell cell-1', exact: true});
   await expect(added.locator('header')).toContainText('SQL');
-  await expect(added.locator('header')).toContainText('Ran in');
+  await expect(added.locator('header > [role="status"]')).toHaveAttribute('title', /^Ran in/);
   await choosePreview(page);
   const previewCell = page
     .getByRole('list', {name: 'Notebook cells', exact: true})

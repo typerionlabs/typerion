@@ -145,7 +145,7 @@ test.each(['clean', 'bad', 'intro'] as const)(
       await expect.element(run, {timeout: CHECKER_TIMEOUT_MS}).toBeEnabled();
       await userEvent.click(run);
       await expect
-        .poll(() => cell.element().querySelector('header')?.textContent, {
+        .poll(() => cell.element().querySelector('header > [role="status"]')?.getAttribute('title'), {
           timeout: NATIVE_STARTER_TIMEOUT_MS
         })
         .toMatch(/Ran in \d+ ms/);

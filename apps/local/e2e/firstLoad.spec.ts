@@ -72,9 +72,9 @@ test('a TypeScript-only editor loads no Lua parser, analyzer or runtime', async 
       mimeType: 'text/markdown',
       buffer: Buffer.from(TYPESCRIPT_ONLY)
     });
-  await expect(page.getByRole('article', {name: 'Cell entry', exact: true}).getByText(/^Ran in/)).toBeVisible(
-    {timeout: LANGUAGE_LOAD_MS}
-  );
+  await expect(
+    page.getByRole('article', {name: 'Cell entry', exact: true}).locator('header > [role="status"]')
+  ).toHaveAttribute('title', /^Ran in/, {timeout: LANGUAGE_LOAD_MS});
   await waitForRuntimeIdle(page);
   expect([...luaRequests]).toEqual([]);
 });

@@ -581,9 +581,9 @@ function RunButton({
 }
 
 /**
- * The run status, drawn in a short form on a phone so the name keeps its room beside Run. Each form is
- * whole or gone: a timing drops its unit, then its number, and a word holds its width. A status that
- * names something to fix is a button that goes there, named by its whole words.
+ * The run status, drawn in a short form on a phone so the name keeps its room beside Run. A word holds
+ * its width, and a finished run's timing draws nothing, kept in the title. A status that names
+ * something to fix is a button that goes there, named by its whole words.
  */
 function StatusText({
   status,
@@ -596,13 +596,16 @@ function StatusText({
   const onPress = press.forText === status.text ? press.onPress : undefined;
   // A region that turns live as its text changes may go unheard, so the status never speaks itself.
   useSpokenStatus(status);
+  const isDrawn = status.shortKind === 'word';
+  const fullParts = isDrawn ? [status.text] : [];
+  const shortParts = isDrawn ? [status.shortText] : [];
   const forms = (
     <>
       <span className={statusFull}>
-        <StatusParts parts={[status.text]} />
+        <StatusParts parts={fullParts} />
       </span>
       <span className={statusShort} aria-hidden>
-        <StatusParts parts={splitShortStatus(status)} />
+        <StatusParts parts={shortParts} />
       </span>
     </>
   );
@@ -926,9 +929,8 @@ const cell = css({
 });
 
 /**
- * The container a header's parts give way by as it narrows: a timing clips to its number, then the
- * name truncates to its least width, then the exports badge leaves for the menu. A status that is a
- * word stays whole at every step.
+ * The container a header's parts give way by as it narrows: the name truncates to its least width,
+ * then the exports badge leaves for the menu. A status that is a word stays whole at every step.
  */
 const cellHeader = css({
   containerName: 'cellHeader',
@@ -949,9 +951,8 @@ const cellHeader = css({
 
 const cellStatus = cva({
   base: {
-    // The name keeps its width and the status takes what is left, so a timing gives way first, part
-    // by part, never cut through a glyph. A word holds its whole width, and the name gives way for it.
-    // Its title holds the whole.
+    // The name keeps its width and the status takes what is left. A word holds its whole width, and
+    // the name gives way for it. Its title holds the whole.
     flex: '1 1 0',
     minWidth: 'none',
     '[data-status-kind=word] > &': {minWidth: 'contentMax'},
@@ -962,7 +963,7 @@ const cellStatus = cva({
     // A phone gives a hidden cell's status room to its marker. Its errors still show in its body.
     '[data-read-hidden] ~ &': {narrowDown: {srOnly: true}},
     fontSize: 'status',
-    // Every digit as wide as the next, so "Ran in 3 ms" after "8 ms" draws the same width.
+    // Every digit as wide as the next, so a count that changes keeps its width.
     fontVariantNumeric: 'tabular-nums',
     textAlign: 'end',
     whiteSpace: 'nowrap'
@@ -1290,14 +1291,4 @@ function computeStatusPress(status: CellStatus, props: CellViewProps): (() => vo
     return () => onRevealCellError(waitingOn);
   }
   return undefined;
-}
-
-/** A timing's number and its unit, which drops first, or a word whole. */
-function splitShortStatus(status: CellStatus): readonly string[] {
-  if (status.shortKind === 'word') {
-    return [status.shortText];
-  }
-  const unitAt = status.shortText.lastIndexOf(' ');
-  // A no-break space, since a part's own leading space would collapse at its start.
-  return [status.shortText.slice(0, unitAt), `\u00a0${status.shortText.slice(unitAt + 1)}`];
 }

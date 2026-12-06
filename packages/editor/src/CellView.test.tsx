@@ -148,13 +148,13 @@ const SMALL_BUTTON_PX = 28;
 /** A desktop window, wide enough for every header's full words. */
 const DESKTOP_PX = {width: 1280, height: 900};
 
+/** Header widths a finished status is walked through, from room for its full form to its short one. */
+const HEADER_WIDEST_PX = 560;
+const HEADER_NARROWEST_PX = 200;
+const HEADER_STEP_PX = 40;
+
 /** Twice ui's tooltip delay, by when a tooltip that would open has. */
 const TOOLTIP_WAIT_MS = 400;
-
-/** Header widths a timing is walked through, from room for its whole short form to none for it. */
-const TIMING_WIDEST_PX = 560;
-const TIMING_NARROWEST_PX = 200;
-const TIMING_STEP_PX = 4;
 
 /*
  * Tests.
@@ -706,7 +706,7 @@ test('a code cell held by an empty file input shows the wait in place of its err
   expect(output(screen).element().textContent).not.toContain(FILE_WAIT_WORDS.bare);
 });
 
-test('on a phone a ran cell keeps its badge and clips its timing to the number, while a long name gives way', async () => {
+test('on a phone a ran cell keeps its badge and draws no timing, while a long name gives way', async () => {
   await holdViewport(PHONE_PX);
   const {screen, header} = await renderPhoneHeader(RAN_RUN);
 
@@ -717,7 +717,9 @@ test('on a phone a ran cell keeps its badge and clips its timing to the number, 
   expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
   const name = screen.getByText(LONG_CELL_NAME, {exact: true}).element();
   expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
-  expect(readSpokenStatus(header)).toBe(`Ran in ${RAN_RUN.durationMs} ms`);
+  expect(readSpokenStatus(header)).toBe('');
+  const title = header.querySelector('[role="status"]')?.getAttribute('title');
+  expect(title).toBe(`Ran in ${RAN_RUN.durationMs} ms`);
 
   run.element().focus();
   await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Tab}');
@@ -823,29 +825,18 @@ test('on a phone the wait pressed goes to the cell it names, in the room a plain
   expect(revealed).toEqual(['stars']);
 });
 
-test('on a phone a timing gives way whole, its unit before its number, and is never cut through a glyph', async () => {
+test('a finished run draws no time in its status at any header width, and its title holds it', async () => {
   await holdViewport(PHONE_PX);
   const {header} = await renderPhoneHeader(RAN_RUN, 'planet');
   const box = header.parentElement!;
-  const shown = new Set<string>();
+  const status = header.querySelector('[role="status"]')!;
 
-  for (let width = TIMING_WIDEST_PX; width >= TIMING_NARROWEST_PX; width -= TIMING_STEP_PX) {
+  for (let width = HEADER_WIDEST_PX; width >= HEADER_NARROWEST_PX; width -= HEADER_STEP_PX) {
     box.style.width = `${width}px`;
     await settleRender();
-    const line = header.querySelector('[role="status"] > [aria-hidden]')!.getBoundingClientRect();
-    const parts = [...header.querySelectorAll('[role="status"] > [aria-hidden] > span')].filter(
-      part => part.textContent !== ''
-    );
-    const drawn = parts.filter(part => part.getBoundingClientRect().top < line.bottom);
-    for (const part of drawn) {
-      const rect = part.getBoundingClientRect();
-      expect(rect.left).toBeGreaterThanOrEqual(line.left);
-      expect(rect.right).toBeLessThanOrEqual(line.right);
-    }
-    shown.add(drawn.map(part => part.textContent).join(''));
+    expect(status.textContent).toBe('');
+    expect(status.getAttribute('title')).toBe(`Ran in ${RAN_RUN.durationMs} ms`);
   }
-
-  expect([...shown]).toEqual([`${RAN_RUN.durationMs}\u00a0ms`, `${RAN_RUN.durationMs}`, '']);
 });
 
 test('at desktop width Run shows its word, and no tooltip repeats it', async () => {

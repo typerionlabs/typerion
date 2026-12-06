@@ -67,7 +67,7 @@ test('data editing keeps one full-width grid, reaches the last row and preserves
     await page.getByRole('button', {name: 'More actions', exact: true}).click();
     await page.getByRole('menuitem', {name: 'Run all', exact: true}).click();
   }
-  await expect(cell).toContainText('Ran in');
+  await expect(cell.locator('header > [role="status"]')).toHaveAttribute('title', /^Ran in/);
   await expect(cell.getByRole('region', {name: 'Output of cell days'})).toHaveCount(0);
   expect((await viewport.boundingBox())!.height).toBe(initialHeight);
   await choosePreview(page);

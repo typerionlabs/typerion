@@ -10,8 +10,9 @@ import type {CellRun, CellTurn} from '#/runStates.ts';
  */
 
 /**
- * The status as a cell's header shows it: the full text, and a short form for phones. A short form
- * that is a `word` is always drawn whole, while a `timing` may clip to its number.
+ * The status as a cell's header shows it: the full text, and a short form for phones. A `word` is
+ * always drawn whole. A `timing` is a finished run's, which only the title holds, so the header draws
+ * no words for it.
  */
 export type CellStatus = {
   readonly text: string;
@@ -152,10 +153,9 @@ function computeNoticeStatus(
 }
 
 function computeFinishedRunStatus(run: CellRun, edits: 'edited' | 'unedited'): CellStatus {
-  const milliseconds = `${Math.round(run.durationMs ?? 0)} ms`;
   return {
-    text: `Ran in ${milliseconds}`,
-    shortText: milliseconds,
+    text: `Ran in ${Math.round(run.durationMs ?? 0)} ms`,
+    shortText: '',
     shortKind: 'timing',
     tone: edits === 'edited' || run.outdated !== undefined ? 'muted' : 'ok',
     isSilent: true
