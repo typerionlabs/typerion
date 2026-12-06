@@ -29,9 +29,9 @@ export const doubled = mean * 2;
  * Tests.
  */
 
-test('a type error labels the last good exports and console in Edit and Preview', async ({page}) => {
+test('a syntax error labels the last good exports and console in Edit and Preview', async ({page}) => {
   await openGoodRun(page);
-  await replaceProducerSource(page, GOOD_SOURCE.replace('110', '"wrong"'));
+  await replaceProducerSource(page, GOOD_SOURCE.replace('110', ''));
   await page.getByRole('button', {name: 'Run cell a', exact: true}).click();
   await expect(page.getByRole('note', {name: 'Run stopped for cell a'})).toContainText('Fix the type errors');
   const output = page.getByRole('region', {name: 'Output of cell a', exact: true});

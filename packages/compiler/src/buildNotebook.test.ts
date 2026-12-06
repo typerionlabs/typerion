@@ -16,6 +16,7 @@ import {loadCompileTools} from '#/node.ts';
 import {publishImportNotebook, readImportNotebook} from '#/notebookImports.fixture.ts';
 import {loadPythonChecker} from '#/pythonChecker/pythonChecker.ts';
 import {computePythonClosureDigest} from '#/pythonLock.ts';
+import {checkStopsPublish} from '#/runProblems.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 import type {BuildResult, DependencyResolution, DependencyResolver} from '#/types/compile.ts';
 import type {PythonChecker} from '#/types/python.ts';
@@ -129,7 +130,7 @@ describe.shuffle('buildNotebook', () => {
     const after = await buildNotebook(tools, reopened, resolveNode);
     expect(after.problems).toMatchObject([{cell: 'reader', code: 'ts2322'}]);
     expect(after.problems[0].message).toContain('number[]');
-    expect(listStoppedCells(after.problems)).toEqual(new Set(['reader']));
+    expect(listStoppedCells(after.problems)).toEqual(new Set());
   });
 
   it('rechecks Python imports when an R run supplies vector types without changing the source', async () => {
@@ -465,7 +466,7 @@ describe.shuffle('buildNotebook', () => {
 
     const result = await buildNotebook(tools, notebook, resolveNode);
 
-    expect(listStoppedCells(result.problems)).toEqual(new Set(['broken', 'stars', 'query']));
+    expect(listStoppedCells(result.problems)).toEqual(new Set(['stars', 'query']));
     expect([...(result.built?.javascriptByCell.keys() ?? [])]).toEqual([
       'broken',
       'reads-broken',
@@ -474,6 +475,30 @@ describe.shuffle('buildNotebook', () => {
       'query',
       'apart'
     ]);
+  });
+
+  it('runs a cell whose only problems are type findings: an options type that refuses a documented property, and an unknown import', async () => {
+    const notebook = readFencedNotebook([
+      [
+        '```ts {#plot}',
+        '// Stands in for a chart library whose own options type omits a channel its docs use.',
+        'export type BinOptions = {readonly thresholds?: number};',
+        'export function binX(outputs: {readonly y: string}, options: BinOptions) {',
+        '  return {...outputs, ...options};',
+        '}',
+        '```'
+      ].join('\n'),
+      "```ts {#histogram}\nimport {binX} from 'cell:plot';\nexport const mark = binX({y: 'count'}, {thresholds: 20, fill: 'sex'});\n```",
+      "```r {#fit}\n#' @export\ncount <- 3\n```",
+      "```ts {#doubled}\nimport {count} from 'cell:fit';\nexport const doubled = count * 2;\n```"
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.problems.map(problem => problem.code)).toEqual(['ts2353', 'ts18046']);
+    expect(listStoppedCells(result.problems)).toEqual(new Set());
+    expect([...(result.built?.javascriptByCell.keys() ?? [])]).toEqual(['plot', 'histogram', 'doubled']);
+    expect(result.problems.every(checkStopsPublish)).toBe(true);
   });
 
   it("names a value a query reads as a table that isn't one, and reads every list of rows", async () => {
@@ -593,7 +618,7 @@ describe.shuffle('buildNotebook', () => {
     const changed = await buildNotebook(tools, edited, resolveNode);
 
     expect(changed.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
-    expect(listStoppedCells(changed.problems)).toEqual(new Set(['use']));
+    expect(listStoppedCells(changed.problems)).toEqual(new Set());
     const repaired: Notebook = {
       ...edited,
       cells: edited.cells.map(cell =>
@@ -616,7 +641,7 @@ describe.shuffle('buildNotebook', () => {
         problem => problem.kind === 'cell' && problem.cell === 'use' && problem.severity === 'error'
       )
     ).toBe(true);
-    expect(listStoppedCells(missing.problems)).toEqual(new Set(['use']));
+    expect(listStoppedCells(missing.problems)).toEqual(new Set());
   });
 
   it('Python review: keeps inferred types with their owners when keyword cell names swap', async () => {
@@ -711,7 +736,7 @@ describe.shuffle('buildNotebook', () => {
       expect(rejected.problems).toEqual(
         expect.arrayContaining([expect.objectContaining({cell: 'use', severity: 'error'})])
       );
-      expect(listStoppedCells(rejected.problems)).toEqual(new Set(['use']));
+      expect(listStoppedCells(rejected.problems)).toEqual(new Set());
 
       const guarded: Notebook = {
         ...notebook,
@@ -801,7 +826,7 @@ describe.shuffle('buildNotebook', () => {
     expect(rejected.problems).toEqual(
       expect.arrayContaining([expect.objectContaining({cell: 'use', severity: 'error'})])
     );
-    expect(listStoppedCells(rejected.problems)).toEqual(new Set(['use']));
+    expect(listStoppedCells(rejected.problems)).toEqual(new Set());
   });
 
   it('Python identity: preserves actual standard-library dates through containers', async () => {
@@ -840,7 +865,7 @@ describe.shuffle('buildNotebook', () => {
     );
     const rejected = await buildNotebook(tools, wrong, resolveNode);
     expect(rejected.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
-    expect(listStoppedCells(rejected.problems)).toEqual(new Set(['use']));
+    expect(listStoppedCells(rejected.problems)).toEqual(new Set());
   });
 
   it('Python TypedDict: replaces a field type after a source edit, without a run', async () => {
@@ -866,7 +891,7 @@ describe.shuffle('buildNotebook', () => {
     };
     const changed = await buildNotebook(tools, edited, resolveNode);
     expect(changed.problems).toMatchObject([{cell: 'use', severity: 'error'}]);
-    expect(listStoppedCells(changed.problems)).toEqual(new Set(['use']));
+    expect(listStoppedCells(changed.problems)).toEqual(new Set());
   });
 
   it('uses Row indexed access, byKey and the names a key or set column derives, without erased blank types', async () => {
@@ -1935,7 +1960,7 @@ describe('buildNotebook implicit packages', () => {
     if (codes.length === 0) {
       expect(result.built?.moduleUrlByPackage.get('react')).toBe('https://esm.sh/react@19.3.1?target=es2022');
     } else {
-      expect(listStoppedCells(result.problems)).toEqual(new Set(['cell-1']));
+      expect(listStoppedCells(result.problems)).toEqual(new Set());
     }
   });
 

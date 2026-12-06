@@ -9,7 +9,7 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 
 import {buildNotebook} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
-import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
+import {checkStopsPublish} from '@typerionlabs/compiler/run-problems';
 import {prepareNotebookReader} from '@typerionlabs/editor/reader/prepare';
 import {writeReaderBuild} from '@typerionlabs/editor/schemas';
 import {readNotebookFile} from '@typerionlabs/format';
@@ -39,7 +39,7 @@ for (const node of LIBRARY_NODES) {
     throw new Error(`The library notebook ${label} isn't a notebook file.`);
   }
   const build = await buildNotebook(tools, notebook, createLibraryResolver());
-  if (build.built === undefined || build.problems.some(checkStopsRun)) {
+  if (build.built === undefined || build.problems.some(checkStopsPublish)) {
     const problems = build.problems.map(problem => problem.message).join(' ');
     throw new Error(`The library notebook ${label} doesn't build: ${problems}`);
   }

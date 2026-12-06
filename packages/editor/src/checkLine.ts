@@ -1,6 +1,6 @@
 import type {RuntimeLoad} from '@typerionlabs/runtime';
 
-import {checkCellProblemStopsRun} from '#/cellProblems.ts';
+import {checkCellProblemIsShownAsError} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {describeErrors, describeNotices} from '#/cellStatus.ts';
 import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
@@ -73,9 +73,9 @@ function describeOutcome(summary: CheckSummary, errors: readonly CellProblem[]):
     return settle(summary.notebookProblem, 'error');
   }
   const timing = summary.checkMs === undefined ? '' : ` · ${Math.round(summary.checkMs)} ms`;
-  const stopping = errors.filter(checkCellProblemStopsRun);
-  if (stopping.length > 0) {
-    return {...settle(describeErrors(stopping), 'error'), timing};
+  const shown = errors.filter(checkCellProblemIsShownAsError);
+  if (shown.length > 0) {
+    return {...settle(describeErrors(shown), 'error'), timing};
   }
   if (errors.length > 0) {
     return {...settle(describeNotices(errors.length), 'muted'), timing};

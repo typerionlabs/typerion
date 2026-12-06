@@ -77,7 +77,7 @@ import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
 import {computeRUnimportedProblems} from '#/r/rUnimported.ts';
 import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/r/rUnshared.ts';
-import {checkStopsRun} from '#/runProblems.ts';
+import {checkStopsRun, TEXT_REFERENCE_CODE} from '#/runProblems.ts';
 import {describeComputedPythonShares, describeUnsharedName, describeUnsharedValue} from '#/shareHints.ts';
 import {
   computeSqlNonTableProblems,
@@ -1274,7 +1274,10 @@ function withCellFixes(
   };
 }
 
-/** A text cell's live value that names a cell or value it can't read says so in the author's terms. */
+/**
+ * A text cell's live value that names a cell or value it can't read says so in the author's terms, as
+ * the notebook's structure rather than a type.
+ */
 function withTextReference(
   problem: CompileProblem,
   diagnostic: TypeScriptDiagnostic,
@@ -1296,7 +1299,7 @@ function withTextReference(
     })
   ]);
   const message = describeTextReference(diagnostic.text, describers);
-  return message === undefined ? problem : {...problem, message};
+  return message === undefined ? problem : {...problem, code: TEXT_REFERENCE_CODE, message};
 }
 
 /** A TypeScript cell shares a value by exporting it. A data or SQL cell's shares are fixed by its kind. */

@@ -7,7 +7,7 @@
       "endLine": 12,
       "endColumn": 33,
       "severity": "error",
-      "code": "ts2339"
+      "code": "text-reference"
     },
     {
       "cell": "caption",
@@ -25,7 +25,7 @@
       "endLine": 14,
       "endColumn": 85,
       "severity": "error",
-      "code": "ts2339"
+      "code": "text-reference"
     }
   ]
 }

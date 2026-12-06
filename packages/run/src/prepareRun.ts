@@ -64,8 +64,8 @@ export async function prepareRun(
     resolve,
     async () => R_PARSED_WHEN_RUN
   );
-  // A run takes every cell, so any error that stops one runs nothing. A Python type error shows, and
-  // still runs.
+  // A run takes every cell, so any error that stops one runs nothing. A type finding shows, and still
+  // runs.
   if (built?.build.built === undefined || built.build.problems.some(checkStopsRun)) {
     return {kind: 'problems', problems, notices};
   }

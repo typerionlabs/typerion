@@ -180,7 +180,7 @@ test(
       .poll(() => readExports(use.element()), {timeout: FIRST_RUN_TIMEOUT_MS})
       .toContain('doubled14');
 
-    await replaceSource('config', "export const speed: number = 'fast';");
+    await replaceSource('config', 'export const speed: number = ;');
     await pressRunAll();
     await expect
       .poll(() => document.body.textContent, {timeout: FIRST_RUN_TIMEOUT_MS})

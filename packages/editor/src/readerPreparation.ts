@@ -1,5 +1,5 @@
 import type {BuildResult} from '@typerionlabs/compiler';
-import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
+import {checkStopsPublish} from '@typerionlabs/compiler/run-problems';
 import type {Notebook} from '@typerionlabs/format';
 import {isTextCell} from '@typerionlabs/format/languages';
 import {computeNotebookText} from '@typerionlabs/format/notebook-text';
@@ -63,8 +63,8 @@ export class NotebookReaderRefusal extends Error {
 
 /**
  * Prepare a reader from the build of this exact notebook, before shipping either to the browser. A
- * reader runs the whole notebook, so any error that stops a cell refuses it, as does a Graphviz diagram
- * that won't draw.
+ * reader is what a publish ships, so any error that stops a publish refuses it, as does a Graphviz
+ * diagram that won't draw.
  * @sideEffect Loads prose renderers only for the notebook's Markdown, and Graphviz only for its diagrams.
  */
 export async function prepareNotebookReader({
@@ -76,7 +76,7 @@ export async function prepareNotebookReader({
   build: BuildResult;
   idPrefix?: string;
 }): Promise<NotebookReaderSource> {
-  if (build.problems.some(checkStopsRun)) {
+  if (build.problems.some(checkStopsPublish)) {
     throw new NotebookReaderRefusal(describeRunStop(build.problems));
   }
   const program = await planRun({kind: 'checked', result: build}, notebook, 'captured', 'every cell');

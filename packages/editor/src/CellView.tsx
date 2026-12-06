@@ -23,7 +23,7 @@ import {CellControls} from '#/CellControls.tsx';
 import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
-import {checkCellProblemStopsRun, checkProblemsStopRun, listNamedProblems} from '#/cellProblems.ts';
+import {checkCellProblemIsShownAsError, checkProblemsStopRun, listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {checkShouldShowRunHint, ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
@@ -715,7 +715,9 @@ function ProblemList({
     <ul className={problemList} aria-label="Type errors">
       {named.map(problem => (
         <li className={problemItem} key={`${problem.from}:${problem.code}:${problem.message}`}>
-          <span className={problemLocation({tone: checkCellProblemStopsRun(problem) ? 'error' : 'muted'})}>
+          <span
+            className={problemLocation({tone: checkCellProblemIsShownAsError(problem) ? 'error' : 'muted'})}
+          >
             {onReveal === undefined ? (
               `${problem.line}:${problem.column}`
             ) : (

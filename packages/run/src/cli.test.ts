@@ -56,11 +56,11 @@ describe('typerion-run', () => {
   });
 
   it('prints the check’s problems for a notebook with an error, runs nothing, and exits 1', async () => {
-    expect(await runCli(['type-error.typerion.md'])).toEqual({
+    expect(await runCli(['syntax-error.typerion.md'])).toEqual({
       code: 1,
       stdout: [
-        "count:1:14 error Type 'string' is not assignable to type 'number'.",
-        '1 problem in type-error.typerion.md.',
+        'count:1:30 error Expression expected.',
+        '1 problem in syntax-error.typerion.md.',
         'Nothing ran.',
         ''
       ].join('\n'),
@@ -69,13 +69,13 @@ describe('typerion-run', () => {
   });
 
   it('prints the same report as JSON with `--json`', async () => {
-    const {code, stdout} = await runCli(['type-error.typerion.md', '--json']);
+    const {code, stdout} = await runCli(['syntax-error.typerion.md', '--json']);
     expect(code).toBe(1);
     expect(JSON.parse(stdout)).toMatchObject({
-      notebook: 'type-error.typerion.md',
+      notebook: 'syntax-error.typerion.md',
       ok: false,
       cells: [],
-      problems: [{cell: 'count', line: 1, column: 14, severity: 'error'}]
+      problems: [{cell: 'count', line: 1, column: 30, severity: 'error'}]
     });
   });
   it('ships without the format specification, whose `?raw` text only a bundler can load', () => {

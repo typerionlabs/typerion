@@ -592,8 +592,8 @@ test('frozen holds preserve error holds and permit a complete zero-body admissio
   expect(held.waitingOnByCell.get('reads-stars')).toBe('stars');
 });
 
-test('a cell with a type error and a data cell with misfit values sit out with their readers, which wait on them', async () => {
-  const problems = [describeError('upper', 'ts2322'), describeError('stars', 'data-misfit')];
+test('a cell with a syntax error and a data cell with misfit values sit out with their readers, which wait on them', async () => {
+  const problems = [describeError('upper', 'ts1109'), describeError('stars', 'data-misfit')];
 
   const plan = await planRun(checkWith(CHAIN_JAVASCRIPT, problems), CHAIN, 'captured', 'every cell');
 
@@ -607,6 +607,17 @@ test('a cell with a type error and a data cell with misfit values sit out with t
       ['reads-stars', 'stars']
     ])
   });
+});
+
+test('a cell with a type error runs, and so do the cells that read it', async () => {
+  const plan = await planRun(
+    checkWith(CHAIN_JAVASCRIPT, [describeError('upper', 'ts2353'), describeError('down', 'ts18046')]),
+    CHAIN,
+    'captured',
+    'every cell'
+  );
+
+  expect(plan).toMatchObject({kind: 'run', executed: CHAIN.cells.map(cell => cell.name), satOut: []});
 });
 
 test('an unreadable cell keeps its manifest ownership while its readers sit out and independent cells run', async () => {
@@ -641,7 +652,7 @@ test('a Run in a cell reading an erring cell holds it back, though the erring ce
   );
 
   const plan = await planRun(
-    checkWith(CHAIN_JAVASCRIPT, [describeError('upper', 'ts2322')]),
+    checkWith(CHAIN_JAVASCRIPT, [describeError('upper', 'ts1109')]),
     CHAIN,
     'captured',
     {
@@ -666,7 +677,7 @@ test('a Run in a cell reading an erring cell holds it back, though the erring ce
 });
 
 test('a cell reading two erring cells waits on the one nearer above it, and so does a cell reading it', async () => {
-  const problems = [describeError('a', 'ts2322'), describeError('b', 'ts2322')];
+  const problems = [describeError('a', 'ts1109'), describeError('b', 'ts1109')];
 
   const plan = await planRun(
     checkWith(TWO_ERRORS_JAVASCRIPT, problems),
@@ -685,9 +696,9 @@ test('a cell reading two erring cells waits on the one nearer above it, and so d
   });
 });
 
-test('a held run names every cell at fault, and says errors once one is not a type error', async () => {
+test("a held run names every cell at fault, and says errors once one is not a type checker's", async () => {
   const plan = await planRun(
-    checkWith(TWO_ERRORS_JAVASCRIPT, [describeError('a', 'ts2322'), describeError('b', 'syntax')]),
+    checkWith(TWO_ERRORS_JAVASCRIPT, [describeError('a', 'ts1109'), describeError('b', 'syntax')]),
     TWO_ERRORS,
     'captured',
     {cells: ['d'], lastRunSignatureByCell: new Map()}

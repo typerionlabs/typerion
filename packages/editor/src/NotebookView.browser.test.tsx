@@ -1032,7 +1032,7 @@ test(
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
     await waitForExport('renamed', 'seen', '8');
 
-    await replaceSource('renamed', "export const broken: number = 'not a number';");
+    await replaceSource('renamed', 'export const broken: number = ;');
     await pressRunAll();
     await expect
       .element(page.getByRole('status').filter({hasText: 'Fix type errors in 1 cell to run'}))
@@ -1700,13 +1700,13 @@ test(
 );
 
 test(
-  'a clean cell runs beside a cell with a type error, whose reader waits on it with its last output until the fix runs',
+  'a clean cell runs beside a cell with a syntax error, whose reader waits on it with its last output until the fix runs',
   async () => {
     await renderRunnablePage(SIT_OUT_NOTEBOOK);
     await waitForExport('reader', 'twice', '2');
     await waitForExport('apart', 'apart', '3');
 
-    await replaceSource('source', "export const base: number = 'one';");
+    await replaceSource('source', 'export const base: number = ;');
     await replaceSource('apart', 'export const apart = 4;');
     await pressRunAll();
 
@@ -1722,7 +1722,7 @@ test(
     await vi.waitFor(() => {
       const view = readEditorView('source');
       expect(view.hasFocus).toBe(true);
-      expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe('base');
+      expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe(';');
     });
 
     await replaceSource('source', 'export const base = 5;');
@@ -1735,7 +1735,27 @@ test(
 );
 
 test(
-  'a view cell below a cell that gets a type error keeps its frame and last drawing, and waits on that cell, while the rest runs',
+  'a cell with a type error runs, and its readers with it, while its header keeps the error in view',
+  async () => {
+    await renderRunnablePage(SIT_OUT_NOTEBOOK);
+    await waitForExport('reader', 'twice', '2');
+
+    await replaceSource('source', "export const base: number = '21' as unknown as string;");
+    await pressRunAll();
+
+    await waitForExport('source', 'base', '"21"');
+    await waitForExport('reader', 'twice', '42');
+    await expect.element(readStatus('source')).toHaveAttribute('title', '1 type error');
+    await expect.element(readStatus('reader')).toHaveAttribute('title', expect.stringMatching(/^Ran in /));
+    const source = page.getByRole('article', {name: 'Cell source'});
+    await expect.element(source.getByRole('list', {name: 'Type errors'}).getByRole('listitem')).toBeVisible();
+    await expect.element(source.getByText('Fix errors to run again')).not.toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a view cell below a cell that gets a syntax error keeps its frame and last drawing, and waits on that cell, while the rest runs',
   async () => {
     await renderRunnablePage(`---
 typerion: 1
@@ -1766,7 +1786,7 @@ export const apart = 3;
     await expectViewFrameText(frame, 'Drawn from 1');
     const drawnFrame = frame.element();
 
-    await replaceSource('source', "export const base: number = 'one';");
+    await replaceSource('source', 'export const base: number = ;');
     await replaceSource('apart', 'export const apart = 4;');
     await pressRunAll();
 

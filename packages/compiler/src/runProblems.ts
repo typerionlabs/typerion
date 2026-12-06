@@ -4,17 +4,37 @@ import type {ProblemSeverity} from '#/types/compile.ts';
  * Constants.
  */
 
-/** Python type findings are advisory because valid runtime code can exceed the checker's model. */
+/** ty's codes. Its type findings are advisory because valid runtime code can exceed its model. */
 export const PYTHON_TYPE_CODE_PREFIX = 'ty-';
 
-/**
- * Lua analyzer findings are advisory for the same reason, since Lua is dynamically typed as Python is.
- * A syntax error fails the cell at runtime with Lua's own message, as Python's does.
- */
+/** The Lua analyzer's codes, advisory for the same reason, since Lua is dynamically typed as Python is. */
 export const LUA_CHECKER_CODE_PREFIX = 'lua-';
 
-/** Lua's parser, not its analyzer, finds a syntax error, so it is not one of the advisory findings. */
-const LUA_SYNTAX_ERROR_CODE = 'lua-syntax-error';
+/**
+ * The parsers' syntax errors, which a type checker's prefix carries. Each fails its cell at runtime with
+ * the language's own message, so neither stops a run, and a publish refuses both.
+ */
+const NATIVE_SYNTAX_ERROR_CODES: ReadonlySet<string> = new Set(['ty-invalid-syntax', 'lua-syntax-error']);
+
+const TYPESCRIPT_CODE = /^ts(\d+)$/;
+
+/** TypeScript numbers its syntax and grammar errors from 1000 to 1999: code it can't compile as written. */
+const TYPESCRIPT_SYNTAX_CODES = {first: 1000, last: 1999} as const;
+
+/**
+ * TypeScript's findings about an import the runtime can't wire: a module that isn't there, or a name it
+ * doesn't share. Each is a notebook's structure, not a type.
+ */
+const TYPESCRIPT_IMPORT_CODES: ReadonlySet<string> = new Set([
+  'ts2305',
+  'ts2306',
+  'ts2307',
+  'ts2459',
+  'ts2460',
+  'ts2614',
+  'ts2724',
+  'ts2792'
+]);
 
 /** Cross-language code imports fail their own cell at runtime rather than preventing the run. */
 export const CELL_CODE_IMPORT_CODE = 'typescript-cell-code-import';
@@ -22,40 +42,87 @@ export const CELL_CODE_IMPORT_CODE = 'typescript-cell-code-import';
 /** A failed formula falls back to its TeX while the cell runs. */
 export const BROKEN_FORMULA_CODE = 'formula-unreadable';
 
+/**
+ * A text cell's live value that names a cell above it can't read: a cell that isn't there, one below
+ * it, or a value that cell doesn't share.
+ */
+export const TEXT_REFERENCE_CODE = 'text-reference';
+
+/** Problems a run meets on its own terms, by falling back or failing the one cell, so it never waits. */
+const RUN_NOTICE_CODES: ReadonlySet<string> = new Set([
+  CELL_CODE_IMPORT_CODE,
+  BROKEN_FORMULA_CODE,
+  'missing-note',
+  'duplicate-note',
+  'missing-source',
+  'invalid-reference'
+]);
+
 /*
  * Helpers.
  */
 
-/** Only errors that prevent execution stop a run. Type and prose advice stays with the author. */
+/**
+ * Whether a problem stops its cell running. A type finding never does, in any language: the cell runs
+ * and its finding stays in view. Code that can't compile, and a notebook the runtime can't wire, do.
+ * A problem without `kind` is a cell's.
+ */
 export function checkStopsRun(problem: {
   readonly severity?: ProblemSeverity;
   readonly code?: string;
+  readonly kind?: 'cell' | 'notebook';
 }): boolean {
   return (
     problem.severity === 'error' &&
-    !problem.code?.startsWith(PYTHON_TYPE_CODE_PREFIX) &&
-    !checkIsLuaNotice(problem) &&
-    problem.code !== LUA_SYNTAX_ERROR_CODE &&
-    problem.code !== CELL_CODE_IMPORT_CODE &&
-    problem.code !== BROKEN_FORMULA_CODE &&
-    problem.code !== 'missing-note' &&
-    problem.code !== 'duplicate-note' &&
-    problem.code !== 'missing-source' &&
-    problem.code !== 'invalid-reference'
+    !checkIsTypeFinding(problem) &&
+    !NATIVE_SYNTAX_ERROR_CODES.has(problem.code ?? '') &&
+    !RUN_NOTICE_CODES.has(problem.code ?? '')
   );
 }
 
 /**
- * Whether a problem refuses a publish. Every error does, except a Lua analyzer finding: the editor shows
- * it as a notice, and neither a run nor a publish waits on it.
+ * Whether a problem refuses a publish. Every error does except a Python or Lua type finding, which
+ * the editor shows as a notice. A TypeScript type error does, since it often means a result that's
+ * wrong without failing.
  */
 export function checkStopsPublish(problem: {
   readonly severity?: ProblemSeverity;
   readonly code?: string;
+  readonly kind?: 'cell' | 'notebook';
 }): boolean {
-  return problem.severity === 'error' && !checkIsLuaNotice(problem);
+  return problem.severity === 'error' && !checkIsNativeTypeFinding(problem);
 }
 
-function checkIsLuaNotice(problem: {readonly code?: string}): boolean {
-  return problem.code?.startsWith(LUA_CHECKER_CODE_PREFIX) === true && problem.code !== LUA_SYNTAX_ERROR_CODE;
+/**
+ * Whether the editor shows a problem as an error rather than a notice: one that stops a run, or a
+ * TypeScript type error, which runs but refuses a publish.
+ */
+export function checkIsShownAsError(problem: {
+  readonly severity?: ProblemSeverity;
+  readonly code?: string;
+  readonly kind?: 'cell' | 'notebook';
+}): boolean {
+  return checkStopsRun(problem) || (problem.severity === 'error' && checkIsTypeScriptTypeFinding(problem));
+}
+
+function checkIsTypeFinding(problem: Parameters<typeof checkStopsRun>[0]): boolean {
+  return checkIsNativeTypeFinding(problem) || checkIsTypeScriptTypeFinding(problem);
+}
+
+function checkIsNativeTypeFinding(problem: Parameters<typeof checkStopsRun>[0]): boolean {
+  const code = problem.code ?? '';
+  return (
+    (code.startsWith(PYTHON_TYPE_CODE_PREFIX) || code.startsWith(LUA_CHECKER_CODE_PREFIX)) &&
+    !NATIVE_SYNTAX_ERROR_CODES.has(code)
+  );
+}
+
+/** A cell's TypeScript finding that isn't syntax or an import. A notebook's own stays structural. */
+function checkIsTypeScriptTypeFinding(problem: Parameters<typeof checkStopsRun>[0]): boolean {
+  const number = Number(TYPESCRIPT_CODE.exec(problem.code ?? '')?.[1] ?? Number.NaN);
+  if (problem.kind === 'notebook' || Number.isNaN(number)) {
+    return false;
+  }
+  const isSyntax = number >= TYPESCRIPT_SYNTAX_CODES.first && number <= TYPESCRIPT_SYNTAX_CODES.last;
+  return !isSyntax && !TYPESCRIPT_IMPORT_CODES.has(problem.code ?? '');
 }

@@ -490,10 +490,12 @@ test('a check the checker never answered offers Check again, a Run checks afresh
 test.each([
   {code: 'ts2322', errorCount: 1, isEveryErrorATypeError: true},
   {code: 'import-from-below', errorCount: 1, isEveryErrorATypeError: false},
-  {code: 'formula-unreadable', errorCount: 0, isEveryErrorATypeError: true},
-  {code: 'ty-invalid-assignment', errorCount: 0, isEveryErrorATypeError: true}
+  {code: 'formula-unreadable', errorCount: 1, isEveryErrorATypeError: false},
+  {code: 'ty-invalid-syntax', errorCount: 1, isEveryErrorATypeError: true},
+  {code: 'ty-invalid-assignment', errorCount: 0, isEveryErrorATypeError: true},
+  {code: 'lua-param-type-mismatch', errorCount: 0, isEveryErrorATypeError: true}
 ])(
-  'a host counts only run-stopping compiler errors for $code',
+  'a host counts only the compiler errors that stop a publish for $code',
   async ({code, errorCount, isEveryErrorATypeError}) => {
     const seen = vi.fn<(check: DraftCheckReadiness) => void>();
     const host: EditorHost = {

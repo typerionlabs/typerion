@@ -104,10 +104,19 @@ describe('prepareRun', () => {
     });
   });
 
-  it('runs nothing for a notebook with a type error, and keeps its problems', async () => {
+  it('runs a notebook whose TypeScript cell has a type error, and keeps the error as a problem', async () => {
+    const source = "---\ntyperion: 1\n---\n\n```ts {#count}\nexport const count: number = 'three';\n```\n";
+    const prepared = await prepareRun(await loadCompileTools(), source, resolveNothing);
+    expect(prepared).toMatchObject({
+      kind: 'run',
+      problems: [{cell: 'count', severity: 'error', language: 'ts'}]
+    });
+  });
+
+  it('runs nothing for a notebook with a syntax error, and keeps its problems', async () => {
     const prepared = await prepareRun(
       await loadCompileTools(),
-      await readFixture('type-error'),
+      await readFixture('syntax-error'),
       resolveNothing
     );
     expect(prepared).toMatchObject({

@@ -208,12 +208,17 @@ After a source edit, quick fixes disappear from both surfaces until a fresh chec
 Source-location buttons include their visible line and column in their accessible name.
 Missing HTML views use the same remedy during checking and running.
 
-`checkStopsRun` in the compiler owns the execution decision. Placed cell diagnostics retain it as
-`isRunStopping` before dropping compiler-only display codes. Only run-stopping findings use error
-status styling or mark an output as needing errors fixed. Advisory findings remain visible to
-authors with a muted notice count. A failed execution still takes precedence over advice.
-`checkStopsPublish` owns the publish decision beside it: every error refuses a publish except a Lua
-analyzer finding, which neither a run nor a publish waits on. A Lua syntax error still refuses one.
+`runProblems.ts` in the compiler owns which problems stop a run and which stop a publish, so the
+editor's run gate, its publish pre-check and the hosted publish build read one rule. A type finding
+never stops a run, in any language. A syntax error, an import the runtime can't wire and a notebook
+problem do. Every error stops a publish except a Python or Lua type finding. A TypeScript type error
+still does, since it often means a result that's wrong without failing.
+
+Placed cell diagnostics retain `isRunStopping` and `isShownAsError` before dropping compiler-only
+display codes. `checkIsShownAsError` marks what stops a run and TypeScript type errors, which run but
+stop a publish. Only those use error status styling, so a TypeScript cell that ran with a type error
+keeps its error count in the header above its output. Only run-stopping findings mark an output as
+needing errors fixed. Advisory findings remain visible to authors with a muted notice count.
 
 Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
 `slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object

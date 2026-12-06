@@ -1,7 +1,7 @@
 import type {CellLanguage} from '@typerionlabs/format';
 import {LANGUAGES} from '@typerionlabs/format/languages';
 
-import {checkCellProblemStopsRun, listNamedProblems} from '#/cellProblems.ts';
+import {checkCellProblemIsShownAsError, listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 
@@ -51,7 +51,7 @@ export function computeCellStatus(
   if (turn === 'requested') {
     return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
   }
-  const errors = problems.filter(checkCellProblemStopsRun);
+  const errors = problems.filter(checkCellProblemIsShownAsError);
   if (errors.length > 0) {
     return computeErrorStatus(errors, language);
   }

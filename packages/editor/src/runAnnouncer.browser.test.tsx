@@ -59,9 +59,9 @@ const CONTROLLED = notebookOf([
   ]
 ]);
 
-/** `bad` has a type error, and the five cells that read it wait on it. */
+/** `bad` has a syntax error, and the five cells that read it wait on it. */
 const HELD_BY_ONE = notebookOf([
-  ['bad', "export const value: number = 'not a number';"],
+  ['bad', 'export const value: number = ;'],
   ...[1, 2, 3, 4, 5].map((index): readonly [string, string] => [
     `reader-${index}`,
     `import {value} from 'cell:bad';\nexport const copy${index} = value;`
@@ -238,7 +238,7 @@ test(
 test(
   'each blocked press speaks its type error count once, including repeated presses',
   async () => {
-    await renderRunnablePage(notebookOf([['bad', "export const value: number = 'wrong';"]]));
+    await renderRunnablePage(notebookOf([['bad', 'export const value: number = ;']]));
     await expect.element(page.getByText(/^1 type error · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     await observeDeferredSpeech();
     for (const attempt of [1, 2]) {

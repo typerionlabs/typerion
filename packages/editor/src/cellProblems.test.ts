@@ -2,6 +2,7 @@ import type {CompileProblem} from '@typerionlabs/compiler';
 import {expect, test} from 'vitest';
 
 import {
+  checkCellProblemIsShownAsError,
   checkIsTypeCheckerCode,
   checkProblemsStopRun,
   computeCellProblems,
@@ -93,7 +94,8 @@ test.each([
   {code: 'lua-syntax-error', isStopping: false},
   {code: 'typescript-cell-code-import', isStopping: false},
   {code: 'py-unshared', isStopping: true},
-  {code: 'ts2322', isStopping: true}
+  {code: 'ts1109', isStopping: true},
+  {code: 'ts2322', isStopping: false}
 ])('placing $code retains whether it stops execution', ({code, isStopping}) => {
   const placed = computeCellProblems(
     [{kind: 'cell', cell: 'a', range: undefined, code, severity: 'error', message: ''}],
@@ -102,6 +104,22 @@ test.each([
   );
   expect(checkProblemsStopRun(placed)).toBe(isStopping);
 });
+
+test.each([
+  {code: 'ts2322', isShownAsError: true},
+  {code: 'ty-invalid-assignment', isShownAsError: false},
+  {code: 'lua-param-type-mismatch', isShownAsError: false}
+])(
+  'placing $code, with its code dropped from display, keeps whether it shows as an error',
+  ({code, isShownAsError}) => {
+    const [placed] = computeCellProblems(
+      [{kind: 'cell', cell: 'a', range: undefined, code, severity: 'error', message: ''}],
+      'a',
+      'value'
+    );
+    expect(checkCellProblemIsShownAsError({...placed, code: undefined})).toBe(isShownAsError);
+  }
+);
 
 test.each([
   {code: 'ty-invalid-syntax', isSyntaxError: true},

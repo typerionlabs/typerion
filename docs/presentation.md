@@ -203,8 +203,8 @@ This applies to Preview, library articles and recorded or live published readers
 show source only, with no running outputs.
 
 Reader preparation filters advisory diagnostics before storing a build, using the compiler's shared
-`checkStopsRun` decision. Preview applies the same filter before rendering cell and source problems,
-so warnings and non-blocking Python or prose findings never appear and then disappear after paint.
+`checkIsShownAsError` decision. Preview applies the same filter before rendering cell and source
+problems, so warnings and Python, Lua or prose notices never appear and then disappear after paint.
 The build format stays at version 4. Older builds without severity retain their diagnostics until
 rebuilt because their original severity cannot always be recovered. Library builds are regenerated
 with the filter.
