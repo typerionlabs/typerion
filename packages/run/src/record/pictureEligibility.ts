@@ -43,7 +43,7 @@ type PictureLanguage = {
  */
 
 const LIVE_DATA =
-  /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|pyfetch|open_url|requests|urllib|httpx|aiohttp|read_csv|read_json|read_excel|readRDS|readLines|download|url|socket)\b/i;
+  /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|pyfetch|open_url|requests|urllib|httpx|aiohttp|read_csv|read_json|read_excel|read\.(?:csv2?|delim2?|table|fwf)|fromJSON|curl\w*|readRDS|readLines|download|url|socket)\b/i;
 const DYNAMIC_CODE =
   /\b(?:eval|exec|compile|globals|locals|getattr|setattr|__import__|import_module|Function|globalThis|window|document|navigator|location|screen|localStorage|sessionStorage|Intl|process|require|source|system|Sys|do\.call|get|assign|class|yield)\b|\]\s*\(/;
 const NONDETERMINISTIC =
