@@ -3,13 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vite-plus/test';
 import {createCdnClient} from '#/cdnClient.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
 import type {FakeResponse} from '#/fakeFetch.fixture.ts';
-import {
-  checkIsPackageSpecifier,
-  createTypeAcquisition,
-  listDeclarationReferences,
-  parsePackageSpecifier,
-  rewriteDeclarationReferences
-} from '#/typeAcquisition.ts';
+import {checkIsPackageSpecifier, createTypeAcquisition, parsePackageSpecifier} from '#/typeAcquisition.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
 
 /*
@@ -67,51 +61,6 @@ describe('checkIsPackageSpecifier', () => {
     expect(
       ['cell:config', 'typerion:view', 'https://esm.sh/x', './local'].map(checkIsPackageSpecifier)
     ).toEqual([false, false, false, false]);
-  });
-});
-
-describe('declaration references', () => {
-  const declaration = `/// <reference path="./global.d.ts" />
-/// <reference types="node" />
-import * as CSS from "https://esm.sh/csstype@3.2.3/index.d.ts";
-import React = require("https://esm.sh/@types/react@19.3.0/index.d.ts");
-export { Chart } from './Chart.d.ts';
-type Lazy = typeof import('./lazy.d.ts');`;
-
-  it('lists every kind of reference once', () => {
-    expect(listDeclarationReferences(declaration)).toEqual([
-      './global.d.ts',
-      'node',
-      'https://esm.sh/csstype@3.2.3/index.d.ts',
-      'https://esm.sh/@types/react@19.3.0/index.d.ts',
-      './Chart.d.ts',
-      './lazy.d.ts'
-    ]);
-  });
-
-  it('points fetched references at in-memory paths and leaves the rest alone', () => {
-    const rewritten = rewriteDeclarationReferences(
-      declaration,
-      new Map([
-        ['https://esm.sh/csstype@3.2.3/index.d.ts', 'https://esm.sh/csstype@3.2.3/index.d.ts'],
-        ['./Chart.d.ts', 'https://esm.sh/@tanstack/react-charts@1.1.0/dist/Chart.d.ts']
-      ])
-    );
-
-    expect(rewritten).toContain('import * as CSS from "/esm.sh/csstype@3.2.3/index.d.ts";');
-    expect(rewritten).toContain(
-      "export { Chart } from '/esm.sh/@tanstack/react-charts@1.1.0/dist/Chart.d.ts';"
-    );
-    expect(rewritten).toContain('/// <reference types="node" />');
-  });
-
-  it('writes a reference whose path holds `$&` as it is, not as a replacement pattern', () => {
-    const rewritten = rewriteDeclarationReferences(
-      "export * from './a$&.d.ts';",
-      new Map([['./a$&.d.ts', 'https://esm.sh/lib@1.0.0/a$&.d.ts']])
-    );
-
-    expect(rewritten).toBe("export * from '/esm.sh/lib@1.0.0/a$&.d.ts';");
   });
 });
 
@@ -251,6 +200,43 @@ describe('createTypeAcquisition', () => {
     isFlakyDown = false;
     await acquireOnce();
 
+    expect(acquisition.getUnreachable()).toEqual(new Set());
+    expect([...acquisition.getFiles().keys()].toSorted()).toEqual([
+      '/esm.sh/lib@1.0.0/b.d.ts',
+      '/esm.sh/lib@1.0.0/index.d.ts'
+    ]);
+  });
+
+  it('fetches only the files a declaration imports, never one an example in its comments names', async () => {
+    const requests: string[] = [];
+    const head = {
+      headers: {
+        'x-esm-path': '/lib@1.0.0/es2022/lib.mjs',
+        'x-typescript-types': 'https://esm.sh/lib@1.0.0/index.d.ts'
+      }
+    };
+    const fetchFile = createFakeFetch(
+      {
+        'HEAD https://esm.sh/lib?target=es2022': head,
+        'GET https://esm.sh/lib@1.0.0/index.d.ts': {
+          text: [
+            '/**',
+            ' * @example',
+            " * import x from 'not-a-real-package';",
+            ' * import { b } from "./not-a-real-package/lib";',
+            ' */',
+            "export * from './b.d.ts';"
+          ].join('\n')
+        },
+        'GET https://esm.sh/lib@1.0.0/b.d.ts': {text: 'export const b: 2;'}
+      },
+      requests
+    );
+    const acquisition = createAcquisition(fetchFile);
+
+    await acquisition.acquire(['lib']);
+
+    expect(requests.filter(request => request.includes('not-a-real-package'))).toEqual([]);
     expect(acquisition.getUnreachable()).toEqual(new Set());
     expect([...acquisition.getFiles().keys()].toSorted()).toEqual([
       '/esm.sh/lib@1.0.0/b.d.ts',

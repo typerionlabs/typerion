@@ -8,6 +8,12 @@ import * as v from 'valibot';
 
 import {CDN_ORIGIN, MISSING_STATUSES, readCdnUrl} from '#/cdnClient.ts';
 import type {CdnClient, CdnFile, FileBudget} from '#/cdnClient.ts';
+import {
+  listDeclarationReferences,
+  listReferenceSites,
+  rewriteDeclarationReferences
+} from '#/declarationReferences.ts';
+import type {ReferenceSite} from '#/declarationReferences.ts';
 import {computeTypesPackageRoot, listSubpathDeclarationCandidates} from '#/subpathTypes.ts';
 import type {TypesManifest} from '#/subpathTypes.ts';
 
@@ -142,13 +148,6 @@ const MAX_ACQUISITION_CHARS = 64_000_000;
 
 /** The candidates tried for a subpath's declarations, since a manifest can map one to any number. */
 const MAX_SUBPATH_CANDIDATES = 8;
-
-/**
- * Specifiers inside declaration files: `from '…'`, `import '…'`, `import('…')`, `require('…')`, and
- * triple-slash `path` and `types` references.
- */
-const DECLARATION_REFERENCE_PATTERN =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])([^'"\n]+)\1|\/\/\/\s*<reference\s+(path|types)\s*=\s*(['"])([^'"\n]+)\4/g;
 
 /** A budget for a file read once and never kept, which the cap on one file's size bounds alone. */
 const ADMIT_ALL: FileBudget = {admit: () => true, charge: () => true};
@@ -296,7 +295,9 @@ export function createTypeAcquisition(
       // The walk that writes the file holds it, so only the package is charged.
       heldChars -= file.text.length;
       await Promise.all(
-        listReferenceUrls(file.text, file.finalUrl).map(({url: next}) => crawl(next, budget))
+        listReferenceUrls(listReferenceSites(file.text), file.finalUrl).map(({url: next}) =>
+          crawl(next, budget)
+        )
       );
       return found;
     }
@@ -312,8 +313,9 @@ export function createTypeAcquisition(
     walkedUrls.add(file.finalUrl);
     writtenRequestUrls.add(requestUrl);
     const walk = (async () => {
+      const sites = listReferenceSites(file.text);
       const references = await Promise.all(
-        listReferenceUrls(file.text, file.finalUrl).map(async ({reference, url}) => ({
+        listReferenceUrls(sites, file.finalUrl).map(async ({reference, url}) => ({
           reference,
           result: await crawl(url, budget)
         }))
@@ -321,14 +323,14 @@ export function createTypeAcquisition(
       if (references.some(({result}) => result.kind === 'exceeded')) {
         truncatedUrls.add(file.finalUrl);
       }
-      const finalUrlByReference = new Map(
+      const pathByReference = new Map(
         references.flatMap(({reference, result}) =>
-          result.kind === 'found' ? [[reference, result.finalUrl] as const] : []
+          result.kind === 'found' ? [[reference, computeTypesPath(result.finalUrl)] as const] : []
         )
       );
       writeFile(
         computeTypesPath(file.finalUrl),
-        rewriteDeclarationReferences(file.text, finalUrlByReference)
+        rewriteDeclarationReferences(file.text, sites, pathByReference)
       );
     })();
     runningWalks.add(walk);
@@ -599,41 +601,6 @@ export function checkIsPackageSpecifier(specifier: string): boolean {
   return !/^(cell:|[a-z]+:|\.{0,2}\/)/.test(specifier);
 }
 
-export function listDeclarationReferences(text: string): readonly string[] {
-  const references = [...text.matchAll(DECLARATION_REFERENCE_PATTERN)].flatMap(match => {
-    const specifier = match[2] ?? match[5];
-    return specifier === undefined ? [] : [specifier];
-  });
-  return [...new Set(references)];
-}
-
-/**
- * Points each reference that was fetched at its in-memory path, and leaves the rest as written, where
- * TypeScript finds nothing and `skipLibCheck` keeps that quiet.
- */
-export function rewriteDeclarationReferences(
-  text: string,
-  finalUrlByReference: ReadonlyMap<string, string | undefined>
-): string {
-  return text.replace(DECLARATION_REFERENCE_PATTERN, (match: string, ...groups: (string | undefined)[]) => {
-    const [moduleQuote, moduleSpecifier, referenceKind, referenceQuote, referenceSpecifier] = groups;
-    const specifier = moduleSpecifier ?? referenceSpecifier;
-    const quote = moduleQuote ?? referenceQuote;
-    const finalUrl = specifier === undefined ? undefined : finalUrlByReference.get(specifier);
-    if (specifier === undefined || quote === undefined || finalUrl === undefined) {
-      return match;
-    }
-    const replacement = computeTypesPath(finalUrl);
-    // A `types` reference names a package, not a file, so it becomes a `path` reference to the file.
-    if (referenceKind === 'types') {
-      return `/// <reference path="${replacement}"`;
-    }
-    // Every match ends with its quoted specifier, so what comes before it is kept as written.
-    const prefix = match.slice(0, match.length - specifier.length - 2 * quote.length);
-    return `${prefix}${quote}${replacement}${quote}`;
-  });
-}
-
 /**
  * The in-memory path for an esm.sh URL: `https://esm.sh/a@1/b.d.ts` becomes `/esm.sh/a@1/b.d.ts`. Only
  * a URL `readCdnUrl` accepts maps, so no other host's file can take a path esm.sh's would.
@@ -726,10 +693,10 @@ function groupByName(specifiers: readonly string[]): ReadonlyMap<string, readonl
 
 /** Each reference in a declaration file that esm.sh can serve, with the URL it resolves to. */
 function listReferenceUrls(
-  text: string,
+  sites: readonly ReferenceSite[],
   fromUrl: string
 ): readonly {readonly reference: string; readonly url: string}[] {
-  return listDeclarationReferences(text).flatMap(reference => {
+  return listDeclarationReferences(sites).flatMap(reference => {
     const url = resolveDeclarationReference(reference, fromUrl);
     return url === undefined ? [] : [{reference, url}];
   });
