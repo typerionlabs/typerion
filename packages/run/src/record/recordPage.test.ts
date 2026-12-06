@@ -495,7 +495,7 @@ test('a step steeper than a record keeps is held to its limit, and the next piec
   expect(readHeight(sizing, 208)).toBe(78);
 });
 
-test('a sweep measures a straight frame a few dozen times, and finds a line break to within 4 px', async () => {
+test('a sweep measures a straight frame a few dozen times, and finds a line break to the pixel', async () => {
   const straight = vi.fn(async (width: number) => 24 + width * 0.5);
   expect(await sweepWidths(straight)).toHaveLength(51);
   expect(new Set(straight.mock.calls.map(([width]) => width)).size).toBe(straight.mock.calls.length);
@@ -503,8 +503,23 @@ test('a sweep measures a straight frame a few dozen times, and finds a line brea
   const samples = await sweepWidths(async width => (width < 430 ? 120 : 80));
   const before = samples.findLast(sample => sample.height === 120);
   const after = samples.find(sample => sample.height === 80);
-  expect([before?.width, after?.width]).toEqual([428, 432]);
+  expect([before?.width, after?.width]).toEqual([429, 430]);
   expect(samples.length).toBeLessThan(70);
+});
+
+test('a chart whose legend moves under it below a width reserves its drawn height at every whole width', async () => {
+  // A side legend from 520 px on, and below that a legend under the chart, in two columns or one.
+  const drawnHeight = (width: number): number => {
+    if (width >= 520) {
+      return 391;
+    }
+    return width >= 390 ? 501 : 566;
+  };
+
+  const sizing = fitFrameSizing(await sweepWidths(async width => drawnHeight(width)));
+
+  const widths = Array.from({length: 1001}, (_, index) => 200 + index);
+  expect(widths.filter(width => readHeight(sizing, width) !== drawnHeight(width))).toEqual([]);
 });
 
 test('no samples fit nothing, and one holds its height', () => {

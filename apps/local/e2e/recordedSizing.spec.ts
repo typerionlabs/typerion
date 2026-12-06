@@ -1,6 +1,6 @@
 /*
- * Native pending can reserve more space than a live document needs. Compare the server's actual box
- * with the live box, so a valid width-dependent recording cannot conceal a resize at their handoff.
+ * Compare the server's actual box with the live box, and a figure's live box with its drawing, so
+ * neither a resize at their handoff nor space reserved for another width goes unseen.
  */
 
 import {readdirSync, readFileSync} from 'node:fs';
@@ -171,6 +171,13 @@ for (const article of ARTICLES) {
           message: `${title}'s first-paint box changed when its live document arrived`
         })
         .toBeLessThanOrEqual(HEIGHT_SLACK_PX);
+      if (title.startsWith(FRAME_TITLES.display)) {
+        // A figure's box is its drawing's height, with no space reserved for a layout at another width.
+        expect(
+          await readDrawnDifference(frame),
+          `${title}'s box is taller or shorter than its drawing`
+        ).toBeLessThanOrEqual(HEIGHT_SLACK_PX);
+      }
     }
   });
 }
@@ -275,6 +282,18 @@ async function readHeightDifference(frame: Locator, firstHeight: number): Promis
     throw new Error('The frame has no box.');
   }
   return Math.abs(firstHeight - box.height);
+}
+
+/** How far a figure's box sits from the height its live drawing reported, in CSS pixels. */
+async function readDrawnDifference(frame: Locator): Promise<number> {
+  const drawn = await frame.evaluate(element =>
+    Number.parseFloat(element.style.getPropertyValue('--frame-height'))
+  );
+  const box = await frame.locator('xpath=..').boundingBox();
+  if (box === null || Number.isNaN(drawn)) {
+    throw new Error('The figure has no box or no drawn height.');
+  }
+  return Math.abs(box.height - drawn);
 }
 
 /**

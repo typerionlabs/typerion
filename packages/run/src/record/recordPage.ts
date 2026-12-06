@@ -81,10 +81,15 @@ type PictureBudget = {
  * Constants.
  */
 
-/** The narrowest and widest a frame's column gets on the pages that show one, and the step between. */
+/** The narrowest and widest a frame's column gets on the pages that show one. */
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 1000;
-const WIDTH_STEP = 4;
+
+/**
+ * A reader's frame is a whole number of pixels wide, so a step known to the pixel reserves the drawn
+ * height at every width, even the few beside a line break or a legend moving under its chart.
+ */
+const WIDTH_STEP = 1;
 
 /** The sweep's first pass. A stretch that isn't straight is measured again, down to `WIDTH_STEP`. */
 const COARSE_STEP = 32;
@@ -276,7 +281,7 @@ export function fitFrameSizing(samples: readonly SizeSample[]): FrameSizing | un
 
 /**
  * A frame's heights across the widths a column takes, in order of width, each width measured once. A
- * coarse pass comes first, and only a stretch that isn't straight is measured again, down to 4 px, so a
+ * coarse pass comes first, and only a stretch that isn't straight is measured again, down to the pixel, so a
  * chart takes a few dozen measurements and wrapping text as many as its line breaks need.
  * @sideEffect Measures through `measure`.
  */
@@ -508,8 +513,8 @@ function checkIsStraight(
 
 /**
  * A slope within what a record keeps. Where a line breaks, a frame's height steps by a whole line between
- * two widths, steeper than any record's piece. The next piece starts at the height after the step, so
- * only the few pixels between those two widths read a little off.
+ * two adjacent widths, steeper than any record's piece. The next piece starts at the height after the
+ * step, and no whole width lies between the two.
  */
 function clampSlope(slope: number): number {
   return Math.min(Math.max(slope, -MAX_SLOPE), MAX_SLOPE);

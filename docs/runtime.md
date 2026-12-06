@@ -442,8 +442,11 @@ Vega's embed is a block so its inline baseline cannot add an extra font-dependen
 envelope.
 
 An ineligible native record shows the shared centered spinner after the standard 150 ms appear delay.
-Its status has the accessible name “Loading the view…” without visible text. Its maximum recorded height,
-plus an integer-rounding guard, stays reserved after live admission. View frames use the same pending
+Its status has the accessible name “Loading the view…” without visible text. It reserves its recorded
+height at the reader's frame width, and keeps that reservation after live admission. Within two
+widths of a recorded step, where a legend moves or a line breaks, it reserves the taller side, since
+another browser's text can step a width early or late. A chart whose legend moves under it on a narrow
+frame keeps no narrow-width space when wide. View frames use the same pending
 component. Reduced motion keeps the spinner still. Fast results replace the blank reservation before the
 spinner paints.
 

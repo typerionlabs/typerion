@@ -380,7 +380,8 @@ paint their drawing immediately in its intrinsic envelope. Ineligible native cha
 share a centered, muted spinner from their first pending frame. A saved picture keeps that spinner
 until its image has loaded, unless its live drawing finishes first. The existing status is named
 “Loading the view…” for assistive technology, with no visible text or additional live region.
-Their reservation remains in place when the result arrives.
+Their reservation is the recorded height at the frame's width, and it remains in place when the
+result arrives.
 
 Matplotlib, base R and ggplot figures, and self-contained image outputs reserve their fixed device
 dimensions before hydration. The recorder chooses the smaller verified SVG or sharp 2× PNG, packaged

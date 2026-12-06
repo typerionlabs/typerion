@@ -95,6 +95,19 @@ const RECORDED_HEIGHT = 150;
 
 const RECORDED_SIZING = [{fromWidth: 0, height: RECORDED_HEIGHT, slope: 0}] as const;
 
+/** A chart's height with its legend beside it, from a 520 px frame on, and under it when narrower. */
+const SIDE_LEGEND_HEIGHT = 391;
+const UNDER_LEGEND_HEIGHT = 566;
+
+/** The frame width from which the legend sits beside the chart. */
+const LEGEND_STEP_WIDTH = 520;
+
+const SIDE_LEGEND_SIZING = [
+  {fromWidth: 200, height: UNDER_LEGEND_HEIGHT, slope: 0},
+  {fromWidth: LEGEND_STEP_WIDTH - 1, height: UNDER_LEGEND_HEIGHT, slope: -10},
+  {fromWidth: LEGEND_STEP_WIDTH, height: SIDE_LEGEND_HEIGHT, slope: 0}
+] as const;
+
 const NATIVE: RecordedNativeDrawing = {
   version: 1,
   envelope: {
@@ -339,6 +352,82 @@ test.each(['responsive-layout', 'byte-budget', 'drawing-mismatch'] as const)(
     expect(figure.getBoundingClientRect().height).toBe(before);
   }
 );
+
+test.each([
+  {columnWidth: 900, legend: 'beside', drawnHeight: SIDE_LEGEND_HEIGHT},
+  {columnWidth: 400, legend: 'under', drawnHeight: UNDER_LEGEND_HEIGHT}
+])(
+  'a container-width chart with its legend $legend it reserves its drawn height, and keeps it once live',
+  async ({columnWidth, drawnHeight}) => {
+    const saved: Runtime.DeferredFigure = {
+      ...DEFERRED,
+      native: {
+        ...NATIVE,
+        appearances: undefined,
+        eligibility: {isEligible: false, reason: 'unverified-execution'}
+      }
+    };
+    const paint = (display: Runtime.FigureValue | Runtime.DeferredFigure) => (
+      <div style={{width: columnWidth}}>
+        <DisplayFrame
+          cellName="side-legend"
+          sandboxOrigin={window.location.origin}
+          display={display}
+          sizing={SIDE_LEGEND_SIZING}
+          picking={undefined}
+          onLoadFigure={async () => undefined}
+          renderFoot={() => undefined}
+        />
+      </div>
+    );
+    const screen = await render(paint(saved));
+    const figure = screen.container.querySelector('figure')!;
+    expect(figure.getBoundingClientRect().height).toBe(drawnHeight);
+    const frame = screen.getByTitle('Figure of cell side-legend');
+    await expect.element(frame).toBeInTheDocument();
+    await screen.rerender(paint(LIVE_FIGURE));
+    await reportHeight(frame.element() as HTMLIFrameElement, {height: drawnHeight, isPending: false});
+    await vi.waitFor(() => expect(figure).toHaveAttribute('data-display-state', 'ready'));
+    expect(figure.getBoundingClientRect().height).toBe(drawnHeight);
+  }
+);
+
+test('a frame a width past its legend step holds the taller height, so a browser that steps late fits', async () => {
+  const saved: Runtime.DeferredFigure = {
+    ...DEFERRED,
+    native: {
+      ...NATIVE,
+      appearances: undefined,
+      eligibility: {isEligible: false, reason: 'unverified-execution'}
+    }
+  };
+  const paint = (display: Runtime.FigureValue | Runtime.DeferredFigure, columnWidth: number) => (
+    <div style={{width: columnWidth}}>
+      <DisplayFrame
+        cellName="side-legend"
+        sandboxOrigin={window.location.origin}
+        display={display}
+        sizing={SIDE_LEGEND_SIZING}
+        picking={undefined}
+        onLoadFigure={async () => undefined}
+        renderFoot={() => undefined}
+      />
+    </div>
+  );
+  const screen = await render(paint(saved, 900));
+  const figure = screen.container.querySelector('figure')!;
+  // The figure runs past its column on both sides, so its width sets where the step falls.
+  const overhang = figure.getBoundingClientRect().width - 900;
+  await screen.rerender(paint(saved, LEGEND_STEP_WIDTH + 1 - overhang));
+  expect(figure.getBoundingClientRect().width).toBe(LEGEND_STEP_WIDTH + 1);
+  expect(figure.getBoundingClientRect().height).toBe(UNDER_LEGEND_HEIGHT);
+  const frame = screen.getByTitle('Figure of cell side-legend');
+  await expect.element(frame).toBeInTheDocument();
+  await screen.rerender(paint(LIVE_FIGURE, LEGEND_STEP_WIDTH + 1 - overhang));
+  await reportHeight(frame.element() as HTMLIFrameElement, {height: UNDER_LEGEND_HEIGHT, isPending: false});
+  await vi.waitFor(() => expect(figure).toHaveAttribute('data-display-state', 'ready'));
+  expect(figure.getBoundingClientRect().height).toBe(UNDER_LEGEND_HEIGHT);
+});
 
 test('changed recorded inputs hide the picture and cannot reveal a late recorded drawing', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();
