@@ -28,7 +28,7 @@ import {
   Tooltip,
   useMediaQuery
 } from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useId} from 'react';
+import {useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useId} from 'react';
 import type {
   ClipboardEvent,
   KeyboardEvent,
@@ -113,6 +113,7 @@ import type {GridVimCommand, GridVimMode, GridVimMove} from '#/gridVim.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
 import {useDraftText} from '#/lib/draftText.ts';
 import type {DraftCommit, DraftKey} from '#/lib/draftText.ts';
+import {SizeRefusalContext} from '#/lib/sizeRefusal.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellSourceView} from '#/types/source.ts';
@@ -930,7 +931,23 @@ function GridStatus({
       {rowCount * columnCount > LARGE_TABLE_VALUES && (
         <p className={gridNote}>{describeLargeTable(rowCount, columnCount)}</p>
       )}
+      <SizeRefusalNote />
     </>
+  );
+}
+
+/** How the host refuses the notebook's text for its size, shown where the table's notes are. */
+function SizeRefusalNote() {
+  const sizeRefusal = useContext(SizeRefusalContext);
+  if (sizeRefusal === undefined) {
+    return undefined;
+  }
+  return (
+    <p className={gridNote} role="status">
+      <span className={gridFlagMessage} data-flag="warning">
+        <DiagnosticText message={sizeRefusal} />
+      </span>
+    </p>
   );
 }
 

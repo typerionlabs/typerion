@@ -18,6 +18,7 @@ import {createMemoryHost} from '#/host.fixture.ts';
 import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {createEditorStore} from '#/state/store.ts';
+import type {EditorHost} from '#/types/host.ts';
 import {readInspectedValue} from '#/valueInspector.fixture.ts';
 import {moveToNeighborCell} from '#/vimCells.ts';
 
@@ -34,6 +35,10 @@ vi.mock('#/DataGrid.tsx', async original => {
 });
 
 const TIMEOUT_MS = 60_000;
+
+/** How far past the opening notebook's own size the test host lets its text grow. */
+const SIZE_ROOM_BYTES = 200;
+const SIZE_REFUSAL = 'The notebook is too large to publish.';
 const NOTEBOOK = `---
 typerion: 1
 title: Observations
@@ -209,6 +214,50 @@ test(
         {timeout: TIMEOUT_MS}
       )
       .toEqual(['total']);
+  },
+  TIMEOUT_MS
+);
+
+test(
+  'an import over the host’s size limit shows its refusal in the cell until the notebook fits again',
+  async () => {
+    gridLoading.gate.resolve();
+    const opening = `---\ntyperion: 1\ntitle: Size limit\nsummary: ''\n---\n\n\`\`\`csv {#observations}\nname,count\nmilo,1\n\`\`\`\n`;
+    const maxBytes = opening.length + SIZE_ROOM_BYTES;
+    const base = createMemoryHost({
+      sandboxOrigin: `http://runnable.localhost:${SANDBOX_PORT}`,
+      notebooks: {limit: opening}
+    });
+    const host: EditorHost = {
+      ...base,
+      slots: {
+        useSizeRefusal: () => text =>
+          new TextEncoder().encode(text).byteLength > maxBytes ? SIZE_REFUSAL : undefined
+      }
+    };
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <DraftPage id="limit" />
+      </AppProvider>
+    );
+    const grid = screen.getByRole('grid', {name: 'Data of cell observations'});
+    await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
+    const refusal = screen.getByRole('status').filter({hasText: SIZE_REFUSAL});
+    const article = screen.getByRole('article', {name: 'Cell observations'}).element();
+    const input = article.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, new File([`name,count\nVega,2`], 'small.csv', {type: 'text/csv'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Add its rows'}));
+    await expect
+      .poll(async () => (await host.store.open('limit'))?.text, {timeout: TIMEOUT_MS})
+      .toContain('Vega,2');
+    await expect.element(refusal).not.toBeInTheDocument();
+    const rows = Array.from({length: SIZE_ROOM_BYTES}, (_, row) => `star${row},${row}`).join('\n');
+    await userEvent.upload(input, new File([`name,count\n${rows}`], 'large.csv', {type: 'text/csv'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Add its rows'}));
+    await expect.element(refusal, {timeout: TIMEOUT_MS}).toBeVisible();
+    await userEvent.upload(input, new File([`name,count\nmilo,1`], 'fits.csv', {type: 'text/csv'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Replace the table'}));
+    await expect.element(refusal, {timeout: TIMEOUT_MS}).not.toBeInTheDocument();
   },
   TIMEOUT_MS
 );

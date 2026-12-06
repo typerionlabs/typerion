@@ -138,6 +138,13 @@ export type DraftSlots = {
   readonly historyVersionFallbackLabel?: (props: HistoryVersionSlotProps) => string | undefined;
   /** Additional plain text for the row's tooltip. Return `undefined` when there is no contribution. */
   readonly historyVersionTooltip?: (props: HistoryVersionSlotProps) => string | undefined;
+  /**
+   * A hook answering how the host refuses a notebook's text for its size, or `undefined` when the host
+   * keeps no limit for the draft. The refusal is `undefined` while the text fits.
+   */
+  readonly useSizeRefusal?: (
+    notebookId: string
+  ) => ((text: string, notebook: Notebook) => string | undefined) | undefined;
 };
 
 /** The open editor's `DraftActionApi` for a notebook in a store, or `undefined` when none is open. */

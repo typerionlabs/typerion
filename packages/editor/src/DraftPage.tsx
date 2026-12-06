@@ -52,6 +52,7 @@ import {readFreshNotebookOpening, readFreshNotebookText} from '#/lib/freshNotebo
 import {waitForInstallOutcome} from '#/lib/installOutcome.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {reloadPage} from '#/lib/pageReload.ts';
+import {SizeRefusalContext} from '#/lib/sizeRefusal.ts';
 import {holdTyping} from '#/lib/typingRegion.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import type {NotebookEditKind} from '#/NotebookView.tsx';
@@ -468,6 +469,7 @@ function DraftNotebook({
   const {drafts} = useApp();
   const dispatch = useEditorDispatch();
   const isLeavingNotebook = useEditorSelector(state => selectIsLeavingNotebook(state, opening.id));
+  const {sizeRefusal, measureText} = useDraftSizeRefusal(opening, notebook);
   // This editor's own name for its saves, since the same notebook can open afresh in one store.
   const session = useId();
   const saveState =
@@ -581,59 +583,68 @@ function DraftNotebook({
     reloadRef,
     setInstallOutcome
   ]);
+  // The text is measured as the saver writes it, so a large notebook is serialized once per save.
+  const readText = (read: () => Notebook): string => {
+    const current = read();
+    const text = writeNotebookFile(current);
+    measureText(text, current);
+    return text;
+  };
   // Typing drops a follow waiting to happen, so the person's text always wins.
   const edit: NotebookEdit = (read, change = 'edit') => {
     if (change === 'recording') {
-      saver.record(() => writeNotebookFile(read()));
+      saver.record(() => readText(read));
       return;
     }
     following.cancel();
-    saver.edit(() => writeNotebookFile(read()));
+    saver.edit(() => readText(read));
   };
   const takeTheirs = (): void =>
     takeSavedElsewhere({saveState, replaceSaved, store, saver, setProblem: setReplacementProblem});
   return (
     <EditorPlaceProvider storageKey={editorPlaceKey} store={store} notebookId={opening.id} root={notebookRef}>
       <div ref={notebookRef} className={contents} inert={isLeavingNotebook}>
-        <NotebookView
-          notebookId={opening.id}
-          notebookStore={store}
-          readOpeningVersion={saver.readVersion}
-          opening={{notebook, text: preparedText}}
-          restore={restore}
-          renderFrame={(frame, access) =>
-            renderDraftFrame(frame, access, {
-              id: opening.id,
-              store,
-              drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
-              readLife: saver.readLife,
-              installer,
-              status: (
-                <SaveStatus
-                  saveState={saveState}
-                  notebookId={opening.id}
-                  store={store}
-                  confirmedAt={confirmedAt}
-                />
-              )
-            })
-          }
-          notices={
-            <DraftNotices
-              notebookId={opening.id}
-              store={store}
-              installOutcome={installOutcome}
-              slotRef={slotRef}
-              reloadRef={reloadRef}
-              saveState={saveState}
-              saver={saver}
-              title={notebook.title}
-              onTakeTheirs={takeTheirs}
-              replacementProblem={replacementProblem}
-            />
-          }
-          onEdit={installer.takeEdits(edit)}
-        />
+        <SizeRefusalContext value={sizeRefusal}>
+          <NotebookView
+            notebookId={opening.id}
+            notebookStore={store}
+            readOpeningVersion={saver.readVersion}
+            opening={{notebook, text: preparedText}}
+            restore={restore}
+            renderFrame={(frame, access) =>
+              renderDraftFrame(frame, access, {
+                id: opening.id,
+                store,
+                drafting: {save: saver.save, readSaved: saver.readSavedSnapshot, replaceSaved},
+                readLife: saver.readLife,
+                installer,
+                status: (
+                  <SaveStatus
+                    saveState={saveState}
+                    notebookId={opening.id}
+                    store={store}
+                    confirmedAt={confirmedAt}
+                  />
+                )
+              })
+            }
+            notices={
+              <DraftNotices
+                notebookId={opening.id}
+                store={store}
+                installOutcome={installOutcome}
+                slotRef={slotRef}
+                reloadRef={reloadRef}
+                saveState={saveState}
+                saver={saver}
+                title={notebook.title}
+                onTakeTheirs={takeTheirs}
+                replacementProblem={replacementProblem}
+              />
+            }
+            onEdit={installer.takeEdits(edit)}
+          />
+        </SizeRefusalContext>
       </div>
     </EditorPlaceProvider>
   );
@@ -853,6 +864,26 @@ const contents = css({display: 'contents'});
 /*
  * Hooks.
  */
+
+/**
+ * How the host refuses the draft's text for its size, measured from the opening and then from each text
+ * the draft writes.
+ */
+function useDraftSizeRefusal(opening: NotebookOpening, notebook: Notebook) {
+  const {host} = useApp();
+  const useSizeRefusal = host.slots?.useSizeRefusal ?? useNoSizeRefusal;
+  const describe = useSizeRefusal(opening.id);
+  const [sizeRefusal, setSizeRefusal] = useState(() => describe?.(opening.text, notebook));
+  return {
+    sizeRefusal,
+    measureText: (text: string, current: Notebook): void => setSizeRefusal(describe?.(text, current))
+  };
+}
+
+/** A host that keeps no size limit refuses no text. */
+function useNoSizeRefusal(): undefined {
+  return undefined;
+}
 
 /** @sideEffect Subscribes to the draft's panel selection. */
 function useDraftPanels(notebookId: string) {
