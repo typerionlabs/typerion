@@ -1047,6 +1047,33 @@ chart(figure)`
   );
 
   test(
+    'reference lines, shading and annotations leave the plotted values described',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        plottedCell('barRule', "ax.bar(['a', 'b', 'c'], [1, 3, 2])\nax.axhline(2, linestyle='--')"),
+        plottedCell(
+          'lineBand',
+          'ax.plot([1, 2, 3], [1, 4, 9])\nax.fill_between([1, 2, 3], [0, 3, 8], [2, 5, 10], alpha=0.2)'
+        ),
+        plottedCell(
+          'lineMarker',
+          "ax.plot([1, 2, 3], [1, 4, 9])\nax.axvline(2)\nax.annotate('peak', xy=(3, 9), xytext=(2, 8), arrowprops={})"
+        ),
+        plottedCell('scatterNote', "ax.scatter([1, 2, 3], [3, 1, 2])\nax.text(2, 2, 'middle')")
+      ]);
+      for (const cellName of ['barRule', 'lineBand', 'lineMarker', 'scatterNote']) {
+        const figure = readSvgFigure(runtime, cellName);
+        expect(figure.marksError, cellName).toBeUndefined();
+        expect(figure.dataError, cellName).toBeUndefined();
+        expect(readMarks(figure), cellName).toHaveLength(3);
+        expect(figure.data?.rowCount, cellName).toBe(3);
+      }
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     'a chart backs its figure with every plotted value, and still draws when two columns share a name',
     async () => {
       const runtime = startRuntime();
@@ -2284,7 +2311,10 @@ ax.plot([1], [1], label='other')`
           `ax.plot([0], [0], label=chr(0x1f600) * ${MAX_TEXT_LENGTH / 2 + 1})
 ax.plot([1], [1], label='other')`
         ),
-        plottedCell('unsupported', 'ax.fill_between([0, 1], [1, 2])'),
+        plottedCell(
+          'unsupported',
+          'from matplotlib.patches import Circle\nax.add_patch(Circle((0.5, 0.5), 0.2))'
+        ),
         plottedCell(
           'clipped',
           `ax.plot([0, 1, 2], [0, 1, 2])

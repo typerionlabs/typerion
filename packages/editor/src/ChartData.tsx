@@ -29,6 +29,13 @@ import {css} from '#styled-system/css/index.js';
 type ChartControl = Extract<ControlDescriptor, {kind: 'chartPick'}>;
 type Point = Extract<ChartPickPart, {kind: 'point'}>['point'];
 type Choice = 'follow' | 'off';
+
+/**
+ * Who the figure is shown to. A reader never sees why the chart's own details are missing, since that is
+ * a limit of the description and not of the figure. The author sees it, so they can choose to change
+ * their chart.
+ */
+export type FigureMode = 'edit' | 'read';
 type ChartTablePick = {
   readonly control: ChartControl | undefined;
   readonly points: readonly Point[];
@@ -56,6 +63,7 @@ export function ChartData({
   figure,
   sizing,
   liveRun = 'matching',
+  figureMode,
   control,
   queryPhase,
   onQuery,
@@ -69,6 +77,7 @@ export function ChartData({
   figure: FigureValue | DeferredFigure;
   sizing?: FrameSizing | undefined;
   liveRun?: LiveRun;
+  figureMode?: FigureMode;
   control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
   queryPhase?: ComponentProps<typeof DataTable>['queryPhase'];
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
@@ -79,7 +88,7 @@ export function ChartData({
   const [isOpen, setIsOpen] = useState(false);
   const tableId = useId();
   const data = figure.data;
-  const hasDetails = data !== undefined || figure.dataError !== undefined;
+  const hasDetails = checkHasDetails(figure, figureMode);
   const pick = useChartTablePick(control, data?.rowCount ?? 0, onControlChange);
   const {points, mode, chartChange} = pick;
   const count = points.length;
@@ -93,12 +102,12 @@ export function ChartData({
       <DisplayFrame
         cellName={cellName}
         sandboxOrigin={sandboxOrigin}
-        display={figure}
+        display={computeShownDisplay(figure, figureMode)}
         sizing={sizing}
         liveRun={liveRun}
         picking={picking}
         onRedrawChart={onRedrawChart}
-        onLoadFigure={onLoadFigure}
+        onLoadFigure={readShownLoad(onLoadFigure, figureMode)}
         renderFoot={zoom => {
           if (!hasDetails && !zoom.isZoomed) {
             return undefined;
@@ -339,6 +348,45 @@ function computeRowPick(
     return undefined;
   }
   return value;
+}
+
+/** A figure, or a recorded one deferred, as `figureMode` shows it. */
+function computeShownDisplay(
+  figure: FigureValue | DeferredFigure,
+  figureMode: FigureMode | undefined
+): FigureValue | DeferredFigure {
+  return figure.kind === 'figure' ? figure : computeShownFigure(figure, figureMode);
+}
+
+/** A figure without its marks note for a reader. Its accessible name still comes from its axes. */
+function computeShownFigure(figure: FigureValue, figureMode: FigureMode | undefined): FigureValue {
+  if (figureMode !== 'read' || figure.kind !== 'svg') {
+    return figure;
+  }
+  const {marksError: _marksError, ...shown} = figure;
+  return shown;
+}
+
+/** A recorded figure's drawing, loaded without its marks note for a reader. */
+function readShownLoad(
+  onLoadFigure: LoadRecordedFigure | undefined,
+  figureMode: FigureMode | undefined
+): LoadRecordedFigure | undefined {
+  if (figureMode !== 'read' || onLoadFigure === undefined) {
+    return onLoadFigure;
+  }
+  return async hash => {
+    const figure = await onLoadFigure(hash);
+    return figure === undefined ? undefined : computeShownFigure(figure, figureMode);
+  };
+}
+
+/** A reader gets the data control only with data to show. The author also gets it to read why not. */
+function checkHasDetails(figure: FigureValue | DeferredFigure, figureMode: FigureMode | undefined): boolean {
+  if (figure.data !== undefined) {
+    return true;
+  }
+  return figureMode !== 'read' && figure.dataError !== undefined;
 }
 
 function readPicking(control: ChartControl | undefined, onChange: (value: ControlValue) => void) {

@@ -37,6 +37,8 @@ _RASTER_DPI = 192
 # measured 107) so an estimate past the size cap is past it for certain and the vector save is skipped.
 _SVG_BYTES_PER_MARK = 100
 _SVG_BYTES_PER_VERTEX = 10
+# Shading drawn between values, which frames the plotted values without being one.
+_SHADING_COLLECTIONS = frozenset(('FillBetweenPolyCollection',))
 # Below this an artist is cheaper as vectors than as an embedded raster of its axes.
 _HEAVY_ARTIST_BYTES = 100_000
 
@@ -1047,11 +1049,22 @@ def _clean_edge(value, span):
     return snapped + 0.0 if abs(value - snapped) <= span * 1e-6 else value
 
 
+def _matplotlib_data_lines(axis):
+    """The lines that plot values. A reference line, as `axhline` draws, spans the axes and holds none."""
+    return [line for line in axis.get_lines() if line.get_transform() == axis.transData]
+
+
+def _matplotlib_data_collections(axis):
+    """The collections that plot values. A shaded band, as `fill_between` draws, frames them instead."""
+    return [collection for collection in axis.collections
+            if type(collection).__name__ not in _SHADING_COLLECTIONS]
+
+
 def _matplotlib_plotted_values(axis, channel):
     index = 0 if channel == 'x' else 1
-    for line in axis.get_lines():
+    for line in _matplotlib_data_lines(axis):
         yield from line.get_xdata(orig=False) if channel == 'x' else line.get_ydata(orig=False)
-    for collection in axis.collections:
+    for collection in _matplotlib_data_collections(axis):
         if hasattr(collection, 'levels') and hasattr(collection, 'filled'):
             for path in collection.get_paths():
                 if len(path.vertices):
@@ -1089,17 +1102,18 @@ def _matplotlib_projection(figure, include_marks=False, clipped=False, value_mod
         return _matplotlib_rows_3d(ax), {'marksError': "Details aren't available for this 3D chart."}
     if (ax.images or any(type(patch).__name__ != 'Rectangle' or patch.get_angle() != 0
                          or patch.get_data_transform() != ax.transData for patch in ax.patches)
-            or any(not _check_collection_projection(collection, ax) for collection in ax.collections)):
+            or any(not _check_collection_projection(collection, ax)
+                   for collection in _matplotlib_data_collections(ax))):
         raise _ChartDataRefused("This chart's data can't be shown: its plotted geometry isn't supported.")
 
     titles = (ax.get_xlabel() or 'x', ax.get_ylabel() or 'y')
     readers = (_matplotlib_values(ax.xaxis, value_mode), _matplotlib_values(ax.yaxis, value_mode))
     drawn = []
-    for line in ax.get_lines():
+    for line in _matplotlib_data_lines(ax):
         series = _matplotlib_series(line.get_label())
         drawn.extend((series, float(x), float(y), None, None)
                      for x, y in zip(line.get_xdata(orig=False), line.get_ydata(orig=False)))
-    for collection in ax.collections:
+    for collection in _matplotlib_data_collections(ax):
         if hasattr(collection, 'levels') and hasattr(collection, 'filled'):
             drawn.extend((series, x, y, None, color)
                          for series, x, y, color in _matplotlib_contour_rows(collection))
@@ -1191,8 +1205,6 @@ def _utf16_length(text):
 
 
 def _matplotlib_marks(figure, ax, drawn, read, titles, places, color_places, has_series, clipped):
-    if any(line.get_transform() != ax.transData for line in ax.get_lines()):
-        return {'marksError': "This chart's details can't be shown: its plotted geometry isn't supported."}
     points = _POINTS_PER_INCH / figure.dpi
     height = figure.get_figheight() * _POINTS_PER_INCH
     left, bottom, width, tall = ax.get_window_extent().bounds

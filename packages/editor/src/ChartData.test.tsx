@@ -11,10 +11,11 @@ import axe from 'axe-core';
 import {act, useState} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {commands, userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {ChartData} from '#/ChartData.tsx';
+import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 
 /*
  * Types.
@@ -38,6 +39,8 @@ type KeyboardPickCase = {
  * Constants.
  */
 
+/** A real sandbox frame loads its display page before it draws. */
+const FRAME_TIMEOUT_MS = 30_000;
 const POINTS = Array.from({length: 6}, (_, index) => ({series: 0, index}));
 const ROWS = ['zinc', 'iron', 'copper', 'gold', 'silver', 'tin'].map(name => [name]);
 const CONTROL: Control = {
@@ -293,6 +296,23 @@ test('an unrepresentable table explains the refusal on demand without querying p
   await userEvent.click(screen.getByRole('button', {name: 'Hide data'}));
   await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
   expect(query).not.toHaveBeenCalled();
+});
+
+test('a reader sees no data control for a chart whose data the page cannot show', async () => {
+  const figure: Chart = {kind: 'vega-lite', specJson: '{}', dataError: "This chart's data can't be shown."};
+  const screen = await render(
+    <ChartData
+      cellName="read"
+      sandboxOrigin={window.location.origin}
+      figure={figure}
+      figureMode="read"
+      control={undefined}
+      onQuery={createQuery()}
+      onControlChange={vi.fn()}
+    />
+  );
+  await expect.element(screen.getByTitle('Figure of cell read')).toBeInTheDocument();
+  await expect.element(screen.getByRole('button', {name: 'Show data'})).not.toBeInTheDocument();
 });
 
 test('a compatible new chart binding preserves an explicit picked-only view', async () => {
@@ -620,3 +640,35 @@ function Harness({
     </>
   );
 }
+
+test('a chart whose details are missing tells its author why and leaves a reader the figure alone', async () => {
+  const note = "This chart's details can't be shown: its plotted geometry isn't supported.";
+  const figure: FigureValue = {
+    kind: 'svg',
+    markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y="50">Plotted</text></svg>',
+    marksError: note
+  };
+  for (const [figureMode, isNoted] of [
+    ['edit', true],
+    ['read', false]
+  ] as const) {
+    const screen = await render(
+      <ChartData
+        cellName={`noted-${figureMode}`}
+        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+        figure={figure}
+        figureMode={figureMode}
+        control={undefined}
+        onQuery={createQuery()}
+        onControlChange={vi.fn()}
+      />
+    );
+    const frame = screen.getByTitle(`Figure of cell noted-${figureMode}`);
+    await expect
+      .poll(() => commands.readViewFrame(frame.selector), {timeout: FRAME_TIMEOUT_MS})
+      .toMatchObject({bodyText: expect.stringContaining('Plotted')});
+    const {bodyText} = await commands.readViewFrame(frame.selector);
+    expect(bodyText.includes(note), figureMode).toBe(isNoted);
+    await screen.unmount();
+  }
+});

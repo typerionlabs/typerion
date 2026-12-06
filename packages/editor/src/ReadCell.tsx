@@ -205,7 +205,8 @@ function ReadOutput({
       onLoadFigure: runtime.onLoadFigure
     },
     undefined,
-    liveRun
+    liveRun,
+    'read'
   );
   const layout = readLayout(cell.language);
   const cellControls =

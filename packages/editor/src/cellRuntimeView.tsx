@@ -13,6 +13,7 @@ import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {ChartData} from '#/ChartData.tsx';
+import type {FigureMode} from '#/ChartData.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import type {LiveRun} from '#/DisplayFrame.tsx';
@@ -76,7 +77,8 @@ export function computeFigure(
     readonly onLoadFigure?: LoadRecordedFigure | undefined;
   },
   copiedSizing: RecordedCellSizing | undefined,
-  liveRun: 'pending' | 'ended' = 'pending'
+  liveRun: 'pending' | 'ended' = 'pending',
+  mode: FigureMode = 'edit'
 ): ReactNode {
   const queryPhase = run.status === 'running' ? 'running' : 'ready';
   if (run.display?.kind === 'table') {
@@ -113,6 +115,7 @@ export function computeFigure(
       figure={figure}
       sizing={run.sizing?.display ?? copiedSizing?.display}
       liveRun={readLiveRun(run, liveRun)}
+      figureMode={mode}
       control={chartControl}
       queryPhase={queryPhase}
       onQuery={tables.onQueryTable}
