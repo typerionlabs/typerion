@@ -102,10 +102,16 @@ local function encode_at(value, root)
         for i=1,n do enc(rawget(v,i),depth+1,path..'['..i..']','array') end
       else
         put('o' .. count .. ':')
-        for k,item in next,v do
+        -- Lua's hash order changes between runs, so keys go in sorted order and a record's columns stay put.
+        local keys = {}
+        for k in next,v do
           if type(k) ~= 'string' then fail(path,'Value record keys must be strings (mixed array/record table)','separate the array and record into named fields') end
           if not utf8.len(k) then fail(path,'invalid UTF-8 record key','use UTF-8 names and keep binary data in value.bytes') end
-          sized('s',k); enc(item,depth+1,path..'['..string.format('%q',k)..']')
+          keys[#keys+1] = k
+        end
+        table.sort(keys)
+        for _,k in ipairs(keys) do
+          sized('s',k); enc(rawget(v,k),depth+1,path..'['..string.format('%q',k)..']')
         end
       end
     end

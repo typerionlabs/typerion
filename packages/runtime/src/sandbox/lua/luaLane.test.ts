@@ -26,6 +26,29 @@ describe('Lua lane', () => {
     expect(await runtime.host.readExportColumns('source', 'rows')).toBeUndefined();
   });
 
+  test('gives Lua record columns one sorted order on every run, whatever Lua’s hash order', async () => {
+    const runtime = startRuntime();
+    const names = [
+      'share',
+      'hour',
+      'total',
+      'errors',
+      'kind',
+      'level',
+      'message',
+      'day',
+      'count',
+      'alpha',
+      'zeta',
+      'mid'
+    ];
+    const source = `return {rows={{${names.map((name, index) => `${name}=${index}`).join(', ')}}}}`;
+    for (let run = 0; run < 2; run += 1) {
+      await runAndWait(runtime, [{name: 'source', language: 'lua', source: `${source}${' '.repeat(run)}`}]);
+      expect(await runtime.host.readExportColumns('source', 'rows')).toEqual(names.toSorted());
+    }
+  });
+
   test('preloads Lua only for a Lua manifest without executing its held cells', async () => {
     await commands.watchRequests();
     const runtime = startRuntime();
