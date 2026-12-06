@@ -39,6 +39,7 @@ import type {
   LaneLogEntry,
   LaneReply,
   LaneRunRequest,
+  LaneShareRequest,
   NativeTable
 } from '#/sandbox/workerLane.ts';
 import {receiveRuntimeFiles} from '#/sandbox/workerRuntimeFiles.ts';
@@ -92,6 +93,7 @@ type RunOutcome = (
   | {
       readonly exports: Record<string, unknown>;
       readonly code: Record<string, string>;
+      readonly deferred: Record<string, number>;
       readonly display?: FigureValue;
       readonly table?: NativeTable;
     }
@@ -141,7 +143,7 @@ const flush = {isQueued: false};
 const runtimeFiles = receiveRuntimeFiles();
 const engineLoading = createEngineLoading('Python');
 
-answerLaneRuns(runCell, dropCell, undefined, redrawChart, undefined, readPython);
+answerLaneRuns(runCell, dropCell, undefined, redrawChart, undefined, readPython, shareValues);
 // An error a cell's callback or task threw after its code returned is the cell's to read, not the
 // end of Python, unless Pyodide itself can't go on.
 self.addEventListener('error', event => {
@@ -286,6 +288,33 @@ async function redrawChart(request: LaneChartRequest): Promise<LaneReply> {
     flushPrinted();
     running.cellName = undefined;
     running.generation = undefined;
+  }
+}
+
+/** @sideEffect Builds the JavaScript form of a finished cell's deferred exports in Python. */
+async function shareValues(request: LaneShareRequest): Promise<LaneReply> {
+  if (loaded.python === undefined) {
+    return {
+      type: 'values-shared',
+      id: request.id,
+      error: `${request.modulePath} ran in a Python that has since stopped, so it runs again before this cell.`
+    };
+  }
+  const python = await loaded.python;
+  const share = python.globals.get('share_values') as PythonFunction<[string, unknown], PyProxy>;
+  const names = python.toPy(request.names) as PyProxy;
+  try {
+    const shared = readShared(share(request.modulePath, names));
+    if ('error' in shared) {
+      return {type: 'values-shared', id: request.id, error: capError(shared.error)};
+    }
+    restoreTableColumns(prepareTableClone(shared.exports));
+    return {type: 'values-shared', id: request.id, exports: shared.exports, code: shared.code};
+  } catch (error) {
+    return {type: 'values-shared', id: request.id, error: capError(describeFailure(error))};
+  } finally {
+    share.destroy();
+    names.destroy();
   }
 }
 
@@ -565,6 +594,20 @@ function readOutcome(result: PyProxy): RunOutcome {
   try {
     const outcome = result.toJs({dict_converter: Object.fromEntries, create_proxies: false}) as RunOutcome;
     return outcome;
+  } finally {
+    result.destroy();
+  }
+}
+
+function readShared(
+  result: PyProxy
+):
+  | {readonly exports: Record<string, unknown>; readonly code: Record<string, string>}
+  | {readonly error: string} {
+  try {
+    return result.toJs({dict_converter: Object.fromEntries, create_proxies: false}) as ReturnType<
+      typeof readShared
+    >;
   } finally {
     result.destroy();
   }

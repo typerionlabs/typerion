@@ -66,7 +66,7 @@ import {
   readModuleLoadFailure,
   readNpmPackagePin
 } from '#/sandbox/moduleLoad.ts';
-import {freezeCellExports} from '#/sandbox/ownedData.ts';
+import {freezeCellExports, freezeOwnedData} from '#/sandbox/ownedData.ts';
 import {createPackageGlobals} from '#/sandbox/packageGlobals.ts';
 import {createStyleMirror} from '#/sandbox/packageStyles.ts';
 import {fetchPinnedFile} from '#/sandbox/pinnedFiles.ts';
@@ -246,6 +246,23 @@ type FinishedLaneResult = Extract<LaneResult, {readonly kind: 'finished'}> & {
 };
 
 type CellLanguage = RuntimeLanguage;
+
+/**
+ * A finished lane cell's exports whose JavaScript form waits for a cell in another language to import
+ * them. `values` and `code` are the cell's own `SharedExports` records, which sharing fills in.
+ */
+type DeferredExports = {
+  readonly cellName: string;
+  readonly language: LaneLanguage;
+  readonly order: readonly string[];
+  readonly previews: Readonly<Record<string, unknown>>;
+  readonly values: Record<string, unknown>;
+  readonly code: Record<string, string>;
+  /** The deferred names not yet shared. */
+  readonly pending: Set<string>;
+  /** Each share waits for the one before, so a name is built once. */
+  tail: Promise<void>;
+};
 
 type RShareReport = NonNullable<Extract<RuntimeMessage, {readonly type: 'cell-finished'}>['rShares']>;
 
@@ -642,7 +659,11 @@ const work = {tail: Promise.resolve()};
 const unreadableHost = {isReported: false};
 
 const pendingRuns = new Set<PendingRun>();
+/** A named import's braces, ending where its `from` specifier starts. */
+const NAMED_IMPORT_CLAUSE = /\bimport\s*\{([^{}]*)\}\s*from\s*$/;
 const exportColumnCache = new WeakMap<SharedExports, Map<string, readonly string[] | undefined>>();
+/** Each lane cell's exports still waiting for their JavaScript form, by its entry in `exportsByCell`. */
+const deferredByExports = new WeakMap<SharedExports, DeferredExports>();
 /** The newest manifest received, including one waiting behind earlier work. */
 const admission: {latest: PendingRun | undefined} = {latest: undefined};
 const activeBatches = new Set<ExecutionBatch>();
@@ -1240,10 +1261,11 @@ function readInspectedLevel(cellName: string, exportName: string, path: readonly
   // A cell this runtime holds no exports of, as after a restart or a package change cleared them, has
   // nothing to open until it runs again, which the page hears as a new run.
   const shared = exportsByCell.get(cellName);
-  if (shared === undefined || !Object.hasOwn(shared.values, exportName)) {
+  const value = shared === undefined ? undefined : readSharedOrPreview(shared, exportName);
+  if (value === undefined) {
     return {outcome: 'gone'};
   }
-  return inspectLevel(shared.values[exportName], path);
+  return inspectLevel(value.value, path);
 }
 
 function answerExportColumns(message: Extract<HostMessage, {readonly type: 'export-columns'}>): void {
@@ -1257,8 +1279,7 @@ function readCachedExportColumns(shared: SharedExports, name: string): readonly 
   if (cache.has(name)) {
     return cache.get(name);
   }
-  const value = Object.getOwnPropertyDescriptor(shared.values, name)?.value;
-  const columns = readExportColumnNames(value);
+  const columns = readExportColumnNames(readSharedOrPreview(shared, name)?.value);
   cache.set(name, columns);
   return columns;
 }
@@ -2395,7 +2416,7 @@ async function runCell(execution: ExecutionAuthority, step: ExecutableStep): Pro
     return runLaneCell(execution, step);
   }
   const startedAt = performance.now();
-  const mount = await mountCellView(execution, step);
+  const mount = await mountSharedCellView(execution, step);
   if (!execution.liveNames.has(step.name)) {
     return 'skipped';
   }
@@ -2403,6 +2424,23 @@ async function runCell(execution: ExecutionAuthority, step: ExecutableStep): Pro
     return failCellMount(execution, step, mount.error, startedAt);
   }
   return evaluateCell(execution, step, mount.view, startedAt);
+}
+
+/**
+ * A TypeScript cell's deferred imports cross before its view mounts, so a value too large to share
+ * fails the cell as a mount would.
+ * @sideEffect Shares the cell's deferred imports, then mounts its view.
+ */
+async function mountSharedCellView(
+  execution: ExecutionAuthority,
+  step: TypeScriptStep
+): ReturnType<typeof mountCellView> {
+  try {
+    await shareImportedValues(step, 'typescript');
+  } catch (error) {
+    return {kind: 'failed', error};
+  }
+  return mountCellView(execution, step);
 }
 
 async function failCellMount(
@@ -2718,8 +2756,13 @@ function publishLaneCell(
   const {name, language} = step;
   const info = LANE_LANGUAGES[language];
   const sharedNames = Object.keys(result.exports);
+  const previews = takeDeferredPreviews(result);
   freezeCellExports(result.exports);
-  const exports = describeNativeExports(info.name, result, sharedNames);
+  const exports = describeNativeExports(
+    info.name,
+    {...result, exports: {...result.exports, ...previews}},
+    sharedNames
+  );
   const controlState = describeNativeControlState(cellRun, result);
   const table = prepareNativeTable(result.table, result.chart?.data);
   const figure =
@@ -2743,10 +2786,36 @@ function publishLaneCell(
   cellRun.nativeDisplay = readNativeFigure(display);
   cellRun.markFinished();
   replaceModuleUrl(name, createModuleUrl(computeSharedValuesModuleSource(name, sharedNames)));
-  exportsByCell.set(name, {language, values: result.exports, code: result.code});
+  recordLaneExports(name, language, result, sharedNames, previews);
   lanes[language].cellsInWorker.add(name);
   postToHost({...finished, durationMs});
   watchNativeValues(name, cellRun, result.valueControls);
+}
+
+/** @sideEffect Records a finished lane cell's exports, and which of them wait to be shared. */
+function recordLaneExports(
+  cellName: string,
+  language: LaneLanguage,
+  result: FinishedLaneResult,
+  order: readonly string[],
+  previews: Readonly<Record<string, unknown>>
+): void {
+  const shared: SharedExports = {language, values: result.exports, code: result.code};
+  exportsByCell.set(cellName, shared);
+  const pending = new Set(Object.keys(previews));
+  if (pending.size === 0) {
+    return;
+  }
+  deferredByExports.set(shared, {
+    cellName,
+    language,
+    order,
+    previews,
+    values: result.exports as Record<string, unknown>,
+    code: result.code as Record<string, string>,
+    pending,
+    tail: Promise.resolve()
+  });
 }
 
 /** Column names survive preview truncation for completion. */
@@ -3056,6 +3125,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
   const info = LANE_LANGUAGES[step.language];
   const {lane, cellsInWorker} = lanes[step.language];
   try {
+    await shareImportedValues(step, step.language);
     const modules = await readNativeModuleExports(step);
     const paths = await Promise.all(
       (step.cellImports ?? []).map(
@@ -4517,6 +4587,154 @@ function stopCellRun(cellName: string): void {
   if (cellRun !== undefined) {
     keptControlsByCell.set(cellName, cellRun.controls.keep());
     cellRun.dispose();
+  }
+}
+
+/**
+ * A deferred export's first items stand for it on the page, with its whole length, until a cell in
+ * another language imports it.
+ * @sideEffect Moves deferred previews out of `result.exports`.
+ */
+function takeDeferredPreviews(result: FinishedLaneResult): Readonly<Record<string, unknown>> {
+  const previews: Record<string, unknown> = Object.create(null);
+  const exports = result.exports as Record<string, unknown>;
+  for (const [name, length] of Object.entries(result.deferred ?? {})) {
+    const preview = exports[name];
+    if (!Array.isArray(preview)) {
+      throw new Error(`A deferred export, ${name}, arrived without its first items.`);
+    }
+    preview.length = length;
+    previews[name] = preview;
+    delete exports[name];
+  }
+  return previews;
+}
+
+/** A shared value, or the first items standing for a deferred one, or `undefined` when there's neither. */
+function readSharedOrPreview(shared: SharedExports, name: string): {readonly value: unknown} | undefined {
+  if (Object.hasOwn(shared.values, name)) {
+    return {value: shared.values[name]};
+  }
+  const deferred = deferredByExports.get(shared);
+  return deferred !== undefined && Object.hasOwn(deferred.previews, name)
+    ? {value: deferred.previews[name]}
+    : undefined;
+}
+
+/**
+ * Builds the JavaScript form of each deferred export a cell in another language imports, once per
+ * producing run, and protects it as any shared plain data is. Too much data fails the importing cell.
+ * A TypeScript cell that imports names from a cell shares only those, so its module reads nothing
+ * else. Any other kind of import shares them all.
+ * @sideEffect Asks each producer's lane, then freezes and records its values.
+ */
+async function shareImportedValues(step: CellStep, language: CellLanguage): Promise<void> {
+  for (const cellName of step.cellImports ?? []) {
+    await shareImportedCell(step, cellName, language);
+  }
+}
+
+/** @sideEffect Shares the names `step` reads of `cellName`'s deferred exports. */
+async function shareImportedCell(step: CellStep, cellName: string, language: CellLanguage): Promise<void> {
+  const deferred = readImportedDeferred(cellName, language);
+  if (deferred === undefined) {
+    return;
+  }
+  const named = 'javascript' in step ? listNamedImports(step.javascript, cellName) : undefined;
+  await queueDeferredShare(deferred, named ?? [...deferred.pending]);
+}
+
+/** A cell's exports still waiting for a JavaScript form, when a cell in another `language` reads them. */
+function readImportedDeferred(cellName: string, language: CellLanguage): DeferredExports | undefined {
+  const shared = exportsByCell.get(cellName);
+  const deferred = shared === undefined ? undefined : deferredByExports.get(shared);
+  return deferred?.language === language ? undefined : deferred;
+}
+
+/** @sideEffect Shares `names` after any share of the same cell already under way. */
+function queueDeferredShare(deferred: DeferredExports, names: readonly string[]): Promise<void> {
+  const sharing = deferred.tail.then(() => shareDeferredValues(deferred, names));
+  deferred.tail = sharing.catch(() => undefined);
+  return sharing;
+}
+
+/**
+ * The names a module imports from `cell:<cellName>`, or `undefined` when any import of it isn't a plain
+ * named import, such as a namespace import or a re-export, and so may read every name.
+ */
+function listNamedImports(javascript: string, cellName: string): readonly string[] | undefined {
+  const clauses = listSpecifierIndexes(javascript, `cell:${cellName}`).map(
+    index => NAMED_IMPORT_CLAUSE.exec(javascript.slice(0, index))?.[1]
+  );
+  const braces = clauses.filter(clause => clause !== undefined);
+  return braces.length < clauses.length ? undefined : [...new Set(braces.flatMap(listBracedNames))];
+}
+
+/** Each value a named import's braces read, by its exported name. */
+function listBracedNames(braces: string): readonly string[] {
+  return braces
+    .split(',')
+    .map(part =>
+      part
+        .trim()
+        .split(/\s+as\s+/, 1)
+        .join('')
+    )
+    .filter(name => name !== '' && !name.startsWith('type '));
+}
+
+/** Where each single- or double-quoted `specifier` starts in `javascript`, at its opening quote. */
+function listSpecifierIndexes(javascript: string, specifier: string): readonly number[] {
+  const indexes: number[] = [];
+  for (const quote of ["'", '"']) {
+    const quoted = `${quote}${specifier}${quote}`;
+    for (
+      let index = javascript.indexOf(quoted);
+      index !== -1;
+      index = javascript.indexOf(quoted, index + 1)
+    ) {
+      indexes.push(index);
+    }
+  }
+  return indexes;
+}
+
+/** @sideEffect Asks the producer's lane, then freezes `names`' values and records them in order. */
+async function shareDeferredValues(deferred: DeferredExports, names: readonly string[]): Promise<void> {
+  const {cellName, language, code, pending} = deferred;
+  const unshared = names.filter(name => pending.has(name));
+  if (unshared.length === 0) {
+    return;
+  }
+  const answer = await lanes[language].lane.shareValues(
+    cellName,
+    computeLaneModulePath(language, cellName),
+    unshared
+  );
+  if (answer.kind === 'failed') {
+    throw new Error(answer.error);
+  }
+  freezeOwnedData(Object.values(answer.exports));
+  Object.assign(code, answer.code);
+  for (const name of unshared) {
+    pending.delete(name);
+  }
+  recordSharedValues(deferred.order, deferred.values, answer.exports);
+}
+
+/**
+ * Shared names keep their `__all__` order, which each importing language lists them in.
+ * @sideEffect Rewrites `values` in `order`, with `shared` added.
+ */
+function recordSharedValues(
+  order: readonly string[],
+  values: Record<string, unknown>,
+  shared: Readonly<Record<string, unknown>>
+): void {
+  const merged = {...values, ...shared};
+  for (const name of order.filter(name => Object.hasOwn(merged, name))) {
+    delete values[name];
+    values[name] = merged[name];
   }
 }
 

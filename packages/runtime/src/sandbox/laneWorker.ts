@@ -7,7 +7,7 @@ import * as v from 'valibot';
 import {collectPickReferences, registerPickReferences} from '#/sandbox/pickTransport.ts';
 import {prepareTableClone, restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TableCloneTransport} from '#/sandbox/tableColumns.ts';
-import {laneChartRequestSchema, laneRQuestionSchema} from '#/sandbox/workerLane.ts';
+import {laneChartRequestSchema, laneRQuestionSchema, laneShareRequestSchema} from '#/sandbox/workerLane.ts';
 import type {
   LaneChartRequest,
   LaneDisposeRequest,
@@ -16,7 +16,8 @@ import type {
   LaneReply,
   LaneRuntimeFilesRequest,
   LaneRQuestion,
-  LaneRunRequest
+  LaneRunRequest,
+  LaneShareRequest
 } from '#/sandbox/workerLane.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
 import type {RAnswer} from '#/schemas/messages.ts';
@@ -43,7 +44,8 @@ export function answerLaneRuns<Language extends LaneLanguage>(
   lifetime: AbortController | undefined,
   redrawChart?: (request: LaneChartRequest) => Promise<LaneReply>,
   askR?: (request: LaneRQuestion) => Promise<RAnswer | undefined>,
-  preload?: () => Promise<unknown>
+  preload?: () => Promise<unknown>,
+  shareValues?: (request: LaneShareRequest) => Promise<LaneReply>
 ): void {
   // `queued` counts work begun or waiting, which a question never waits behind.
   const work = {tail: Promise.resolve(), isDisposed: false, queued: 0};
@@ -64,6 +66,16 @@ export function answerLaneRuns<Language extends LaneLanguage>(
       postLaneReply(reply);
     }
   };
+  const answerShare = async (request: LaneShareRequest): Promise<void> => {
+    const parsed = v.safeParse(laneShareRequestSchema, request);
+    if (!parsed.success || shareValues === undefined) {
+      throw new Error('This language cannot share values on request.');
+    }
+    const reply = await shareValues(parsed.output);
+    if (!work.isDisposed) {
+      postLaneReply(reply);
+    }
+  };
   /** Answers outside the queue: nothing while work is under way, so a question never delays a run. */
   const answerQuestion = async (request: LaneRQuestion): Promise<void> => {
     const parsed = v.safeParse(laneRQuestionSchema, request);
@@ -77,7 +89,9 @@ export function answerLaneRuns<Language extends LaneLanguage>(
     }
   };
   /** Runs, redraws and drops wait their turn, one at a time, in the order they came. */
-  const queueWork = (request: LaneRunRequest<Language> | LaneChartRequest | LaneDropRequest): void => {
+  const queueWork = (
+    request: LaneRunRequest<Language> | LaneChartRequest | LaneShareRequest | LaneDropRequest
+  ): void => {
     work.queued += 1;
     work.tail = work.tail
       .then(async () => {
@@ -86,6 +100,10 @@ export function answerLaneRuns<Language extends LaneLanguage>(
         }
         if ('type' in request && request.type === 'redraw-chart') {
           await answerRedraw(request);
+          return;
+        }
+        if ('type' in request && request.type === 'share-values') {
+          await answerShare(request);
           return;
         }
         if ('type' in request) {
@@ -111,6 +129,7 @@ export function answerLaneRuns<Language extends LaneLanguage>(
       | LaneRQuestion
       | LanePreloadRequest
       | LaneRuntimeFilesRequest
+      | LaneShareRequest
       | LaneDropRequest
   ): void => {
     switch (request.type) {
@@ -147,6 +166,7 @@ export function answerLaneRuns<Language extends LaneLanguage>(
             | LaneRQuestion
             | LanePreloadRequest
             | LaneRuntimeFilesRequest
+            | LaneShareRequest
             | LaneDropRequest;
         }
       >

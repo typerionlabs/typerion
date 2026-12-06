@@ -29,6 +29,14 @@ Lua failures keep the original error message. Tracebacks retain cell and pinned-
 but omit interpreter, codec and generated runner frames. The runner has a separate chunk name so
 an author cell named `probe` remains visible.
 
+A Python export longer than 100 items (a list, tuple, NumPy array, pandas or Polars frame or
+series) stays a live Python object until a cell in another language imports it. Python importers
+copy the live object and never wait on a JavaScript form. The first TypeScript, SQL, text, R or Lua
+importer asks the lane for the names it reads, and the runtime freezes them under the shared-data
+limit then. An oversized value fails that importer, not the producer. Until then the export list,
+value inspection and column requests read the first 100 items, with the whole length. R and Lua
+exports still cross eagerly.
+
 Table paging, JSON export, value inspection and last-run column requests share validation and
 request dispatch. Keep these authoring queries within the published reader's first-load budget.
 

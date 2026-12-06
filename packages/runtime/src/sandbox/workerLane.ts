@@ -130,6 +130,11 @@ export type LaneResult = (
       readonly exports: Readonly<Record<string, unknown>>;
       /** Each shared name that stays the lane's code, such as a function, by its type there. */
       readonly code: Readonly<Record<string, string>>;
+      /**
+       * Each export whose `exports` entry holds only its first items, by its whole length. Its whole
+       * JavaScript form waits for `shareValues`.
+       */
+      readonly deferred?: Readonly<Record<string, number>>;
       rShares?: readonly SharedName[];
     }
   | {readonly kind: 'failed'; readonly error: string; readonly package?: MissingPackage}
@@ -154,7 +159,22 @@ export type Lane = {
   readonly stop: (cellName: string) => boolean;
   /** Forgets a cell's retained namespace, ending the Worker only if that cell is running. */
   readonly dropCell: (cellName: string, modulePath: string) => void;
+  /** Builds the whole JavaScript form of a finished cell's deferred exports, after queued runs. */
+  readonly shareValues: (
+    cellName: string,
+    modulePath: string,
+    names: readonly string[]
+  ) => Promise<SharedValues>;
 };
+
+/** A cell's deferred exports in their JavaScript form, or why they could not be built. */
+export type SharedValues =
+  | {
+      readonly kind: 'shared';
+      readonly exports: Readonly<Record<string, unknown>>;
+      readonly code: Readonly<Record<string, string>>;
+    }
+  | {readonly kind: 'failed'; readonly error: string};
 
 export type PreloadLane = Lane & {readonly preload: () => void};
 
@@ -279,6 +299,15 @@ export const laneChartRequestSchema = v.strictObject({
   limits: v.undefinedable(chartLimitsSchema)
 });
 
+/** A request for a finished cell's deferred exports, which waits behind the Worker's queued runs. */
+export const laneShareRequestSchema = v.strictObject({
+  type: v.literal('share-values'),
+  id: idSchema,
+  cellName: cellNameSchema,
+  modulePath: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
+  names: v.pipe(v.array(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))), v.maxLength(MAX_EXPORTS))
+});
+
 /** A question about an R cell's last run, which the Worker answers outside its queue of runs. */
 export const laneRQuestionSchema = v.strictObject({
   type: v.literal('ask-r'),
@@ -309,6 +338,8 @@ export type LaneReply = v.InferOutput<ReturnType<typeof createReplySchema>>;
 export type LaneChartRequest = v.InferOutput<typeof laneChartRequestSchema>;
 
 export type LaneRQuestion = v.InferOutput<typeof laneRQuestionSchema>;
+
+export type LaneShareRequest = v.InferOutput<typeof laneShareRequestSchema>;
 
 export type NativeTable = v.InferOutput<typeof nativeTableSchema>;
 
@@ -358,6 +389,11 @@ export function createWorkerLane<
   const queuedByCell = new Map<string, {count: number; isRetired: boolean}>();
   const redraws = config.chartRedraw === 'supported' ? new Map<number, PendingRedraw>() : undefined;
   const pending = new Map<number, PendingRun>();
+  const shares = new Map<number, (shared: SharedValues) => void>();
+  const answerShare = (id: number, shared: SharedValues): void => {
+    shares.get(id)?.(shared);
+    shares.delete(id);
+  };
   const scaleReads = new Set<AbortController>();
   const questions =
     config.rQuestions === 'supported' ? new Map<number, (answer: RAnswer | undefined) => void>() : undefined;
@@ -403,6 +439,10 @@ export function createWorkerLane<
     }
     const endedBy = pending.values().next().value?.cellName ?? findSentRedraw(redraws, undefined)?.cellName;
     settleLaneWork(pending, generationByCell, redraws, error);
+    for (const resolve of shares.values()) {
+      resolve({kind: 'failed', error});
+    }
+    shares.clear();
     letGoQuestions();
     ledgerByRun.clear();
     if (ending === 'recover') {
@@ -491,8 +531,11 @@ export function createWorkerLane<
           );
         }
       },
-      finished: ({id, exports, code, rShares, display, table, fileControls, valueControls}) => {
-        const result: Extract<LaneResult, {readonly kind: 'finished'}> = {kind: 'finished', exports, code};
+      finished: ({id, exports, code, deferred, rShares, display, table, fileControls, valueControls}) => {
+        const result: Extract<LaneResult, {readonly kind: 'finished'}> =
+          deferred === undefined
+            ? {kind: 'finished', exports, code}
+            : {kind: 'finished', exports, code, deferred};
         if (rShares !== undefined) {
           result.rShares = rShares;
         }
@@ -515,6 +558,13 @@ export function createWorkerLane<
         ledgerByRun.delete(id);
       },
       'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
+      'values-shared': ({id, exports, code, error}) =>
+        answerShare(
+          id,
+          error === undefined
+            ? {kind: 'shared', exports: exports ?? {}, code: code ?? {}}
+            : {kind: 'failed', error}
+        ),
       'r-answered': ({id, answer}) => answerQuestion(id, answer),
       'chart-axes': ({id, specJson, channels, port}) => {
         if (!pending.has(id)) {
@@ -580,6 +630,13 @@ export function createWorkerLane<
       answerRedraw(id, undefined, `${config.languageName} sent an unreadable figure: ${issue}`);
       return;
     }
+    if (id !== undefined && shares.has(id)) {
+      answerShare(id, {
+        kind: 'failed',
+        error: `${config.languageName} sent a result the runtime can't read: ${issue}`
+      });
+      return;
+    }
     if (id !== undefined) {
       retireRefusedRun(id);
       settle(id, {
@@ -594,7 +651,7 @@ export function createWorkerLane<
     const value = readReplyEnvelopeField(envelope, 'reply') ?? envelope;
     const issue = error instanceof Error ? error.message : String(error);
     const id = readReplyId(value);
-    if (id !== undefined && (pending.has(id) || redraws?.has(id))) {
+    if (id !== undefined && (pending.has(id) || redraws?.has(id) || shares.has(id))) {
       refuse(value, issue);
     } else {
       end(started, `${config.languageName} sent a result the runtime can't read: ${issue}`);
@@ -727,6 +784,27 @@ export function createWorkerLane<
       }
       end(state.worker, stoppedMessage);
       return true;
+    },
+    shareValues: (cellName, modulePath, names) => {
+      const id = state.nextId;
+      state.nextId += 1;
+      const answered = new Promise<SharedValues>(resolve => {
+        shares.set(id, resolve);
+      });
+      state.tail = state.tail.then(async () => {
+        const worker = state.worker;
+        if (state.isDisposed || worker === undefined) {
+          answerShare(id, {
+            kind: 'failed',
+            error: `${modulePath} ran in a ${config.languageName} that has since stopped, so it runs again before this cell.`
+          });
+          return;
+        }
+        const request: LaneShareRequest = {type: 'share-values', id, cellName, modulePath, names: [...names]};
+        worker.postMessage(prepareTableClone(request));
+        await answered;
+      });
+      return answered;
     },
     dropCell: (cellName, modulePath) => {
       const isRunning =
@@ -995,6 +1073,9 @@ function createReplySchema(sharedNamePattern: RegExp) {
         id: idSchema,
         exports: createSharedRecordSchema(sharedNameSchema, v.unknown()),
         code: createSharedRecordSchema(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+        deferred: v.optional(
+          createSharedRecordSchema(sharedNameSchema, v.pipe(v.number(), v.safeInteger(), v.minValue(0)))
+        ),
         rShares: v.optional(rSharesSchema),
         display: v.optional(figureValueSchema),
         table: v.optional(nativeTableSchema),
@@ -1012,6 +1093,15 @@ function createReplySchema(sharedNamePattern: RegExp) {
       type: v.literal('chart-redrawn'),
       id: idSchema,
       redraw: v.optional(chartRedrawSchema),
+      error: v.optional(errorSchema)
+    }),
+    v.strictObject({
+      type: v.literal('values-shared'),
+      id: idSchema,
+      exports: v.optional(createSharedRecordSchema(sharedNameSchema, v.unknown())),
+      code: v.optional(
+        createSharedRecordSchema(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+      ),
       error: v.optional(errorSchema)
     }),
     /** No `answer` while busy, before any run, or when R couldn't answer. */

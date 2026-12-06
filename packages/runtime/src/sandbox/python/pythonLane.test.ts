@@ -52,6 +52,26 @@ except AbortError as error:
 said
 `;
 
+/** The trial's housing table: 20,640 rows, nine numbers and one text column, split as the textbook does. */
+const HOUSING_SPLIT = `import numpy as np
+import pandas as pd
+from sklearn.model_selection import StratifiedShuffleSplit
+
+rows = 20_640
+random = np.random.default_rng(42)
+housing = pd.DataFrame({name: random.uniform(0, 100, rows) for name in [
+    'longitude', 'latitude', 'housing_median_age', 'total_rooms', 'total_bedrooms',
+    'population', 'households', 'median_income', 'median_house_value']})
+housing.loc[::100, 'total_bedrooms'] = np.nan
+housing['ocean_proximity'] = random.choice(['INLAND', 'NEAR BAY', '<1H OCEAN'], rows)
+housing['income_cat'] = pd.cut(housing['median_income'], bins=[0., 20, 40, 60, 80, np.inf], labels=[1, 2, 3, 4, 5])
+split = StratifiedShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+for train_index, test_index in split.split(housing, housing['income_cat']):
+    strat_train_set = housing.loc[train_index]
+    strat_test_set = housing.loc[test_index]
+__all__ = ['housing', 'strat_train_set', 'strat_test_set']
+`;
+
 /** Long enough to start Pyodide and load pandas and Polars from its CDN as well. */
 const PYODIDE_PACKAGES_TIMEOUT_MS = 180_000;
 
@@ -1401,6 +1421,77 @@ describe("Python cells reading their notebook's files, with Pyodide live from it
   );
 });
 
+describe('long Python exports, shared with other languages only when they import them', () => {
+  test(
+    'a stratified split shares three housing frames with Python, and its test set with TypeScript',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {name: 'split', language: 'python', source: HOUSING_SPLIT},
+        {
+          name: 'python-reader',
+          language: 'python',
+          source:
+            "from cell.split import housing, strat_train_set\ntrain_rows = len(strat_train_set)\nall_rows = len(housing)\n__all__ = ['train_rows', 'all_rows']"
+        },
+        {
+          name: 'typescript-reader',
+          javascript: `import {strat_test_set} from 'cell:split';
+export const testRows = strat_test_set.length;
+export const isFrozen = Object.isFrozen(strat_test_set) && Object.isFrozen(strat_test_set[4127]);
+export const lastPlace = typeof strat_test_set[4127].ocean_proximity;`
+        }
+      ]);
+      const results = readResultsByName(runtime);
+      const split = readExports(results.get('split'));
+      expect(split.map(([name]) => name)).toEqual(['housing', 'strat_train_set', 'strat_test_set']);
+      expect(split[2]?.[1]).toMatch(/^\[\{index: \d+, longitude: /);
+      expect(readExports(results.get('python-reader'))).toEqual([
+        ['train_rows', '16512'],
+        ['all_rows', '20640']
+      ]);
+      expect(readExports(results.get('typescript-reader'))).toEqual([
+        ['isFrozen', 'true'],
+        ['lastPlace', '"string"'],
+        ['testRows', '4128']
+      ]);
+    },
+    PYODIDE_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'too much data to protect fails the TypeScript cell that imports it, not the Python cell that shares it',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'wide',
+          language: 'python',
+          source:
+            "import pandas as pd\nframe = pd.DataFrame({'a': range(200_000), 'b': 0.5, 'c': 1})\n__all__ = ['frame']"
+        },
+        {
+          name: 'python-reader',
+          language: 'python',
+          source: "from cell.wide import frame\ntotal = int(frame['a'].sum())\n__all__ = ['total']"
+        },
+        {
+          name: 'typescript-reader',
+          javascript: "import {frame} from 'cell:wide';\nexport const rows = frame.length;"
+        }
+      ]);
+      const results = readResultsByName(runtime);
+      expect(results.get('wide')?.type).toBe('cell-finished');
+      expect(readExports(results.get('python-reader'))).toEqual([['total', '19999900000']]);
+      const failed = results.get('typescript-reader');
+      expect(failed?.type === 'cell-failed' && failed.error).toContain(
+        'This cell shares too much plain data to protect in one run (100,000 objects or arrays, or 500,000 properties). Share a smaller result.'
+      );
+    },
+    PYODIDE_PACKAGES_TIMEOUT_MS
+  );
+});
+
 /*
  * Helpers.
  */
@@ -1477,6 +1568,15 @@ async function runWithFiles(
     const result = readCellResult(message);
     return result !== undefined && 'runId' in result && result.runId === runId ? [result] : [];
   });
+}
+
+function readResultsByName(runtime: Runtime): ReadonlyMap<string, CellResult> {
+  return new Map(
+    runtime.messages.flatMap(message => {
+      const result = readCellResult(message);
+      return result === undefined ? [] : [[result.name, result] as const];
+    })
+  );
 }
 
 function readExports(result: CellResult | undefined): readonly (readonly [string, string])[] {

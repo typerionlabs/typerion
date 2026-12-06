@@ -47,6 +47,9 @@ _running_cell = contextvars.ContextVar('typerion_running_cell', default=None)
 _running_generation = contextvars.ContextVar('typerion_running_generation', default=None)
 
 # Native exports retain their types. Each reader gets its own supported data graph at import.
+# A Python importer reads the live object as of its own run: plain data, arrays and frames are
+# private copies it may change, while functions, classes and other objects are the producer's own.
+# It may not rely on a value having a JavaScript form, which is built only for other languages.
 _cell_objects = {}
 
 # Each live namespace owns its table metadata and list references, preventing object-ID reuse.
@@ -94,6 +97,11 @@ _IMPORT_LIMIT_MESSAGE = (
     '(100,000 containers, 500,000 items, or 128 MiB of native buffers). Share a smaller result.'
 )
 _OWNERSHIP_MESSAGE = 'Imported values belong to the cell that made them. Copy the value to change it.'
+
+# A long shared sequence or frame stays Python until a cell in another language imports it, which
+# `share_values` then builds whole. Until then the page reads its first items, as many as the value
+# inspector lists, which also give its preview and column names.
+_PREVIEW_ITEMS = 100
 
 # Words a read of a web address that got no answer, as every language words it. The Worker sets it.
 _describe_unread = [None]
@@ -1320,29 +1328,81 @@ def _shared_of(namespace, module_path):
     shared = {name: namespace[name] for name in names}
     exports = {}
     code = {}
+    deferred = {}
     picks = {}
     for name, value in shared.items():
         previous_picks = set(picks)
-        plain = _plain_or_none(value, picks)
+        head = _preview_head(value)
+        plain = _plain_or_none(value, picks) if head is None else _plain_or_none(head[0], picks, value)
         if plain is not None and _has_js_form(plain[0]):
             exports[name] = plain[0]
+            if head is not None:
+                deferred[name] = head[1]
         else:
             for key in picks.keys() - previous_picks:
                 del picks[key]
             code[name] = type(value).__name__
     _cell_objects[module_path] = shared
     _retain_table_columns(module_path, shared)
+    return {'exports': exports, 'code': code, 'deferred': deferred}
+
+
+def share_values(module_path, names):
+    """The JavaScript form of each of `names` the cell at `module_path` shares, built whole.
+
+    Python importers never wait on this: they copy the live object. A value that turns out to have no
+    JavaScript form past its first items, such as a list that holds itself, stays Python code.
+    """
+    shared = _cell_objects.get(module_path)
+    if shared is None:
+        return {'error': module_path + ' ran in a Python that has since stopped, so it runs again before this cell.'}
+    exports = {}
+    code = {}
+    picks = {}
+    token = _schema_owner.set(module_path if module_path in _table_columns_by_cell else None)
+    try:
+        for name in names:
+            value = shared[name]
+            previous_picks = set(picks)
+            plain = _plain_or_none(value, picks)
+            if plain is not None and _has_js_form(plain[0]):
+                exports[name] = plain[0]
+            else:
+                for key in picks.keys() - previous_picks:
+                    del picks[key]
+                code[name] = type(value).__name__
+    finally:
+        _schema_owner.reset(token)
     return {'exports': exports, 'code': code}
 
 
-def _plain_or_none(value, picks):
-    # A value that holds itself stays in Python, as code does, since only Python can hold it.
+def _preview_head(value):
+    """The first `_PREVIEW_ITEMS` of a longer list, tuple, array, frame or series, with its length."""
+    library = _library(value)
+    if library in ('pandas', 'polars') and type(value).__name__ in ('DataFrame', 'Series'):
+        head = value.iloc[:_PREVIEW_ITEMS] if library == 'pandas' else value.head(_PREVIEW_ITEMS)
+    elif library == 'numpy' and type(value).__name__ == 'ndarray' and value.ndim > 0:
+        head = value[:_PREVIEW_ITEMS]
+    elif type(value) in (list, tuple):
+        head = value[:_PREVIEW_ITEMS]
+    else:
+        return None
+    count = len(value)
+    return (head, count) if count > _PREVIEW_ITEMS else None
+
+
+def _plain_or_none(value, picks, whole=None):
+    # A value that holds itself stays in Python, as code does, since only Python can hold it. A head
+    # keeps the column schema its `whole` list carries.
     try:
         pandas = sys.modules.get('pandas')
         if pandas is not None and isinstance(value, pandas.DataFrame):
             value = _add_index_columns(value)
         rows = _plain(value)
-        return (_for_js(rows, set(), _frame_columns(value, rows), picks),)
+        columns = _frame_columns(value, rows)
+        if columns is None and whole is not None:
+            columns = _find_table_columns(whole)
+        return (_for_js(rows, set(), columns, picks),)
     except _HoldsItself:
         return None
 
