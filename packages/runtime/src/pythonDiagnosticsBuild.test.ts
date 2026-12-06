@@ -36,7 +36,7 @@ test('every Python boundary retains its instrumentation seam', () => {
     ],
     [
       'sandbox/python/pythonWorker.ts',
-      /loadPyodide\([\s\S]*?pythonDiagnostics\s*\?\.\s*mark\)/,
+      /loadPyodide\([^;]*?\(?\s*stage\s*\)?\s*=>\s*\{\s*pythonDiagnostics\s*\?\.\s*mark\(stage\)/,
       'cached assets callback'
     ],
     [
