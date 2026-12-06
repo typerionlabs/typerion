@@ -18,10 +18,11 @@ import {
 } from '@typerionlabs/runtime';
 import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
-import type {RunLoading} from '@typerionlabs/runtime/schemas';
 
 import {applyControlValue} from '#/controlValues.ts';
 import type {ResultInputs} from '#/resultFreshness.ts';
+import {createRunLoading} from '#/runLoading.ts';
+import type {RunLoadingView} from '#/runLoading.ts';
 import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import type {TextRunOutput} from '#/textTemplate.ts';
 
@@ -42,7 +43,7 @@ export type CellRun = {
   /** The host's monotonic execution start, shared by author and reader Stop deadlines. */
   readonly startedAtMs: number | undefined;
   readonly loadingRunId: number | undefined;
-  readonly loading: RunLoading | undefined;
+  readonly loading: RunLoadingView | undefined;
   /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
   readonly completedRevision: number;
   /** A successful published recording stays identifiable until a live result replaces it. */
@@ -488,7 +489,7 @@ function applyRunLoading(
   return updateCell(run, message.name, current =>
     message.loading.phase === 'executing'
       ? {...current, loadingRunId: undefined, loading: undefined}
-      : {...current, loading: message.loading}
+      : {...current, loading: createRunLoading(message.loading)}
   );
 }
 

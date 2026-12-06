@@ -2,6 +2,14 @@ import type {RunLoading} from '@typerionlabs/runtime/schemas';
 
 type LoadingForm = 'visible' | 'description' | 'speech';
 
+export type RunLoadingView = {
+  readonly progress: Exclude<RunLoading, {readonly phase: 'executing'}>;
+  readonly visible: string;
+  readonly description: string;
+  readonly speech: string;
+  readonly identity: string;
+};
+
 const MAX_VISIBLE_PACKAGES = 2;
 const ACTIONS = {
   'engine-download': 'Downloading',
@@ -12,14 +20,24 @@ const ACTIONS = {
   'archive-install': 'Installing'
 } as const;
 
-/** Visible batches stay short. Descriptions retain every requested name. Speech omits counters. */
-export function describeRunLoading(
-  loading: RunLoading | undefined,
-  form: 'visible' | 'description' | 'speech'
-): string | undefined {
-  if (loading === undefined || loading.phase === 'executing') {
+export function createRunLoading(progress: RunLoading | undefined): RunLoadingView | undefined {
+  if (progress === undefined || progress.phase === 'executing') {
     return undefined;
   }
+  return {
+    progress,
+    visible: describeRunLoading(progress, 'visible'),
+    description: describeRunLoading(progress, 'description'),
+    speech: describeRunLoading(progress, 'speech'),
+    identity:
+      'language' in progress
+        ? `${progress.language}:${progress.phase}`
+        : JSON.stringify('names' in progress ? progress.names : [progress.name])
+  };
+}
+
+/** Visible batches stay short. Descriptions retain every requested name. Speech omits counters. */
+function describeRunLoading(loading: RunLoadingView['progress'], form: LoadingForm): string {
   if ('names' in loading) {
     return describePackageBatch(loading.names, form);
   }

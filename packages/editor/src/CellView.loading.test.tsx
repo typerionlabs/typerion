@@ -9,6 +9,7 @@ import {holdViewport} from '#/cellHeader.fixture.tsx';
 import {CellView} from '#/CellView.tsx';
 import {IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
 import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
+import {createRunLoading} from '#/runLoading.ts';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {ReadyRuntime} from '#/runtimeLoad.fixture.tsx';
@@ -78,7 +79,7 @@ test.each([DESKTOP_PX, {width: 390, height: 844}])(
       undefined
     ];
     for (const loading of phases) {
-      await screen.rerender(view({...IDLE_RUN, status: 'running', loading}));
+      await screen.rerender(view({...IDLE_RUN, status: 'running', loading: createRunLoading(loading)}));
       await observeDeferredSpeech();
       for (const _frame of [0, 1, 2]) {
         await new Promise<number>(resolve => requestAnimationFrame(resolve));
@@ -105,7 +106,7 @@ test.each([DESKTOP_PX, {width: 390, height: 844}])(
         ...IDLE_RUN,
         status: 'running',
         exports: [{name: 'answer', preview: '42'}],
-        loading: {phase: 'engine-download', language: 'Python'}
+        loading: createRunLoading({phase: 'engine-download', language: 'Python'})
       })
     );
     expect(output.querySelector('p:not([aria-hidden])')).toBeNull();

@@ -2,7 +2,7 @@ import type {CellLanguage} from '@typerionlabs/format';
 import {LANGUAGES} from '@typerionlabs/format/languages';
 import type {RuntimeLoad} from '@typerionlabs/runtime';
 import {announce, SweepLine} from '@typerionlabs/ui';
-import {lazy, Suspense, useEffect, useId, useRef} from 'react';
+import {useEffect, useId, useRef} from 'react';
 import type {ReactNode} from 'react';
 
 import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
@@ -35,15 +35,6 @@ type OutputLabel = {
 };
 
 /*
- * Constants.
- */
-
-/** Keep run-only descriptions outside the published reader's first-load budget. */
-const LoadingDescription = lazy(async () => ({
-  default: (await import('#/RunLoadingDescription.tsx')).RunLoadingDescription
-}));
-
-/*
  * Components.
  */
 
@@ -74,8 +65,7 @@ export function OutputFrame({
   const state = hasOutput
     ? describeResultOutput(run, reason, turn, language, prepared, runtimeLoad)
     : undefined;
-  const description = state?.description;
-  const loading = readActiveLoading(run);
+  const description = useLoadingDescription(cellName, run, state?.description);
   const content = hasOutput ? 'shown' : 'empty';
   const {flag, hasLabel, sweep} = computeOutputSigns(state, caption, language, content);
   useSpokenFreshness(cellName, state?.freshness);
@@ -83,13 +73,13 @@ export function OutputFrame({
     <section
       className={cx(result, className)}
       aria-label={`Output of cell ${cellName}`}
-      aria-describedby={description === undefined && loading === undefined ? undefined : descriptionId}
+      aria-describedby={description === undefined ? undefined : descriptionId}
       {...HELD_OUTPUT}
     >
       {hasLabel && (
         <span
           className={cx(resultLabel, captionClassName)}
-          title={description}
+          title={state?.description}
           aria-hidden="true"
           data-output-label
         >
@@ -100,33 +90,11 @@ export function OutputFrame({
         </span>
       )}
       <OutputSweep sweep={sweep} />
-      <OutputDescription id={descriptionId} description={description} cellName={cellName} loading={loading} />
+      <span id={descriptionId} className={heardOnly}>
+        {description}
+      </span>
       {children}
     </section>
-  );
-}
-
-function OutputDescription({
-  id,
-  description,
-  cellName,
-  loading
-}: {
-  id: string;
-  description: string | undefined;
-  cellName: string;
-  loading: CellRun['loading'];
-}) {
-  return (
-    <span id={id} className={heardOnly}>
-      {description}
-      {loading !== undefined && (
-        <Suspense>
-          {' '}
-          <LoadingDescription cellName={cellName} loading={loading} />
-        </Suspense>
-      )}
-    </span>
   );
 }
 
@@ -175,6 +143,23 @@ const sweepPlace = css({insetBlockStart: 'none', insetInline: 'output', zIndex: 
  * Hooks.
  */
 
+/** @sideEffect Announces only engine-phase or package-name changes, never counter ticks. */
+function useLoadingDescription(cellName: string, run: CellRun, resultDescription: string | undefined) {
+  const loading = readActiveLoading(run);
+  const detail = loading?.description;
+  const description = appendLoadingDetail(resultDescription, detail);
+  const speech = loading?.speech;
+  const identity = loading?.identity;
+  const heard = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (speech !== undefined && identity !== heard.current) {
+      announce(`Cell ${cellName}. ${speech}`);
+    }
+    heard.current = identity;
+  }, [cellName, identity, speech]);
+  return description;
+}
+
 /**
  * Run progress and outcomes already use the page announcer. Source changes have no runtime message.
  * @sideEffect Speaks changed inputs through the same page announcer.
@@ -194,10 +179,20 @@ function useSpokenFreshness(cellName: string, freshness: string | undefined): vo
  */
 
 function readActiveLoading(run: CellRun): CellRun['loading'] {
-  if (run.status !== 'running' || run.stop !== 'none' || run.loading?.phase === 'executing') {
+  if (run.status !== 'running' || run.stop !== 'none') {
     return undefined;
   }
   return run.loading;
+}
+
+function appendLoadingDetail(result: string | undefined, loading: string | undefined): string | undefined {
+  if (result === undefined) {
+    return loading;
+  }
+  if (loading === undefined) {
+    return result;
+  }
+  return `${result} ${loading}`;
 }
 
 /**

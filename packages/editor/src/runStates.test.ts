@@ -6,7 +6,7 @@ import {describe, expect, test} from 'vitest';
 import {applyControlValue} from '#/controlValues.ts';
 import {deriveDraftReadiness} from '#/draftReadiness.ts';
 import {prepareRunSignatures, prepareRunSources} from '#/readerProgram.ts';
-import {describeRunLoading} from '#/runLoading.ts';
+import {createRunLoading} from '#/runLoading.ts';
 import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import {
   applyRuntimeMessage,
@@ -226,7 +226,7 @@ test('loading detail belongs to the active body and ends at execution, Stop or f
   });
   const running = applyRuntimeMessage(NO_RUN, started(1));
   const loading = applyRuntimeMessage(running, detail(1));
-  expect(loading.cells.get('a')?.loading).toEqual({phase: 'engine-download', language: 'Python'});
+  expect(loading.cells.get('a')?.loading?.progress).toEqual({phase: 'engine-download', language: 'Python'});
   const newer = applyRuntimeMessage(loading, started(2));
   expect(applyRuntimeMessage(newer, detail(1))).toBe(newer);
   expect(newer.cells.get('a')?.loading).toBeUndefined();
@@ -254,27 +254,36 @@ test('loading detail belongs to the active body and ends at execution, Stop or f
   expect(applyRuntimeMessage(failed, detail(1))).toBe(failed);
 });
 
-test('loading wording uses known batches and completed work, with full descriptions and quiet counters', () => {
-  expect(describeRunLoading({phase: 'packages', names: ['pandas']}, 'visible')).toBe('Loading pandas…');
-  expect(describeRunLoading({phase: 'packages', names: ['numpy', 'pandas']}, 'visible')).toBe(
-    'Loading numpy, pandas…'
-  );
-  const batch = {phase: 'packages' as const, names: ['numpy', 'pandas', 'scipy', 'six', 'pint']};
-  expect(describeRunLoading(batch, 'visible')).toBe('Loading numpy, pandas (+3)…');
-  expect(describeRunLoading(batch, 'description')).toBe('Loading numpy, pandas, scipy, six, pint…');
-  const wheel = {phase: 'wheel-download' as const, name: 'pint', completed: 1, total: 5};
-  expect(describeRunLoading(wheel, 'visible')).toBe('Downloading pint (1 of 5 downloaded)…');
-  expect(describeRunLoading({...wheel, phase: 'wheel-install', completed: 0}, 'visible')).toBe(
-    'Installing pint (0 of 5 installed)…'
-  );
-  expect(describeRunLoading(wheel, 'speech')).toBe(describeRunLoading({...wheel, completed: 3}, 'speech'));
-  expect(describeRunLoading({phase: 'archive-download', name: 'ggplot2', installed: 0}, 'visible')).toBe(
-    'Downloading ggplot2…'
-  );
-  expect(describeRunLoading({phase: 'archive-install', name: 'ggplot2', installed: 3}, 'visible')).toBe(
-    'Installing ggplot2 (3 installed)…'
-  );
-  expect(describeRunLoading({phase: 'executing'}, 'visible')).toBeUndefined();
+test('loading wording uses known batches and completed work, retaining full descriptions', () => {
+  expect(createRunLoading({phase: 'packages', names: ['pandas']})).toMatchObject({
+    visible: 'Loading pandas…'
+  });
+  expect(createRunLoading({phase: 'packages', names: ['numpy', 'pandas']})).toMatchObject({
+    visible: 'Loading numpy, pandas…'
+  });
+  expect(createRunLoading({phase: 'packages', names: ['numpy', 'pandas', 'scipy']})).toMatchObject({
+    visible: 'Loading numpy, pandas (+1)…'
+  });
+  expect(
+    createRunLoading({phase: 'packages', names: ['numpy', 'pandas', 'scipy', 'six', 'pint']})
+  ).toMatchObject({
+    visible: 'Loading numpy, pandas (+3)…',
+    description: 'Loading numpy, pandas, scipy, six, pint…'
+  });
+  expect(createRunLoading({phase: 'wheel-download', name: 'pint', completed: 1, total: 5})).toMatchObject({
+    visible: 'Downloading pint (1 of 5 downloaded)…',
+    speech: 'Downloading pint…'
+  });
+  expect(createRunLoading({phase: 'wheel-install', name: 'pint', completed: 0, total: 5})).toMatchObject({
+    visible: 'Installing pint (0 of 5 installed)…'
+  });
+  expect(createRunLoading({phase: 'archive-download', name: 'ggplot2', installed: 0})).toMatchObject({
+    visible: 'Downloading ggplot2…'
+  });
+  expect(createRunLoading({phase: 'archive-install', name: 'ggplot2', installed: 3})).toMatchObject({
+    visible: 'Installing ggplot2 (3 installed)…'
+  });
+  expect(createRunLoading({phase: 'executing'})).toBeUndefined();
 });
 
 test('a cell a sent run executes waits its turn until it starts, and a run that ends frees the rest', () => {
