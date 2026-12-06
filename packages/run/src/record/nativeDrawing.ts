@@ -10,7 +10,7 @@ import {
 } from '@typerionlabs/runtime/recording';
 import type {RecordedNativeDrawing} from '@typerionlabs/runtime/recording';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '@typerionlabs/runtime/theme';
-import type {Frame, Page} from 'playwright-core';
+import type {Frame, Page, Route} from 'playwright-core';
 
 /*
  * Types.
@@ -43,6 +43,15 @@ type CapturedAppearance = {
     readonly weight: '400' | '600';
     readonly hash: string;
   }[];
+};
+
+type CapturedFont = {
+  readonly family: typeof CHART_FONT_FAMILY;
+  readonly weight: '400' | '600';
+  readonly hash: string;
+  readonly encoded: string;
+  readonly url: string;
+  readonly fulfill: (route: Route) => Promise<void>;
 };
 
 /*
@@ -85,35 +94,26 @@ export async function recordNativeDrawing(
   };
   page.once('close', closePreview);
   const captureAssets = specJson === undefined ? new Map<string, string>() : assets;
+  let fonts: readonly CapturedFont[] | undefined;
   try {
     const captures = await RECORDED_DRAWING_APPEARANCES.reduce(
       async (previous, appearance) => {
         const completed = await previous;
         const {frame, description} = await paint(CAPTURE_WIDTH, appearance);
         const capture = await frame.evaluate(readNativeSvg, CHART_FONT_FAMILY);
-        const faces = await Promise.all(
-          capture.weights.map(async weight => {
-            const face = CHART_FONT_FACES.find(face => face.weight === weight);
-            if (face === undefined) {
-              throw new Error('The native drawing requested an unshipped font weight.');
-            }
-            // Browser requests retain the recorder's routed egress, including service-bound fonts.
-            const data = await frame.evaluate(async path => {
-              const response = await fetch(path);
-              if (!response.ok) {
-                throw new Error('The native drawing could not read its shipped font.');
-              }
-              return Array.from(new Uint8Array(await response.arrayBuffer()));
-            }, face.path);
-            const bytes = Buffer.from(data);
-            return {
-              family: CHART_FONT_FAMILY as typeof CHART_FONT_FAMILY,
-              weight,
-              hash: hashText(bytes),
-              encoded: bytes.toString('base64')
-            };
-          })
-        );
+        if (fonts === undefined && capture.weights.length > 0) {
+          fonts = await captureChartFonts(frame);
+          for (const font of fonts) {
+            await page.route(font.url, font.fulfill);
+          }
+        }
+        const faces = capture.weights.map(weight => {
+          const face = fonts?.find(face => face.weight === weight);
+          if (face === undefined) {
+            throw new Error('The native drawing requested an unshipped font weight.');
+          }
+          return face;
+        });
         const fontCss = faces
           .map(
             face =>
@@ -222,7 +222,48 @@ export async function recordNativeDrawing(
     };
   } finally {
     page.off('close', closePreview);
-    await preview.close();
+    try {
+      await releaseChartFonts(page, fonts);
+    } finally {
+      await preview.close();
+    }
+  }
+}
+
+/**
+ * Fresh proof frames use the same shipped bytes embedded in their saved picture.
+ * @sideEffect Reads both faces through routed browser requests and prepares page-local snapshots.
+ */
+async function captureChartFonts(frame: Frame): Promise<readonly CapturedFont[]> {
+  return Promise.all(
+    CHART_FONT_FACES.map(async face => {
+      const data = await frame.evaluate(async path => {
+        const response = await fetch(path);
+        if (!response.ok) {
+          throw new Error('The native drawing could not read its shipped font.');
+        }
+        return Array.from(new Uint8Array(await response.arrayBuffer()));
+      }, face.path);
+      const bytes = Buffer.from(data);
+      return {
+        family: CHART_FONT_FAMILY as typeof CHART_FONT_FAMILY,
+        weight: face.weight,
+        hash: hashText(bytes),
+        encoded: bytes.toString('base64'),
+        url: new URL(face.path, frame.url()).href,
+        fulfill: (route: Route) => route.fulfill({contentType: 'font/woff2', body: bytes})
+      };
+    })
+  );
+}
+
+/** @sideEffect Removes only this capture's font overrides, unless its painter already closed. */
+async function releaseChartFonts(page: Page, fonts: readonly CapturedFont[] | undefined): Promise<void> {
+  if (page.isClosed() || fonts === undefined) {
+    return;
+  }
+  for (const font of fonts) {
+    await page.unroute(font.url, font.fulfill);
   }
 }
 

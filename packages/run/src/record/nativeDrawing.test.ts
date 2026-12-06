@@ -18,6 +18,9 @@ const FIXED = {width: 640, height: 220, mark: 'line', encoding: {x: {field: 'x',
 const NATIVE_CAPTURE_TIMEOUT_MS = 60_000;
 const MAX_PICTURE_BYTES = 256 * 1024;
 
+/** The source serves the first face registration and one captured copy. */
+const FONT_SOURCE_READS = 2;
+
 /*
  * Tests.
  */
@@ -108,7 +111,7 @@ test(
   NATIVE_CAPTURE_TIMEOUT_MS
 );
 
-test('native font capture uses the browser’s routed network rather than a direct request', async () => {
+test('native font capture reuses its routed snapshot across appearances', async () => {
   const server = createServer((_request, response) => response.writeHead(403).end());
   const listening = once(server, 'listening');
   server.listen(0, '127.0.0.1');
@@ -121,11 +124,20 @@ test('native font capture uses the browser’s routed network rather than a dire
   const face = CHART_FONT_FACES[0]!;
   const font = readSandboxFile(face.path)!;
   const browser = await chromium.launch({headless: true});
+  const fontReads = new Map<string, number>();
   try {
     const page = await browser.newPage();
     await page.context().route(`${origin}/**`, async route => {
-      if (new URL(route.request().url()).pathname === face.path) {
-        await route.fulfill({contentType: font.contentType, body: font.content});
+      const pathname = new URL(route.request().url()).pathname;
+      if (CHART_FONT_FACES.some(face => face.path === pathname)) {
+        const reads = (fontReads.get(pathname) ?? 0) + 1;
+        fontReads.set(pathname, reads);
+        if (reads > FONT_SOURCE_READS) {
+          await route.fulfill({status: 429, body: 'The font source allowance is spent.'});
+          return;
+        }
+        const file = readSandboxFile(pathname)!;
+        await route.fulfill({contentType: file.contentType, body: file.content});
         return;
       }
       await route.fulfill({
@@ -149,6 +161,7 @@ test('native font capture uses the browser’s routed network rather than a dire
       }
     ]);
     expect(recorded.native.eligibility).toEqual({isEligible: false, reason: 'responsive-layout'});
+    expect(await page.evaluate(async path => (await fetch(path)).status, face.path)).toBe(429);
   } finally {
     await browser.close();
     const closed = once(server, 'close');

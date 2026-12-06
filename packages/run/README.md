@@ -122,6 +122,11 @@ The `./record` producer reads a chart's shipped fonts from inside its display fr
 retain the supplied browser context's routing policy, including a recorder's restricted network.
 Playwright's `APIRequestContext` bypasses that routing and must not fetch recording assets.
 
+The first text-bearing capture snapshots both shipped faces. Fresh proof documents on that isolated
+painter page reuse those bytes, including the fonts embedded in the saved picture. The page-local
+routes are removed when capture ends. Every appearance and width still gets a fresh drawing document
+and the same first/live/settled geometry checks.
+
 Preview cards use the displayed recorded image while a view's live frame is dormant.
 
 ## Licenses
