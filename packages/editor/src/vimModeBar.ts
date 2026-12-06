@@ -1,7 +1,6 @@
 /*
- * The page's one Vim mode bar, shared by every place that takes Vim's keys: the cells' editors and the
- * data grids. Each shows its own mode while it has focus, and only the one that showed the bar last can
- * hide it, so a focus moving from one to the next never hides the mode of the one it reached.
+ * Editors show Vim's mode inside their own status line. Data grids share the page's floating bar.
+ * Only the last focused owner may hide its mode, so moving focus cannot hide the next owner's.
  */
 
 import {VIM_MODE_BAR_ATTRIBUTE} from '#/keyBindings.ts';
@@ -29,7 +28,10 @@ const message: {timer: number | undefined} = {timer: undefined};
 
 /** @sideEffect Shows `mode`, such as `normal` or `visual line`, in the bar, for `owner`. */
 export function showModeBar(owner: Element, mode: string): void {
-  const bar = readModeBar(owner.ownerDocument);
+  if (shown.owner !== undefined && shown.owner !== owner) {
+    readOwnerModeBar(shown.owner).hidden = true;
+  }
+  const bar = readOwnerModeBar(owner);
   bar.textContent = `--${mode.toUpperCase()}--`;
   bar.hidden = false;
   shown.owner = owner;
@@ -40,8 +42,15 @@ export function hideModeBar(owner: Element): void {
   if (shown.owner !== owner) {
     return;
   }
-  readModeBar(owner.ownerDocument).hidden = true;
+  readOwnerModeBar(owner).hidden = true;
   shown.owner = undefined;
+}
+
+function readOwnerModeBar(owner: Element): HTMLElement {
+  return (
+    owner.closest('[data-cell-editor]')?.querySelector<HTMLElement>('[data-editor-vim-mode]') ??
+    readModeBar(owner.ownerDocument)
+  );
 }
 
 /**

@@ -7,7 +7,7 @@ import {flushSync} from 'react-dom';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
-import {EDITOR_EXIT_HINT, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
+import {EDITOR_EXIT_HINT, EDITOR_EXIT_HINT_ID, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {computeExampleSelection, readFirstCellExample} from '#/firstCellExample.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
 import {trackCodeFocus} from '#/lib/codeFocus.ts';
@@ -100,7 +100,8 @@ export function CellEditor({
     example,
     source => insertExample(source)
   );
-  const descriptionId = suggestion === undefined ? EDITOR_KEYBOARD_HINT_ID : exampleHintId;
+  const descriptionId =
+    suggestion === undefined ? EDITOR_KEYBOARD_HINT_ID : `${EDITOR_EXIT_HINT_ID} ${exampleHintId}`;
   const isLoadingBindings = keyBindings.bindings === undefined && keyBindings.problem === undefined;
   useLayoutEffect(() => {
     view?.setKeyBindings(keyBindings.bindings);
@@ -125,19 +126,27 @@ export function CellEditor({
       onPasteCapture={dismissExample}
       onKeyDownCapture={handleKeyDown}
     >
-      <KeyboardHint hint={EDITOR_EXIT_HINT}>
-        <ExampleEditor source={suggestion} hintId={exampleHintId} onAccept={acceptExample}>
-          <div ref={hostRef} className={editorMount}>
-            {view === undefined && (
-              <EditorStandIn
-                source={cell.source}
-                label={computeEditorLabel(cell.name, cell.language)}
-                language={cell.language}
-              />
-            )}
-          </div>
-        </ExampleEditor>
-      </KeyboardHint>
+      <ExampleEditor source={suggestion} hintId={exampleHintId} onAccept={acceptExample}>
+        <KeyboardHint hint={EDITOR_EXIT_HINT}>
+          {hint => (
+            <>
+              <div ref={hostRef} className={editorMount}>
+                {view === undefined && (
+                  <EditorStandIn
+                    source={cell.source}
+                    label={computeEditorLabel(cell.name, cell.language)}
+                    language={cell.language}
+                  />
+                )}
+              </div>
+              <div className={editorStatus} aria-hidden="true" data-editor-status="">
+                {hint}
+                <span className={editorMode} data-editor-vim-mode="" hidden />
+              </div>
+            </>
+          )}
+        </KeyboardHint>
+      </ExampleEditor>
       {keyBindings.problem !== undefined && (
         <p className={standIn} role="alert">
           {keyBindings.problem}
@@ -178,7 +187,7 @@ function ExampleEditor({
       {source !== undefined && (
         <div className={examplePrompt} role="note">
           <span id={hintId} className={exampleDescription}>
-            Optional slider example. Tab accepts it. Escape then Tab moves on.
+            Optional slider example. Tab accepts it.
           </span>
           <span className={exampleShortcut} aria-hidden="true">
             Tab to use this example.
@@ -312,6 +321,33 @@ const editorSurface = css({
 
 /** Reuse the surface's grid instead of sizing a second grid for every editor. */
 const editorMount = css({display: 'contents'});
+
+/** Parts that cannot fit wrap below the clipped line, as cell header statuses do. */
+const editorStatus = css({
+  position: 'absolute',
+  bottom: 'none',
+  insetInline: 'code',
+  height: 'statusLine',
+  display: 'flex',
+  flexDirection: 'row-reverse',
+  flexWrap: 'wrap',
+  columnGap: 'cell.gap.narrow',
+  overflow: 'hidden',
+  pointerEvents: 'none',
+  fontFamily: 'body',
+  fontSize: 'status',
+  lineHeight: 'body',
+  color: 'text.muted',
+  whiteSpace: 'nowrap',
+  '& > [data-keyboard-hint]': {flexShrink: '0'}
+});
+
+const editorMode = css({
+  flexShrink: '0',
+  marginInlineEnd: 'auto',
+  fontFamily: 'code',
+  '&[hidden]': {display: 'none'}
+});
 
 const exampleGhost = css({
   position: 'relative',

@@ -340,7 +340,11 @@ test(
     await expect
       .poll(
         () => {
-          const bar = document.querySelector<HTMLElement>('[data-vim-mode-bar]');
+          const bar = screen
+            .getByRole('textbox', {name: 'Source of cell words', exact: true})
+            .element()
+            .closest('[data-cell-editor]')!
+            .querySelector<HTMLElement>('[data-editor-vim-mode]');
           return bar?.hidden === false ? bar.textContent : undefined;
         },
         {timeout: LOAD_TIMEOUT_MS}

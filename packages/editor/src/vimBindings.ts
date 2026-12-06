@@ -65,11 +65,7 @@ const unfocusedCursorTheme = EditorView.theme({
   '&:not(.cm-focused) .cm-vimCursorLayer': {display: 'none'}
 });
 
-/**
- * Shows Vim's mode in the page's one mode bar while this editor has focus. The bar lives outside every
- * editor: a line under each cell would make every cell taller, one under the cell in use would move the
- * cells below it, and an editor that counted it as its own would hide tooltips near its edges.
- */
+/** Shows editor modes in the cell's bottom padding, beside its keyboard exit hint. */
 const modeBarPlugin = ViewPlugin.define(view => {
   const cm = getCM(view);
   const current = {mode: 'normal'};

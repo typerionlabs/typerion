@@ -41,6 +41,19 @@ Standard keys and pasted text entered before CodeMirror loads are replayed when 
 With Vim selected, the stand-in drops that input instead of replaying commands as source.
 The mounted editor remains read-only until Vim's bindings and shared register are ready.
 
+## Editor status
+
+The exit hint and editor Vim mode share the cell's bottom padding. They are overlays, not layout rows.
+The hint uses the existing `status` type size, `text.muted` color and `code` inset.
+Keyboard focus or Tab inside the editor shows the hint. Escape dismisses it, and leaving the editor
+resets it for the next focus session. Pointer-only editing stays quiet.
+When both parts cannot fit, the hint takes priority and the whole mode indicator wraps out of view.
+Dismiss the hint to see the mode again.
+Every editor keeps the exit instructions in `aria-describedby`, including an empty example offer.
+The visual hint is hidden from assistive technology and is never a live region.
+Escape arms CodeMirror's Tab escape even when Vim consumes it to leave insert mode.
+Data grids keep their shared floating Vim bar; editor modes stay inside their own cells.
+
 ## Edit and run orderings
 
 `src/runOrderings.test.ts` uses fast-check 4.11.0 (MIT), seed `40402026`, and 50 sequences of at most

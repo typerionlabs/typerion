@@ -208,7 +208,11 @@ test('Vim crosses real editors and virtual grid rows, shares its register, edits
   await userEvent.keyboard('j');
   await userEvent.keyboard('p');
   expect(afterView.state.doc.toString()).toContain('Vega\t20\nmilo\t10');
-  expect(document.querySelector('[data-vim-mode-bar]')?.textContent).toContain('NORMAL');
+  const mode = afterContent
+    .closest('[data-cell-editor]')!
+    .querySelector<HTMLElement>('[data-editor-vim-mode]')!;
+  await expect.element(mode).toBeVisible();
+  expect(mode.textContent).toContain('NORMAL');
   store.dispatch(keyBindingsChanged('standard'));
   await expect.poll(() => getCM(afterView)).toBeNull();
   const length = afterView.state.doc.length;

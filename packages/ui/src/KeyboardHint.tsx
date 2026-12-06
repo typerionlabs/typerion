@@ -11,7 +11,14 @@ import {css} from '#styled-system/css/index.js';
  */
 
 /** A keyboard-only visual reminder. The control owns its accessible description. */
-export function KeyboardHint({hint, children}: {hint: string; children: ReactNode}) {
+export function KeyboardHint({
+  hint,
+  children
+}: {
+  hint: string;
+  children: ReactNode | ((hint: ReactNode) => ReactNode);
+}) {
+  const isInline = typeof children === 'function';
   const anchor = useRef<HTMLDivElement>(null);
   const [isDismissed, setIsDismissed] = useState(false);
   const {Popup, startLoad} = useTooltipPopup();
@@ -20,7 +27,14 @@ export function KeyboardHint({hint, children}: {hint: string; children: ReactNod
       ref={anchor}
       role="presentation"
       className={container}
-      onFocus={startLoad}
+      onFocus={isInline ? undefined : startLoad}
+      onKeyDownCapture={event => {
+        if (isInline && event.key === 'Escape') {
+          setIsDismissed(true);
+        } else if (event.key === 'Tab') {
+          setIsDismissed(false);
+        }
+      }}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           setIsDismissed(false);
@@ -29,20 +43,30 @@ export function KeyboardHint({hint, children}: {hint: string; children: ReactNod
     >
       {({isFocusWithin, isFocusVisible}) => (
         <>
-          {children}
-          <TooltipTrigger
-            isOpen={isFocusWithin && isFocusVisible && !isDismissed}
-            onOpenChange={isOpen => {
-              if (!isOpen && isFocusWithin) {
-                setIsDismissed(true);
-              }
-            }}
-          >
-            <TooltipEscape />
-            {Popup !== undefined && (
-              <Popup label={hint} kind="tip" triggerRef={anchor} placement="top start" />
-            )}
-          </TooltipTrigger>
+          {isInline
+            ? children(
+                isFocusWithin && isFocusVisible && !isDismissed ? (
+                  <span aria-hidden="true" data-keyboard-hint="">
+                    {hint}
+                  </span>
+                ) : null
+              )
+            : children}
+          {!isInline && (
+            <TooltipTrigger
+              isOpen={isFocusWithin && isFocusVisible && !isDismissed}
+              onOpenChange={isOpen => {
+                if (!isOpen && isFocusWithin) {
+                  setIsDismissed(true);
+                }
+              }}
+            >
+              <TooltipEscape />
+              {Popup !== undefined && (
+                <Popup label={hint} kind="tip" triggerRef={anchor} placement="top start" />
+              )}
+            </TooltipTrigger>
+          )}
         </>
       )}
     </Group>
@@ -53,4 +77,10 @@ export function KeyboardHint({hint, children}: {hint: string; children: ReactNod
  * Styles.
  */
 
-const container = css({display: 'flex', flexDirection: 'column', flex: '1', minWidth: 'none'});
+const container = css({
+  position: 'relative',
+  display: 'flex',
+  flexDirection: 'column',
+  flex: '1',
+  minWidth: 'none'
+});

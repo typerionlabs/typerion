@@ -65,6 +65,7 @@ export default defineConfig({
     {
       name: 'firefox',
       testMatch: [
+        'editorStatus.spec.ts',
         'legendMatrix.spec.ts',
         'chartLegends.spec.ts',
         'dependencies.spec.ts',
@@ -87,6 +88,7 @@ export default defineConfig({
       name: 'webkit',
       testMatch: [
         'legendMatrix.spec.ts',
+        'editorStatus.spec.ts',
         'chartLegends.spec.ts',
         'executionAnnouncements.spec.ts',
         'checkerRecovery.spec.ts',

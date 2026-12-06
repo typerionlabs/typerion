@@ -684,7 +684,7 @@ test('relabeling preserves the editor’s text, history and current diagnostic r
 });
 
 test.each(
-  (['ts', 'py', 'r', 'sql', 'md', 'data', 'bibtex', 'html', 'css'] as const).flatMap(language =>
+  (['ts', 'py', 'r', 'lua', 'sql', 'md', 'data', 'bibtex', 'html', 'css'] as const).flatMap(language =>
     [1100, PHONE_WIDTH].map(width => ({language, width}))
   )
 )(

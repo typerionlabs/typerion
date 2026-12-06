@@ -12,6 +12,7 @@ import {css} from '#styled-system/css/index.js';
  * a keyboard user needs to hear that Escape then Tab moves on.
  */
 export const EDITOR_KEYBOARD_HINT_ID = 'editor-keyboard-hint';
+export const EDITOR_EXIT_HINT_ID = 'editor-exit-hint';
 
 export const EDITOR_EXIT_HINT = 'Escape, then Tab leaves the editor.';
 
@@ -24,8 +25,11 @@ export function EditorKeyboardHint() {
   const platform = useKeyboardPlatform();
   return (
     <p className={hint} id={EDITOR_KEYBOARD_HINT_ID}>
-      Tab indents. {EDITOR_EXIT_HINT} {readModifierKey(platform, 'spoken')} plus Enter runs this cell. Shift
-      plus Enter runs code and moves to the next cell.
+      Tab indents.{' '}
+      <span id={EDITOR_EXIT_HINT_ID}>
+        {EDITOR_EXIT_HINT} {readModifierKey(platform, 'spoken')} plus Enter runs this cell. Shift plus Enter
+        runs code and moves to the next cell.
+      </span>
     </p>
   );
 }

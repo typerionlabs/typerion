@@ -229,6 +229,10 @@ test('Escape then Tab leaves the untouched offer for its keyboard-reachable acti
   const {screen, source} = await renderExample('ts');
   const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
   await expect.element(editor).toBeVisible();
+  await expect
+    .element(editor)
+    .toHaveAccessibleDescription(/Escape, then Tab leaves the editor.*Tab accepts it/);
+  await expect.element(editor).not.toHaveAccessibleDescription(/Tab indents/);
   await userEvent.click(editor);
   await userEvent.keyboard('{Escape}{Tab}');
   const action = screen.getByRole('button', {name: 'Use this example'});

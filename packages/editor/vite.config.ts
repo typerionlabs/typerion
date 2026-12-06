@@ -49,6 +49,7 @@ const WEBKIT_SUITES = [
   'src/standInTyping.browser.test.tsx',
   // Demand-driven editors hand native focus from their stand-ins to CodeMirror.
   'src/CellEditor.browser.test.tsx',
+  'src/editorStatus.browser.test.tsx',
   // Hero fields and their read-only lines must keep identical fractional geometry.
   'src/NotebookHero.test.tsx',
   'src/PageHeading.test.tsx',
@@ -231,6 +232,7 @@ export default defineConfig({
                 name: 'firefox',
                 include: [
                   'src/CellView.loading.test.tsx',
+                  'src/editorStatus.browser.test.tsx',
                   'src/DisplayFrame.test.tsx',
                   'src/DependenciesPanel.browser.test.tsx',
                   'src/languageFeatures.test.tsx',
