@@ -400,7 +400,7 @@ test('Run keeps its name and marks itself busy until the runtime is ready', asyn
   await expect.element(screen.getByRole('button', {name: 'Run cell running', exact: true})).toBeEnabled();
 });
 
-test.each(['py', 'r'] as const)(
+test.each(['py', 'r', 'lua'] as const)(
   'a %s cell offers Stop once it has run 10 s, and a TypeScript cell never does',
   async language => {
     vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});

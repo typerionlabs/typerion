@@ -139,6 +139,40 @@ describe('Lua lane', () => {
     ]);
   });
 
+  test('stops a Lua loop that never ends, then runs the other Lua cells and restores live imports', async () => {
+    const runtime = startRuntime();
+    const base = {
+      name: 'base',
+      language: 'lua' as const,
+      source:
+        'local Box = {}\nBox.__index = Box\nfunction Box:get() return self.v end\nreturn {box=setmetatable({v=21}, Box)}'
+    };
+    const spin = {
+      name: 'spin',
+      language: 'lua' as const,
+      source: 'local box = require("cell.base").box\nwhile true do end\nreturn {}'
+    };
+    const other = {
+      name: 'other',
+      language: 'lua' as const,
+      source: 'return {answer=require("cell.base").box:get() * 2}'
+    };
+    const runId = runtime.host.run([base, spin, other]);
+    await runtime.waitFor(message => message.type === 'cell-started' && message.name === 'spin');
+    runtime.host.stopCell('spin');
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    await runtime.waitFor(message => readExport(message, 'other', 'answer') === '42');
+    const stopped = runtime.messages.find(
+      message => message.type === 'cell-failed' && message.name === 'spin'
+    );
+    expect(stopped?.type === 'cell-failed' && stopped.error).toBe(
+      'This cell was stopped before it finished. Lua starts afresh for the next run.'
+    );
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-finished' && message.name === 'base').length
+    ).toBeGreaterThanOrEqual(2);
+  });
+
   test('keeps missing record fields absent and table cells null', async () => {
     const runtime = startRuntime();
     await runAndWait(runtime, [
