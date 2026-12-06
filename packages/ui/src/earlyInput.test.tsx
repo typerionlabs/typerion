@@ -35,6 +35,21 @@ test('an early move disabled before adoption is consumed without later replay', 
   expect(output.value).toBe('4');
 });
 
+test('a newly painted control with a retired control’s id adopts its own early input', async () => {
+  const initial: InitialAvailability = {availability: 'enabled'};
+  const retired = renderOnServer(<EarlyValue initial={initial} />);
+  await retired.hydrate();
+  retired.container.remove();
+
+  const next = renderOnServer(<EarlyValue initial={initial} />);
+  const input = queryServerElement<HTMLInputElement>(next.container, 'input');
+  await userEvent.fill(input, '9');
+  await next.hydrate();
+
+  expect(input.value).toBe('9');
+  expect(queryServerElement<HTMLOutputElement>(next.container, 'output').value).toBe('9');
+});
+
 /*
  * Helpers.
  */

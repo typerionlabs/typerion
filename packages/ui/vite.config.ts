@@ -17,7 +17,9 @@ const WEBKIT_SUITES = [
   // How a button's row lays out its label once the label overflows is the engine's.
   'src/recipes/button.test.tsx',
   // Covering panels and responsive focus transitions depend on native layout and focus.
-  'src/SidePanel.test.tsx'
+  'src/SidePanel.test.tsx',
+  // Repainted controls must retain reader input through native hydration in every engine.
+  'src/earlyInput.test.tsx'
 ];
 
 /** WOFF2's index of a table it names by number rather than tag. */
@@ -67,7 +69,8 @@ export default defineConfig({
             'src/PendingControl.browser.test.tsx',
             'src/VersionSelect.test.tsx',
             'src/Popover.test.tsx',
-            'src/Menu.test.tsx'
+            'src/Menu.test.tsx',
+            'src/earlyInput.test.tsx'
           ]
         }
       ]

@@ -254,6 +254,8 @@ option values, including an empty array when nothing is selected.
 `Slider` and `RangeSlider` from `@typerionlabs/ui` accept `isDisabled`. While disabled, they need no
 `onChange` callback. Their thumbs, typed values and Reset stay unavailable without changing layout.
 Put `EARLY_INPUT_SCRIPT` in the page's head to preserve native input across hydration.
+Hydration ownership follows each DOM control, not its id. A freshly painted reader can reuse the
+previous reader's ids and still adopt its own early input.
 Disabling discards pending typing and gestures, including a touch begun before hydration.
 Enabling needs a fresh move and never replays an early move or a value the owner refused.
 

@@ -24,7 +24,7 @@ const EARLY_INPUT_KEY = '__typerionEarlyInput';
 const EARLY_PRESS_MODALITY_KEY = '__typerionEarlyPressModalities';
 const EARLY_VALUE_COMMIT_KEY = '__typerionEarlyValueCommits';
 
-/** Where the page keeps what its code has taken over, on `window`, which the head script then leaves be. */
+/** The live DOM controls the head script leaves alone. Repainted controls can reuse their ids. */
 const HYDRATED_KEY = '__typerionHydratedInputs';
 
 /** On a button whose presses before hydration the head script records, by the button's id. */
@@ -80,12 +80,17 @@ export function useEarlyInput(
  * @sideEffect Forgets the value it returns, and marks the control taken over.
  */
 export function takeEarlyInput(key: string): string | undefined {
-  const pageWindow = window as unknown as Record<string, Record<string, string | true> | undefined>;
-  const hydrated = pageWindow[HYDRATED_KEY];
-  if (hydrated !== undefined) {
-    hydrated[key] = true;
+  const pageWindow = window as unknown as Record<string, unknown>;
+  const hydrated = pageWindow[HYDRATED_KEY] as WeakSet<Element> | undefined;
+  const control = document.getElementById(key);
+  if (control !== null) {
+    hydrated?.add(control);
+  } else {
+    for (const radio of document.getElementsByName(key)) {
+      hydrated?.add(radio);
+    }
   }
-  const recorded = pageWindow[EARLY_INPUT_KEY];
+  const recorded = pageWindow[EARLY_INPUT_KEY] as Record<string, string> | undefined;
   const value = recorded?.[key];
   if (recorded !== undefined) {
     delete recorded[key];
@@ -141,7 +146,7 @@ function installEarlyInputCapture(
     return;
   }
   const recorded: Record<string, string> = {};
-  const hydrated: Record<string, true> = {};
+  const hydrated = new WeakSet<Element>();
   const presses: Record<string, EarlyPress> = {};
   const valueCommits: Record<string, string> = {};
   const keyboardPresses = new WeakSet<Element>();
@@ -150,8 +155,8 @@ function installEarlyInputCapture(
   (window as unknown as Record<string, unknown>)[hydratedKey] = hydrated;
   (window as unknown as Record<string, unknown>)[modalityKey] = presses;
   (window as unknown as Record<string, unknown>)[valueCommitKey] = valueCommits;
-  const record = (recordKey: string, value: string): void => {
-    if (recordKey !== '' && hydrated[recordKey] !== true) {
+  const record = (control: Element, recordKey: string, value: string): void => {
+    if (recordKey !== '' && !hydrated.has(control)) {
       recorded[recordKey] = value;
     }
   };
@@ -167,7 +172,7 @@ function installEarlyInputCapture(
       target.id === '' ||
       !target.hasAttribute(valueCommitAttribute) ||
       target.matches(':disabled') ||
-      hydrated[target.id] === true
+      hydrated.has(target)
     ) {
       return undefined;
     }
@@ -181,8 +186,8 @@ function installEarlyInputCapture(
     target instanceof HTMLTextAreaElement;
   const recordInput = (input: HTMLInputElement): void => {
     const recordKey = input.type === 'radio' ? input.name : input.id;
-    record(recordKey, input.type === 'checkbox' ? String(input.checked) : input.value);
-    if (input.type === 'range' && hydrated[input.id] !== true) {
+    record(input, recordKey, input.type === 'checkbox' ? String(input.checked) : input.value);
+    if (input.type === 'range' && !hydrated.has(input)) {
       input.removeAttribute('aria-valuetext');
     }
   };
@@ -193,7 +198,7 @@ function installEarlyInputCapture(
       input.type !== 'range' ||
       input.id === '' ||
       input.matches(':disabled') ||
-      hydrated[input.id] === true
+      hydrated.has(input)
     ) {
       return;
     }
@@ -229,7 +234,7 @@ function installEarlyInputCapture(
       if (target instanceof HTMLInputElement) {
         recordInput(target);
       } else {
-        record(target.id, target.value);
+        record(target, target.id, target.value);
       }
     },
     true
@@ -271,7 +276,7 @@ function installEarlyInputCapture(
         return;
       }
       const hasKeyboardPress = keyboardPresses.delete(button);
-      if (button.matches(':disabled') || hydrated[button.id] === true) {
+      if (button.matches(':disabled') || hydrated.has(button)) {
         return;
       }
       if (button.type === 'submit') {
@@ -281,7 +286,7 @@ function installEarlyInputCapture(
         return;
       }
       const pressedAt = String(event.timeStamp);
-      record(button.id, pressedAt);
+      record(button, button.id, pressedAt);
       if (event.detail > 0 || hasKeyboardPress) {
         presses[button.id] = {pressedAt, modality: event.detail > 0 ? 'pointer' : 'keyboard'};
       }
