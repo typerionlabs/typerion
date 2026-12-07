@@ -13,6 +13,7 @@ const PHONE_WIDTH = 320;
 const DESKTOP_WIDTH = 1280;
 const VIEWPORT_HEIGHT = 900;
 const MAX_SHIFT_PX = 0.5;
+const MAX_EDGE_PX = 1;
 const NOTEBOOK = `---
 typerion: 1
 title: "${TITLE}"
@@ -82,7 +83,9 @@ for (const outcome of ['clean', 'errors'] as const) {
   });
 }
 
-test('a draft description uses the cell column in Edit, Preview and after reload', async ({page}) => {
+test('a draft description uses the cell column in Edit, keeps its lines in Preview and after reload', async ({
+  page
+}) => {
   await openNotebookText(
     page,
     'description-geometry.typerion.md',
@@ -96,8 +99,16 @@ test('a draft description uses the cell column in Edit, Preview and after reload
   expect((await paragraph.boundingBox())!.width).toBe((await column.boundingBox())!.width);
   const editing = await readBox(description);
   await choosePreview(page);
-  const preview = page.locator('main h1 + p > span');
-  expect(await readBox(preview)).toEqual(editing);
+  await expect(page.locator('[data-draft-cells] article > ol[aria-label="Notebook cells"]')).toBeVisible();
+  await expect(page.locator('[data-draft-cells] [aria-busy="true"]')).toHaveCount(0);
+  const preview = await readBox(page.locator('main h1 + p > span'));
+  // Preview sets the description in the prose column, starting where the first paragraph does, and
+  // wraps it to the prose measure.
+  expect(preview.y).toBe(editing.y);
+  const prose = page.locator('[data-draft-cells] [data-text-prose] p').first();
+  expect(
+    Math.abs((await readTextLeft(page.locator('main h1 + p'))) - (await readTextLeft(prose)))
+  ).toBeLessThanOrEqual(MAX_EDGE_PX);
   await page.reload();
   await expect(description).toHaveValue(SUMMARY);
   expect((await paragraph.boundingBox())!.width).toBe((await column.boundingBox())!.width);
@@ -115,6 +126,24 @@ async function readFirstCellGap(page: Page): Promise<number> {
     page.getByRole('list', {name: 'Notebook cells', exact: true}).getByRole('listitem').first()
   );
   return firstCell.y - heading.y - heading.height;
+}
+
+/** @sideEffect Reads where an element's first line of text starts. */
+async function readTextLeft(locator: Locator): Promise<number> {
+  return locator.evaluate(element => {
+    const text = document
+      .createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+        acceptNode: node =>
+          (node.textContent ?? '').trim() === '' ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT
+      })
+      .nextNode();
+    if (text === null) {
+      throw new Error('The element has no text to measure.');
+    }
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return range.getBoundingClientRect().left;
+  });
 }
 
 /** @sideEffect Reads browser layout. */

@@ -57,6 +57,13 @@ type HeldRename = {
   delivery: Promise<RenameAnswer> | undefined;
 };
 
+type SwitchFrame = {
+  readonly hasCheckLine: boolean;
+  readonly hasReader: boolean;
+  readonly proseTop: number | undefined;
+  readonly titleLeft: number | undefined;
+};
+
 type CheckMeasurement = {
   readonly notebook: Notebook;
   readonly durationMs: number;
@@ -82,6 +89,12 @@ const METADATA_PUBLICATION_TIMEOUT_MS = 2_000;
 const LANGUAGE_FOCUS_TIMEOUT_MS = 5_000;
 const FAILED_VIEW_HEIGHT_PX = 600;
 const MODE_KEYS = '{ControlOrMeta>}e{/ControlOrMeta}';
+const OPENING_PROSE = 'The opening paragraph of the notebook.';
+/** Frames a mode switch is sampled for after its destination appears, long enough to see a late move. */
+const SETTLED_FRAMES = 20;
+/** Phone, tablet, small laptop, desktop and wide desktop widths. */
+const HEADING_WIDTHS = [390, 768, 1024, 1440, 2000];
+const EDGE_TOLERANCE_PX = 1;
 const SHA256 = /^[0-9a-f]{64}$/;
 const RUN_STAMP = /Ran at [\d.]+/;
 
@@ -932,6 +945,92 @@ window.parent.postMessage({type: ${JSON.stringify(bodyMessage)}, identity}, ${JS
     await waitForExport('unrelated', 'identity', JSON.stringify(identity));
     expect(page.getByTitle('Notebook runtime').element()).toBe(runtimeFrame);
     expect(evaluations.size).toBe(1);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'the heading and check line change with the cells, so each mode switch moves the opening prose and title once',
+  async () => {
+    await resizeViewport(DESKTOP_WIDTH);
+    await renderRunnablePage(`---
+typerion: 1
+title: One step
+summary: 'A switch that moves once.'
+---
+
+<!-- cell intro -->
+
+${OPENING_PROSE}
+
+\`\`\`ts {#calc}
+export const total = 1;
+\`\`\`
+`);
+    await expect.element(page.getByText('No type errors', {exact: true})).toBeVisible();
+    const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true});
+
+    const toPreview = await sampleModeSwitch(async () => {
+      await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}).element());
+    }, 'read');
+    const toEdit = await sampleModeSwitch(async () => {
+      await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}).element());
+    }, 'edit');
+    for (const frames of [toPreview, toEdit]) {
+      expect(frames.filter(frame => frame.hasCheckLine && frame.hasReader)).toEqual([]);
+      expect(countMoves(frames.map(frame => frame.proseTop))).toBe(1);
+      expect(countMoves(frames.map(frame => frame.titleLeft))).toBe(1);
+      // The title moves in the frame the cells change in, never a frame apart.
+      const swap = frames.findIndex(frame => frame.hasReader !== frames[0]!.hasReader);
+      expect(frames[swap]!.titleLeft).not.toBe(frames[swap - 1]!.titleLeft);
+    }
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Preview starts the title and description where its prose does, and Edit keeps them on the cell frames',
+  async () => {
+    await renderRunnablePage(`---
+typerion: 1
+title: Aligned
+summary: 'A description that sits with the prose.'
+---
+
+<!-- cell intro -->
+
+${OPENING_PROSE}
+
+\`\`\`ts {#calc}
+export const total = 1;
+\`\`\`
+`);
+    await expect.element(page.getByText('No type errors', {exact: true})).toBeVisible();
+    const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true, includeHidden: true});
+    for (const width of HEADING_WIDTHS) {
+      await resizeViewport(width);
+      const title = document.querySelector('h1')!.getBoundingClientRect().left;
+      const frame = document.querySelector('[data-draft-cells] li[data-cell]')!.getBoundingClientRect().left;
+      expect(Math.abs(title - frame), `Edit at ${width}`).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
+    }
+    await resizeViewport(DESKTOP_WIDTH);
+    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}).element());
+    await expect.poll(() => readSwitchFrame().hasReader).toBe(true);
+    for (const width of HEADING_WIDTHS) {
+      await resizeViewport(width);
+      const prose = [...document.querySelectorAll('[data-draft-cells] [data-text-prose] p')].find(
+        element => element.closest('[inert]') === null
+      )!;
+      const proseLeft = readTextLeft(prose);
+      expect(
+        Math.abs(readTextLeft(document.querySelector('h1')!) - proseLeft),
+        `title at ${width}`
+      ).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
+      expect(
+        Math.abs(readTextLeft(document.querySelector('header > p')!) - proseLeft),
+        `description at ${width}`
+      ).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
+    }
   },
   TEST_TIMEOUT_MS
 );
@@ -2556,6 +2655,72 @@ function readSelectedText(cellName: string): string {
   const view = readEditorView(cellName);
   const selected = view.state.selection.main;
   return view.state.sliceDoc(selected.from, selected.to);
+}
+
+/** Samples the shown presentation every frame from `change` until the destination has settled. */
+async function sampleModeSwitch(
+  change: () => Promise<void>,
+  destination: 'read' | 'edit'
+): Promise<SwitchFrame[]> {
+  const frames: SwitchFrame[] = [];
+  let isSampling = true;
+  const sample = (): void => {
+    if (!isSampling) {
+      return;
+    }
+    frames.push(readSwitchFrame());
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+  try {
+    await change();
+    await expect
+      .poll(
+        () => frames.at(-1)?.hasReader === (destination === 'read') && frames.at(-1)?.proseTop !== undefined,
+        {
+          timeout: LOAD_TIMEOUT_MS
+        }
+      )
+      .toBe(true);
+    const settledAt = frames.length + SETTLED_FRAMES;
+    await expect.poll(() => frames.length).toBeGreaterThanOrEqual(settledAt);
+  } finally {
+    isSampling = false;
+  }
+  return frames;
+}
+
+function readSwitchFrame(): SwitchFrame {
+  const isShown = (element: Element): boolean => element.closest('[inert]') === null;
+  const prose = [...document.querySelectorAll('[data-draft-cells] p')].find(
+    element => isShown(element) && element.textContent === OPENING_PROSE
+  );
+  return {
+    hasCheckLine: [...document.querySelectorAll('[data-check-status-row]')].some(isShown),
+    hasReader: [...document.querySelectorAll('[data-reader-section], [data-reader-id]')].some(isShown),
+    proseTop: prose?.getBoundingClientRect().top,
+    titleLeft: document.querySelector('h1')?.getBoundingClientRect().left
+  };
+}
+
+/** Where an element's first line of text starts. */
+function readTextLeft(element: Element): number {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+    acceptNode: node =>
+      (node.textContent ?? '').trim() === '' ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT
+  });
+  const text = walker.nextNode();
+  if (text === null) {
+    throw new Error('The element has no text to measure.');
+  }
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  return range.getClientRects()[0]!.left;
+}
+
+function countMoves(tops: readonly (number | undefined)[]): number {
+  const placed = tops.filter(top => top !== undefined);
+  return placed.slice(1).filter((top, index) => Math.abs(top - placed[index]!) > 0.5).length;
 }
 
 function notebookWithCell(name: string, source: string): string {

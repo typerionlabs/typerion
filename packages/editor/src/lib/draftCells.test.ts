@@ -86,3 +86,22 @@ test('a notebook past its recording budget keeps its opening cells, leaving cell
   expect(container.querySelector('[data-check-status-row]')).not.toBeNull();
   expect([...container.querySelectorAll('li')].map(cell => cell.dataset.cell)).toEqual(['first', 'second']);
 });
+
+test('a presentation preparing behind the shown editor is left out of its recording', () => {
+  const column = document.createElement('div');
+  column.setAttribute('data-draft-cells', '');
+  column.innerHTML =
+    '<div data-check-status-row><p>No type errors</p></div>' +
+    '<div><div><ol><li data-cell="shown"></li></ol></div>' +
+    '<div data-presentation-preparing="true"><article data-reader-section></article></div></div>';
+  document.body.append(column);
+  onTestFinished(() => {
+    column.remove();
+    sessionStorage.removeItem(`${SNAPSHOT_KEY}:cells`);
+  });
+  recordDraftCells(SNAPSHOT_KEY);
+  const container = document.createElement('div');
+  container.innerHTML = readDraftCells(SNAPSHOT_KEY);
+  expect(container.querySelector('li[data-cell="shown"]')).not.toBeNull();
+  expect(container.querySelector('[data-reader-section]')).toBeNull();
+});

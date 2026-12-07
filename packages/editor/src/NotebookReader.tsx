@@ -7,13 +7,13 @@ import {AlertNotice, useIsHydrated} from '@typerionlabs/ui';
 import {startTransition, useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {SyntheticEvent} from 'react';
 
+import {ArticleHeading} from '#/ArticleHeading.tsx';
 import {readFigure} from '#/cellRuntimeView.tsx';
 import {checkShouldAwaitLive} from '#/DisplayFrame.tsx';
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
-import {PageHeading} from '#/PageHeading.tsx';
 import {READING_LANGUAGES, READING_RUNTIME_LANGUAGES} from '#/readerLanguages.ts';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {openReaderRecording} from '#/readerRecording.ts';
@@ -394,7 +394,7 @@ function ReaderHeading({
 }) {
   return (
     <div className={pageBody({region: 'heading'})}>
-      <PageHeading
+      <ArticleHeading
         title={page.title}
         lede={page.summary}
         lines={page.summary === '' ? 'text' : 'fields'}

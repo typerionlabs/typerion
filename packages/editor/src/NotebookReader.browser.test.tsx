@@ -63,6 +63,11 @@ const RECORDED_CELL = {
 
 const PHONE_SCREEN = {width: 320, height: 640};
 
+/** Phone, tablet, small laptop, desktop and wide desktop widths. */
+const HEADING_WIDTHS = [390, 768, 1024, 1440, 2000];
+const EDGE_TOLERANCE_PX = 1;
+const LONG_TITLE = 'A notebook whose title runs long enough to wrap across more than one line of its column';
+
 /** A comfortable line of prose, in characters of its own font, the range typographers give a measure. */
 const READING_LINE_CHARACTERS = {min: 60, max: 100};
 
@@ -519,7 +524,7 @@ test.each([
   {screenName: 'wide', size: WIDE_SCREEN},
   {screenName: 'phone', size: PHONE_SCREEN}
 ] as const)(
-  'on a $screenName screen Edit, Preview, articles and public readers share their heading edges',
+  'on a $screenName screen readers keep the editor heading lines and start their title where their prose does',
   async ({size}) => {
     await page.viewport(size.width, size.height);
     const prepared = await prepare(`<!-- cell opening -->\n\n${LONG_PROSE.slice(0, 400)}`);
@@ -555,9 +560,17 @@ test.each([
           <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />
         </div>
       );
-      expect(readEdges(reader.container), region).toEqual(expected);
-      const paragraph = reader.container.querySelector('[data-text-prose] p')!.getBoundingClientRect();
-      expect(paragraph.top).toBeGreaterThan(expected[1]!.y + expected[1]!.height);
+      const edges = readEdges(reader.container);
+      expect(
+        edges.map(({y, height}) => ({y, height})),
+        region
+      ).toEqual(expected.map(({y, height}) => ({y, height})));
+      const paragraph = reader.container.querySelector('[data-text-prose] p')!;
+      expect(paragraph.getBoundingClientRect().top).toBeGreaterThan(expected[1]!.y + expected[1]!.height);
+      expect(
+        Math.abs(readTextLeft(reader.container.querySelector('h1')!) - readTextLeft(paragraph)),
+        region
+      ).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
       await reader.unmount();
     }
     const home = await render(
@@ -569,6 +582,45 @@ test.each([
     expect(homeTitle!.x).toBe(expected[0]!.x);
     expect(homeTitle!.y).toBe(expected[0]!.y);
     expect(homeSummary!.x).toBe(expected[1]!.x);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each(HEADING_WIDTHS)(
+  'at %i px a reader sets its title and description in the prose column, with or without text cells',
+  async width => {
+    await page.viewport(width, WIDE_SCREEN.height);
+    const titled = (prepared: NotebookReaderSource) => ({
+      ...prepared,
+      page: {...prepared.page, title: LONG_TITLE, summary: LONG_PROSE.slice(0, 300)}
+    });
+    const withProse = titled(await prepare(`<!-- cell opening -->\n\n${LONG_PROSE.slice(0, 400)}`));
+    const prose = await render(
+      <div className={pageBody({region: 'reader'})}>
+        <NotebookReader source={withProse} sandboxOrigin={SANDBOX_ORIGIN} />
+      </div>
+    );
+    const paragraph = prose.container.querySelector('[data-text-prose] p')!;
+    const measure = paragraph.closest('[data-text-prose]')!.getBoundingClientRect();
+    const heading = prose.container.querySelector('header')!.getBoundingClientRect();
+    const titleLeft = readTextLeft(prose.container.querySelector('h1')!);
+    expect(Math.abs(titleLeft - readTextLeft(paragraph))).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
+    expect(
+      Math.abs(readTextLeft(prose.container.querySelector('header > p')!) - titleLeft)
+    ).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
+    // A long title and description wrap within the prose measure.
+    expect(heading.right).toBeLessThanOrEqual(measure.right + EDGE_TOLERANCE_PX);
+    await prose.unmount();
+    const codeOnly = await render(
+      <div className={pageBody({region: 'reader'})}>
+        <NotebookReader
+          source={titled(await prepare('```ts {#total}\nexport const total = 1;\n```'))}
+          sandboxOrigin={SANDBOX_ORIGIN}
+        />
+      </div>
+    );
+    expect(readTextLeft(codeOnly.container.querySelector('h1')!)).toBeCloseTo(titleLeft, 0);
+    await codeOnly.unmount();
   },
   TEST_TIMEOUT_MS
 );
@@ -1215,6 +1267,21 @@ test(
  */
 
 /** The average width of a character in `element`'s own font. */
+/** Where an element's first line of text starts. */
+function readTextLeft(element: Element): number {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+    acceptNode: node =>
+      (node.textContent ?? '').trim() === '' ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT
+  });
+  const text = walker.nextNode();
+  if (text === null) {
+    throw new Error('The element has no text to measure.');
+  }
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  return range.getClientRects()[0]!.left;
+}
+
 function readAverageCharacterPx(element: Element): number {
   const context = document.createElement('canvas').getContext('2d')!;
   context.font = getComputedStyle(element).font;

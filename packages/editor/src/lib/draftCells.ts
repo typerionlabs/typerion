@@ -329,6 +329,8 @@ export function recordDraftCells(key: string): void {
         }
       }
     }
+    // A presentation still preparing behind the shown one is not what the notebook reopens in.
+    recording.querySelector('[data-presentation-preparing]')?.remove();
     const heading = sessionStorage.getItem(key)?.length ?? 0;
     writeDraftPresentation(`${key}:cells`, fitRecording(recording, MAX_NOTEBOOK_CHARACTERS - heading));
   } catch {

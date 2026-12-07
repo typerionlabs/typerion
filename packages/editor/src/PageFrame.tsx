@@ -134,7 +134,7 @@ function FrameBody({
   modes
 }: Pick<PageFrameProps, 'heading' | 'footer' | 'children' | 'modes'>) {
   return (
-    <div className={cx(pageBody(), body)} data-mode={modes?.mode}>
+    <div className={cx(pageBody(), body)} data-mode={modes?.layout ?? modes?.mode}>
       {heading !== undefined && <div className={opening}>{heading}</div>}
       {children}
       {footer}

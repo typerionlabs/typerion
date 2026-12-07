@@ -45,6 +45,16 @@ type SwitchWindow = Window & {
   notebookSwitch?: {paints: string[]; isStopped: boolean; release: () => void};
 };
 
+type SwitchFrame = {
+  readonly hasCheckLine: boolean;
+  readonly hasReader: boolean;
+  readonly titleLeft: number;
+  readonly titleTop: number;
+  readonly proseTop: number;
+};
+
+type ModeSwitchWindow = Window & {modeSwitch?: {frames: SwitchFrame[]; stop: () => void}};
+
 type ArticleWindow = Window & {articlePaints?: {count: number; isStopped: boolean}};
 
 type GridPaintWindow = Window & {
@@ -72,6 +82,9 @@ const RESTORED_SUMMARY =
   'A description that wraps on a phone, kept through a saved or unsaved notebook refresh.';
 const KEPT_DRAFTS_KEY = 'typerion:drafts';
 const MAX_PENDING_SWAP_DRIFT_PX = 1;
+/** Frames sampled after a mode switch's destination shows, long enough to catch a late move. */
+const SETTLED_SWITCH_FRAMES = 20;
+const ANCHOR_PROSE = 'This paragraph anchors the notebook below its first editor.';
 const MAX_HEADER_CENTER_DRIFT_PX = 0.75;
 const MAX_WORDMARK_WIDTH_DRIFT_PX = 0.1;
 const MAX_CODE_LINE_WIDTH_DRIFT_PX = 0.5;
@@ -158,7 +171,6 @@ A reload keeps the same logical cell even before the editors finish mounting.
 `
 ).join('\n')}`;
 const OPENING_ANCHORS = ['[data-page-bar]', 'main h1', '#cell-first', '#cell-after'];
-const HEADING_ANCHORS = ['[data-page-bar]', 'main h1', 'main h1 + p'];
 const FRAME_ANCHORS = ['iframe[title="View of cell drawing"]', '#cell-after'];
 const DEEP_CELL = '#cell-section-32';
 const VISIBLE_OFFSET = -40;
@@ -842,7 +854,7 @@ test('a notebook left in Preview reopens through the editor pending form, never 
   expectPendingBox(pendingBox!, liveBox!);
 });
 
-test('Edit and Preview keep a populated heading and bar controls still in both directions', async ({
+test('Edit and Preview swap the heading, check line and cells in one frame, both ways', async ({
   page,
   isMobile
 }) => {
@@ -855,9 +867,6 @@ test('Edit and Preview keep a populated heading and bar controls still in both d
   await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settlePaint(page);
-  const title = page.getByRole('textbox', {name: 'Title', exact: true});
-  const summary = page.getByRole('textbox', {name: 'Description', exact: true});
-  const before = [await title.boundingBox(), await summary.boundingBox()];
   const bar = page.locator('[data-page-bar]');
   const controls = isMobile
     ? [bar.getByRole('button', {name: 'More actions', exact: true})]
@@ -866,29 +875,37 @@ test('Edit and Preview keep a populated heading and bar controls still in both d
         bar.getByRole('button', {name: /^(Light|Dark) mode$/})
       ];
   const boxes = await Promise.all(controls.map(control => control.boundingBox()));
-  // Preview removes editor-only actions, so the title and save status can use the room they leave.
-  await page.evaluate(startMeasurement, {
-    selectors: HEADING_ANCHORS,
-    shiftScope: 'main h1, main h1 + p'
-  });
-  await settlePaint(page);
+
+  await page.evaluate(startSwitchSampling, ANCHOR_PROSE);
   await choosePreview(page);
-  const heading = page.getByRole('heading', {level: 1, name: TITLE, exact: true});
-  await expect(heading).toBeVisible();
-  await settlePaint(page);
-  expect([
-    await heading.locator('span').first().boundingBox(),
-    await heading.locator('..').locator('p > span').boundingBox()
-  ]).toEqual(before);
+  await expect(page.getByRole('heading', {level: 1, name: TITLE, exact: true})).toBeVisible();
+  const toPreview = await readSwitchFrames(page, 'read');
   expect(await Promise.all(controls.map(control => control.boundingBox()))).toEqual(boxes);
-  await page.screenshot({path: test.info().outputPath('preview.png')});
+
+  await page.evaluate(startSwitchSampling, ANCHOR_PROSE);
   await page.keyboard.press('ControlOrMeta+e');
-  await expect(title).toBeVisible();
   await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
-  await settlePaint(page);
-  expect([await title.boundingBox(), await summary.boundingBox()]).toEqual(before);
+  const toEdit = await readSwitchFrames(page, 'edit');
   expect(await Promise.all(controls.map(control => control.boundingBox()))).toEqual(boxes);
-  await expectStable(page);
+
+  for (const frames of [toPreview, toEdit]) {
+    expect(frames.filter(frame => frame.hasCheckLine && frame.hasReader)).toEqual([]);
+    // The heading keeps its lines, so only its start moves, and only as the cells change.
+    expect(new Set(frames.map(frame => frame.titleTop)).size).toBe(1);
+    const swap = frames.findIndex(frame => frame.hasReader !== frames[0]!.hasReader);
+    expect(swap).toBeGreaterThan(0);
+    for (const field of ['titleLeft', 'proseTop'] as const) {
+      const moves = frames.flatMap((frame, index) =>
+        index > 0 && Math.abs(frame[field] - frames[index - 1]![field]) > MAX_PENDING_SWAP_DRIFT_PX
+          ? [index]
+          : []
+      );
+      expect(
+        moves.every(index => index === swap),
+        field
+      ).toBe(true);
+    }
+  }
 });
 
 test('a restored searchable data grid keeps its final box at every reload paint', async ({page}) => {
@@ -1517,6 +1534,59 @@ function startMeasurement({
       title.querySelector('[data-pending-title]')?.textContent === ''
     );
   }
+}
+
+/** Samples, every frame, which presentation shows and where the title and the anchoring prose sit. */
+function startSwitchSampling(anchorProse: string): void {
+  const browser = window as ModeSwitchWindow;
+  browser.modeSwitch?.stop();
+  const state = {frames: [] as SwitchFrame[], stop: () => cancelAnimationFrame(pending.frame)};
+  const pending = {frame: 0};
+  browser.modeSwitch = state;
+  const isShown = (element: Element): boolean => element.closest('[inert]') === null;
+  const sample = (): void => {
+    const title = document.querySelector('main h1');
+    const prose = [...document.querySelectorAll('[data-draft-cells] p')].find(
+      element => isShown(element) && element.textContent === anchorProse
+    );
+    if (title !== null && prose !== undefined) {
+      const text = document
+        .createTreeWalker(title, NodeFilter.SHOW_TEXT, {
+          acceptNode: node =>
+            (node.textContent ?? '').trim() === '' ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT
+        })
+        .nextNode();
+      const range = document.createRange();
+      range.selectNodeContents(text ?? title);
+      state.frames.push({
+        hasCheckLine: [...document.querySelectorAll('[data-check-status-row]')].some(isShown),
+        hasReader: [...document.querySelectorAll('[data-reader-section]')].some(isShown),
+        titleLeft: range.getBoundingClientRect().left,
+        titleTop: title.getBoundingClientRect().top,
+        proseTop: prose.getBoundingClientRect().top
+      });
+    }
+    pending.frame = requestAnimationFrame(sample);
+  };
+  pending.frame = requestAnimationFrame(sample);
+}
+
+/** @sideEffect Waits for the destination presentation to settle, then stops and reads the samples. */
+async function readSwitchFrames(page: Page, destination: 'read' | 'edit'): Promise<SwitchFrame[]> {
+  const isReader = destination === 'read';
+  await page.waitForFunction(
+    ({isReader, settled}) => {
+      const frames = (window as ModeSwitchWindow).modeSwitch?.frames ?? [];
+      const reached = frames.findIndex(frame => frame.hasReader === isReader);
+      return reached >= 0 && frames.length - reached > settled;
+    },
+    {isReader, settled: SETTLED_SWITCH_FRAMES}
+  );
+  return page.evaluate(() => {
+    const state = (window as ModeSwitchWindow).modeSwitch!;
+    state.stop();
+    return state.frames;
+  });
 }
 
 /** @sideEffect Waits through browser layout and observer delivery. */

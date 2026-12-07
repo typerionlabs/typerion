@@ -25,6 +25,7 @@ import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {ComponentProps, MouseEvent, ReactNode, RefObject} from 'react';
 
+import {ArticleHeading} from '#/ArticleHeading.tsx';
 import {createCellAuthoring} from '#/cellAuthoring.ts';
 import type {AuthoringPage, NotebookAuthoring} from '#/cellAuthoring.ts';
 import {CellEditor} from '#/CellEditor.tsx';
@@ -76,7 +77,6 @@ import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {readShownPackageCost} from '#/PackageCostNote.tsx';
-import {PageHeading} from '#/PageHeading.tsx';
 import {applyProblemFix} from '#/problemFixes.ts';
 import {useRPackageProblems} from '#/r/rPackageChecks.ts';
 import {prepareArticleText} from '#/readerPreparation.ts';
@@ -350,6 +350,14 @@ type ArticleSnapshot = {
   readonly text: ArticleText;
   readonly problems: ArticleProblems;
   readonly imports: ReaderImports | undefined;
+};
+
+type PresentationHandoff = {
+  /** The shown presentation, then the one preparing behind it while they change. */
+  readonly versions: readonly (ArticleSnapshot | undefined)[];
+  readonly isChanging: boolean;
+  readonly destination: RefObject<HTMLDivElement | null>;
+  readonly shownMode: NotebookMode;
 };
 
 type PresentationPage = {
@@ -1075,8 +1083,13 @@ export function NotebookView({
     onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
   });
   useRunRecordings({runs, frameKey, readNotebook, readRows: readCurrentRows, noteRecording});
+  const {handoff} = presentation;
 
-  const {titleRef, focusTitle} = useTitleFocus(mode, presentation.onModeChange, checkingRef);
+  const {titleRef, focusTitle} = useTitleFocus(
+    {mode, shownMode: handoff.shownMode},
+    presentation.onModeChange,
+    checkingRef
+  );
   const pageActions = useNotebookActions(
     readNotebook,
     () => void runNotebook(undefined, 'press'),
@@ -1333,7 +1346,7 @@ export function NotebookView({
   };
   const cellContent = (
     <NotebookContent
-      article={article}
+      handoff={handoff}
       runs={runs}
       editor={{rows, preview, listRef, authoring, renderCell}}
       reader={{
@@ -1345,7 +1358,7 @@ export function NotebookView({
   );
   const sourcesEditor = (
     <NotebookSourcesEditor
-      mode={mode}
+      mode={handoff.shownMode}
       source={references}
       readSource={readReferences}
       problems={text.referenceProblems}
@@ -1366,7 +1379,7 @@ export function NotebookView({
     title: hero.title,
     heading: (
       <NotebookHeading
-        mode={mode}
+        mode={handoff.shownMode}
         hero={hero}
         changeHero={changeHero}
         notices={notices}
@@ -1374,11 +1387,16 @@ export function NotebookView({
       />
     ),
     actions: pageActions.actions,
-    modes: {mode, onModeChange: presentation.onModeChange, isDisabled: presentation.isPreparing},
+    modes: {
+      mode,
+      layout: handoff.shownMode,
+      onModeChange: presentation.onModeChange,
+      isDisabled: presentation.isPreparing
+    },
     children: (
       <div className={notebookColumn} data-draft-cells {...TYPING_REGION}>
         <NotebookCheckLine
-          mode={mode}
+          mode={handoff.shownMode}
           runs={runs}
           rows={rows}
           added={{text, queryProblems, packageProblems, diagramProblems}}
@@ -1421,33 +1439,16 @@ export function NotebookView({
 }
 
 function NotebookContent({
-  article,
+  handoff: {versions, isChanging, destination},
   runs,
   editor,
   reader
 }: {
-  readonly article: ArticleSnapshot | undefined;
+  readonly handoff: PresentationHandoff;
   readonly runs: RunStore;
   readonly editor: ComponentProps<typeof CellList>;
   readonly reader: Omit<ComponentProps<typeof NotebookArticle>, 'cells' | 'text' | 'problems'>;
 }) {
-  const [shown, setShown] = useState(article);
-  const destination = useRef<HTMLDivElement>(null);
-  const isChanging = (shown === undefined) !== (article === undefined);
-  if (!isChanging && shown !== article) {
-    setShown(article);
-  }
-  useLayoutEffect(() => {
-    if (!isChanging) {
-      return undefined;
-    }
-    const root = destination.current;
-    if (root === null) {
-      throw new Error('The next notebook presentation is not mounted.');
-    }
-    return watchDrawingDestination(root, runs, () => setShown(article));
-  }, [article, shown, isChanging, runs]);
-  const versions = isChanging ? [shown, article] : [article];
   return (
     <div className={contentStage} aria-busy={isChanging || undefined}>
       {versions.map((snapshot, index) => {
@@ -1478,7 +1479,8 @@ function NotebookPresentation({
   isDestination,
   isPreparing,
   destination
-}: ComponentProps<typeof NotebookContent> & {
+}: Omit<ComponentProps<typeof NotebookContent>, 'handoff'> & {
+  readonly article: ArticleSnapshot | undefined;
   readonly isDestination: boolean;
   readonly isPreparing: boolean;
   readonly destination: RefObject<HTMLDivElement | null> | undefined;
@@ -1489,6 +1491,7 @@ function NotebookPresentation({
       className={contentSurface({phase: isPreparing ? 'preparing' : 'shown'})}
       aria-hidden={isPreparing || undefined}
       inert={isPreparing || undefined}
+      data-presentation-preparing={isPreparing || undefined}
     >
       <DrawingDestinationProvider isActive={isDestination}>
         {article === undefined ? (
@@ -1967,7 +1970,7 @@ function useRuntimeRecovery(recoveryKey: number, recover: () => void): void {
 
 /** @sideEffect Reveals Edit and focuses its mounted title when requested. */
 function useTitleFocus(
-  mode: NotebookMode,
+  {mode, shownMode}: {readonly mode: NotebookMode; readonly shownMode: NotebookMode},
   changeMode: (mode: NotebookMode) => void,
   opening: RefObject<NotebookChecking>
 ) {
@@ -1978,24 +1981,56 @@ function useTitleFocus(
     presentation.current.mode = mode;
     presentation.current.changeMode = changeMode;
   }, [mode, changeMode]);
+  // The title's field mounts once the editor is shown, which can be frames after Edit is chosen.
   useLayoutEffect(() => {
-    if (mode === 'edit' && isFocusPending.current) {
+    if (shownMode === 'edit' && isFocusPending.current) {
       isFocusPending.current = false;
       focusMountedTitle(titleRef.current);
     }
-  }, [mode]);
+  }, [shownMode]);
   const focusTitle = (): void => {
     if (!opening.current.isOpen) {
       throw new Error('This notebook is no longer open.');
     }
-    if (presentation.current.mode === 'edit') {
+    if (presentation.current.mode === 'edit' && titleRef.current !== null) {
       focusMountedTitle(titleRef.current);
       return;
     }
     isFocusPending.current = true;
-    presentation.current.changeMode('edit');
+    if (presentation.current.mode !== 'edit') {
+      presentation.current.changeMode('edit');
+    }
   };
   return {titleRef, focusTitle};
+}
+
+/**
+ * Keeps the shown presentation until the next one's frames have their final size, so everything placed
+ * by mode, from the heading to the check line, swaps in the same frame as the cells.
+ */
+function usePresentationHandoff(article: ArticleSnapshot | undefined, runs: RunStore): PresentationHandoff {
+  const [shown, setShown] = useState(article);
+  const destination = useRef<HTMLDivElement>(null);
+  const isChanging = (shown === undefined) !== (article === undefined);
+  if (!isChanging && shown !== article) {
+    setShown(article);
+  }
+  useLayoutEffect(() => {
+    if (!isChanging) {
+      return undefined;
+    }
+    const root = destination.current;
+    if (root === null) {
+      throw new Error('The next notebook presentation is not mounted.');
+    }
+    return watchDrawingDestination(root, runs, () => setShown(article));
+  }, [article, shown, isChanging, runs]);
+  return {
+    versions: isChanging ? [shown, article] : [article],
+    isChanging,
+    destination,
+    shownMode: shown === undefined ? 'edit' : 'read'
+  };
 }
 
 function useDraftObservation(): DraftObserver {
@@ -2176,6 +2211,7 @@ function useNotebookDocument(
  */
 function useNotebookPresentation(page: PresentationPage): {
   readonly article: ReturnType<typeof readPreparedArticle> | undefined;
+  readonly handoff: PresentationHandoff;
   readonly isPreparing: boolean;
   readonly problem: string | undefined;
   readonly isStale: boolean;
@@ -2323,8 +2359,11 @@ function useNotebookPresentation(page: PresentationPage): {
     isStaleAnnounced.current = false;
     setIsStale(false);
   };
+  const article = readModeArticle(mode, snapshot);
+  const handoff = usePresentationHandoff(article, page.runs);
   return {
-    article: mode === 'read' ? readPreparedArticle(snapshot) : undefined,
+    article,
+    handoff,
     isPreparing,
     problem,
     isStale: mode === 'read' && isStale,
@@ -3114,6 +3153,14 @@ function readRunAdmission(plan: RunPlan | undefined): RunAdmission | undefined {
   return plan.kind === 'run' ? plan : plan.admission;
 }
 
+/** The article Preview shows, which Edit has none of. */
+function readModeArticle(
+  mode: NotebookMode,
+  snapshot: ArticleSnapshot | undefined
+): ArticleSnapshot | undefined {
+  return mode === 'read' ? readPreparedArticle(snapshot) : undefined;
+}
+
 function readPreparedArticle(snapshot: ArticleSnapshot | undefined): ArticleSnapshot {
   if (snapshot === undefined) {
     throw new Error('Preview rendered without its prepared notebook.');
@@ -3308,7 +3355,7 @@ function NotebookHeading({
             titleRef={titleRef}
           />
         ) : (
-          <PageHeading
+          <ArticleHeading
             title={hero.title}
             lede={hero.summary}
             lines={hero.summary === '' ? 'text' : 'fields'}

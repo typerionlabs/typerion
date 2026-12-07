@@ -20,6 +20,7 @@ import {
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
+import {proseFrameStyles, proseMeasureStyles} from '#/lib/proseColumn.ts';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {OutputOverlay} from '#/OutputOverlay.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
@@ -575,36 +576,17 @@ const outputArea = css({
   minWidth: 'none'
 });
 
-const proseOutput = css({
-  ...heldOutputStyles,
-  width: 'fill',
-  maxWidth: 'splitColumn',
-  marginInline: 'auto',
+const proseOutput = css(heldOutputStyles, proseFrameStyles, {
   minWidth: 'none',
   display: 'flex',
   flexDirection: 'column',
-  gap: 'reader.partGap',
-  // Where prose and a card share the column, prose starts where the card's content does, past its border.
-  paddingInline: 'calc({spacing.output} + {borderWidths.control})',
-  _moreContrast: {
-    paddingInline: 'calc({spacing.output} + {borderWidths.control.more})'
-  }
+  gap: 'reader.partGap'
 });
 
-const proseArea = css({
-  ...heldOutputStyles,
-  width: 'fill',
-  maxWidth: 'readableColumn',
-  marginInline: 'auto'
-});
+const proseArea = css(heldOutputStyles, proseMeasureStyles);
 
 /** Prose's controls and log, as wide as the prose and centred under it, in a card of their own. */
-const proseControls = css(sectionCard, {
-  width: 'fill',
-  maxWidth: 'readableColumn',
-  marginInline: 'auto',
-  padding: 'output'
-});
+const proseControls = css(sectionCard, proseMeasureStyles, {padding: 'output'});
 
 const hiddenFrame = css({srOnly: true, pointerEvents: 'none'});
 const actions = css({display: 'flex', gap: 'cell.gap', padding: 'output'});

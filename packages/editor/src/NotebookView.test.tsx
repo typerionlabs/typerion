@@ -326,13 +326,14 @@ test.each([1280, 390].flatMap(width => (['clean', 'errors'] as const).map(outcom
     const checks = state.checks.length;
     await changeNotebookMode('Preview');
     await expect.element(screen.getByRole('list', {name: 'Notebook cells', exact: true})).toBeVisible();
-    expect(screen.container.querySelector(statusSelector)).toBeNull();
+    // The row leaves and returns with the editor's cells, once the next presentation is ready.
+    await vi.waitFor(() => expect(screen.container.querySelector(statusSelector)).toBeNull());
     expect(screen.container.querySelector('h1 + p')).toBeNull();
     await changeNotebookMode('Edit');
     await expect
       .element(page.getByRole('radio', {name: 'Edit', exact: true, includeHidden: true}))
       .toBeChecked();
-    expect(screen.container.querySelector(statusSelector)?.textContent).toBe(settled);
+    await vi.waitFor(() => expect(screen.container.querySelector(statusSelector)?.textContent).toBe(settled));
     expect(state.checks.length).toBe(checks);
     if (outcome === 'errors') {
       await expect.element(screen.getByText(FIXABLE_PROBLEM.message, {exact: true})).toBeVisible();

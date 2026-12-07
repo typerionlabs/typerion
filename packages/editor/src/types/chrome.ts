@@ -8,6 +8,8 @@ export type PageModes = {
   readonly mode: NotebookMode;
   readonly onModeChange: (mode: NotebookMode) => void;
   readonly isDisabled: boolean;
+  /** The mode the page is laid out in, when it trails `mode` while the chosen presentation prepares. */
+  readonly layout?: NotebookMode;
   /** Removed controls still count toward the bar's collapse threshold. */
   readonly hiddenActionCount?: number;
 };
