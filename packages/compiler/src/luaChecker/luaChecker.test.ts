@@ -396,6 +396,31 @@ return {result = stats.t}
     });
   });
 
+  it('answers hover and definition anywhere in a cell, even where the analyzer finds no token', async () => {
+    const read = readNotebookFile(`---
+typerion: 1
+---
+\`\`\`lua {#values}
+return {total = 3}
+\`\`\`
+\`\`\`lua {#reader}
+local stats = require("cell.values")
+return {result = stats.t}
+\`\`\`
+`);
+    if (read.notebook === undefined) {
+      throw new Error('Notebook fixture did not parse.');
+    }
+    const checker = await analyzer();
+    const reader = read.notebook.cells.find(cell => cell.name === 'reader')!;
+    for (let offset = 0; offset <= reader.source.length; offset += 1) {
+      for (const feature of ['hover', 'definition'] as const) {
+        const answer = askLua(checker, {feature, notebook: read.notebook, cell: reader.name, offset}, []);
+        expect(answer.feature).toBe(feature);
+      }
+    }
+  });
+
   it('offers named Lua members, never computed keys or invalid dot identifiers', async () => {
     const source = `local key = tostring(1)
 local row = {[key] = 1, mass = 2, ["total mass"] = 3, ["end"] = 4}

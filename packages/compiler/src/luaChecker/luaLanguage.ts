@@ -80,7 +80,7 @@ export function askLua(
   const answer =
     offset === undefined
       ? undefined
-      : (analyzeLua(analyzer, question.notebook, [query], stubs).queries[0] as QueryAnswer | undefined);
+      : readQueryAnswer(analyzeLua(analyzer, question.notebook, [query], stubs).queries[0]);
   const place = (location: Location): {cell: string; span: CellSpan} | undefined => {
     const path = new URL(location.uri).pathname;
     if (!path.startsWith('/workspace/cell/')) {
@@ -330,4 +330,12 @@ function readCompletionScope(analyzer: LuaAnalyzer, notebook: Notebook, stubs: r
   const token = crypto.randomUUID();
   completionScopes.set(analyzer, {notebook, stubs, token});
   return token;
+}
+
+/** The analyzer writes `null` for a part it found nothing for, such as a hover over a brace. */
+function readQueryAnswer(answer: unknown): QueryAnswer | undefined {
+  if (typeof answer !== 'object' || answer === null) {
+    return undefined;
+  }
+  return Object.fromEntries(Object.entries(answer).filter(([, part]) => part !== null)) as QueryAnswer;
 }
