@@ -27,7 +27,6 @@ export type RunningRecord = {
 const KEY_PREFIX = 'typerion:running:';
 const RENEW_MS = 2000;
 const STALE_MS = 3 * RENEW_MS;
-const STUCK_MS = 10_000;
 
 const TAB_ID_BYTES = 16;
 export const FROZEN_NOTICE = "Its last run never finished, so it didn't run.";
@@ -44,8 +43,9 @@ const recordSchema = v.strictObject({
 });
 
 /**
- * Keeps unfinished runs per notebook and tab. A stale stamp or released tab lock makes a record
- * available to the next visit, once. Refused storage leaves runs unprotected rather than stopping them.
+ * Keeps unfinished runs per notebook and tab. A released tab lock, or a stale stamp where locks are
+ * unreadable, makes a record available to the next visit, once. Refused storage leaves runs unprotected
+ * rather than stopping them.
  * @sideEffect Reads and writes storage, holds a tab lock, and renews active runs on a timer.
  */
 export function createRunningRecord(
@@ -60,7 +60,7 @@ export function createRunningRecord(
   ).join('');
   const tabKey = `${prefix}${tabId}`;
   const heldKey = `${tabKey}:held`;
-  const running = new Map<string, number>();
+  const running = new Set<string>();
   const held = new Set<string>();
   const renewal: {timer: number | undefined} = {timer: undefined};
   // The browser releases this lock even when the tab cannot run its departure handlers.
@@ -83,28 +83,24 @@ export function createRunningRecord(
   };
   return {
     start: cellName => {
-      running.set(cellName, now());
-      write(tabKey, [...running.keys()], now());
-      renewal.timer ??= window.setInterval(() => write(tabKey, [...running.keys()], now()), RENEW_MS);
+      running.add(cellName);
+      write(tabKey, [...running], now());
+      renewal.timer ??= window.setInterval(() => write(tabKey, [...running], now()), RENEW_MS);
     },
     end: cellName => {
       if (!running.delete(cellName)) {
         return;
       }
-      write(tabKey, [...running.keys()], now());
+      write(tabKey, [...running], now());
       if (running.size === 0) {
         stopRenewal();
       }
     },
+    // A page that leaves ends its own runs, so only a tab that dies without leaving keeps a record.
     leave: () => {
-      const leftAt = now();
-      for (const [name, startedAt] of running) {
-        if (leftAt - startedAt < STUCK_MS) {
-          running.delete(name);
-        }
-      }
+      running.clear();
       stopRenewal();
-      write(tabKey, [...running.keys()], 0);
+      write(tabKey, [], 0);
     },
     hold: names => {
       for (const name of names) {
@@ -128,8 +124,11 @@ export function createRunningRecord(
             if (!parsed.success) {
               return [];
             }
-            const isReleased = heldLocks !== undefined && !heldLocks.has(key);
-            if (now() - parsed.output.stamp <= STALE_MS && !isReleased) {
+            // A held lock means its tab still runs these cells, however busy it is. The stamp stands
+            // in only where locks are unreadable.
+            const isLive =
+              heldLocks === undefined ? now() - parsed.output.stamp <= STALE_MS : heldLocks.has(key);
+            if (isLive) {
               return [];
             }
             storage?.removeItem(key);

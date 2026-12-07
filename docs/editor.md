@@ -657,12 +657,16 @@ Readers keep their last output and show `Waiting on <cell>`, shortened to `Held`
 stopped input in notebook order. Execution after repair clears the wait. Notebook-wide errors still
 block the run. Published reader builds and the CLI refuse any run-stopping error.
 
-The browser records cells while they execute, renewing their stamp every two seconds. On the next
-visit to the same notebook path, a stale stamp or released tab lock holds unfinished cells and their
-readers out of automatic runs. The held cell says “Its last run never finished, so it didn't run.”
-Press its Run to try it again, or Run all to release every held cell. Records are consumed once.
-Closing a tab normally forgets runs shorter than ten seconds. If browser storage is full or refused,
-notebooks still run, but the next visit cannot recover that record.
+The browser records cells while they execute. A run counts as never finished only when nothing runs
+it any more: its tab closed or crashed without leaving the page. Each tab holds a Web Lock that the
+browser releases when the tab dies, however it dies. On the next visit to the same notebook path, a
+released lock holds that tab's unfinished cells and their readers out of automatic runs. A tab that
+is still open keeps its runs, however busy or slow it is. Without Web Locks, a stamp renewed every
+two seconds stands in, and a stamp six seconds old counts as released. The held cell says “Its last
+run never finished, so it didn't run.” Press its Run to try it again, or Run all to release every
+held cell. Records are consumed once. Leaving a page normally forgets its runs, however long they
+ran. If browser storage is full or refused, notebooks still run, but the next visit cannot recover
+that record.
 
 While a TypeScript, text or data body runs in the runtime frame, the host pings it every 250 ms.
 An unanswered ping past seven seconds holds those executing bodies and their readers out of automatic

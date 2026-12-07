@@ -34,14 +34,24 @@ test('a stale tab yields its unfinished cells once, but a live tab does not', as
   expect(await visit.takeFrozenCells()).toEqual([]);
 });
 
-test('departure forgets a short run and keeps one stuck for ten seconds', async () => {
+test('leaving during a long healthy run holds nothing for the next visit', async () => {
   const storage = createStorage();
-  const tab = createRunningRecord(PATH, storage, undefined);
-  tab.start('stuck');
-  vi.setSystemTime(START + 10_000);
-  tab.start('quick');
+  const tab = createRunningRecord(PATH, storage, createLocks());
+  tab.start('slow');
+  await vi.advanceTimersByTimeAsync(30_000);
   tab.leave();
-  expect(await createRunningRecord(PATH, storage, undefined).takeFrozenCells()).toEqual(['stuck']);
+  expect(await createRunningRecord(PATH, storage, undefined).takeFrozenCells()).toEqual([]);
+});
+
+test('a live tab whose renewals stall keeps its runs until its lock is released', async () => {
+  const storage = createStorage();
+  const locks = createLocks();
+  createRunningRecord(PATH, storage, locks).start('busy');
+  vi.setSystemTime(START + 60_000);
+  const visit = createRunningRecord(PATH, storage, locks);
+  expect(await visit.takeFrozenCells()).toEqual([]);
+  locks.held.clear();
+  expect(await visit.takeFrozenCells()).toEqual(['busy']);
 });
 
 test('a live tab can hold a lost-frame cell for another visit and forget it when retried', async () => {
