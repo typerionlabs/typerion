@@ -113,7 +113,7 @@ type FrozenCell = {readonly 'data-frozen'?: 'inner' | 'edge'; readonly style?: C
 const COLUMN_PANEL = createLazyPart(() => import('#/ColumnPanel.tsx').then(module => module.ColumnPanel));
 
 /** How long typing rests before a search or a filter is asked for, so each key doesn't send a query. */
-const TYPING_REST_MS = 200;
+export const TYPING_REST_MS = 200;
 
 const NO_HIDDEN: ReadonlySet<string> = new Set();
 

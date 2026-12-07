@@ -8,6 +8,7 @@ import {page, userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
+import {TYPING_REST_MS} from '#/DataTable.tsx';
 import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {COLUMNS, computeRows, createFakeRuntime, TableHarness} from '#/tableHarness.fixture.tsx';
@@ -578,8 +579,20 @@ test(
     const table = screen.getByRole('group', {name: 'Table of cell planets'});
     const panel = await openColumnOptions(table, 'name');
 
-    await userEvent.type(panel.getByRole('textbox', {name: 'Contains'}), 'p2');
+    // Fake time sets the gap between keys, however slowly a busy browser delivers them.
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const contains = panel.getByRole('textbox', {name: 'Contains'});
+    await userEvent.type(contains, 'p');
+    await vi.advanceTimersByTimeAsync(TYPING_REST_MS - 1);
+    await userEvent.type(contains, '2');
+    await vi.advanceTimersByTimeAsync(TYPING_REST_MS - 1);
     await userEvent.keyboard('{Escape}');
+    expect(runtime.queries).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
 
     await waitForText(table, /name has “p2”/);
     // The marker shows as the ask changes, and the query goes out just after.
