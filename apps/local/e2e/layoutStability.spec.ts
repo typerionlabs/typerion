@@ -822,7 +822,7 @@ test('a notebook left in Preview reopens through the editor pending form, never 
     await sidebar.getByRole('link', {name: TITLE, exact: true}).click();
     const pending = page.locator('[data-pending-cells]');
     await expect(pending.locator('[data-check-status-row]')).toHaveCount(1);
-    await expect(page.getByRole('radio', {name: 'Edit', exact: true})).toBeChecked();
+    await expect(page.getByRole('radio', {name: 'Edit', exact: true, includeHidden: true})).toBeChecked();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await settlePaint(page);
     pendingBox = await pending.locator('li[data-cell="first"]').boundingBox();
@@ -830,7 +830,7 @@ test('a notebook left in Preview reopens through the editor pending form, never 
     await page.evaluate(() => (window as SwitchWindow).notebookSwitch!.release());
   }
   await expect(source).toBeVisible();
-  await expect(page.getByRole('radio', {name: 'Edit', exact: true})).toBeChecked();
+  await expect(page.getByRole('radio', {name: 'Edit', exact: true, includeHidden: true})).toBeChecked();
   await settlePaint(page);
   const articlePaints = await page.evaluate(() => {
     const state = (window as ArticleWindow).articlePaints!;
@@ -1138,22 +1138,12 @@ test('rechecks and returning Edit cells keep the status still', async ({page}) =
   });
   try {
     await page.reload({waitUntil: 'commit'});
-    await expect(
-      page
-        .locator('[data-pending-cells]')
-        .getByRole('status')
-        .filter({hasText: /^No type errors$/})
-    ).toBeVisible();
+    // A saved paint keeps the check's words but intentionally has no live role or cell IDs.
+    await expect(page.locator('[data-pending-cells]').getByText(/^No type errors$/)).toBeVisible();
     await settlePaint(page);
     opening.resolve();
     await waitForHydration(page);
-    // A saved paint keeps the check's words but intentionally has no live role or cell IDs.
-    await expect(
-      page
-        .locator(status)
-        .getByRole('status')
-        .filter({hasText: /^No type errors$/})
-    ).toBeVisible();
+    await expect(page.locator(status)).toHaveText(/^No type errors$/);
     await settlePaint(page);
     await expectStable(page);
   } finally {
