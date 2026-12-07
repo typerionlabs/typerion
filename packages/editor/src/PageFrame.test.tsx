@@ -6,6 +6,7 @@ import {
   downloadGlyph,
   linkGlyph,
   LINK_COPIED,
+  messageGlyph,
   playGlyph,
   shareGlyph,
   useCopyConfirmation
@@ -317,20 +318,23 @@ test('a lone theme toggle stays in a narrow bar without a menu', async () => {
   await expect.element(screen.getByRole('button', {name: 'More actions'})).not.toBeInTheDocument();
 });
 
-test("a host's trailing action ends the bar after the theme, and the ⋮ after the theme when folded", async () => {
+test("a host's app action sits just before the theme, which ends the bar, and the ⋮ holds it last", async () => {
   const onAction = vi.fn<(anchor: HTMLElement) => void>();
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const trailing: PageAction = {id: 'note', label: 'Note', onAction};
-  const withTrailing = {...host, slots: {...host.slots, trailingAction: trailing}};
-  const screen = await render(<Frame width={800} host={withTrailing} />);
+  const appAction: PageAction = {id: 'note', label: 'Note', glyph: messageGlyph, shape: 'icon', onAction};
+  const withAppAction = {...host, slots: {...host.slots, appAction}};
+  const screen = await render(<Frame width={800} host={withAppAction} />);
   const button = screen.getByRole('button', {name: 'Note', exact: true});
   await expect.element(button).toBeVisible();
-  const theme = screen.getByRole('button', {name: /mode/}).element();
-  expect(theme.compareDocumentPosition(button.element()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const controls = [...screen.container.querySelectorAll('[data-page-bar] button')].filter(
+    control => control.getClientRects().length > 0
+  );
+  expect(controls.at(-1)?.textContent).toMatch(/mode/);
+  expect(controls.at(-2)).toBe(button.element());
   await button.click();
   expect(onAction).toHaveBeenLastCalledWith(button.element());
 
-  await screen.rerender(<Frame width={320} host={withTrailing} />);
+  await screen.rerender(<Frame width={320} host={withAppAction} />);
   await expect.element(screen.getByRole('button', {name: 'Note', includeHidden: true})).not.toBeVisible();
   const trigger = screen.getByRole('button', {name: 'More actions'});
   await trigger.click();

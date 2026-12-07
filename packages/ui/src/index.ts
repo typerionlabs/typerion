@@ -65,6 +65,7 @@ export {
   fileTableGlyph,
   flagGlyph,
   loaderGlyph,
+  messageGlyph,
   mixedGlyph,
   moreVerticalGlyph,
   nextGlyph,

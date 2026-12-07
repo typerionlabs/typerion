@@ -274,6 +274,18 @@ export const loaderGlyph: Glyph = (
   </>
 );
 
+/** Nucleo Sharp's `message`. */
+export const messageGlyph: Glyph = (
+  <path
+    d="M22 4H2V18H9L11.25 22H12.75L15 18H22V4Z"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeMiterlimit="10"
+    strokeLinecap="square"
+    fill="none"
+  />
+);
+
 /** Nucleo Sharp's `minus`. */
 export const mixedGlyph: Glyph = (
   <path d="M3 12L21 12" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />

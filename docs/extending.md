@@ -155,9 +155,10 @@ header brightens on keyboard focus, so pointer focus does not change its ink dur
 Within a menu, every item leads with an icon or none does. Cell-menu movement and read-mode choices
 use the same Nucleo Sharp family, size and stroke as its other actions.
 
-Any host can fill `slots.trailingAction` with one action that every page bar in the app ends with,
-after the theme toggle. A narrow bar's ⋮ holds it last, and it counts toward when the bar folds, as the
-page's own actions do.
+Any host can fill `slots.appAction` with one action of its own that every page bar in the app shows,
+just before the theme toggle, so the theme toggle always ends the bar. It looks like the page's other
+actions, and `shape: 'icon'` shows it as an icon button beside the toggle. A narrow bar's ⋮ holds it
+last, and it counts toward when the bar folds, as the page's own actions do.
 
 Draft hosts can fill `slots.draftAction` and `slots.draftPanel`. The action uses the existing bar and
 folded menu. Its `togglePanel` callback opens or closes the same panel. The panel stays mounted while
