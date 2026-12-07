@@ -276,6 +276,8 @@ type LaneLanguageInfo<Language extends LaneLanguage> = {
   /** The language as its messages name it. */
   readonly name: LaneReader['name'];
   readonly checkInputs: LaneReader['checkInputs'];
+  /** Loads the parser the language's cells are read with before a run, once a cell needs it. */
+  readonly loadSyntax: (() => Promise<unknown>) | undefined;
   readonly start: (events: LaneEvents) => LaneByLanguage[Language];
   /** The module path other cells of the language import a cell as. */
   readonly computeModulePath: (cellName: string) => string;
@@ -416,7 +418,6 @@ const SPECIFIER_SCHEME_END = ':';
 
 const NO_HELD_CELLS: ReadonlySet<string> = new Set();
 const NO_CELL_NAMES: readonly string[] = [];
-const LUA_SYNTAX_LANGUAGES: ReadonlySet<RuntimeLanguage> = new Set(['lua']);
 const NO_CELL_STEPS: readonly CellStep[] = [];
 
 /** How a cell names another cell of its own notebook. */
@@ -495,6 +496,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     readShareReport: undefined,
     name: LANGUAGE_NAMES.py.name,
     checkInputs: undefined,
+    loadSyntax: undefined,
     start: events => createPythonLane(events, openWorkerRuntimeFiles),
     computeModulePath: computePythonModulePath,
     computeNotebookPath: computeNativeNotebookPath,
@@ -514,6 +516,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     },
     name: LANGUAGE_NAMES.r.name,
     checkInputs: undefined,
+    loadSyntax: undefined,
     start: events => createRLane(events, openWorkerRuntimeFiles),
     computeModulePath: computeRNamespace,
     computeNotebookPath: computeNativeNotebookPath,
@@ -537,6 +540,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     readShareReport: undefined,
     name: LANGUAGE_NAMES.lua.name,
     checkInputs: checkLuaValueProjection,
+    loadSyntax: loadLuaParser,
     start: events => createLuaLane(events),
     computeModulePath: cellName => `cell.${cellName}`,
     computeNotebookPath: computeLuaNotebookInputPath,
@@ -2112,11 +2116,12 @@ function checkIsLiveExecutionRoot(execution: ExecutionAuthority, name: string): 
 async function prepareNotebookRun(pending: PendingRun): Promise<PreparedNotebookRun | undefined> {
   try {
     // A pending drop must settle before capture; loaded syntax scans do not yield to another event.
-    const hasLua =
-      pending.cells.some(checkNeedsLuaSyntax) ||
-      pending.dependencies?.notebooks.some(notebook => notebook.cells.some(checkNeedsLuaSyntax));
-    if (hasLua) {
-      await loadLuaParser();
+    const cells = [
+      ...pending.cells,
+      ...(pending.dependencies?.notebooks.flatMap(notebook => notebook.cells) ?? [])
+    ];
+    for (const loadSyntax of new Set(cells.map(readSyntaxLoader).filter(load => load !== undefined))) {
+      await loadSyntax();
     }
     return await computePreparedNotebookRun(pending, await prepareCapturedExecution(pending));
   } catch (error) {
@@ -2125,8 +2130,8 @@ async function prepareNotebookRun(pending: PendingRun): Promise<PreparedNotebook
   }
 }
 
-function checkNeedsLuaSyntax(cell: RunCell | {readonly language?: RuntimeLanguage}): boolean {
-  return 'language' in cell && LUA_SYNTAX_LANGUAGES.has(cell.language ?? 'typescript');
+function readSyntaxLoader(cell: RunCell | {readonly language?: RuntimeLanguage}) {
+  return 'language' in cell ? LANE_LANGUAGES[cell.language ?? 'typescript']?.loadSyntax : undefined;
 }
 
 async function computePreparedNotebookRun(
