@@ -480,7 +480,7 @@ function checkHasTurnedTicks(plot: HTMLElement): boolean {
 }
 
 /** @sideEffect Redraws the owned plot with enough room for its narrow labels. */
-function drawWithGrowth(
+async function drawWithGrowth(
   plotly: PlotlyLibrary,
   plot: HTMLElement,
   traces: readonly unknown[],
@@ -492,5 +492,8 @@ function drawWithGrowth(
     return plotly.react(plot, traces, {...layout, height: layout.height + growth}, config);
   }
   setPlotGrowth(plot, growth);
-  return plotly.react(plot, traces, layout, config);
+  const drawn = await plotly.react(plot, traces, layout, config);
+  // `react` keeps the size it first measured, so the plot measures its grown box again to fill it.
+  await plotly.relayout(plot, {autosize: true});
+  return drawn;
 }
