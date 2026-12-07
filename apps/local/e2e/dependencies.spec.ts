@@ -637,6 +637,8 @@ async function openDependencies(page: Page, name: string | RegExp): Promise<void
       readPanel(page).evaluate(element => Math.abs(element.getBoundingClientRect().right - window.innerWidth))
     )
     .toBeLessThan(1);
+  // The panel's slide reaches the edge before it ends, and an overlay inside it opens only once it has.
+  await expect(page.locator('[data-entering]')).toHaveCount(0);
   await page.evaluate(() => {
     const frame = Promise.withResolvers<void>();
     requestAnimationFrame(() => requestAnimationFrame(() => frame.resolve()));
