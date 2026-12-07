@@ -12,7 +12,11 @@ export type FilmedFrame = {readonly at: number; readonly difference: number; rea
 
 type ShownWindow = Window & {figureShownAt?: number};
 
-type Box = {readonly x: number; readonly y: number; readonly width: number; readonly height: number};
+/** A full-screen shot and the drawing's box within it. */
+export type DrawingShot = {
+  readonly shot: string;
+  readonly box: {readonly x: number; readonly y: number; readonly width: number; readonly height: number};
+};
 
 /*
  * Constants.
@@ -67,12 +71,11 @@ export async function filmFigure(
   const filmed: FilmedFrame[] = [];
   // One shot at a time, since a whole film of full screens outgrows what one call can carry.
   for (const frame of frames.filter(shot => shot.at >= shownAt)) {
-    const difference = await page.evaluate(computeDifference, {
+    const {difference, ink} = await page.evaluate(compareShots, {
       first: {shot: frame.data, box},
       second: {shot: settled.data, box},
       threshold: PIXEL_DIFFERENCE
     });
-    const ink = await page.evaluate(computeInk, {shot: frame.data, box, threshold: PIXEL_DIFFERENCE});
     filmed.push({at: Math.round(frame.at - shownAt), difference, isBlank: ink < BLANK_INK});
   }
   return filmed;
@@ -82,7 +85,7 @@ export async function filmFigure(
  * The page as it shows `drawing`'s box now, a full-screen shot and the box within it.
  * @sideEffect Scrolls to the box and shoots the page.
  */
-export async function shootDrawing(drawing: Locator): Promise<{readonly shot: string; readonly box: Box}> {
+export async function shootDrawing(drawing: Locator): Promise<DrawingShot> {
   await drawing.scrollIntoViewIfNeeded();
   const box = await drawing.boundingBox();
   if (box === null) {
@@ -93,12 +96,9 @@ export async function shootDrawing(drawing: Locator): Promise<{readonly shot: st
 }
 
 /** The share of pixels unlike between two shot boxes of the same size, the first's own size ruling. */
-export async function compareDrawings(
-  page: Page,
-  first: Awaited<ReturnType<typeof shootDrawing>>,
-  second: Awaited<ReturnType<typeof shootDrawing>>
-): Promise<number> {
-  return page.evaluate(computeDifference, {first, second, threshold: PIXEL_DIFFERENCE});
+export async function compareDrawings(page: Page, first: DrawingShot, second: DrawingShot): Promise<number> {
+  const {difference} = await page.evaluate(compareShots, {first, second, threshold: PIXEL_DIFFERENCE});
+  return difference;
 }
 
 /**
@@ -145,21 +145,21 @@ function waitForPaints(count: number): Promise<void> {
 }
 
 /**
- * Runs in the page: the share of pixels in the first box of the first shot that differ from those in the
- * second box of the second shot, a box the size of the first's laid over each.
+ * Runs in the page: the share of pixels in the first shot's box unlike those in the second's, a box the
+ * size of the first's laid over each, and the share of the first's unlike its own most common color.
  */
-async function computeDifference({
-  first: firstShot,
-  second: secondShot,
+async function compareShots({
+  first,
+  second,
   threshold
 }: {
-  first: {readonly shot: string; readonly box: Box};
-  second: {readonly shot: string; readonly box: Box};
+  first: DrawingShot;
+  second: DrawingShot;
   threshold: number;
-}): Promise<number> {
-  const width = Math.round(firstShot.box.width);
-  const height = Math.round(firstShot.box.height);
-  const read = async (shot: string, box: Box): Promise<Uint8ClampedArray> => {
+}): Promise<{readonly difference: number; readonly ink: number}> {
+  const width = Math.round(first.box.width);
+  const height = Math.round(first.box.height);
+  const read = async ({shot, box}: DrawingShot): Promise<Uint8ClampedArray> => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
     const scale = bitmap.width / window.innerWidth;
     const canvas = new OffscreenCanvas(width, height);
@@ -177,53 +177,23 @@ async function computeDifference({
     );
     return context.getImageData(0, 0, width, height).data;
   };
-  const [first, second] = await Promise.all([
-    read(firstShot.shot, firstShot.box),
-    read(secondShot.shot, secondShot.box)
-  ]);
-  const pixels = width * height;
-  const differing = Array.from({length: pixels}, (_, pixel) => pixel * 4).filter(
-    index =>
-      Math.abs(first[index]! - second[index]!) +
-        Math.abs(first[index + 1]! - second[index + 1]!) +
-        Math.abs(first[index + 2]! - second[index + 2]!) >
-      threshold
-  ).length;
-  return differing / pixels;
-}
-
-/** Runs in the page: the share of pixels in `box` of `shot` unlike the box's most common color. */
-async function computeInk({
-  shot,
-  box,
-  threshold
-}: {
-  shot: string;
-  box: Box;
-  threshold: number;
-}): Promise<number> {
-  const width = Math.round(box.width);
-  const height = Math.round(box.height);
-  const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
-  const scale = bitmap.width / window.innerWidth;
-  const canvas = new OffscreenCanvas(width, height);
-  const context = canvas.getContext('2d', {willReadFrequently: true})!;
-  context.drawImage(bitmap, box.x * scale, box.y * scale, width * scale, height * scale, 0, 0, width, height);
-  const pixels = context.getImageData(0, 0, width, height).data;
+  const [shown, settled] = await Promise.all([read(first), read(second)]);
   const starts = Array.from({length: width * height}, (_, pixel) => pixel * 4);
+  const isUnlike = (pixels: Uint8ClampedArray, index: number, other: readonly number[]): boolean =>
+    Math.abs(pixels[index]! - other[0]!) +
+      Math.abs(pixels[index + 1]! - other[1]!) +
+      Math.abs(pixels[index + 2]! - other[2]!) >
+    threshold;
   const colors = new Map<number, number>();
   for (const index of starts) {
-    const color = (pixels[index]! << 16) | (pixels[index + 1]! << 8) | pixels[index + 2]!;
+    const color = (shown[index]! << 16) | (shown[index + 1]! << 8) | shown[index + 2]!;
     colors.set(color, (colors.get(color) ?? 0) + 1);
   }
-  const background = [...colors].toSorted((first, second) => second[1] - first[1])[0]![0];
+  const background = [...colors].toSorted((left, right) => right[1] - left[1])[0]![0];
   const channels = [(background >> 16) & 255, (background >> 8) & 255, background & 255];
-  const inked = starts.filter(
-    index =>
-      Math.abs(pixels[index]! - channels[0]!) +
-        Math.abs(pixels[index + 1]! - channels[1]!) +
-        Math.abs(pixels[index + 2]! - channels[2]!) >
-      threshold
+  const differing = starts.filter(index =>
+    isUnlike(shown, index, [settled[index]!, settled[index + 1]!, settled[index + 2]!])
   ).length;
-  return inked / starts.length;
+  const inked = starts.filter(index => isUnlike(shown, index, channels)).length;
+  return {difference: differing / starts.length, ink: inked / starts.length};
 }
