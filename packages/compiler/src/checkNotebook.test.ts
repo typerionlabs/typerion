@@ -70,6 +70,44 @@ const R_SOURCE = [
   '```'
 ].join('\n');
 
+/** A Lua cell that requires a pinned rock. */
+const LUA_PACKAGE_SOURCE = [
+  '---',
+  'typerion: 1',
+  '---',
+  '',
+  '```lua {#parsed}',
+  "local lunajson = require('lunajson')",
+  "return {value = lunajson.decode('[1]')}",
+  '```',
+  '',
+  '```toml {.lock}',
+  '[luarocks]',
+  'lunajson = {version = "1.2.4-1", sha256 = "f19f1de80f6ea34a2dbbb3deccf88f02fb348ccfca204bc0d7c219fe4f57e325", lua = {modules = {"lunajson" = "lunajson/src/lunajson.lua", "lunajson.decoder" = "lunajson/src/lunajson/decoder.lua", "lunajson.encoder" = "lunajson/src/lunajson/encoder.lua", "lunajson.sax" = "lunajson/src/lunajson/sax.lua"}, files = {"lunajson/src/lunajson.lua" = "86dad283b5d0e038244ec28e4329f9a9e8d9a3ead2c80d2bc72d2b089a6da309", "lunajson/src/lunajson/decoder.lua" = "713406e5bf8d4824200ff5b1d0004e756e2db7ec71edd910ad548f7eec01145b", "lunajson/src/lunajson/encoder.lua" = "acc7dd060e98f875784abde5520ddd562a8f4c5325cb581b87e11bd031bd0480", "lunajson/src/lunajson/sax.lua" = "3706e7f8f7abb3b24e43e96d967334696bdd4bb61f0e9071056acd5ee17c24a8"}}}',
+  '```'
+].join('\n');
+
+/** A Python cell that imports a pinned PyPI package. */
+const PYTHON_PACKAGE_SOURCE = [
+  '---',
+  'typerion: 1',
+  '---',
+  '',
+  '```python {#spell}',
+  'import humanize',
+  '',
+  'words = humanize.intword(1_200_000)',
+  '```',
+  '',
+  '```toml {.lock}',
+  '[pypi]',
+  'humanize = {version = "4.15.0", sha256 = "b1186eb9f5a9749cd9cb8565aee77919dd7c8d076161cf44d70e59e3301e1769"}',
+  '',
+  '[resolved.pypi]',
+  'humanize = {version = "4.15.0", sha256 = "b1186eb9f5a9749cd9cb8565aee77919dd7c8d076161cf44d70e59e3301e1769", root = true, closure_sha256 = "36d4bd9160c344973200450e60c2907bfed8bc8d4f8d3290019eb129b7b228d1"}',
+  '```'
+].join('\n');
+
 /** No notebook here has R cells, so R's parser must never load. */
 const loadNoRParser = async (): Promise<RParserOutcome> => {
   throw new Error("R's parser loaded for a notebook with no R cells.");
@@ -502,5 +540,41 @@ export const exact: 42 = answer;
         severity: 'error'
       }
     ]);
+  });
+
+  it("warns, rather than fails, for a PyPI package it couldn't fetch", async () => {
+    const {problems} = await checkNotebook(
+      await loadCompileTools({fetch: fetchOffline}),
+      PYTHON_PACKAGE_SOURCE,
+      resolveImports,
+      loadNoRParser
+    );
+
+    expect(problems).toMatchObject([
+      {cell: 'spell', line: 1, column: 8, severity: 'warning', language: 'py'}
+    ]);
+  });
+
+  it("warns, rather than fails, for a LuaRocks package it couldn't fetch, and fails for one the mirrors lack", async () => {
+    const offline = await checkNotebook(
+      await loadCompileTools({fetch: fetchOffline}),
+      LUA_PACKAGE_SOURCE,
+      resolveImports,
+      loadNoRParser
+    );
+    const notFound = await checkNotebook(
+      await loadCompileTools({fetch: fetchNotFound}),
+      LUA_PACKAGE_SOURCE,
+      resolveImports,
+      loadNoRParser
+    );
+
+    expect(offline.problems.map(problem => problem.severity)).not.toContain('error');
+    expect(offline.problems).toContainEqual(
+      expect.objectContaining({cell: null, severity: 'warning', message: expect.stringContaining('LuaRocks')})
+    );
+    expect(notFound.problems).toContainEqual(
+      expect.objectContaining({cell: null, severity: 'error', message: expect.stringContaining('LuaRocks')})
+    );
   });
 });

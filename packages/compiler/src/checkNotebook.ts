@@ -83,6 +83,9 @@ const MISSING_MODULE_CODE = 'ts2307';
 /** An npm package whose registry couldn't be reached, as against one npm doesn't have. */
 const UNREACHABLE_CODE = 'package-unreachable';
 
+/** A PyPI package that couldn't be fetched. Its message already says to check the connection. */
+const PYPI_UNREACHABLE_CODE = 'pypi-network';
+
 /** The package a compiler message names, in single quotes. */
 const QUOTED_NAME = /(?<![A-Za-z])'([^']+)'/;
 
@@ -125,11 +128,11 @@ export async function checkNotebook(
       .flatMap(problem => describeCompileProblem(problem, languages)),
     ...result.packageFailures
       .filter(failure => !result.problems.some(problem => problem.message === failure.reason))
-      .map(({reason}): Problem => ({
+      .map(({reason, isUnreachable}): Problem => ({
         cell: null,
         line: null,
         column: null,
-        severity: 'error',
+        severity: isUnreachable === true ? 'warning' : 'error',
         message: reason,
         language: null
       }))
@@ -191,10 +194,13 @@ function describeCompileProblem(
 }
 
 /**
- * A package whose types couldn't be fetched, most often while offline, leaves its imports untyped but
- * says nothing wrong with the notebook, so it warns rather than fails the check.
+ * A package that couldn't be fetched, most often while offline, leaves its imports unchecked but says
+ * nothing wrong with the notebook, so it warns rather than fails the check, in every ecosystem.
  */
 function softenUnreachable(problem: CompileProblem): CompileProblem {
+  if (problem.code === PYPI_UNREACHABLE_CODE) {
+    return {...problem, severity: 'warning'};
+  }
   if (problem.code !== UNREACHABLE_CODE) {
     return problem;
   }

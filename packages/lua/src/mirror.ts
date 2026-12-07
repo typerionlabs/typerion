@@ -16,6 +16,7 @@ const MIRRORS = [
 const NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const VERSION = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const REQUEST_TIMEOUT_MS = 30_000;
+const MISSING_STATUSES: ReadonlySet<number> = new Set([404, 410]);
 const ARTIFACT_SCHEMA = v.object({arch: v.string()});
 
 class LuaRocksNetworkError extends Error {
@@ -39,19 +40,30 @@ export function validateVersion(version: string): void {
 
 export async function download(path: string, fetchFile: FetchFile): Promise<Uint8Array> {
   const client = ky.create({fetch: fetchFile, retry: 0, timeout: REQUEST_TIMEOUT_MS, throwHttpErrors: false});
-  const errors: string[] = [];
+  const failures: {readonly reason: string; readonly isMissing: boolean}[] = [];
   for (const base of MIRRORS) {
     try {
       const response = await client.get(`${base}${path}`);
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+      if (response.ok) {
+        return new Uint8Array(await response.arrayBuffer());
       }
-      return new Uint8Array(await response.arrayBuffer());
+      failures.push({
+        reason: `${base}: HTTP ${response.status}`,
+        isMissing: MISSING_STATUSES.has(response.status)
+      });
     } catch (error) {
-      errors.push(`${base}: ${error instanceof Error ? error.message : String(error)}`);
+      failures.push({
+        reason: `${base}: ${error instanceof Error ? error.message : String(error)}`,
+        isMissing: false
+      });
     }
   }
-  throw new LuaRocksNetworkError(`Could not download LuaRocks ${path}: ${errors.join('; ')}`);
+  const message = `Could not download LuaRocks ${path}: ${failures.map(failure => failure.reason).join('; ')}`;
+  // A mirror that answered "not found" means the file is missing, not that LuaRocks was unreachable.
+  if (failures.some(failure => failure.isMissing)) {
+    throw new Error(message);
+  }
+  throw new LuaRocksNetworkError(message);
 }
 
 export async function readManifest(fetchFile: FetchFile): Promise<Table> {

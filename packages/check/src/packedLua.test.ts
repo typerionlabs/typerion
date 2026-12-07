@@ -94,7 +94,7 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
     expect(JSON.parse(checked.stdout)).toEqual(problems);
   });
 
-  it('names the LuaRocks download that failed offline, in JSON and text', async () => {
+  it('warns with the LuaRocks download that failed offline, in JSON and text', async () => {
     const source = cases.find(item => item.name === 'package-declared')!.source;
     const file = join(INSTALL, 'offline.typerion.md');
     writeFileSync(file, source);
@@ -102,7 +102,7 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
     for (const format of ['json', 'text']) {
       const args = ['--import', OFFLINE, CLI, file, '--cache-dir', empty];
       const checked = await run(executable, format === 'json' ? [...args, '--json'] : args, INSTALL);
-      expect(checked.code).toBe(1);
+      expect(checked.code).toBe(0);
       expect(checked.stderr).toBe('');
       const message =
         'Could not download LuaRocks manifest-5.4: ' +
@@ -113,12 +113,12 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
           cell: null,
           line: null,
           column: null,
-          severity: 'error',
+          severity: 'warning',
           message,
           language: null
         });
       } else {
-        expect(checked.stdout).toContain(`error ${message}`);
+        expect(checked.stdout).toContain(`warning ${message}`);
       }
     }
   });

@@ -123,6 +123,11 @@ export type PackageFailure = {
   readonly ecosystem: LockEcosystem;
   readonly name: string;
   readonly reason: string;
+  /**
+   * Its registry couldn't be reached, as against one that lacks the package. npm and PyPI failures
+   * carry this in their problems' codes instead, so they leave it out.
+   */
+  readonly isUnreachable?: boolean;
 };
 
 /**

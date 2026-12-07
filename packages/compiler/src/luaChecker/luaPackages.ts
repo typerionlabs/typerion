@@ -77,13 +77,16 @@ export async function prepareLuaPackageCheck(
     return {resolution: await readCompilers(tools).prepareLuaPackages(notebook, policy), failures: []};
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
+    // Matched by name, since the LuaRocks resolver loads only for notebooks that need it.
+    const isUnreachable = error instanceof Error && error.name === 'LuaRocksNetworkError';
     const names = Object.keys(notebook.lock.packages.luarocks ?? {});
     return {
       resolution: undefined,
       failures: (names.length === 0 ? ['LuaRocks'] : names).map(name => ({
         ecosystem: 'luarocks',
         name,
-        reason
+        reason,
+        isUnreachable
       }))
     };
   }
