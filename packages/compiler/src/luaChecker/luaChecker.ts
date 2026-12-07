@@ -30,7 +30,7 @@ export type LuaStub = {readonly name: string; readonly source: string};
  * Constants.
  */
 
-const UNAVAILABLE_CODE = `${LUA_CHECKER_CODE_PREFIX}check-unavailable`;
+const UNAVAILABLE_CODE = `${CHECKER_CODES.lua.prefix}check-unavailable`;
 
 /*
  * Schemas.
