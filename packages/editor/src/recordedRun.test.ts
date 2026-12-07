@@ -9,6 +9,25 @@ import {readRecordedRun} from '#/recordedRun.ts';
 
 const SHOWN = {logs: [{level: 'log', text: 'three planets'}], omittedLogs: 0} as const;
 
+/** The box widths a picture that isn't native is taken at. */
+const CAPTURE_WIDTHS = [356, 734, 926];
+
+/** A Matplotlib drawing proven to keep its box at every width, which needs no capture widths. */
+const NATIVE_DRAWING = {
+  version: 1,
+  layout: 'fixed',
+  envelope: {
+    padding: 12,
+    align: 'center',
+    width: 'intrinsic-cap',
+    height: 'aspect-ceil',
+    intrinsicWidth: 672,
+    intrinsicHeight: 211
+  },
+  fonts: [],
+  eligibility: {isEligible: true, verifier: 'drawn-content-v1', widths: [200, 1000]}
+} as const;
+
 /*
  * Tests.
  */
@@ -108,7 +127,7 @@ test("a long page's first saved pictures load with it, and each later one only a
     display: {
       kind: 'figure',
       hash: String(index).repeat(64),
-      image: {hash: String(index).repeat(64), description: `Week ${index}`}
+      image: {hash: String(index).repeat(64), description: `Week ${index}`, widths: CAPTURE_WIDTHS}
     }
   });
   const unpictured: RecordedCellSnapshot = {
@@ -134,4 +153,38 @@ test("a long page's first saved pictures load with it, and each later one only a
     return display?.kind === 'figure' ? display.imageLoading : undefined;
   });
   expect(loading).toEqual(['eager', 'eager', undefined, 'eager', 'eager', 'lazy', 'lazy']);
+});
+
+test("a picture that isn't native, saved before records named its capture widths, shows nowhere, so an old page never squeezes it", () => {
+  const finished = {...SHOWN, status: 'finished', exports: [], controls: []} as const;
+  const oldPicture = {hash: 'a'.repeat(64), description: 'Planets by year'};
+  const picture = {...oldPicture, widths: CAPTURE_WIDTHS};
+  const figure = {kind: 'figure', hash: 'b'.repeat(64)} as const;
+  const record = {
+    version: 2,
+    notebookHash: '',
+    frameCssHash: '',
+    cells: new Map<string, RecordedCellSnapshot>([
+      ['plotly-old', {...finished, display: {...figure, image: oldPicture}}],
+      ['plotly', {...finished, display: {...figure, image: picture}}],
+      ['matplotlib-old', {...finished, display: {...figure, image: oldPicture, native: NATIVE_DRAWING}}],
+      ['canvas-old', {...finished, viewImage: oldPicture}],
+      ['canvas', {...finished, viewImage: picture}]
+    ]),
+    omitted: []
+  } as const;
+
+  const run = readRecordedRun(record, new Map(), 'readable', hash => `/records/${hash}.svg`);
+
+  const shown = (name: string) => {
+    const cell = run?.cells.get(name);
+    const display = cell?.display;
+    return {figure: display?.kind === 'figure' ? display.imageURL : undefined, view: cell?.viewImage?.url};
+  };
+  const url = `/records/${'a'.repeat(64)}.svg`;
+  expect(shown('plotly-old')).toEqual({figure: undefined, view: undefined});
+  expect(shown('plotly')).toEqual({figure: url, view: undefined});
+  expect(shown('matplotlib-old')).toEqual({figure: url, view: undefined});
+  expect(shown('canvas-old')).toEqual({figure: undefined, view: undefined});
+  expect(shown('canvas')).toEqual({figure: undefined, view: url});
 });

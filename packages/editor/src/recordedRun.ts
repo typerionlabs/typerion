@@ -86,8 +86,9 @@ function computeRecordedCell(
     caption: snapshot.caption,
     readout: snapshot.readout,
     sizing: snapshot.sizing,
+    // A view's picture is never native, so one without its widths is from before captures named them.
     viewImage:
-      snapshot.viewImage === undefined
+      snapshot.viewImage?.widths === undefined
         ? undefined
         : {
             url: requireImageURL(snapshot.viewImage.hash, imageURL),
@@ -123,7 +124,7 @@ function computeRecordedCellDisplay(
   if (display === undefined) {
     return undefined;
   }
-  if (display.kind !== 'figure' || display.image === undefined) {
+  if (display.kind !== 'figure' || display.image === undefined || !checkHasShownPicture(display)) {
     return reviveRecordedDisplay(display, undefined);
   }
   const shown = reviveRecordedDisplay(display, requireImageURL(display.image.hash, imageURL));
@@ -134,8 +135,20 @@ function checkHasSavedPicture(snapshot: RecordedCellSnapshot): boolean {
   return (
     snapshot.status === 'finished' &&
     snapshot.display?.kind === 'figure' &&
-    snapshot.display.image !== undefined
+    checkHasShownPicture(snapshot.display)
   );
+}
+
+/**
+ * Whether a figure's saved picture shows. One that isn't native and has no capture widths was recorded
+ * before records named them, and squeezes or stretches in any box but the one it was taken at. Its readers
+ * see the pending form until the live drawing instead.
+ */
+function checkHasShownPicture(display: {
+  readonly image?: {readonly widths?: readonly number[]};
+  readonly native?: unknown;
+}): boolean {
+  return display.image !== undefined && (display.native !== undefined || display.image.widths !== undefined);
 }
 
 function requireImageURL(hash: string, imageURL: ((hash: string) => string | undefined) | undefined): string {
