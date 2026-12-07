@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "5dcd062182c02771f747b5cf269a6f9f581efefb6072e03eac10ffd05facaa3a",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "notebookHash": "71bb8bc0238573c771875cd4e66e35926aac092aebd3e913726c41d24f49543d",
+  "frameCssHash": "ef65f9ac3ba26cdea47ed376df4f2376fe2f7b0995670448cf422740699ba6b4",
   "cells": [
     [
       "level",
@@ -123,22 +123,22 @@
             {
               "fromWidth": 201,
               "height": 202,
-              "slope": 0.83333
+              "slope": 0.5
             },
             {
-              "fromWidth": 207,
-              "height": 207,
-              "slope": 9
+              "fromWidth": 203,
+              "height": 203,
+              "slope": 5
+            },
+            {
+              "fromWidth": 204,
+              "height": 208,
+              "slope": 0
             },
             {
               "fromWidth": 208,
-              "height": 216,
-              "slope": -2
-            },
-            {
-              "fromWidth": 210,
-              "height": 212,
-              "slope": 0.6
+              "height": 208,
+              "slope": 1
             },
             {
               "fromWidth": 215,
@@ -153,7 +153,22 @@
             {
               "fromWidth": 217,
               "height": 218,
-              "slope": 0.92857
+              "slope": 0.5
+            },
+            {
+              "fromWidth": 219,
+              "height": 219,
+              "slope": 5
+            },
+            {
+              "fromWidth": 220,
+              "height": 224,
+              "slope": 0
+            },
+            {
+              "fromWidth": 224,
+              "height": 224,
+              "slope": 1
             },
             {
               "fromWidth": 231,
@@ -176,7 +191,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "957d733c1d9115939b24ecea0ba3674d9985e757694b52907ce7a049a6126672",
+          "hash": "c62ee20c8e64aa3fffaa2478691812e9579c6ec91930f501ee09e92bfba214ed",
           "description": "View of cell pixi",
           "widths": [
             356,
@@ -210,7 +225,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "955f27363043f14e6a629d4aa0925b57cbe9fc18bb749e23a3f6b01022fd6616",
+          "hash": "e5b3765341c77e1ec22b55c335fc0fcf8f402cbef6e5c86bdbeb33ac7b7e38eb",
           "description": "View of cell three",
           "widths": [
             356,

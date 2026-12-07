@@ -222,7 +222,10 @@ const TILT = -0.6;
 
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
 view.append(renderer.domElement);
-effect(() => () => renderer.dispose());
+effect(() => () => {
+  renderer.dispose();
+  renderer.forceContextLoss();
+});
 
 const track = new THREE.Mesh(
   new THREE.TorusGeometry(RADIUS, TUBE, 24, 96),
