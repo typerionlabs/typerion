@@ -80,7 +80,6 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
       header,
       {
         name: 'h2',
-        status,
         language: 'abbr',
         exports: 'button[aria-expanded]',
         menu: 'button[aria-label="Actions for cell intro"] svg',
@@ -90,8 +89,8 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
     );
     evidence.set('finishedInk', ink);
     const drawnWords = await readDrawnWords(header, status);
-    // A wide header always has room for its status.
-    expect(isMobile || drawnWords.includes('status')).toBe(true);
+    // A finished run's time is only in the status's title, so the status draws no words.
+    expect(drawnWords).toEqual(['name']);
     expectSharedBaseline(ink, drawnWords, CELL_HEADER_CAP_PX);
     expectCentred(ink, ['language', 'exports', 'menu', 'run']);
 
@@ -134,7 +133,6 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
       configHeader,
       {
         name: 'h2',
-        status,
         language: 'abbr',
         menu: 'button[aria-label="Actions for cell config"] svg',
         run: 'button[aria-label="Run cell config"] svg'
@@ -156,10 +154,7 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
  * Helpers.
  */
 
-/**
- * The header words that are drawn. A narrow header drops a status part too wide for its line, such as
- * a timing that grew a digit on a busy machine, so the status counts only while a part is on that line.
- */
+/** The header words that are drawn. The status counts only while one of its parts is on its line. */
 async function readDrawnWords(header: Locator, status: string): Promise<readonly string[]> {
   const isStatusDrawn = await header.locator(status).evaluate(line => {
     const lineBottom = line.getBoundingClientRect().bottom;
