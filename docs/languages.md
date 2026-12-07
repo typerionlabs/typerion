@@ -62,9 +62,9 @@ Work through the packages in dependency order. Each site below says what fails w
      `src/checkerService.ts`, `src/notebookProgram.ts` and `src/notebookExportCatalog.ts` thread each
      native checker by name and compare `CHECKING_LANGUAGES[…].checker === 'lua'`. **Silent:** the
      language-comparison lint does not see these.
-   - `src/runProblems.ts`: `PYTHON_TYPE_CODE_PREFIX`, `LUA_CHECKER_CODE_PREFIX` and
-     `NATIVE_SYNTAX_ERROR_CODES` decide which findings stop a run or refuse a publish. **Silent:** a new
-     checker's findings refuse publishes by default.
+   - `src/runProblems.ts`: the `CHECKER_CODES` row, with the checker's code prefix and syntax-error
+     code, or `undefined` when it gives no advisory type findings. It decides which findings stop a run
+     or refuse a publish. **Build.**
    - `src/nativeFiles.ts`: `NATIVE_FILES`, so the check CLI ships the checker's Wasm and licences.
      **Silent** unless `nativeFiles.test.ts` lists it too.
    - `src/renameCollisions.ts`, `src/shareHints.ts`, `src/unfollowedReaders.ts` and
