@@ -81,8 +81,15 @@ export async function openSidebar(page: Page): Promise<Locator> {
     if (isPhone) {
       await toggle.click();
     } else {
-      const box = (await toggle.boundingBox())!;
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      // A loading page's bar gives way to the loaded one's, so the toggle is read once it has a box.
+      let box: Awaited<ReturnType<Locator['boundingBox']>> = null;
+      await expect
+        .poll(async () => {
+          box = await toggle.boundingBox();
+          return box;
+        })
+        .not.toBeNull();
+      await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
       await expect(page.locator('html')).toHaveAttribute('data-sidebar', 'open');
     }
   }
