@@ -586,6 +586,30 @@ test(
 );
 
 test(
+  'a view that draws again a moment after its width changes, as a Plotly chart fills its grown box, records its final drawing',
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    const record = await recordSketchView(page, () => {
+      const canvas = document.querySelector('canvas')!;
+      const context = canvas.getContext('2d')!;
+      new ResizeObserver(() => {
+        context.fillStyle = 'blue';
+        context.fillRect(0, 0, 640, 400);
+        setTimeout(() => {
+          context.fillStyle = 'red';
+          context.fillRect(0, 0, 640, 400);
+        }, 150);
+      }).observe(document.body);
+    });
+    const image = record.manifest.cells[0]![1].viewImage!;
+    expect(await readShownPixel(browser, record, image.hash)).toEqual([255, 0, 0, 255]);
+  },
+  EXIT_TIMEOUT_MS
+);
+
+test(
   'a WebGL view records its drawing',
   async () => {
     const browser = await chromium.launch({headless: true});

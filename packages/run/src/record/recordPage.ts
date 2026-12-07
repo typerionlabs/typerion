@@ -263,12 +263,14 @@ export async function recordPage(
     },
     [PAGE_RECORDER, [...sizingByCell]] as const
   );
-  const recorded = await addRecordedImages(
-    page,
-    {...record, manifest: {...record.manifest, unfinishedOutputs, images}},
-    options
-  );
-  return {...(await addRecordedViewImages(page, guardHeldSteps(recorded))), unsized};
+  // Views first: a figure's painter draws with WebGL too, and a browser drops a view's context, the
+  // oldest, once a page holds too many.
+  const viewed = await addRecordedViewImages(page, {
+    ...record,
+    manifest: {...record.manifest, unfinishedOutputs, images}
+  });
+  const recorded = await addRecordedImages(page, viewed, options);
+  return {...guardHeldSteps(recorded), unsized};
 }
 
 /**
@@ -794,21 +796,11 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
         throw new Error(`The recorded view of cell ${name} has no frame.`);
       }
       try {
-        const image = await paintRecordedImage(async (width, mode) => {
-          await page.emulateMedia({...mode, reducedMotion: 'reduce'});
-          const frameWidth = await element.evaluate((iframe, pixels) => {
-            iframe.style.width = `${pixels}px`;
-            return iframe.clientWidth;
-          }, width);
-          const height = await readSettledHeight(frame, frameWidth);
-          const description = await frame.evaluate(() => {
-            const view = document.querySelector('[data-view]') ?? document.body;
-            return view.getAttribute('aria-label') ?? document.title;
-          });
-          return {frame, height, description};
-        });
-        // A lost context draws as an empty box, so its readers wait for the live view instead.
-        if (await frame.evaluate(readHasLostDrawing)) {
+        // A browser restores a dropped context once others free theirs, so a second pass often finds it.
+        const image =
+          (await captureViewPicture(page, element, frame)) ??
+          (await captureViewPicture(page, element, frame));
+        if (image === undefined) {
           continue;
         }
         const hash = await keepImageAsset(image.markup, assets);
@@ -830,6 +822,38 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
     manifest: {...record.manifest, cells: [...cells]},
     assets: [...assets]
   };
+}
+
+/**
+ * A view's picture at every width and appearance, or `undefined` when its WebGL context was lost for any
+ * of them, since a lost context draws as an empty box. Its readers then wait for the live view instead.
+ * @sideEffect Resizes the view's frame and changes the page's appearance.
+ */
+async function captureViewPicture(
+  page: Page,
+  element: Locator,
+  frame: Frame
+): Promise<{readonly markup: string; readonly description: string} | undefined> {
+  // `let` for whether any capture found the context lost.
+  let hasLostDrawing = false;
+  const image = await paintRecordedImage(async (width, mode) => {
+    await page.emulateMedia({...mode, reducedMotion: 'reduce'});
+    const frameWidth = await element.evaluate((iframe, pixels) => {
+      (iframe as HTMLIFrameElement).style.width = `${pixels}px`;
+      return iframe.clientWidth;
+    }, width);
+    const height = await readSettledHeight(frame, frameWidth);
+    hasLostDrawing ||= await frame.evaluate(readHasLostDrawing);
+    const description = await frame.evaluate(() => {
+      const view = document.querySelector('[data-view]') ?? document.body;
+      return view.getAttribute('aria-label') ?? document.title;
+    });
+    return {frame, height, description};
+  });
+  if (hasLostDrawing || (await frame.evaluate(readHasLostDrawing))) {
+    return undefined;
+  }
+  return image;
 }
 
 /**
@@ -925,9 +949,7 @@ async function paintRecordedImage(
   >(async (previous, {width, mode}) => {
     const completed = await previous;
     const {frame, height, description} = await paint(width, mode);
-    const png = await frame
-      .locator('body')
-      .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
+    const png = await shootStillFrame(frame);
     return [...completed, {width, mode: mode.name, height, description, png: png.toString('base64')}];
   }, Promise.resolve([]));
   const wide = captures.find(capture => capture.width === RECORDED_PICTURE_WIDTHS.at(-1));
@@ -945,6 +967,31 @@ async function paintRecordedImage(
   // No intrinsic size, so the picture fills its box and each capture keeps its own aspect within it.
   const markup = `<svg xmlns="http://www.w3.org/2000/svg"><style>${IMAGE_MODE_RULES}.size{display:none}${sizes.map(size => size.rule).join('')}</style>${sizes.map(size => size.group).join('')}</svg>`;
   return {markup, description: wide.description};
+}
+
+/**
+ * The frame once its drawing holds still: two shots apart that match. A drawing may report its size and
+ * then draw again to fill it, as a Plotly chart does once its legend's lines grow its box. One that never
+ * holds still within the settling time is taken as it last was.
+ * @sideEffect Shoots the frame.
+ */
+async function shootStillFrame(frame: Frame): Promise<Buffer> {
+  const shoot = (): Promise<Buffer> =>
+    frame
+      .locator('body')
+      .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
+  const started = performance.now();
+  // `let` for the shot before, which each new one must match.
+  let previous = await shoot();
+  while (performance.now() - started < SETTLE_LONGEST_MS) {
+    await delay(FRAME_WAIT_MS);
+    const next = await shoot();
+    if (next.equals(previous)) {
+      return next;
+    }
+    previous = next;
+  }
+  return previous;
 }
 
 /** @sideEffect Draws one appearance at the actual, possibly fractional, frame width. */
