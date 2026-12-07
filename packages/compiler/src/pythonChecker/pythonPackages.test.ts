@@ -205,7 +205,8 @@ describe('locked Python package preparation', () => {
       {
         ecosystem: 'pypi',
         name: 'milo-typed',
-        reason: expect.stringContaining('No package pinned in this notebook provides')
+        reason: expect.stringContaining('No package pinned in this notebook provides'),
+        code: 'pypi-module-mismatch'
       }
     ]);
     expect(

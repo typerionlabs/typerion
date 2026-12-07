@@ -86,6 +86,7 @@ export async function prepareLuaPackageCheck(
         ecosystem: 'luarocks',
         name,
         reason,
+        code: isUnreachable ? 'luarocks-network' : 'luarocks-package',
         isUnreachable
       }))
     };

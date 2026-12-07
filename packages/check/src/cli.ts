@@ -124,7 +124,8 @@ const checked = await loadCompileTools({pythonPackageTypes: 'scientific', fetch:
         column: null,
         severity: 'error',
         message: reason,
-        language: null
+        language: null,
+        code: 'check-failed'
       };
       await new Promise<void>(resolve => {
         process.stdout.write(`${JSON.stringify([problem], undefined, 2)}\n`, () => resolve());

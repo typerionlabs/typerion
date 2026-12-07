@@ -5,13 +5,23 @@
  * this check can't cover is a notice.
  */
 
-import {readNotebookFile} from '@typerionlabs/format';
-import type {CellLanguage, Notebook, Problem as FileProblem} from '@typerionlabs/format';
+import {ERROR_CODES, readNotebookFile, WARNING_CODES} from '@typerionlabs/format';
+import type {
+  CellLanguage,
+  ErrorCode,
+  Notebook,
+  Problem as FileProblem,
+  WarningCode
+} from '@typerionlabs/format';
+import {DATA_ISSUE_CODES} from '@typerionlabs/format/data';
+import {PYTHON_PACKAGE_ERROR_CODES} from '@typerionlabs/python/errors';
 
 import {buildNotebook} from '#/buildNotebook.ts';
 import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {checkFragmentLinks} from '#/fragmentLinks.ts';
+import {COMPILE_CODES} from '#/runProblems.ts';
+import type {CompileCode} from '#/runProblems.ts';
 import type {BuildResult, CompileProblem, DependencyResolution, ProblemSeverity} from '#/types/compile.ts';
 
 /*
@@ -22,7 +32,8 @@ import type {BuildResult, CompileProblem, DependencyResolution, ProblemSeverity}
  * One problem, in the shape `--json` prints, which is a contract: a change to it is a major version.
  * `cell` is `null` for the file or the notebook as a whole. Then `line` is the file's, or `null` for the
  * notebook's own. `line` and `column` count from 1, and a column counts UTF-16 code units. The fields
- * are `null` rather than absent so every object has every key.
+ * are `null` rather than absent so every object has every key. `code` names the kind of problem, so a
+ * tool matches it rather than the message.
  */
 export type Problem = {
   readonly cell: string | null;
@@ -31,7 +42,11 @@ export type Problem = {
   readonly severity: Exclude<ProblemSeverity, 'unused'>;
   readonly message: string;
   readonly language: CellLanguage | null;
+  readonly code: CheckCode;
 };
+
+/** A code a check's problem can carry: one of `CHECK_CODES`, or a checker's own. */
+export type CheckCode = ErrorCode | WarningCode | CompileCode | (typeof CHECK_ONLY_CODES)[number];
 
 /**
  * A check's problems, and what it couldn't check, such as an import from outside the library. A file
@@ -76,6 +91,22 @@ export type RParserOutcome =
 /*
  * Constants.
  */
+
+/** The codes of problems only a check finds, which the editor meets another way or not at all. */
+const CHECK_ONLY_CODES = ['check-failed', 'r-syntax-error', 'text-fragment-link'] as const;
+
+/**
+ * Every code a check's problem can carry, besides a checker's own: TypeScript's as `ts2322`, ty's as
+ * `ty-invalid-assignment` and the Lua analyzer's as `lua-param-type-mismatch`. Codes are stable.
+ */
+export const CHECK_CODES: readonly CheckCode[] = [
+  ...ERROR_CODES,
+  ...WARNING_CODES,
+  ...COMPILE_CODES,
+  ...DATA_ISSUE_CODES,
+  ...PYTHON_PACKAGE_ERROR_CODES.map(code => `pypi-${code}` as const),
+  ...CHECK_ONLY_CODES
+];
 
 /** TypeScript's "Cannot find module", which an unchecked import would raise. */
 const MISSING_MODULE_CODE = 'ts2307';
@@ -128,13 +159,14 @@ export async function checkNotebook(
       .flatMap(problem => describeCompileProblem(problem, languages)),
     ...result.packageFailures
       .filter(failure => !result.problems.some(problem => problem.message === failure.reason))
-      .map(({reason, isUnreachable}): Problem => ({
+      .map(({reason, isUnreachable, code}): Problem => ({
         cell: null,
         line: null,
         column: null,
         severity: isUnreachable === true ? 'warning' : 'error',
         message: reason,
-        language: null
+        language: null,
+        code
       }))
   ];
   const r = await checkRCells(read.notebook, loadRParser);
@@ -160,7 +192,7 @@ export async function checkNotebook(
  * of several lines, such as TypeScript's chain of reasons, keeps its own continuation lines, each
  * indented. Columns count UTF-16 code units, as the editor's do.
  */
-export function formatProblems(fileName: string, problems: readonly Problem[]): string {
+export function formatProblems(fileName: string, problems: readonly Omit<Problem, 'code'>[]): string {
   const lines = problems.map(
     problem => `${formatPlace(fileName, problem)} ${problem.severity} ${problem.message}`
   );
@@ -172,8 +204,8 @@ export function formatProblems(fileName: string, problems: readonly Problem[]): 
  */
 
 function describeFileProblem(problem: FileProblem): Problem {
-  const {line, severity, message} = problem;
-  return {cell: null, line, column: null, severity, message, language: null};
+  const {line, severity, message, code} = problem;
+  return {cell: null, line, column: null, severity, message, language: null, code};
 }
 
 /** The problem as the check prints it, or none for an unused import, which the editor only fades. */
@@ -181,16 +213,18 @@ function describeCompileProblem(
   problem: CompileProblem,
   languages: ReadonlyMap<string, CellLanguage>
 ): readonly Problem[] {
-  const {severity, message} = softenUnreachable(problem);
+  const {severity, message, code} = softenUnreachable(problem);
   if (severity === 'unused') {
     return [];
   }
   if (problem.kind === 'notebook') {
-    return [{cell: null, line: null, column: null, severity, message, language: null}];
+    return [{cell: null, line: null, column: null, severity, message, language: null, code}];
   }
   const {cell, range} = problem;
   const language = languages.get(cell) ?? null;
-  return [{cell, line: range?.line ?? null, column: range?.column ?? null, severity, message, language}];
+  return [
+    {cell, line: range?.line ?? null, column: range?.column ?? null, severity, message, language, code}
+  ];
 }
 
 /**
@@ -244,7 +278,9 @@ async function checkRCells(
           return [];
         }
         const {line, column, message} = error;
-        return [{cell: cell.name, line, column, severity: 'error', message, language: 'r'}];
+        return [
+          {cell: cell.name, line, column, severity: 'error', message, language: 'r', code: 'r-syntax-error'}
+        ];
       })
     );
     return {problems: problems.flat(), notices: []};
@@ -265,7 +301,7 @@ function orderByCell(notebook: Notebook, problems: readonly Problem[]): readonly
   return problems.toSorted((left, right) => rank(left) - rank(right) || (left.line ?? 0) - (right.line ?? 0));
 }
 
-function formatPlace(fileName: string, problem: Problem): string {
+function formatPlace(fileName: string, problem: Omit<Problem, 'code'>): string {
   const where = problem.cell ?? fileName;
   if (problem.line === null) {
     return where;

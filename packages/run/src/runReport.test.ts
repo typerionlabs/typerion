@@ -41,7 +41,8 @@ const WARNING: Problem = {
   column: 1,
   severity: 'warning',
   message: "Couldn't fetch the types of 'd3'.",
-  language: 'ts'
+  language: 'ts',
+  code: 'package-unreachable'
 };
 
 /*

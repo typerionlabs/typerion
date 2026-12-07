@@ -2,6 +2,7 @@ import type {LockEcosystem, LockTables, Notebook, PublishedNotebookSnapshot} fro
 import type {LuaPackageEnvironment} from '@typerionlabs/lua';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 
+import type {CompileCode} from '#/runProblems.ts';
 import type {
   CellEdit,
   CellSpan,
@@ -58,7 +59,7 @@ export type ProblemFix =
 
 export type CompileProblem = {
   readonly severity: ProblemSeverity;
-  readonly code: string;
+  readonly code: CompileCode;
   readonly message: string;
   readonly fixes?: readonly ProblemFix[];
   /** The imported cell behind TS18046, whose run state the editor can explain. */
@@ -73,7 +74,7 @@ export type SourceProblem = {
   readonly cell: string;
   readonly span: {readonly from: number; readonly to: number} | undefined;
   readonly severity: ProblemSeverity;
-  readonly code: string;
+  readonly code: CompileCode;
   readonly message: string;
   readonly fixes?: readonly ProblemFix[];
 };
@@ -123,6 +124,8 @@ export type PackageFailure = {
   readonly ecosystem: LockEcosystem;
   readonly name: string;
   readonly reason: string;
+  /** The code a problem reporting this failure carries. */
+  readonly code: CompileCode;
   /**
    * Its registry couldn't be reached, as against one that lacks the package. npm and PyPI failures
    * carry this in their problems' codes instead, so they leave it out.

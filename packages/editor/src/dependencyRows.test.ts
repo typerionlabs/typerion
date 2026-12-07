@@ -29,8 +29,8 @@ const CHECK: DependencyCheck = {
   },
   unimportedPins: {npm: ['idle'], pypi: [], cran: []},
   packageFailures: [
-    {ecosystem: 'npm', name: 'axios', reason: 'The pinned archive is unavailable.'},
-    {ecosystem: 'npm', name: 'missing', reason: 'npm has no package for this name.'}
+    {ecosystem: 'npm', name: 'axios', reason: 'The pinned archive is unavailable.', code: 'package-missing'},
+    {ecosystem: 'npm', name: 'missing', reason: 'npm has no package for this name.', code: 'package-missing'}
   ]
 };
 
@@ -53,7 +53,9 @@ describe('computePackageRows', () => {
       resolved: {}
     };
     const check: DependencyCheck = {
-      packageFailures: [{ecosystem: 'luarocks', name: 'lpeg', reason: 'Requires compiled C code.'}]
+      packageFailures: [
+        {ecosystem: 'luarocks', name: 'lpeg', reason: 'Requires compiled C code.', code: 'luarocks-package'}
+      ]
     };
     expect(computePackageRows(lock, check, {}).find(row => row.name === 'lpeg')).toMatchObject({
       source: 'luarocks',

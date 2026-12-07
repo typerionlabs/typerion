@@ -30,7 +30,7 @@ export type LuaStub = {readonly name: string; readonly source: string};
  * Constants.
  */
 
-const UNAVAILABLE_CODE = `${CHECKER_CODES.lua.prefix}check-unavailable`;
+const UNAVAILABLE_CODE = `${CHECKER_CODES.lua.prefix}check-unavailable` as const;
 
 /*
  * Schemas.
@@ -236,7 +236,7 @@ export function luaProblems(notebook: Notebook, result: LuaResult): readonly Sou
         cell: cell.name,
         span: from === undefined || to === undefined ? undefined : {from, to},
         severity: readSeverity(diagnostic),
-        code: `${CHECKER_CODES.lua.prefix}${diagnostic.code ?? 'diagnostic'}`,
+        code: `${CHECKER_CODES.lua.prefix}${diagnostic.code ?? 'diagnostic'}` as const,
         message: diagnostic.message.trim()
       };
     });

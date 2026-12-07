@@ -405,7 +405,7 @@ test('an unbuilt notebook says type errors only when a type checker found every 
     code: 'ts2322',
     message: ''
   } as const;
-  const importError = {...typeError, code: 'import-from-below'};
+  const importError = {...typeError, code: 'import-from-below' as const};
 
   expect(await planBlocked([typeError])).toEqual({
     kind: 'blocked',
@@ -698,7 +698,7 @@ test('a cell reading two erring cells waits on the one nearer above it, and so d
 
 test("a held run names every cell at fault, and says errors once one is not a type checker's", async () => {
   const plan = await planRun(
-    checkWith(TWO_ERRORS_JAVASCRIPT, [describeError('a', 'ts1109'), describeError('b', 'syntax')]),
+    checkWith(TWO_ERRORS_JAVASCRIPT, [describeError('a', 'ts1109'), describeError('b', 'reserved-name')]),
     TWO_ERRORS,
     'captured',
     {cells: ['d'], lastRunSignatureByCell: new Map()}
@@ -809,7 +809,7 @@ function checkWith(
   };
 }
 
-function describeError(cell: string, code: string): CompileProblem {
+function describeError(cell: string, code: CompileProblem['code']): CompileProblem {
   return {kind: 'cell', cell, range: undefined, severity: 'error', code, message: ''};
 }
 

@@ -115,7 +115,8 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
           column: null,
           severity: 'warning',
           message,
-          language: null
+          language: null,
+          code: 'luarocks-network'
         });
       } else {
         expect(checked.stdout).toContain(`warning ${message}`);
@@ -247,7 +248,15 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
       const message = "DuckDB's engine doesn't match its pinned SHA-256.";
       expect(checked.code).toBe(2);
       expect(JSON.parse(checked.stdout)).toEqual([
-        {cell: null, line: null, column: null, severity: 'error', message, language: null}
+        {
+          cell: null,
+          line: null,
+          column: null,
+          severity: 'error',
+          message,
+          language: null,
+          code: 'check-failed'
+        }
       ]);
       expect(checked.stderr).toContain(message);
     } finally {
@@ -267,7 +276,7 @@ describe.each(RUNTIMES)('packed Lua under %s', executable => {
     const checked = await run(executable, [CLI, file, '--json', '--cache-dir', cache], INSTALL);
     expect(checked.code).toBe(2);
     const [problem] = JSON.parse(checked.stdout);
-    expect(problem).toMatchObject({cell: null, severity: 'error', language: null});
+    expect(problem).toMatchObject({cell: null, severity: 'error', language: null, code: 'check-failed'});
     expect(problem.message).toMatch(/^webR's webr\.mjs doesn't match the hash check pins/);
     expect(checked.stderr).toContain(problem.message);
   });

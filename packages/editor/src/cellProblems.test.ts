@@ -70,7 +70,7 @@ test('a range past a source that shrank since its check is clamped to the source
       cell: 'a',
       range: {line: 3, column: 1, endLine: 3, endColumn: 9},
       severity: 'error',
-      code: 'unknown-cell',
+      code: 'cell-import-invalid',
       message: 'Gone.'
     }
   ];
@@ -96,7 +96,7 @@ test.each([
   {code: 'py-unshared', isStopping: true},
   {code: 'ts1109', isStopping: true},
   {code: 'ts2322', isStopping: false}
-])('placing $code retains whether it stops execution', ({code, isStopping}) => {
+] as const)('placing $code retains whether it stops execution', ({code, isStopping}) => {
   const placed = computeCellProblems(
     [{kind: 'cell', cell: 'a', range: undefined, code, severity: 'error', message: ''}],
     'a',
@@ -109,7 +109,7 @@ test.each([
   {code: 'ts2322', isShownAsError: true},
   {code: 'ty-invalid-assignment', isShownAsError: false},
   {code: 'lua-param-type-mismatch', isShownAsError: false}
-])(
+] as const)(
   'placing $code, with its code dropped from display, keeps whether it shows as an error',
   ({code, isShownAsError}) => {
     const [placed] = computeCellProblems(
@@ -125,7 +125,7 @@ test.each([
   {code: 'ty-invalid-syntax', isSyntaxError: true},
   {code: 'lua-syntax-error', isSyntaxError: true},
   {code: 'lua-param-type-mismatch', isSyntaxError: undefined}
-])('placing $code marks a syntax error: $isSyntaxError', ({code, isSyntaxError}) => {
+] as const)('placing $code marks a syntax error: $isSyntaxError', ({code, isSyntaxError}) => {
   const placed = computeCellProblems(
     [{kind: 'cell', cell: 'a', range: undefined, code, severity: 'error', message: ''}],
     'a',

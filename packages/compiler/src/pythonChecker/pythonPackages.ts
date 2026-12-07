@@ -407,12 +407,14 @@ function describeFailure(
   });
   return {
     ...emptyCheck(undefined),
-    packageFailures: [{ecosystem: 'pypi', name: error.packageName, reason: message}],
+    packageFailures: [
+      {ecosystem: 'pypi', name: error.packageName, reason: message, code: `pypi-${error.failure.code}`}
+    ],
     problems: affectedImports.map(entry => ({
       cell: entry.cell,
       span: {from: entry.from, to: entry.to},
       severity: 'error',
-      code: `pypi-${error.failure.code}`,
+      code: `pypi-${error.failure.code}` as const,
       message
     }))
   };

@@ -1017,7 +1017,7 @@ function describeUnreadModules(
     }));
 }
 
-function describeCellProblem(cell: string, code: string, message: string): SourceProblem {
+function describeCellProblem(cell: string, code: SourceProblem['code'], message: string): SourceProblem {
   return {cell, span: undefined, severity: 'error', code, message};
 }
 
@@ -1361,7 +1361,7 @@ function describeDiagnostic(
 ): Pick<CompileProblem, 'severity' | 'code' | 'message' | 'unknownCell'> {
   const described = {
     severity: checkIsUnusedReport(diagnostic) ? 'unused' : SEVERITY_BY_CATEGORY[diagnostic.category],
-    code: `ts${diagnostic.code}`,
+    code: `ts${diagnostic.code}` as const,
     message: computeMessage(diagnostic)
   };
   if (diagnostic.unknownCell === undefined) {

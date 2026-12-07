@@ -239,7 +239,7 @@ const FIXABLE_PROBLEM = {
   cell: 'other',
   range: undefined,
   severity: 'error',
-  code: 'TS2304',
+  code: 'unimportable-name',
   message: 'Cannot find name.',
   fixes: [{kind: 'edit', title: 'Import other', edits: [{from: 0, to: 0, insert: '// fixed\n'}]}]
 } as const;
@@ -495,7 +495,7 @@ test.each([
   {code: 'ty-invalid-syntax', errorCount: 1, isEveryErrorATypeError: true},
   {code: 'ty-invalid-assignment', errorCount: 0, isEveryErrorATypeError: true},
   {code: 'lua-param-type-mismatch', errorCount: 0, isEveryErrorATypeError: true}
-])(
+] as const)(
   'a host counts only the compiler errors that stop a publish for $code',
   async ({code, errorCount, isEveryErrorATypeError}) => {
     const seen = vi.fn<(check: DraftCheckReadiness) => void>();

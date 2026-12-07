@@ -98,7 +98,8 @@ export async function checkSqlExtensions(
           column: from - before.lastIndexOf('\n'),
           severity: 'error',
           language: 'sql',
-          message: problem.message
+          message: problem.message,
+          code: 'sql-capability'
         }
       ];
     });

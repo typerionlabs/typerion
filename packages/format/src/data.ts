@@ -28,11 +28,14 @@ export type DataColumn = {
   readonly isValid: boolean;
 };
 
+/** What is wrong with a data cell. Stable, since checks report it as a finding's code. */
+export type DataIssueCode = (typeof DATA_ISSUE_CODES)[number];
+
 export type DataIssue = {
   readonly cell: string;
   readonly span: {readonly from: number; readonly to: number} | undefined;
   readonly severity: 'error' | 'warning';
-  readonly code: string;
+  readonly code: DataIssueCode;
   readonly message: string;
   readonly misfitAt: string | undefined;
   readonly row: number | undefined;
@@ -50,6 +53,16 @@ export type DataTable = {
 /*
  * Constants.
  */
+
+export const DATA_ISSUE_CODES = [
+  'data-header',
+  'data-key',
+  'data-misfit',
+  'data-number-as-text',
+  'data-shape',
+  'data-temporal-kind',
+  'data-unknown-column'
+] as const;
 
 const NUMBER_PATTERN = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
 
@@ -498,7 +511,7 @@ function computeIssue(
   cell: string,
   span: DataIssue['span'],
   severity: DataIssue['severity'],
-  code: string,
+  code: DataIssueCode,
   message: string
 ): DataIssue {
   return {

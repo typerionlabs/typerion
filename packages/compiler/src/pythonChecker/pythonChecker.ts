@@ -363,7 +363,7 @@ function readCellProblems(
         }
         const severity = computeProblemSeverity(diagnostic.severity());
         const unshared = rewordUnshared(message, project);
-        const code =
+        const code: SourceProblem['code'] =
           unshared === undefined ? `${CHECKER_CODES.python.prefix}${diagnostic.id()}` : UNSHARED_CODE;
         const problem = {cell, span, severity, code, message: `${unshared ?? message} (${diagnostic.id()})`};
         const fixes =

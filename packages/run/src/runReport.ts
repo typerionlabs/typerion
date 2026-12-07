@@ -5,12 +5,11 @@
  */
 
 import {formatProblems} from '@typerionlabs/compiler/check';
-import type {Problem} from '@typerionlabs/compiler/check';
 import type {CellLanguage} from '@typerionlabs/format';
 import type {LogLevel} from '@typerionlabs/runtime';
 
 import type {RefusedHost} from '#/localNetwork.ts';
-import type {ReportedCell} from '#/prepareRun.ts';
+import type {ReportedCell, RunProblem} from '#/prepareRun.ts';
 import type {MissingPackage, RunEvent} from '#/runEvents.ts';
 
 /*
@@ -51,7 +50,7 @@ export type RunReport = {
   /** Every cell finished, with no error problem and nothing thrown outside a cell. */
   readonly ok: boolean;
   readonly durationMs: number;
-  readonly problems: readonly Problem[];
+  readonly problems: readonly RunProblem[];
   readonly cells: readonly CellReport[];
   /** Errors thrown outside any cell, such as in a view's own code after it rendered. */
   readonly uncaught: readonly string[];
@@ -75,7 +74,7 @@ const REFUSAL_REASONS: Readonly<Record<RefusedHost['reason'], string>> = {
 /** The report of a run that went, from its cells and the events the page kept. */
 export function computeRunReport(run: {
   readonly notebook: string;
-  readonly problems: readonly Problem[];
+  readonly problems: readonly RunProblem[];
   readonly cells: readonly ReportedCell[];
   readonly events: readonly RunEvent[];
   readonly durationMs: number;
@@ -96,7 +95,7 @@ export function computeRunReport(run: {
 }
 
 /** The report of a notebook with an error, or whose run couldn't be planned, which ran nothing. */
-export function computeProblemsReport(notebook: string, problems: readonly Problem[]): RunReport {
+export function computeProblemsReport(notebook: string, problems: readonly RunProblem[]): RunReport {
   return {notebook, ok: false, durationMs: 0, problems, cells: [], uncaught: [], refusedHosts: []};
 }
 

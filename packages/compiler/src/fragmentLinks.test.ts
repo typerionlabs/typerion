@@ -93,6 +93,7 @@ describe('agent fragment warnings', () => {
         column: null,
         severity: 'warning',
         language: 'md',
+        code: 'text-fragment-link',
         message: `Cell "links" links to "#${fragment}", but no heading or anchor with that name exists in this notebook${hint}.`
       }
     ]);
@@ -130,6 +131,7 @@ describe('agent fragment warnings', () => {
         column: null,
         severity: 'warning',
         language: 'md',
+        code: 'text-fragment-link',
         message:
           'Cell "links" links to "#missing", but no heading or anchor with that name exists in this notebook.'
       }

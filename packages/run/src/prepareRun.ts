@@ -17,6 +17,9 @@ import type {RunCell} from '@typerionlabs/runtime';
  * Types.
  */
 
+/** A check's problem, or the run's own refusal of a notebook whose plan is blocked. */
+export type RunProblem = Omit<Problem, 'code'> & {readonly code: Problem['code'] | typeof RUN_BLOCKED_CODE};
+
 /** A cell the run sends, with the language the report names it by. */
 export type ReportedCell = {readonly name: string; readonly language: CellLanguage};
 
@@ -35,7 +38,11 @@ export type PreparedRun =
       readonly problems: readonly Problem[];
       readonly notices: readonly string[];
     }
-  | {readonly kind: 'problems'; readonly problems: readonly Problem[]; readonly notices: readonly string[]};
+  | {
+      readonly kind: 'problems';
+      readonly problems: readonly RunProblem[];
+      readonly notices: readonly string[];
+    };
 
 /*
  * Constants.
@@ -43,6 +50,8 @@ export type PreparedRun =
 
 /** A run meets an R cell's syntax error as that cell's own error when it runs. */
 const R_PARSED_WHEN_RUN: RParserOutcome = {kind: 'skipped'};
+
+const RUN_BLOCKED_CODE = 'run-blocked';
 
 /*
  * Helpers.
@@ -76,13 +85,14 @@ export async function prepareRun(
     'every cell'
   );
   if (plan.kind === 'blocked') {
-    const blocked: Problem = {
+    const blocked: RunProblem = {
       cell: null,
       line: null,
       column: null,
       severity: 'error',
       message: plan.reason,
-      language: null
+      language: null,
+      code: RUN_BLOCKED_CODE
     };
     return {kind: 'problems', problems: [...problems, blocked], notices};
   }

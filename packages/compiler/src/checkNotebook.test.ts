@@ -279,7 +279,8 @@ export const multiplier = Inputs.range([1, 10], {value: 2, label: "Multiplier"})
         column: 6,
         severity: 'error',
         message: 'This formula will not draw: Undefined control sequence: \\nope',
-        language: 'md'
+        language: 'md',
+        code: 'formula-unreadable'
       }
     ]);
     expect(built?.build.built).toBeDefined();
@@ -338,7 +339,8 @@ export const multiplier = Inputs.range([1, 10], {value: 2, label: "Multiplier"})
         column: 20,
         severity: 'error',
         message: 'typerion:lab/gone is no longer available. Remove this import or import another notebook.',
-        language: 'ts'
+        language: 'ts',
+        code: 'notebook-import-removed'
       }
     ]);
   });
@@ -358,7 +360,8 @@ export const multiplier = Inputs.range([1, 10], {value: 2, label: "Multiplier"})
         column: 20,
         severity: 'error',
         message: "Cannot find module 'typerion:physics/typo' or its corresponding type declarations.",
-        language: 'ts'
+        language: 'ts',
+        code: 'ts2307'
       },
       {
         cell: 'light',
@@ -366,7 +369,8 @@ export const multiplier = Inputs.range([1, 10], {value: 2, label: "Multiplier"})
         column: 14,
         severity: 'error',
         message: "Type 'number' is not assignable to type 'string'.",
-        language: 'ts'
+        language: 'ts',
+        code: 'ts2322'
       }
     ]);
     expect(notices).toEqual(['Not checked: imports typerion:examples/stars.']);
@@ -445,7 +449,11 @@ export const exact: 42 = answer;
       {cell: 'fit', line: 1, column: 12, language: 'r'},
       {cell: 'total', line: 1, column: 14, language: 'ts'}
     ]);
-    expect(problems[1]).toMatchObject({severity: 'error', message: 'unexpected end of input'});
+    expect(problems[1]).toMatchObject({
+      severity: 'error',
+      message: 'unexpected end of input',
+      code: 'r-syntax-error'
+    });
     expect(parsed).toEqual(['x <- c(1, 2']);
     expect(closes).toEqual(['closed']);
     expect(notices).toEqual([]);
@@ -517,7 +525,8 @@ export const exact: 42 = answer;
         severity: 'warning',
         message:
           "Couldn't fetch the types of 'date-fns', so its imports aren't type-checked. Run again online to check them.",
-        language: 'ts'
+        language: 'ts',
+        code: 'package-unreachable'
       }
     ]);
     expect(declarationsOffline.problems).toEqual([
@@ -528,7 +537,8 @@ export const exact: 42 = answer;
         severity: 'warning',
         message:
           "Couldn't fetch the types of 'date-fns@4.1.0', so its imports aren't type-checked. Run again online to check them.",
-        language: 'ts'
+        language: 'ts',
+        code: 'package-unreachable'
       }
     ]);
     expect(notFound.problems).toMatchObject([
@@ -537,7 +547,8 @@ export const exact: 42 = answer;
         line: 1,
         column: 22,
         language: 'ts',
-        severity: 'error'
+        severity: 'error',
+        code: 'package-missing'
       }
     ]);
   });
@@ -551,7 +562,7 @@ export const exact: 42 = answer;
     );
 
     expect(problems).toMatchObject([
-      {cell: 'spell', line: 1, column: 8, severity: 'warning', language: 'py'}
+      {cell: 'spell', line: 1, column: 8, severity: 'warning', language: 'py', code: 'pypi-network'}
     ]);
   });
 
@@ -571,10 +582,20 @@ export const exact: 42 = answer;
 
     expect(offline.problems.map(problem => problem.severity)).not.toContain('error');
     expect(offline.problems).toContainEqual(
-      expect.objectContaining({cell: null, severity: 'warning', message: expect.stringContaining('LuaRocks')})
+      expect.objectContaining({
+        cell: null,
+        severity: 'warning',
+        code: 'luarocks-network',
+        message: expect.stringContaining('LuaRocks')
+      })
     );
     expect(notFound.problems).toContainEqual(
-      expect.objectContaining({cell: null, severity: 'error', message: expect.stringContaining('LuaRocks')})
+      expect.objectContaining({
+        cell: null,
+        severity: 'error',
+        code: 'luarocks-package',
+        message: expect.stringContaining('LuaRocks')
+      })
     );
   });
 });

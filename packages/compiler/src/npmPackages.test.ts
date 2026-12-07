@@ -68,7 +68,7 @@ describe('unsupported import schemes', () => {
     const problems = ['node:fs', 'Buffer'].map(name => ({
       kind: 'notebook' as const,
       severity: 'error' as const,
-      code: 'ts2591',
+      code: 'ts2591' as const,
       message: `Cannot find name '${name}'. Do you need to install type definitions for node?`
     }));
     const described = relabelPackageFailures(problems, computeAcquisition([], {}));

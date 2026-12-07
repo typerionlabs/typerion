@@ -4,7 +4,12 @@ import {tmpdir} from 'node:os';
 import {basename, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {CHECK_CODES} from '@typerionlabs/compiler/check';
+import type {CheckCode, Problem} from '@typerionlabs/compiler/check';
+import {CHECKER_CODES} from '@typerionlabs/compiler/run-problems';
+import {CELL_LANGUAGES} from '@typerionlabs/format/languages';
 import {FORMAT_SPEC} from '@typerionlabs/format/spec';
+import * as v from 'valibot';
 import {describe, expect, it} from 'vite-plus/test';
 
 /*
@@ -36,6 +41,71 @@ const IS_WEBR_RUN = process.env.TYPERION_CHECK_WEBR === '1';
 const WEBR_RUN_MS = 120_000;
 
 const WEBR_FILE_NAMES = ['webr.mjs', 'webr-worker.js', 'R.js', 'R.wasm', 'libRblas.so', 'libRlapack.so'];
+
+/** A `fetch` that always fails, so a check reads only what it has, as it does offline. */
+const OFFLINE = 'data:text/javascript,globalThis.fetch=async()=>{throw new TypeError("offline")}';
+
+/** A checker's own code: TypeScript's number, or ty's or the Lua analyzer's name after its prefix. */
+const CHECKER_CODE = new RegExp(
+  `^(?:ts\\d+|(?:${[CHECKER_CODES.python.prefix, CHECKER_CODES.lua.prefix].join('|')})[a-z0-9-]+)$`
+);
+
+const LOCATION_SCHEMA = v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1)));
+
+/** The `--json` output, strictly: every key on every problem, and nothing else. */
+const PROBLEMS_SCHEMA = v.array(
+  v.strictObject({
+    cell: v.nullable(v.pipe(v.string(), v.nonEmpty())),
+    line: LOCATION_SCHEMA,
+    column: LOCATION_SCHEMA,
+    severity: v.picklist(['error', 'warning', 'info']),
+    message: v.pipe(v.string(), v.nonEmpty()),
+    language: v.nullable(v.picklist(CELL_LANGUAGES)),
+    code: v.custom<CheckCode>(
+      code => typeof code === 'string' && (CHECK_CODES.includes(code as CheckCode) || CHECKER_CODE.test(code))
+    )
+  })
+);
+
+/**
+ * The notebooks the package was validated with before its first publish, one for each kind of
+ * problem, and the codes their problems carry when checked offline.
+ */
+const BROKEN_NOTEBOOKS = [
+  {file: 'broken/bad-version.typerion.md', codes: ['newer-version']},
+  {file: 'broken/cycle.typerion.md', codes: ['import-from-below', 'ts7022', 'ts7022']},
+  {file: 'broken/lua-below.typerion.md', codes: ['import-from-below']},
+  {
+    file: 'broken/lua-syntax.typerion.md',
+    codes: ['lua-syntax-error', 'lua-syntax-error', 'lua-syntax-error']
+  },
+  {file: 'broken/lua-type.typerion.md', codes: ['lua-assign-type-mismatch']},
+  {file: 'broken/luarocks-missing.typerion.md', codes: ['lua-unresolved-require', 'luarocks-network']},
+  {file: 'broken/not-notebook.typerion.md', codes: ['missing-front-matter']},
+  {file: 'broken/npm-missing.typerion.md', codes: ['package-unreachable']},
+  {file: 'broken/py-below.typerion.md', codes: ['import-from-below']},
+  {file: 'broken/py-syntax.typerion.md', codes: ['ty-invalid-syntax', 'ty-invalid-syntax']},
+  {file: 'broken/pypi-missing.typerion.md', codes: ['pypi-unlocked']},
+  {file: 'broken/r-below.typerion.md', codes: ['import-from-below']},
+  {file: 'broken/sql-below.typerion.md', codes: ['sql-table']},
+  {file: 'broken/sql-extension.typerion.md', codes: ['sql-capability']},
+  {file: 'broken/sql-problem.typerion.md', codes: ['sql-table']},
+  {file: 'broken/ts-below.typerion.md', codes: ['import-from-below']},
+  {file: 'broken/ts-syntax.typerion.md', codes: ['ts1109']},
+  {file: 'duplicate-names.typerion.md', codes: ['duplicate-cell-name']},
+  {file: 'type-error.typerion.md', codes: ['ts2322', 'ts2307', 'ts2322']},
+  {file: 'r-error.typerion.md', codes: ['ts2322', 'ts2322']},
+  {file: 'other-languages.typerion.md', codes: ['unnamed-cell-fence', 'ty-invalid-assignment']},
+  {file: 'node-import.typerion.md', codes: []},
+  {
+    file: 'sql-limits.typerion.md',
+    codes: ['sql-capability', 'sql-capability', 'sql-capability', 'sql-capability', 'ts2322']
+  },
+  {file: 'fragment-links.typerion.md', codes: ['text-fragment-link']}
+] as const;
+
+/** The README's table of every code besides a checker's own, up to the blank line that ends it. */
+const README_CODE_TABLE = /^Every other code is one of these:\n\n((?:\|.*\n)+)/m;
 
 const HOME_PATH = /\/Users\/|(?<![\w/])\/home\/[^./\s][^/\s]*\/|C:\\Users\\/;
 const PACKAGES_DIR = fileURLToPath(new URL('../../', import.meta.url));
@@ -111,6 +181,7 @@ describe('typerion-check', () => {
         column: null,
         severity: 'warning',
         language: 'md',
+        code: 'text-fragment-link',
         message:
           'Cell "links" links to "#missing", but no heading or anchor with that name exists in this notebook.'
       }
@@ -183,7 +254,8 @@ describe('typerion-check', () => {
         column: 14,
         severity: 'error',
         message: "Type 'string' is not assignable to type 'number'.",
-        language: 'ts'
+        language: 'ts',
+        code: 'ts2322'
       },
       {
         cell: 'total',
@@ -191,7 +263,8 @@ describe('typerion-check', () => {
         column: 23,
         severity: 'error',
         message: "Cannot find module 'cell:nowhere' or its corresponding type declarations.",
-        language: 'ts'
+        language: 'ts',
+        code: 'ts2307'
       },
       {
         cell: 'total',
@@ -199,7 +272,8 @@ describe('typerion-check', () => {
         column: 14,
         severity: 'error',
         message: "Type 'number' is not assignable to type 'string'.",
-        language: 'ts'
+        language: 'ts',
+        code: 'ts2322'
       }
     ]);
   });
@@ -215,7 +289,8 @@ describe('typerion-check', () => {
         column: null,
         severity: 'error',
         message: 'Two cells are named "a".',
-        language: null
+        language: null,
+        code: 'duplicate-cell-name'
       }
     ]);
   });
@@ -301,7 +376,13 @@ describe('typerion-check', () => {
     "prints each R cell's syntax error in R's words, in cell order, and exits 1",
     async () => {
       const {code, stdout} = await runCheck(['r-error.typerion.md']);
+      const json = await runCheck(['r-error.typerion.md', '--json']);
 
+      expect(v.parse(PROBLEMS_SCHEMA, JSON.parse(json.stdout)).map(problem => problem.code)).toEqual([
+        'ts2322',
+        'r-syntax-error',
+        'ts2322'
+      ]);
       expect({code, stdout}).toEqual({
         code: 1,
         stdout: [
@@ -448,6 +529,42 @@ describe('typerion-check', () => {
   });
 });
 
+describe('problem codes', () => {
+  it.each(BROKEN_NOTEBOOKS)('gives each problem of $file its code', async ({file, codes}) => {
+    const {stdout} = await runFile(
+      process.execPath,
+      ['--import', OFFLINE, CLI, file, '--json'],
+      fileURLToPath(FIXTURES)
+    );
+
+    expect(v.parse(PROBLEMS_SCHEMA, JSON.parse(stdout)).map(problem => problem.code)).toEqual(codes);
+  });
+
+  it('lists in the README each code a problem can carry besides a checker’s own', () => {
+    const readme = readFileSync(join(PACKAGE_DIR, 'README.md'), 'utf8');
+    const table = README_CODE_TABLE.exec(readme)?.[1] ?? '';
+    const listed = [...table.matchAll(/`([a-z0-9-]+)`/g)].map(match => match[1]);
+
+    expect(listed.toSorted()).toEqual([...CHECK_CODES].toSorted());
+  });
+
+  it('needs a known code on every problem, or the type check fails', () => {
+    // @ts-expect-error A problem without a code.
+    const uncoded: Problem = {
+      cell: null,
+      line: null,
+      column: null,
+      severity: 'error',
+      message: 'x',
+      language: null
+    };
+    // @ts-expect-error A code no table lists.
+    const unknown: Problem = {...uncoded, code: 'made-up'};
+
+    expect(v.safeParse(PROBLEMS_SCHEMA, [uncoded, unknown]).success).toBe(false);
+  });
+});
+
 /*
  * Helpers.
  */
@@ -468,7 +585,7 @@ function runFile(
   env: Readonly<Record<string, string>> = {}
 ): Promise<Run> {
   const needsCache =
-    !args.includes('--cache-dir') && (args[0] === CLI || basename(file) === 'typerion-check');
+    !args.includes('--cache-dir') && (args.includes(CLI) || basename(file) === 'typerion-check');
   const cacheDir = needsCache ? mkdtempSync(join(tmpdir(), 'typerion-cli-cache-')) : undefined;
   const runArgs = cacheDir === undefined ? args : [...args, '--cache-dir', cacheDir];
   return new Promise<Run>(resolve => {

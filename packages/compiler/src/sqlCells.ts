@@ -324,7 +324,9 @@ export function computeSqlTableProblems(
   });
   const capability = findSqlCapabilityProblem(source);
   const capabilities =
-    capability === undefined ? [] : [{...describe(capability, capability.message), code: 'sql-capability'}];
+    capability === undefined
+      ? []
+      : [{...describe(capability, capability.message), code: 'sql-capability' as const}];
   return [...capabilities, ...tables, ...parameters];
 }
 

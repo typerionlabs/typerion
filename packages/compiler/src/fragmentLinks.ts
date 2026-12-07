@@ -54,6 +54,7 @@ export async function checkFragmentLinks(notebook: Notebook): Promise<readonly P
         column: null,
         severity: 'warning',
         language: 'md',
+        code: 'text-fragment-link',
         message: `Cell "${cell}" links to "${destination}", but no heading or anchor with that name exists in this notebook${hint}.`
       }
     ];

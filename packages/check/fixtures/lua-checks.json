@@ -9,7 +9,8 @@
         "column": 1,
         "severity": "error",
         "message": "unexpected token 'TkReturn', expected expression",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-syntax-error"
       },
       {
         "cell": "main",
@@ -17,7 +18,8 @@
         "column": 1,
         "severity": "error",
         "message": "expected initialization expression after '='",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-syntax-error"
       }
     ]
   },
@@ -31,7 +33,8 @@
         "column": 7,
         "severity": "error",
         "message": "Cannot assign `integer` to `string`.",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-assign-type-mismatch"
       }
     ]
   },
@@ -45,7 +48,8 @@
         "column": 7,
         "severity": "error",
         "message": "Cannot assign `number` to `string`.",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-assign-type-mismatch"
       }
     ]
   },
@@ -59,7 +63,8 @@
         "column": 14,
         "severity": "error",
         "message": "Type 'number' is not assignable to type 'string'.",
-        "language": "ts"
+        "language": "ts",
+        "code": "ts2322"
       }
     ]
   },
@@ -73,7 +78,8 @@
         "column": 14,
         "severity": "error",
         "message": "Object of type `float` is not assignable to `str` (invalid-assignment)",
-        "language": "py"
+        "language": "py",
+        "code": "ty-invalid-assignment"
       }
     ]
   },
@@ -97,7 +103,8 @@
         "column": 25,
         "severity": "error",
         "message": "expected `number` but found `\"bad\"`.",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-param-type-mismatch"
       },
       {
         "cell": "main",
@@ -105,7 +112,8 @@
         "column": 41,
         "severity": "warning",
         "message": "Cannot call expression of type `table`.",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-call-non-callable"
       }
     ]
   },
@@ -119,7 +127,8 @@
         "column": 43,
         "severity": "error",
         "message": "'value' is possibly 'null'.",
-        "language": "ts"
+        "language": "ts",
+        "code": "ts18047"
       }
     ]
   },
@@ -138,7 +147,8 @@
         "column": null,
         "severity": "error",
         "message": "No source rock satisfies LuaRocks no_such_r303_package 1.0.0-1.",
-        "language": null
+        "language": null,
+        "code": "luarocks-package"
       }
     ]
   },
@@ -152,7 +162,8 @@
         "column": 25,
         "severity": "warning",
         "message": "Cannot resolve module `no_such_r303_package`.",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-unresolved-require"
       },
       {
         "cell": null,
@@ -160,7 +171,8 @@
         "column": null,
         "severity": "error",
         "message": "No source rock satisfies LuaRocks no_such_r303_package 1.0.0-1.",
-        "language": null
+        "language": null,
+        "code": "luarocks-package"
       }
     ]
   },
@@ -174,7 +186,8 @@
         "column": 22,
         "severity": "warning",
         "message": "Cannot resolve module `lunajson`.",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-unresolved-require"
       },
       {
         "cell": null,
@@ -182,7 +195,8 @@
         "column": null,
         "severity": "error",
         "message": "LuaRocks lunajson archive SHA-256 does not match the requested pin.",
-        "language": null
+        "language": null,
+        "code": "luarocks-package"
       }
     ]
   },
@@ -196,7 +210,8 @@
         "column": 22,
         "severity": "warning",
         "message": "Cannot resolve module `lunajson`.",
-        "language": "lua"
+        "language": "lua",
+        "code": "lua-unresolved-require"
       },
       {
         "cell": null,
@@ -204,7 +219,8 @@
         "column": null,
         "severity": "error",
         "message": "The saved LuaRocks closure SHA-256 does not match the lock.",
-        "language": null
+        "language": null,
+        "code": "luarocks-package"
       }
     ]
   },
@@ -218,7 +234,8 @@
         "column": 20,
         "severity": "error",
         "message": "Object of type `list[float | None]` is not assignable to `list[int]` (invalid-assignment)",
-        "language": "py"
+        "language": "py",
+        "code": "ty-invalid-assignment"
       }
     ]
   }

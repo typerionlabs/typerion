@@ -1,9 +1,23 @@
+import type {DataIssueCode} from '@typerionlabs/format/data';
+import type {PythonPackageErrorCode} from '@typerionlabs/python/errors';
+
 import type {Checker} from '#/checkingLanguages.ts';
 import type {ProblemSeverity} from '#/types/compile.ts';
 
 /*
  * Types.
  */
+
+/**
+ * Every code a compile problem can carry. Codes are stable, since tools match on them. A checker's own
+ * finding keeps its checker's name for it after the checker's prefix, as `ts2322` or `ty-invalid-assignment`.
+ */
+export type CompileCode =
+  | (typeof COMPILE_CODES)[number]
+  | DataIssueCode
+  | `pypi-${PythonPackageErrorCode}`
+  | `ts${number}`
+  | `${NonNullable<(typeof CHECKER_CODES)[Checker]>['prefix']}${string}`;
 
 /** A checker's own finding codes, each led by `prefix`, and the one its parser gives a syntax error. */
 type CheckerCodes = {readonly prefix: string; readonly syntaxCode: string};
@@ -25,6 +39,50 @@ export const CHECKER_CODES = {
   'r-parser': undefined,
   duckdb: undefined
 } as const satisfies Readonly<Record<Checker, CheckerCodes | undefined>>;
+
+/** The compiler's own codes, besides those of a checker, a data cell or a Python package. */
+export const COMPILE_CODES = [
+  'cell-import-invalid',
+  'dependency-failed',
+  'formula-unreadable',
+  'generated-code-bug',
+  'import-from-below',
+  'invalid-shared-type',
+  'live-value-statement',
+  'luarocks-network',
+  'luarocks-package',
+  'luarocks-provider',
+  'missing-html-view',
+  'notebook-hash-mismatch',
+  'notebook-import-cycle',
+  'notebook-import-lock',
+  'notebook-import-missing',
+  'notebook-import-private',
+  'notebook-import-removed',
+  'notebook-import-unknown',
+  'notebook-import-unpinned',
+  'notebook-package-conflict',
+  'notebook-package-unpinned',
+  'notebook-snapshot-invalid',
+  'notebook-source-invalid',
+  'package-missing',
+  'package-types-truncated',
+  'package-unreachable',
+  'package-untyped',
+  'py-notebook-magic',
+  'py-unshared',
+  'r-unimported',
+  'r-unshared',
+  'reserved-name',
+  'second-face',
+  'sql-capability',
+  'sql-table',
+  'text-reference',
+  'typescript-cell-code-import',
+  'typescript-code-import',
+  'unimportable-name',
+  'unsupported-import'
+] as const;
 
 const ADVISORY_CHECKER_CODES: readonly CheckerCodes[] = Object.values(CHECKER_CODES).filter(
   codes => codes !== undefined

@@ -16,7 +16,7 @@ export type NotebookSourceImport = {
 };
 
 export type NotebookImportFailure = {
-  readonly code: string;
+  readonly code: SourceProblem['code'];
   readonly message: string;
   /** The notebook found removed, which each importer up the chain names in its own words. */
   readonly removed?: string;

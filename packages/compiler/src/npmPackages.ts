@@ -147,7 +147,8 @@ export function listPackageFailures(
           {
             ecosystem: 'npm',
             name: parsePackageSpecifier(specifier).name,
-            reason: describeAcquisitionFailure(specifier, reason, acquisition)
+            reason: describeAcquisitionFailure(specifier, reason, acquisition),
+            code: acquisition.getUnreachable().has(specifier) ? 'package-unreachable' : 'package-missing'
           }
         ];
   });
@@ -207,7 +208,7 @@ function describeAcquisitionFailure(specifier: string, reason: string, acquisiti
 
 function describeTypesWarning(
   resolved: ResolvedPackage
-): {readonly code: string; readonly message: string} | undefined {
+): Pick<SourceProblem, 'code' | 'message'> | undefined {
   const {specifier, typesPath, isTypesTruncated} = resolved;
   if (typesPath === undefined && isTypesTruncated) {
     return {

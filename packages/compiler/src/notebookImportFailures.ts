@@ -57,7 +57,7 @@ const UNVERIFIED_SENTENCE =
 
 /** A failure that keeps `unread`, so each importer up the chain can word it again for itself. */
 export function failUnread(
-  code: string,
+  code: NotebookImportFailure['code'],
   unread: UnreadNotebook,
   importer: string | undefined
 ): NotebookImportFailure {
