@@ -528,7 +528,9 @@ test.each([
   async ({size}) => {
     await page.viewport(size.width, size.height);
     const prepared = await prepare(`<!-- cell opening -->\n\n${LONG_PROSE.slice(0, 400)}`);
-    const source = {...prepared, page: {...prepared.page, title: 'A notebook for readers'}};
+    // Short enough for one line in both measures: the reader's prose column is narrower than Edit's, so a
+    // title near a phone's width wraps there alone, and by how much depends on the platform's glyphs.
+    const source = {...prepared, page: {...prepared.page, title: 'For readers'}};
     const {title, summary} = source.page;
     const edit = await render(
       <div className={pageBody()}>
