@@ -101,6 +101,12 @@ export async function compareDrawings(page: Page, first: DrawingShot, second: Dr
   return difference;
 }
 
+/** The share of a shot box's pixels unlike its most common color: none for an empty box. */
+export async function readDrawingInk(page: Page, shot: DrawingShot): Promise<number> {
+  const {ink} = await page.evaluate(compareShots, {first: shot, second: shot, threshold: PIXEL_DIFFERENCE});
+  return ink;
+}
+
 /**
  * Runs in the page: marks, on the wall clock a screencast also uses, the first frame from which the whole
  * box sits on screen where it stays, so a page still scrolling to it never counts.

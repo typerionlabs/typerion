@@ -11,10 +11,7 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {LANGUAGES} from '@typerionlabs/format/languages';
-import {
-  computeRecordedPictureQuery,
-  RECORDED_PICTURE_WIDTHS
-} from '@typerionlabs/format/recorded-picture-widths';
+import {RECORDED_PICTURE_WIDTHS} from '@typerionlabs/format/recorded-picture-widths';
 import {recordNativeDrawing} from '@typerionlabs/run/native-drawing';
 import type {RecordedPicture} from '@typerionlabs/run/native-drawing';
 import {computePictureEligibility} from '@typerionlabs/run/picture-eligibility';
@@ -79,6 +76,14 @@ type PainterPromise = PromiseConstructor & {
     readonly resolve: (value: T) => void;
     readonly reject: (reason: unknown) => void;
   };
+};
+
+/** A saved picture's markup: its captures at every reader box width, side by side. */
+type PaintedImage = {
+  readonly markup: string;
+  readonly description: string;
+  /** Each capture's height, in the order of `RECORDED_PICTURE_WIDTHS`. */
+  readonly heights: readonly number[];
 };
 
 type PictureBudget = {
@@ -763,8 +768,11 @@ async function captureFigurePicture(
   const image = await paintRecordedImage((width, mode) =>
     paintFigureFrame(painter, frameUrl, drawing, width, mode)
   );
+  if (image === undefined) {
+    return {};
+  }
   const hash = await keepImageAsset(image.markup, assets);
-  return {image: {hash, description: image.description, widths: [...RECORDED_PICTURE_WIDTHS]}};
+  return {image: {hash, description: image.description, ...computeCaptureSizes(image)}};
 }
 
 /** @sideEffect Captures motionless view frames and adds their images to the record. */
@@ -787,7 +795,7 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
         const hash = await keepImageAsset(image.markup, assets);
         cells.set(name, {
           ...cell,
-          viewImage: {hash, description: image.description, widths: [...RECORDED_PICTURE_WIDTHS]}
+          viewImage: {hash, description: image.description, ...computeCaptureSizes(image)}
         });
       }
     }
@@ -805,10 +813,7 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
  * The picture of cell `name`'s view, or `undefined` when its WebGL context stayed lost.
  * @sideEffect Scrolls to the view and resizes its frame, then puts its width back.
  */
-async function captureView(
-  page: Page,
-  name: string
-): Promise<{readonly markup: string; readonly description: string} | undefined> {
+async function captureView(page: Page, name: string): Promise<PaintedImage | undefined> {
   const element = page.locator(`iframe[title=${JSON.stringify(`View of cell ${name}`)}]`);
   await element.scrollIntoViewIfNeeded();
   const frame = await (await element.elementHandle())?.contentFrame();
@@ -848,7 +853,7 @@ async function captureViewPicture(
   page: Page,
   element: Locator,
   frame: Frame
-): Promise<{readonly markup: string; readonly description: string} | undefined> {
+): Promise<PaintedImage | undefined> {
   // `let` for whether any capture found the context lost.
   let hasLostDrawing = false;
   const image = await paintRecordedImage(async (width, mode) => {
@@ -885,6 +890,14 @@ function readHasLostDrawing(): boolean {
     const context = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
     return context?.isContextLost() === true;
   });
+}
+
+/** The box widths a picture was taken at, and each capture's height, as a record names them. */
+function computeCaptureSizes(image: PaintedImage): {
+  readonly widths: number[];
+  readonly heights: number[];
+} {
+  return {widths: [...RECORDED_PICTURE_WIDTHS], heights: [...image.heights]};
 }
 
 /** @sideEffect Validates and stores the image in `assets`, returning its content hash. */
@@ -949,7 +962,7 @@ async function paintRecordedImage(
     width: number,
     mode: (typeof IMAGE_MODES)[number]
   ) => Promise<{readonly frame: Frame; readonly height: number; readonly description: string}>
-): Promise<{readonly markup: string; readonly description: string}> {
+): Promise<PaintedImage | undefined> {
   const shots = RECORDED_PICTURE_WIDTHS.flatMap(width => IMAGE_MODES.map(mode => ({width, mode})));
   const captures = await shots.reduce<
     Promise<
@@ -971,17 +984,25 @@ async function paintRecordedImage(
   if (wide === undefined) {
     throw new Error('The figure painter returned no image.');
   }
-  const sizes = RECORDED_PICTURE_WIDTHS.map((width, index) => {
+  const heights = RECORDED_PICTURE_WIDTHS.map(
+    width => captures.find(capture => capture.width === width)?.height ?? 0
+  );
+  // An empty capture has no shape to scale, so a reader waits for the live drawing instead.
+  if (heights.some(height => height < 1)) {
+    return undefined;
+  }
+  // The captures side by side, in the order of their widths. A reader's page shows the one its box takes
+  // by cropping, since a picture's own width queries see device pixels in Firefox on a dense screen.
+  const stripWidth = RECORDED_PICTURE_WIDTHS.reduce((sum, width) => sum + width, 0);
+  const stripHeight = Math.max(...heights);
+  const groups = RECORDED_PICTURE_WIDTHS.map((width, index) => {
+    const x = RECORDED_PICTURE_WIDTHS.slice(0, index).reduce((sum, before) => sum + before, 0);
+    const height = heights[index]!;
     const shown = captures.filter(capture => capture.width === width);
-    const height = shown[0]?.height ?? 0;
-    return {
-      rule: `@media${computeRecordedPictureQuery(width)}{.size-${index}{display:inline}}`,
-      group: `<svg class="size size-${index}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMin meet">${computeImageMarkup(shown, width, height)}</svg>`
-    };
+    return `<svg x="${x}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${computeImageMarkup(shown, width, height)}</svg>`;
   });
-  // No intrinsic size, so the picture fills its box and each capture keeps its own aspect within it.
-  const markup = `<svg xmlns="http://www.w3.org/2000/svg"><style>${IMAGE_MODE_RULES}.size{display:none}${sizes.map(size => size.rule).join('')}</style>${sizes.map(size => size.group).join('')}</svg>`;
-  return {markup, description: wide.description};
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${stripWidth}" height="${stripHeight}" viewBox="0 0 ${stripWidth} ${stripHeight}"><style>${IMAGE_MODE_RULES}</style>${groups.join('')}</svg>`;
+  return {markup, description: wide.description, heights};
 }
 
 /**

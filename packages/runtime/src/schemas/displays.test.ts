@@ -4,6 +4,7 @@ import {describe, expect, test} from 'vite-plus/test';
 import {
   chartRedrawSchema,
   computeRecordedDisplay,
+  deferredRecordedFigureSchema,
   displayValueSchema,
   recordedDisplayValueSchema,
   recordedFigureValueSchema,
@@ -319,4 +320,13 @@ describe('recorded display data', () => {
     expect(v.is(recordedDisplayValueSchema, display)).toBe(false);
     expect(v.is(recordedFigureValueSchema, recorded)).toBe(false);
   });
+});
+
+test('a saved picture cropped to its captures names a height for each width, so the page never crops past it', () => {
+  const figure = {kind: 'figure', hash: 'a'.repeat(64)};
+  const image = {hash: 'b'.repeat(64), description: 'Saved figure', widths: [356, 734, 926]};
+  expect(v.is(deferredRecordedFigureSchema, {...figure, image: {...image, heights: [232, 468, 588]}})).toBe(
+    true
+  );
+  expect(v.is(deferredRecordedFigureSchema, {...figure, image: {...image, heights: [232, 468]}})).toBe(false);
 });

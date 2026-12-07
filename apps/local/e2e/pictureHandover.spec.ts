@@ -4,10 +4,11 @@
  */
 
 import type {Locator, Page, Route} from '@playwright/test';
+import {RECORDED_PICTURE_WIDTHS} from '@typerionlabs/format/recorded-picture-widths';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {E2E_PORT} from '../playwright.config.ts';
-import {compareDrawings, filmFigure, shootDrawing} from './figureFilm.fixture.ts';
+import {compareDrawings, filmFigure, readDrawingInk, shootDrawing} from './figureFilm.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -55,6 +56,39 @@ const OPENING_MS = 20_000;
 /** A phone's window and a wide one, where the owner opened the Charts example. */
 const OPENING_WIDTHS = [390, 1440] as const;
 
+/** The ray tracer's views, painted from pixels a Lua cell computes, which runs only once a reader acts. */
+const HELD_VIEWS = [
+  'camera-view',
+  'hits-view',
+  'lambert-view',
+  'specular-view',
+  'shadow-view',
+  'reflection-view',
+  'picture'
+] as const;
+
+/**
+ * Window widths from the narrowest phone to a wide desktop, every 37 px so the steps land at varied
+ * offsets from each capture, plus the phones and windows where a box falls between captures.
+ */
+const SWEPT_WIDTHS = [
+  ...Array.from({length: 44}, (_, index) => 320 + index * 37),
+  360,
+  414,
+  430,
+  900,
+  1920
+].toSorted((first, second) => first - second);
+
+/** A wide desktop's window, past where the reader's column stops growing. */
+const WIDEST_WINDOW = 1920;
+
+/** A box this inked draws a picture, well above an empty box's or a lone spinner's. */
+const MIN_PICTURE_INK = 0.3;
+
+/** How long a decoded picture may take to paint at a box's new size. */
+const PAINT_MS = 5_000;
+
 /*
  * Tests.
  */
@@ -76,9 +110,17 @@ for (const {kind, article, cell} of FIGURE_KINDS) {
       for (const width of WINDOW_WIDTHS) {
         await serverPage.setViewportSize({width, height: WINDOW_HEIGHT});
         await serverPage.goto(`/${article}`);
-        const picture = locateFigure(serverPage, cell).locator('img').first();
+        const figure = locateFigure(serverPage, cell);
+        const picture = locatePicture(figure);
         await expect(picture).toBeVisible();
-        await expect.poll(() => picture.evaluate(image => (image as HTMLImageElement).complete)).toBe(true);
+        await expect
+          .poll(() =>
+            figure
+              .locator('img')
+              .first()
+              .evaluate(image => (image as HTMLImageElement).complete)
+          )
+          .toBe(true);
         saved.set(width, await shootDrawing(picture));
       }
     } finally {
@@ -139,9 +181,65 @@ for (const cell of CHARTS_PICTURED) {
   });
 }
 
+test('owner report 2026-12-06: a view waiting for its reader shows its painted picture at every window width, never an empty box or a spinner', async ({
+  page
+}) => {
+  test.setTimeout(LIVE_MS + SWEPT_WIDTHS.length * HELD_VIEWS.length * 2_000);
+  await page.goto('/examples/ray-tracer');
+  for (const width of SWEPT_WIDTHS) {
+    await page.setViewportSize({width, height: WINDOW_HEIGHT});
+    for (const cell of HELD_VIEWS) {
+      const figure = locateFigure(page, cell);
+      const picture = locatePicture(figure);
+      await expect(picture, `${width}px ${cell}`).toBeVisible();
+      await expect(figure.getByRole('status'), `${width}px ${cell}`).toBeHidden();
+      await expect
+        .poll(() => picture.locator('img').evaluate(image => (image as HTMLImageElement).complete))
+        .toBe(true);
+      // A box that passes a layout check can still be empty, so its pixels must show the picture.
+      await expect
+        .poll(async () => readDrawingInk(page, await shootDrawing(picture)), {
+          message: `${width}px ${cell}`,
+          timeout: PAINT_MS
+        })
+        .toBeGreaterThan(MIN_PICTURE_INK);
+    }
+  }
+  // The pictures stood alone: no view drew live, since nothing ran the Lua cell.
+  await expect(page.locator('figure[data-view-ready="true"]')).toHaveCount(0);
+});
+
+test("a view's box at a phone's, a tablet's and a wide window's width is a capture's width, with the sidebar closed or docked", async ({
+  page
+}) => {
+  const view = page.locator('figure[data-view-cell="camera-view"] div:has(> img[data-capture-strip])');
+  for (const sidebar of ['closed', 'open']) {
+    await page.addInitScript(choice => {
+      localStorage.setItem('typerion:sidebar', choice);
+    }, sidebar);
+    // The column stops growing short of a wide window, so the widest one holds the widest box too.
+    const boxes = [
+      ...WINDOW_WIDTHS.map((width, index) => [width, RECORDED_PICTURE_WIDTHS[index]!] as const),
+      [WIDEST_WINDOW, RECORDED_PICTURE_WIDTHS.at(-1)!] as const
+    ];
+    for (const [width, box] of boxes) {
+      await page.setViewportSize({width, height: WINDOW_HEIGHT});
+      await page.goto('/examples/ray-tracer');
+      const shown = await page.evaluate(() => document.documentElement.dataset.sidebar);
+      const measured = await view.evaluate(element => element.getBoundingClientRect().width);
+      expect(measured, `${width}px, sidebar ${shown}`).toBe(box);
+    }
+  }
+});
+
 /*
  * Helpers.
  */
+
+/** The saved picture's box: the box its captures are cropped to, or a native picture's own image. */
+function locatePicture(figure: Locator): Locator {
+  return figure.locator('div:has(> img[data-capture-strip]), img:not([data-capture-strip])').first();
+}
 
 function locateFigure(page: Page, cell: string): Locator {
   return page.locator(`figure[data-display-cell="${cell}"], figure[data-view-cell="${cell}"]`);

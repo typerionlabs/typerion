@@ -18,6 +18,7 @@ import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {DrawingPending, PendingBetweenCaptures, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {CellRun, PageText} from '#/runStates.ts';
+import {SavedCaptures} from '#/SavedCaptures.tsx';
 import type {NotebookMode} from '#/types/chrome.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {ViewReadout} from '#/ViewReadout.tsx';
@@ -115,12 +116,7 @@ export function ViewFrame({
       <div className={picture} data-output-card="" {...HELD_OUTPUT}>
         <div className={surfaceStack} style={stackStyle}>
           <RecordedHeight sizingKey={`${cellName}:view`} sizing={sizing} reportedHeight={live.height} />
-          {savedImage !== undefined && (
-            <>
-              <PendingBetweenCaptures widths={savedImage.widths} />
-              <img className={savedView} src={savedImage.url} alt={savedImage.description} />
-            </>
-          )}
+          {savedImage !== undefined && <SavedView cellName={cellName} image={savedImage} />}
           {surfaces.previous !== undefined && (
             <ViewSurface
               key={surfaces.previous.key}
@@ -148,6 +144,31 @@ export function ViewFrame({
       {/* Held from the start, so a late caption never moves the page. */}
       <figcaption className={captionText}>{caption}</figcaption>
     </figure>
+  );
+}
+
+/**
+ * A view's saved picture. One whose page crops its captures shows the nearest in every box, since a view
+ * may wait for a reader's action before it draws live.
+ */
+function SavedView({cellName, image}: {cellName: string; image: NonNullable<CellRun['viewImage']>}) {
+  const {widths, heights} = image;
+  if (widths !== undefined && heights !== undefined) {
+    return (
+      <SavedCaptures
+        stripKey={`${cellName}:view`}
+        widths={widths}
+        heights={heights}
+        fit="nearest"
+        image={{src: image.url, alt: image.description}}
+      />
+    );
+  }
+  return (
+    <>
+      <PendingBetweenCaptures widths={widths} />
+      <img className={savedView} src={image.url} alt={image.description} />
+    </>
   );
 }
 

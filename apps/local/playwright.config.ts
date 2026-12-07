@@ -72,6 +72,7 @@ export default defineConfig({
         'dependencies.spec.ts',
         'executionAnnouncements.spec.ts',
         'epicycles.spec.ts',
+        'densePictures.spec.ts',
         'notebookDeletion.spec.ts',
         'libraryNotebooks.spec.ts',
         'sidebarPeek.spec.ts',
@@ -117,8 +118,9 @@ export default defineConfig({
       name: 'phone',
       testIgnore: [
         'servers.spec.ts',
-        // It sets each window width it checks itself.
+        // They set each window width they check themselves.
         'pictureHandover.spec.ts',
+        'densePictures.spec.ts',
         'sidebarPeek.spec.ts',
         'libraryServer.spec.ts',
         // Catalog results, keyboard chart marks and network recovery do not depend on a viewport.

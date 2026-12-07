@@ -34,6 +34,8 @@ import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import {DrawingPending, PendingBetweenCaptures, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
+import {SavedCaptures} from '#/SavedCaptures.tsx';
+import type {CaptureFit} from '#/SavedCaptures.tsx';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -167,6 +169,7 @@ export function DisplayFrame({
     src: imageSrc,
     description: imageDescription,
     widths: imageWidths,
+    heights: imageHeights,
     loading: imageLoading,
     onError: onImageError
   } = useRecordedImage(display, height, shouldAwaitLive ? 'changed' : 'matching');
@@ -250,6 +253,8 @@ export function DisplayFrame({
           height={height}
           native={native}
           widths={imageWidths}
+          heights={imageHeights}
+          shouldAwaitLive={shouldAwaitLive}
           isPending={failure === undefined}
           onError={onImageError}
         />
@@ -275,6 +280,8 @@ function SavedImage({
   height,
   native,
   widths,
+  heights,
+  shouldAwaitLive,
   isPending,
   onError
 }: {
@@ -284,32 +291,40 @@ function SavedImage({
   height: number | undefined;
   native: RecordedNativeDrawing | undefined;
   widths: readonly number[] | undefined;
+  heights: readonly number[] | undefined;
+  /** The live drawing waits for the reader's own run, so a box far from every capture would never fill. */
+  shouldAwaitLive: boolean;
   isPending: boolean;
   onError: () => void;
 }) {
-  const [loadedSrc, setLoadedSrc] = useState<string>();
+  const load = useImageLoad(src);
   if (src === undefined || height !== undefined) {
     return undefined;
   }
+  const image = {...load.image, loading, src, alt: '', 'data-recorded-figure': cellName, onError};
+  const isLoading = isPending && !load.isLoaded;
+  const isAwaitingLive = isPending && load.isLoaded;
+  const strip = readCaptureStrip(native, widths, heights);
+  const pending = isLoading && <DrawingPending />;
+  if (strip !== undefined) {
+    return (
+      <>
+        <SavedCaptures
+          stripKey={`${cellName}:figure`}
+          widths={strip.widths}
+          heights={strip.heights}
+          fit={computeCaptureFit(isAwaitingLive, shouldAwaitLive)}
+          image={image}
+        />
+        {pending}
+      </>
+    );
+  }
   return (
     <>
-      <img
-        ref={image => {
-          if (image !== null && image.complete && image.naturalWidth > 0) {
-            setLoadedSrc(src);
-          }
-        }}
-        className={recordedImage}
-        loading={loading}
-        src={src}
-        alt=""
-        data-recorded-figure={cellName}
-        data-native={native === undefined ? undefined : ''}
-        onLoad={() => setLoadedSrc(src)}
-        onError={onError}
-      />
-      {isPending && loadedSrc !== src && <DrawingPending />}
-      {isPending && loadedSrc === src && <PendingBetweenCaptures widths={widths} />}
+      <img {...image} className={recordedImage} data-native={native === undefined ? undefined : ''} />
+      {pending}
+      <PendingBetweenCaptures widths={isAwaitingLive ? widths : undefined} />
     </>
   );
 }
@@ -675,13 +690,33 @@ function useRecordedImage(
   };
 }
 
+/** Whether the saved picture at `src` has loaded, and the image props that tell. */
+function useImageLoad(src: string | undefined) {
+  const [loadedSrc, setLoadedSrc] = useState<string>();
+  return {
+    isLoaded: src !== undefined && loadedSrc === src,
+    image: {
+      ref: (element: HTMLImageElement | null) => {
+        if (element?.complete === true && element.naturalWidth > 0) {
+          setLoadedSrc(src);
+        }
+      },
+      onLoad: () => setLoadedSrc(src)
+    }
+  };
+}
+
 /** What a reader is told of the saved picture, and the widths it draws at, while one shows. */
 function readShownPicture(
   image: DeferredFigure | undefined,
   src: string | undefined
-): {readonly description: string | undefined; readonly widths: readonly number[] | undefined} {
+): {
+  readonly description: string | undefined;
+  readonly widths: readonly number[] | undefined;
+  readonly heights: readonly number[] | undefined;
+} {
   const picture = src === undefined ? undefined : image?.image;
-  return {description: picture?.description, widths: picture?.widths};
+  return {description: picture?.description, widths: picture?.widths, heights: picture?.heights};
 }
 
 function computeHeldImage(
@@ -1386,4 +1421,24 @@ function computeFigureSizing(
     {fromWidth: padding, height: padding, slope: envelope.intrinsicHeight / envelope.intrinsicWidth},
     {fromWidth: padding + envelope.intrinsicWidth, height: padding + envelope.intrinsicHeight, slope: 0}
   ];
+}
+
+/** A picture that isn't native, which the page crops to one capture, once its record names their sizes. */
+function readCaptureStrip(
+  native: RecordedNativeDrawing | undefined,
+  widths: readonly number[] | undefined,
+  heights: readonly number[] | undefined
+): {readonly widths: readonly number[]; readonly heights: readonly number[]} | undefined {
+  if (native !== undefined || widths === undefined || heights === undefined) {
+    return undefined;
+  }
+  return {widths, heights};
+}
+
+/**
+ * A box far from every capture waits for the live drawing with the pending form, as long as one is on its
+ * way. Otherwise it shows the nearest capture rather than an empty box.
+ */
+function computeCaptureFit(isAwaitingLive: boolean, shouldAwaitLive: boolean): CaptureFit {
+  return isAwaitingLive && !shouldAwaitLive ? 'matching' : 'nearest';
 }

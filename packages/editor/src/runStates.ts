@@ -96,8 +96,10 @@ export type CellRun = {
     | {
         readonly url: string;
         readonly description: string;
-        /** The box widths the picture was taken at, when it draws nothing in any other box. */
+        /** The box widths the picture was taken at. */
         readonly widths?: readonly number[] | undefined;
+        /** Each capture's height, in the order of `widths`, when the page crops the picture to one. */
+        readonly heights?: readonly number[] | undefined;
       }
     | undefined;
   /**

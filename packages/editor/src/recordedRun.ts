@@ -93,7 +93,8 @@ function computeRecordedCell(
         : {
             url: requireImageURL(snapshot.viewImage.hash, imageURL),
             description: snapshot.viewImage.description,
-            widths: snapshot.viewImage.widths
+            widths: snapshot.viewImage.widths,
+            heights: snapshot.viewImage.heights
           }
   };
   if (snapshot.status === 'finished') {

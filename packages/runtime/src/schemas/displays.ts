@@ -295,18 +295,31 @@ export const deferredRecordedFigureSchema = v.strictObject({
   kind: v.literal('figure'),
   hash: recordedHashSchema,
   image: v.optional(
-    v.strictObject({
-      hash: recordedHashSchema,
-      description: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
-      /** The box widths a picture that isn't native was taken at. It draws nothing in any other box. */
-      widths: v.optional(
-        v.pipe(
-          v.array(v.pipe(v.number(), v.integer(), v.minValue(1))),
-          v.minLength(1),
-          v.maxLength(MAX_PICTURE_WIDTHS)
+    v.pipe(
+      v.strictObject({
+        hash: recordedHashSchema,
+        description: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)),
+        /** The box widths a picture that isn't native was taken at. */
+        widths: v.optional(
+          v.pipe(
+            v.array(v.pipe(v.number(), v.integer(), v.minValue(1))),
+            v.minLength(1),
+            v.maxLength(MAX_PICTURE_WIDTHS)
+          )
+        ),
+        /**
+         * Each capture's height, in the order of `widths`, when the picture is its captures side by side
+         * for the page to crop to one. A picture without them draws nothing in a box far from `widths`.
+         */
+        heights: v.optional(
+          v.pipe(v.array(v.pipe(v.number(), v.minValue(1))), v.minLength(1), v.maxLength(MAX_PICTURE_WIDTHS))
         )
+      }),
+      v.check(
+        image => image.heights === undefined || image.heights.length === image.widths?.length,
+        'A saved picture names a height for each of its widths.'
       )
-    })
+    )
   ),
   native: v.optional(recordedNativeDrawingSchema),
   legendPick: v.optional(semanticChartPickSchema),

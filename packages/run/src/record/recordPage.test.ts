@@ -104,9 +104,8 @@ const RESPONSIVE_DRAWING = JSON.stringify({
     '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="120"><rect width="100%" height="120" fill="#ff0000"/><circle cx="60" cy="60" r="50" fill="#0000ff"/></svg>'
 });
 
-/** The figure box at a 390, 768 and 1440 px window, and one between, where no capture is near. */
+/** The figure box at a 390, 768 and 1440 px window. */
 const READER_BOX_WIDTHS = [356, 734, 926] as const;
-const UNCAPTURED_BOX_WIDTH = 560;
 
 /** How far a picture's mark may sit from the live mark's, in CSS pixels. */
 const MARK_TOLERANCE = 3;
@@ -438,7 +437,7 @@ for (const figure of NATIVE_FIGURES) {
 }
 
 test(
-  "a figure that isn't native, like the Plotly chart that showed narrow and then stretched, keeps its live size and aspect in a reader's box, and shows nothing between",
+  "a figure that isn't native, like the Plotly chart that showed narrow and then stretched, keeps its live size and aspect in a reader's box",
   async () => {
     const browser = await chromium.launch({headless: true});
     onTestFinished(() => browser.close());
@@ -450,8 +449,9 @@ test(
       throw new Error('A saved picture is an SVG.');
     }
     expect(picture.markup).not.toContain('preserveAspectRatio="none"');
-    // The page shows its pending form in any other box, so it needs the same widths.
+    // The page crops the picture to one capture by its width and height.
     expect(cell.display.image!.widths).toEqual([...READER_BOX_WIDTHS]);
+    expect(cell.display.image!.heights).toHaveLength(READER_BOX_WIDTHS.length);
     const {data: _data, ...display} = JSON.parse(RESPONSIVE_DRAWING) as Record<string, unknown>;
     const viewer = await browser.newPage();
     for (const width of READER_BOX_WIDTHS) {
@@ -467,8 +467,6 @@ test(
         `${width}px: ${JSON.stringify({savedMark, liveMark})}`
       ).toBeLessThanOrEqual(MARK_TOLERANCE);
     }
-    const between = await showPicture(viewer, picture.markup, UNCAPTURED_BOX_WIDTH, 120);
-    expect(await readMarkBox(between, viewer)).toEqual([]);
   },
   NATIVE_FIGURE_TIMEOUT_MS
 );
@@ -948,7 +946,11 @@ async function recordNativeFigurePage(
   figure: {readonly language: string; readonly source: string}
 ): Promise<{
   readonly display: {
-    readonly image?: {readonly hash: string; readonly widths?: readonly number[]};
+    readonly image?: {
+      readonly hash: string;
+      readonly widths?: readonly number[];
+      readonly heights?: readonly number[];
+    };
     readonly native?: {
       readonly eligibility: {readonly isEligible: boolean};
       readonly envelope: {readonly intrinsicWidth: number; readonly intrinsicHeight: number};
@@ -1054,10 +1056,18 @@ function readHeight(sizing: FrameSizing | undefined, width: number): number | un
  * @sideEffect Replaces `viewer`'s document.
  */
 async function showPicture(viewer: Page, markup: string, width: number, height: number): Promise<Buffer> {
+  const capture = READER_BOX_WIDTHS.indexOf(width as (typeof READER_BOX_WIDTHS)[number]);
+  if (capture === -1) {
+    throw new Error(
+      `A reader's box shows a capture only at ${READER_BOX_WIDTHS.join(', ')} px, not ${width}.`
+    );
+  }
   await viewer.setViewportSize({width, height});
   const source = `data:image/svg+xml;base64,${Buffer.from(markup).toString('base64')}`;
+  const x = READER_BOX_WIDTHS.slice(0, capture).reduce((sum, before) => sum + before, 0);
+  // The page's crop: the strip at its own scale, moved so the box's capture sits at its top left.
   await viewer.setContent(
-    `<!doctype html><style>body{margin:0}div{display:grid;width:${width}px;height:${height}px}img{grid-area:1/1;justify-self:stretch;align-self:stretch;contain:size;object-fit:contain;min-width:0;min-height:0}</style><div><img src="${source}"></div>`
+    `<!doctype html><style>body{margin:0}div{position:relative;overflow:hidden;width:${width}px;height:${height}px}img{position:absolute;top:0;left:${-x}px;max-width:none}</style><div><img src="${source}"></div>`
   );
   await viewer.evaluate(() => document.querySelector('img')!.decode());
   return viewer.screenshot();

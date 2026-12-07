@@ -22,7 +22,8 @@ test('the reader keeps its complete drawing until Play, then pauses on a second 
   const picture = page.locator('[data-view-cell="drawing"] img');
   await expect(picture).toBeVisible();
   await expect(page.getByTitle('Notebook runtime', {exact: true})).not.toHaveAttribute('src');
-  const box = await picture.boundingBox();
+  // The box the picture's captures are cropped to.
+  const box = await picture.locator('..').boundingBox();
   await picture.scrollIntoViewIfNeeded();
   await page.evaluate(async count => {
     for (let frame = 0; frame < count; frame += 1) {
