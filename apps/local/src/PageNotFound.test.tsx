@@ -26,7 +26,7 @@ test('a library address that holds nothing names the address, under the library�
   const html = renderToStaticMarkup(<NodeNotFound address="examples/tides" />);
 
   expect(html).toContain('<h1>This page doesn’t exist</h1>');
-  expect(html).toContain('There’s no page at <code>examples/tides</code>.');
+  expect(html).toContain('There’s no page at <code class="ty-inline-code">examples/tides</code>.');
 });
 
 test('any other address no page answers says so, and names no address', () => {
