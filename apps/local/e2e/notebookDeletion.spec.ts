@@ -23,6 +23,8 @@ for (const entry of ['title', 'row', 'hidden sidebar'] as const) {
       entry === 'row'
         ? (await openSidebar(page)).getByRole('button', {name: 'More for Keyboard draft', exact: true})
         : page.getByRole('button', {name: 'Keyboard draft', exact: true});
+    // The pending page's bar holds its controls disabled until the editor arrives.
+    await expect(trigger).toBeEnabled();
     await trigger.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menuitem', {name: 'Delete…', exact: true})).toBeVisible();
