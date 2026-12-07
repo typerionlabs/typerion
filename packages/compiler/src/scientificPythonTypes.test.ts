@@ -67,6 +67,11 @@ pd.to_datetime("2025-01-01")
 \`\`\`
 `;
 
+/** `SOURCE` with a pandas, a NumPy and a pandas function call that the package types reject. */
+const INVALID = SOURCE.replace('frame.head()', 'frame.no_such_dataframe_method()')
+  .replace('dtype=np.float64', 'dtype=123')
+  .replace('pd.to_datetime', 'pd.to_datetim');
+
 /** Valid pandas idioms that a publish once refused while the editor called them clean. */
 const IDIOMS = `---
 typerion: 1
@@ -124,19 +129,18 @@ describe('scientific Python package types', () => {
     tools.scientific = await loadCompileTools({fetch: refuseFetch, pythonPackageTypes: 'scientific'});
   });
 
-  it('checks changed pandas and NumPy calls only when opted in, and retires their diagnostics after a fix', async () => {
-    const invalid = SOURCE.replace('frame.head()', 'frame.no_such_dataframe_method()')
-      .replace('dtype=np.float64', 'dtype=123')
-      .replace('pd.to_datetime', 'pd.to_datetim');
-    expect((await check(tools.standard!, invalid)).problems).toEqual([]);
-
-    expect((await check(tools.scientific!, SOURCE)).problems).toEqual([]);
-    const checked = await check(tools.scientific!, invalid);
+  it('checks changed pandas and NumPy calls only when opted in', async () => {
+    expect((await check(tools.standard!, INVALID)).problems).toEqual([]);
+    const checked = await check(tools.scientific!, INVALID);
     expect(checked.problems).toMatchObject([
       {cell: 'frame', line: 3, language: 'py', severity: 'error'},
       {cell: 'array', line: 2, language: 'py', severity: 'error'},
       {cell: 'function', line: 2, language: 'py', severity: 'error'}
     ]);
+  });
+
+  it('retires pandas and NumPy diagnostics after a fix', async () => {
+    expect((await check(tools.scientific!, INVALID)).problems).toHaveLength(3);
     expect((await check(tools.scientific!, SOURCE)).problems).toEqual([]);
   });
 
