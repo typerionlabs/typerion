@@ -226,6 +226,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.rayTracer,
+    section: 'articles',
+    title: 'A ray tracer in Lua',
+    summary:
+      'How rays, a few dot products and one bounce make a picture, traced in Lua and painted in TypeScript.',
+    load: () => import('#/notebooks/ray-tracer.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.frameworks,
     section: 'web',
     title: 'Web UI frameworks',

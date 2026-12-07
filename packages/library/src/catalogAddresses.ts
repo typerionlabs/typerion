@@ -19,6 +19,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   partsAndFlows: Object.freeze({workspace: 'examples', name: 'parts-and-flows'}),
   maps: Object.freeze({workspace: 'examples', name: 'maps'}),
   epicycles: Object.freeze({workspace: 'examples', name: 'epicycles'}),
+  rayTracer: Object.freeze({workspace: 'examples', name: 'ray-tracer'}),
   stars: Object.freeze({workspace: 'examples', name: 'stars'}),
   orbits: Object.freeze({workspace: 'examples', name: 'orbits'}),
   sailing: Object.freeze({workspace: 'examples', name: 'sailing'}),

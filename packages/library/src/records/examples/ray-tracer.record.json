@@ -1,0 +1,477 @@
+{
+  "version": 2,
+  "notebookHash": "f2bd0b18e5293fcc3bcc3e849e98e82c15432efa3bb09af47d03ceab83e5efcb",
+  "frameCssHash": "ef65f9ac3ba26cdea47ed376df4f2376fe2f7b0995670448cf422740699ba6b4",
+  "cells": [
+    [
+      "paint",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "paint",
+            "preview": "[Function paint]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "camera",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "ANGLE",
+            "preview": "30"
+          },
+          {
+            "name": "frame",
+            "preview": "{height: 150, pixels: Uint8Array {\"0\": 9, \"1\": 153, \"2\": 85, \"3\": 255, \"4\": 10, \"5\": 153, \"6\": 85, \"7\": 255, \"8\": 10, \"…",
+            "isExpandable": true
+          },
+          {
+            "name": "render",
+            "preview": "Lua function"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "camera-view",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 634,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "viewImage": {
+          "hash": "6e0f6d6a5c80aae75f5eb631b31ac65a681adcea756977e8426c906ac03c5897",
+          "description": "View of cell camera-view",
+          "widths": [
+            356,
+            734,
+            926
+          ]
+        }
+      }
+    ],
+    [
+      "hits",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "frame",
+            "preview": "{height: 150, pixels: Uint8Array {\"0\": 178, \"1\": 209, \"2\": 255, \"3\": 255, \"4\": 178, \"5\": 208, \"6\": 255, \"7\": 255, \"8\": …",
+            "isExpandable": true
+          },
+          {
+            "name": "SPHERES",
+            "preview": "[{blue: 0.2, green: 0.25, r: 1, red: 0.85, shine: 0.35, x: 0, y: 0, z: 0}, {blue: 0.9, green: 0.55, r: 0.6, red: 0.2, s…",
+            "isExpandable": true
+          },
+          {
+            "name": "hit",
+            "preview": "Lua function"
+          },
+          {
+            "name": "look",
+            "preview": "Lua function"
+          },
+          {
+            "name": "sky",
+            "preview": "Lua function"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "hits-view",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 634,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "viewImage": {
+          "hash": "fc947177467a8a6b4c5b59b801782f5e371a9dee82b22997c091847ef6521640",
+          "description": "View of cell hits-view",
+          "widths": [
+            356,
+            734,
+            926
+          ]
+        }
+      }
+    ],
+    [
+      "lambert",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "AMBIENT",
+            "preview": "0.1"
+          },
+          {
+            "name": "LIGHT",
+            "preview": "{x: -3, y: 5, z: 4}",
+            "isExpandable": true
+          },
+          {
+            "name": "frame",
+            "preview": "{height: 150, pixels: Uint8Array {\"0\": 178, \"1\": 209, \"2\": 255, \"3\": 255, \"4\": 178, \"5\": 208, \"6\": 255, \"7\": 255, \"8\": …",
+            "isExpandable": true
+          },
+          {
+            "name": "diffuse",
+            "preview": "Lua function"
+          },
+          {
+            "name": "toward",
+            "preview": "Lua function"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "lambert-view",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 634,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "viewImage": {
+          "hash": "2fbcd0a92cbbd4176f6b93fd5d111f99fc34808fe983edaffff3d278b7d3af57",
+          "description": "View of cell lambert-view",
+          "widths": [
+            356,
+            734,
+            926
+          ]
+        }
+      }
+    ],
+    [
+      "specular",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "frame",
+            "preview": "{height: 150, pixels: Uint8Array {\"0\": 178, \"1\": 209, \"2\": 255, \"3\": 255, \"4\": 178, \"5\": 208, \"6\": 255, \"7\": 255, \"8\": …",
+            "isExpandable": true
+          },
+          {
+            "name": "highlight",
+            "preview": "Lua function"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "specular-view",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 634,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "viewImage": {
+          "hash": "ac2dc076250ded37e0bcb42e46d0dd62cc9c1fba635c0f96b9a4bbe5d55324af",
+          "description": "View of cell specular-view",
+          "widths": [
+            356,
+            734,
+            926
+          ]
+        }
+      }
+    ],
+    [
+      "shadow",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "frame",
+            "preview": "{height: 150, pixels: Uint8Array {\"0\": 178, \"1\": 209, \"2\": 255, \"3\": 255, \"4\": 178, \"5\": 208, \"6\": 255, \"7\": 255, \"8\": …",
+            "isExpandable": true
+          },
+          {
+            "name": "lighting",
+            "preview": "Lua function"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "shadow-view",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 634,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "viewImage": {
+          "hash": "89474bb3fb6470acb5f88c7346581e39c44e6a5aecd9a3beeacef183c0fc63d6",
+          "description": "View of cell shadow-view",
+          "widths": [
+            356,
+            734,
+            926
+          ]
+        }
+      }
+    ],
+    [
+      "reflection",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "frame",
+            "preview": "{height: 150, pixels: Uint8Array {\"0\": 178, \"1\": 209, \"2\": 255, \"3\": 255, \"4\": 178, \"5\": 208, \"6\": 255, \"7\": 255, \"8\": …",
+            "isExpandable": true
+          },
+          {
+            "name": "shade",
+            "preview": "Lua function"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "reflection-view",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 634,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "viewImage": {
+          "hash": "1ceec3f7a2b3ec3b8aae57e0703d14488c86482d7279edca1fe1ab49aa31fe33",
+          "description": "View of cell reflection-view",
+          "widths": [
+            356,
+            734,
+            926
+          ]
+        }
+      }
+    ],
+    [
+      "tables",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "made",
+            "preview": "288000"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "plain-numbers-count",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "288,000"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "scene",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "frame",
+            "preview": "{height: 150, pixels: Uint8Array {\"0\": 178, \"1\": 209, \"2\": 255, \"3\": 255, \"4\": 178, \"5\": 208, \"6\": 255, \"7\": 255, \"8\": …",
+            "isExpandable": true
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Camera angle",
+            "min": -180,
+            "max": 180,
+            "step": 1,
+            "value": -20,
+            "defaultValue": -20,
+            "unit": "deg",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "slider",
+            "id": 1,
+            "label": "Light angle",
+            "min": -180,
+            "max": 180,
+            "step": 1,
+            "value": -37,
+            "defaultValue": -37,
+            "unit": "deg",
+            "scale": "linear",
+            "isReversed": false
+          }
+        ]
+      }
+    ],
+    [
+      "picture",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 634,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "viewImage": {
+          "hash": "e1553b308dc4892682af847d0c3582ec6af47a0b9039346d1656511c8597a9dc",
+          "description": "View of cell picture",
+          "widths": [
+            356,
+            734,
+            926
+          ]
+        }
+      }
+    ]
+  ],
+  "omitted": [],
+  "unfinishedOutputs": [],
+  "images": []
+}

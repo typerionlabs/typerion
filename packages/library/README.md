@@ -31,7 +31,7 @@ other notebook address stays the compiler's named error.
 Python and R cells in imported notebooks can read core's built-in data. They do not inherit the
 importing notebook's private data files or locked overrides of built-in files.
 
-The catalog groups seven articles under Examples and how-to notebooks under Learn:
+The catalog groups eight articles under Examples and how-to notebooks under Learn:
 Languages, Cells, Packages, Chart types and Web. Constants stays separate. Notebook addresses keep
 their `examples/` workspace. Hosts can resolve old section anchors before a tab paints, including
 `#start-here` and `#start` to Learn's `#languages`. The local app lists every section on one page and
@@ -77,6 +77,12 @@ The canvas starts complete and waits for the imports notebooks' `play` clock in 
 including with reduced motion. Play and Pause control playback, which advances only on screen.
 Drag or arrow keys pause and scrub. Home and End select the beginning and the finished drawing.
 The notebook is an article in Examples.
+`examples/ray-tracer` builds a ray tracer in Lua one idea at a time: camera rays, spheres and a floor,
+Lambert shading, highlights, shadows and one reflection. Each step traces 240 by 150 pixels into a
+`value.bytes` frame, which a TypeScript canvas scales up without smoothing at the screen's density.
+Every vector is plain numbers. A table-per-vector sphere test counts its tables to show the cost. The
+last Lua cell owns the camera and light sliders, and the canvas below it repaints when either moves.
+The tracer calls only pure Lua, so each step's picture is recorded.
 
 `@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
 for every library notebook and constants set. This entry loads only address data, without constants

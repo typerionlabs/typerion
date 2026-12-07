@@ -62,7 +62,8 @@ describe('library notebooks', () => {
       'phyllotaxis',
       'exoplanets',
       'forecast',
-      'epicycles'
+      'epicycles',
+      'ray-tracer'
     ]);
     expect(await readLibraryNotebook('examples', 'checkout')).toBeUndefined();
   });
