@@ -201,6 +201,9 @@ A picture that isn't native, such as a view's or a Plotly figure's, is captured 
 figure box takes: 356, 734 and 926 px, a phone's, a tablet's and a wide window's. A capture shows only
 in a box within 5% of its width, scaled evenly and never stretched. In any other box the picture draws
 nothing and the box shows the pending form at its reserved height until the live drawing replaces it.
+A picture that isn't native and names no capture widths was recorded before them, and shows nowhere.
+The recorder takes each capture once its frame holds still, and leaves out a view's picture when the
+browser dropped its WebGL context, since a dropped context draws as an empty box.
 
 ## Recorded first-terminal views
 
