@@ -267,16 +267,7 @@ for (const variant of ['saved', 'schemaFree', 'random', 'network'] as const) {
         await context.close();
       }
       if (isDeterministic) {
-        const figure = page.locator('[data-display-cell="chart"]');
-        await expect(figure.locator('img')).toBeVisible();
-        const before = await figure.boundingBox();
-        const slider = page.getByRole('slider', {name: 'Since', exact: true});
-        await slider.focus();
-        await slider.press('ArrowRight');
-        await expect(figure.locator('img')).toHaveCount(0);
-        await expect(figure.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
-        expect((await figure.boundingBox())?.height).toBe(before?.height);
-        await page.screenshot({path: test.info().outputPath('sql-changed-input.png')});
+        await changeSqlChartInput(page, liveDrawing.resolve);
       }
     } finally {
       liveDrawing.resolve();
@@ -403,6 +394,27 @@ async function recordLibraryChart(page: Page, text: string, variant: 'explicit' 
     path: test.info().outputPath(`r261-a-${variant}.png`)
   });
   return {display: trend.display, sizing: trend.sizing, picture};
+}
+
+/**
+ * A changed control keeps the picture in its box until the live drawing replaces it.
+ * @sideEffect Moves the chart's slider, then lets its held live drawing load.
+ */
+async function changeSqlChartInput(page: Page, releaseLiveDrawing: () => void): Promise<void> {
+  const figure = page.locator('[data-display-cell="chart"]');
+  await expect(figure.locator('img')).toBeVisible();
+  const before = await figure.boundingBox();
+  const slider = page.getByRole('slider', {name: 'Since', exact: true});
+  await slider.focus();
+  await slider.press('ArrowRight');
+  await expect(figure.getByRole('status', {name: 'Loading the view…'})).toHaveCount(0);
+  await expect(figure.locator('img')).toBeVisible();
+  expect((await figure.boundingBox())?.height).toBe(before?.height);
+  await page.screenshot({path: test.info().outputPath('sql-changed-input.png')});
+  releaseLiveDrawing();
+  await expect(figure).toHaveAccessibleName(/^Planets found since 2006\./);
+  await expect(figure.locator('img')).toHaveCount(0);
+  expect((await figure.boundingBox())?.height).toBe(before?.height);
 }
 
 /** @sideEffect Grants Chromium's permission for the sandbox's local origin. */
