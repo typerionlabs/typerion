@@ -1,6 +1,6 @@
 {
   "name": "@typerionlabs/check",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0",
   "description": "Check a Typerion notebook file on your own machine: parse it, type-check its TypeScript, Python and Lua cells, parse its R cells and check its formulas.",
   "license": "Apache-2.0",
   "repository": {
