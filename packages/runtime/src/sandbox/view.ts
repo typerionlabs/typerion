@@ -30,6 +30,9 @@ const viewAddressMessageSchema = v.strictObject({
 Object.defineProperty(globalThis, Symbol.for('typerion.view'), {
   value: Object.freeze({observeSize, forwardShortcuts: forwardFrameShortcuts})
 });
+// A frame keeps the name it was created with. One that stops being the destination before a view is
+// drawn in it must still give that name up, or the runtime can't tell it from the destination.
+window.addEventListener('message', renameFromParent);
 
 /*
  * Helpers.
@@ -87,6 +90,21 @@ function observeSize(appOrigin: string, channel: string): void {
     }
   });
   new ResizeObserver(reportSize).observe(document.documentElement);
+}
+
+/**
+ * Only the frame's parent sends from `parent`, and it chose this frame's name when it made it, so the
+ * message needs no other proof before a view is drawn here.
+ * @sideEffect Renames this frame.
+ */
+function renameFromParent(event: MessageEvent): void {
+  if (event.source !== parent) {
+    return;
+  }
+  const parsed = v.safeParse(viewAddressMessageSchema, event.data);
+  if (parsed.success) {
+    window.name = parsed.output.name;
+  }
 }
 
 function readViewName(): string {
