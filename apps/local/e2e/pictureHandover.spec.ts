@@ -150,6 +150,8 @@ for (const cell of CHARTS_PICTURED) {
   }) => {
     test.setTimeout(OPENING_WIDTHS.length * (LIVE_MS + OPENING_MS));
     for (const width of OPENING_WIDTHS) {
+      // Going to the address the page already shows keeps that page open, so each width starts from none.
+      await page.goto('about:blank');
       await page.setViewportSize({width, height: WINDOW_HEIGHT});
       const figure = `figure[data-display-cell="${cell}"]`;
       // The runtime waits until the picture shows, so the film holds the handover however fast it is.
