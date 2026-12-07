@@ -776,41 +776,18 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
   }
   const assets = new Map(record.assets);
   const cells = new Map(record.manifest.cells);
-  const appearance = await page.evaluate(() => ({
-    colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? ('dark' as const) : ('light' as const),
-    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? ('reduce' as const)
-      : ('no-preference' as const),
-    contrast: matchMedia('(prefers-contrast: more)').matches ? ('more' as const) : ('no-preference' as const),
-    forcedColors: matchMedia('(forced-colors: active)').matches ? ('active' as const) : ('none' as const)
-  }));
+  const appearance = await page.evaluate(readAppearance);
   try {
     for (const [name, cell] of record.manifest.cells) {
       if (cell.status !== 'finished' || cell.sizing?.view === undefined) {
         continue;
       }
-      const element = page.locator(`iframe[title=${JSON.stringify(`View of cell ${name}`)}]`);
-      await element.scrollIntoViewIfNeeded();
-      const frame = await (await element.elementHandle())?.contentFrame();
-      if (frame === undefined || frame === null) {
-        throw new Error(`The recorded view of cell ${name} has no frame.`);
-      }
-      try {
-        // A browser restores a dropped context once others free theirs, so a second pass often finds it.
-        const image =
-          (await captureViewPicture(page, element, frame)) ??
-          (await captureViewPicture(page, element, frame));
-        if (image === undefined) {
-          continue;
-        }
+      const image = await captureView(page, name);
+      if (image !== undefined) {
         const hash = await keepImageAsset(image.markup, assets);
         cells.set(name, {
           ...cell,
           viewImage: {hash, description: image.description, widths: [...RECORDED_PICTURE_WIDTHS]}
-        });
-      } finally {
-        await element.evaluate(iframe => {
-          iframe.style.removeProperty('width');
         });
       }
     }
@@ -821,6 +798,44 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
     ...record,
     manifest: {...record.manifest, cells: [...cells]},
     assets: [...assets]
+  };
+}
+
+/**
+ * The picture of cell `name`'s view, or `undefined` when its WebGL context stayed lost.
+ * @sideEffect Scrolls to the view and resizes its frame, then puts its width back.
+ */
+async function captureView(
+  page: Page,
+  name: string
+): Promise<{readonly markup: string; readonly description: string} | undefined> {
+  const element = page.locator(`iframe[title=${JSON.stringify(`View of cell ${name}`)}]`);
+  await element.scrollIntoViewIfNeeded();
+  const frame = await (await element.elementHandle())?.contentFrame();
+  if (frame === undefined || frame === null) {
+    throw new Error(`The recorded view of cell ${name} has no frame.`);
+  }
+  try {
+    // A browser restores a dropped context once others free theirs, so a second pass often finds it.
+    return (
+      (await captureViewPicture(page, element, frame)) ?? (await captureViewPicture(page, element, frame))
+    );
+  } finally {
+    await element.evaluate(iframe => {
+      iframe.style.removeProperty('width');
+    });
+  }
+}
+
+/** Runs in the page: the appearance it shows now, which a capture of every appearance puts back. */
+function readAppearance() {
+  return {
+    colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? ('dark' as const) : ('light' as const),
+    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? ('reduce' as const)
+      : ('no-preference' as const),
+    contrast: matchMedia('(prefers-contrast: more)').matches ? ('more' as const) : ('no-preference' as const),
+    forcedColors: matchMedia('(forced-colors: active)').matches ? ('active' as const) : ('none' as const)
   };
 }
 
