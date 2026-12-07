@@ -50,6 +50,12 @@ const CONCURRENT_FIGURES = 5;
 const PICTURE_CONCURRENCY = 2;
 
 /**
+ * One picture's budget where a frame never loads. A whole picture paints every width and appearance and
+ * takes several seconds on a busy machine, so only the frame that never loads runs out of it.
+ */
+const STALLED_PICTURE_MS = 20_000;
+
+/**
  * A library figure of each native kind, drawn by the real display frame. The Vega-Lite spec gets a width
  * of its own, which a saved picture needs.
  */
@@ -337,7 +343,7 @@ for (const stop of ['cancel', 'timeout'] as const) {
     const record = await recordPage(page, {
       runTimeoutMs: RUN_TIMEOUT_MS,
       pictureSignal: pictures.signal,
-      pictureTimeoutMs: 5000
+      pictureTimeoutMs: STALLED_PICTURE_MS
     });
     const cells = new Map(record.manifest.cells);
     const first = cells.get('first');
@@ -356,7 +362,7 @@ for (const stop of ['cancel', 'timeout'] as const) {
     expect(record.stuck).toEqual([]);
     expect(record.unsized).toEqual([]);
     expect(context.pages()).toEqual([page]);
-  }, 30_000);
+  }, 60_000);
 }
 
 test('figures capture at most the configured number of pictures at once, and every picture lands in its cell', async () => {
