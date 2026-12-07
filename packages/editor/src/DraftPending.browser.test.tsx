@@ -17,6 +17,7 @@ import {NotebookHero} from '#/NotebookHero.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SaveStatus} from '#/SaveStatus.tsx';
 import {ShellContext} from '#/shellContext.ts';
+import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import {draftPanelChanged} from '#/state/dependencies.ts';
 import {injectEditorStore, useEditorDispatch, useEditorStore} from '#/state/store.ts';
 import type {ShellChrome} from '#/types/chrome.ts';
@@ -104,6 +105,34 @@ test.each(SHARED_BAR_CONTROLS)(
     expect((await axe.run(screen.container)).violations).toEqual([]);
   }
 );
+
+test('keyboard focus on a pending bar control that renamed itself moves to the loaded control of its new name', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const query = new QueryClient();
+  onTestFinished(() => query.clear());
+  const opening = {load: (): void => undefined};
+  const takeLoad = (load: () => void): void => {
+    opening.load = load;
+  };
+  const screen = await render(
+    <AppProvider host={host} queryClient={query}>
+      <ShellContext value={SHUT_SHELL}>
+        <OpeningPage onLoad={takeLoad} store={host.store} />
+      </ShellContext>
+    </AppProvider>
+  );
+  // The early shell names the toggle for the sidebar it found, and renames it as the sidebar hides.
+  const toggle = screen.getByRole('button', {name: SIDEBAR_CHROME.openLabel, exact: true}).element();
+  toggle.setAttribute('aria-label', SIDEBAR_CHROME.closeLabel);
+  await tabTo(SIDEBAR_CHROME.closeLabel);
+  toggle.setAttribute('aria-label', SIDEBAR_CHROME.openLabel);
+  opening.load();
+  await expect.element(screen.getByRole('heading', {name: TITLE, exact: true})).toBeVisible();
+  await expect
+    .element(screen.getByRole('button', {name: SIDEBAR_CHROME.openLabel, exact: true}))
+    .toHaveFocus();
+});
 
 test.each(['unknown', 'confirmed'] as const)(
   'a %s save state paints no partial status while notebook text prepares',

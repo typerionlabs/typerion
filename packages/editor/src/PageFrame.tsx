@@ -407,17 +407,22 @@ function readChosenMode(keys: MenuSelection): NotebookMode | undefined {
  */
 function watchBarFocus(bar: HTMLElement): () => void {
   const active = document.activeElement;
-  const focus = {
-    name: active instanceof HTMLElement && bar.contains(active) ? readControlName(active) : undefined
-  };
+  // The control itself, not its name, since a control such as the sidebar toggle renames itself in focus.
+  const focus = {control: active instanceof HTMLElement && bar.contains(active) ? active : undefined};
   const onFocusIn = ({target}: FocusEvent): void => {
-    focus.name = target instanceof HTMLElement ? readControlName(target) : undefined;
+    focus.control = target instanceof HTMLElement ? target : undefined;
   };
-  // A control blurs as React removes it, still attached. Only a blur that leaves it attached ends focus.
+  // A control blurs as React removes it, still attached, or as its bar is hidden for the one replacing
+  // it. Only a blur that leaves it attached and shown ends focus.
   const onFocusOut = ({target}: FocusEvent): void => {
     queueMicrotask(() => {
-      if (target instanceof Node && target.isConnected && !bar.contains(document.activeElement)) {
-        focus.name = undefined;
+      if (
+        target instanceof Element &&
+        target.isConnected &&
+        target.getClientRects().length > 0 &&
+        !bar.contains(document.activeElement)
+      ) {
+        focus.control = undefined;
       }
     });
   };
@@ -426,8 +431,8 @@ function watchBarFocus(bar: HTMLElement): () => void {
   return () => {
     bar.removeEventListener('focusin', onFocusIn);
     bar.removeEventListener('focusout', onFocusOut);
-    const name = focus.name;
-    if (name !== undefined) {
+    if (focus.control !== undefined) {
+      const name = readControlName(focus.control);
       queueMicrotask(() => handOffBarFocus(name, 'first'));
     }
   };
