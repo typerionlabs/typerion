@@ -9,6 +9,7 @@ import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {E2E_PORT} from '../playwright.config.ts';
 import {compareDrawings, filmFigure, readDrawingInk, shootDrawing} from './figureFilm.fixture.ts';
+import {waitForRuntimeIdle} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -173,6 +174,8 @@ for (const cell of CHARTS_PICTURED) {
         await waitForHandover(page.locator(figure));
       });
       await page.unroute(isSandbox, hold);
+      // A cell still running as the page closes would open frozen at the next width, above or in this box.
+      await waitForRuntimeIdle(page);
       // A box may wait blank, or with its spinner, until its picture loads. Once it draws, it never changes.
       const drawn = frames.slice(frames.findIndex(frame => !frame.isBlank));
       const unlike = drawn.filter(frame => frame.difference > MAX_DIFFERENCE);
