@@ -1285,7 +1285,7 @@ throw new Error('Offer Retry for this notebook.');
     const oldWindow = oldFrame.contentWindow;
     const rawReference = captured.ports[0]!;
     // An edited cell is renamed without a run, so its prior view stays until a replacement commits.
-    await replaceSource('drawing', "export const broken: number = 'not a number';");
+    await replaceSource('drawing', 'export const broken: number = ;');
     await renameCell('drawing', 'middle');
     await renameCell('middle', 'renamed');
     const previous = page.getByTitle('Previous view of cell renamed');
