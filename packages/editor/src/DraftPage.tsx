@@ -46,6 +46,8 @@ import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {HistoryContext, HistoryMount, HistoryPanel} from '#/HistoryPanel.tsx';
 import type {HistorySurface} from '#/HistoryPanel.tsx';
+import {computeCarriedRun, loadCarriedResults, readKnownCarriedResults} from '#/lib/carriedResults.ts';
+import type {CarriedResults, CarriedRun} from '#/lib/carriedResults.ts';
 import {recordDraftCells} from '#/lib/draftCells.ts';
 import {computeDraftHeadingKey} from '#/lib/draftHeading.ts';
 import {createDraftHolds} from '#/lib/draftText.ts';
@@ -86,6 +88,13 @@ type FollowingEditor = {
   readonly checkIsSettled: () => boolean;
   readonly checkHasUnsavedText: () => boolean;
   readonly follow: (heard: NotebookChange) => Promise<FollowOutcome>;
+};
+
+/** A notebook as its editor opens it: as read, its prepared prose, and the results it carried as a copy. */
+type DraftOpened = {
+  readonly notebook: Notebook;
+  readonly text: ArticleText;
+  readonly carried: CarriedResults | undefined;
 };
 
 /**
@@ -385,6 +394,7 @@ function DraftEditor({
 }) {
   const read = readNotebookFile(opening.text);
   const preparationId = useId();
+  const carried = useCarriedResults(opening.id);
   const prepared = useQuery({
     queryKey: ['draft-text', preparationId],
     initialData: () => readFreshNotebookText(store, opening.id) ?? readOpeningText(read.notebook),
@@ -426,7 +436,7 @@ function DraftEditor({
       </PageFrame>
     );
   }
-  if (prepared.isPending) {
+  if (prepared.isPending || carried.isPending) {
     return (
       <DraftPending
         notebookId={opening.id}
@@ -449,8 +459,11 @@ function DraftEditor({
     <DraftNotebook
       opening={opening}
       store={store}
-      notebook={read.notebook}
-      preparedText={prepared.data}
+      opened={{
+        notebook: read.notebook,
+        text: prepared.data,
+        carried: carried.data === 'none' ? undefined : carried.data
+      }}
       session={session}
     />
   );
@@ -459,16 +472,16 @@ function DraftEditor({
 function DraftNotebook({
   opening,
   store,
-  notebook,
-  preparedText,
+  opened,
   session: {install, following, restore, holds, editorPlaceKey}
 }: {
   opening: NotebookOpening;
   store: NotebookStore;
-  notebook: Notebook;
-  preparedText: ArticleText;
+  opened: DraftOpened;
   session: DraftSessionLink;
 }) {
+  const {notebook, text: preparedText} = opened;
+  const carriedRun = useCarriedRun(opened);
   const {drafts} = useApp();
   const dispatch = useEditorDispatch();
   const isLeavingNotebook = useEditorSelector(state => selectIsLeavingNotebook(state, opening.id));
@@ -612,7 +625,7 @@ function DraftNotebook({
             notebookId={opening.id}
             notebookStore={store}
             readOpeningVersion={saver.readVersion}
-            opening={{notebook, text: preparedText}}
+            opening={{notebook, text: preparedText, carried: carriedRun}}
             restore={restore}
             renderFrame={(frame, access) =>
               renderDraftFrame(frame, access, {
@@ -867,6 +880,32 @@ const contents = css({display: 'contents'});
 /*
  * Hooks.
  */
+
+/** The run a copy's editor starts from, worked out once for the editor's life. */
+function useCarriedRun(opened: DraftOpened): CarriedRun {
+  const [run] = useState(() => computeCarriedRun(opened.carried, opened.notebook.cells, opened.text));
+  return run;
+}
+
+/**
+ * The results a copy carried, which its editor opens on. A notebook that carries none, or whose results
+ * this page already read, answers at once.
+ * @sideEffect Reads `localStorage`, and IndexedDB when only it can say.
+ */
+function useCarriedResults(notebookId: string) {
+  return useQuery({
+    queryKey: ['carried-results', notebookId],
+    initialData: () => {
+      const known = readKnownCarriedResults(notebookId);
+      return known === 'unknown' ? undefined : known;
+    },
+    queryFn: () => loadCarriedResults(notebookId),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false
+  });
+}
 
 /**
  * How the host refuses the draft's text for its size, measured from the opening and then from each text

@@ -59,6 +59,8 @@ import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
+import {NOT_CARRIED} from '#/lib/carriedResults.ts';
+import type {CarriedRun} from '#/lib/carriedResults.ts';
 import {CHECK_STATUS_ROW_SIZE} from '#/lib/checkStatusRow.ts';
 import {readPendingCopiedSizing} from '#/lib/copiedSizing.ts';
 import {useDraftHeadingSnapshot} from '#/lib/draftHeading.ts';
@@ -80,7 +82,14 @@ import {useRPackageProblems} from '#/r/rPackageChecks.ts';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {readRunSources, restoreReaderState, runReaderProgram} from '#/readerProgram.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
-import {adoptRewrittenSources, prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
+import type {LoadRecordedFigure} from '#/recordedFigures.ts';
+import {
+  adoptCarriedInputs,
+  adoptRewrittenSources,
+  prepareResultInputs,
+  trackResultSources
+} from '#/resultFreshness.ts';
+import type {ResultInputs} from '#/resultFreshness.ts';
 import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
 import {adoptRunSignatures, adoptTextExpressions, moveRunCellName, removeRunCell} from '#/runCellIdentity.ts';
@@ -297,6 +306,7 @@ type CellRuntimeActions = {
   readonly onInspectValue: RuntimeHost['inspectValue'];
   readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
   readonly onMatchRows: (match: TableMatch) => PickOutcome;
+  readonly onLoadFigure: LoadRecordedFigure | undefined;
 };
 
 type NotebookCellProps = {
@@ -432,8 +442,11 @@ export function NotebookView({
   readonly notebookStore: NotebookStore;
   /** The version of the opening this page renders, which a file read is bound to. */
   readonly readOpeningVersion: () => string;
-  /** The notebook and trusted prose as opened, before the store and editors take ownership. */
-  readonly opening: {readonly notebook: Notebook; readonly text: ArticleText};
+  /**
+   * The notebook and trusted prose as opened, before the store and editors take ownership, with the
+   * results a copy carried from its source's record, which show until its runs replace them.
+   */
+  readonly opening: {readonly notebook: Notebook; readonly text: ArticleText; readonly carried?: CarriedRun};
   /** What the page says of its saves, under the title. */
   readonly notices: ReactNode;
   /**
@@ -446,7 +459,7 @@ export function NotebookView({
   /** What a rebuild under the person restores once: their scroll, focused cell and selection, and mode. */
   readonly restore?: NotebookRestore;
 }) {
-  const {notebook, text: preparedText} = opening;
+  const {notebook, text: preparedText, carried = NOT_CARRIED} = opening;
   const {
     host,
     checker,
@@ -482,7 +495,7 @@ export function NotebookView({
       checkIsOpen: () => checkingRef.current.isOpen,
       hearNeeds: needs => dispatch(cranNeedsHeard(needs))
     },
-    undefined,
+    carried.run,
     host.runtimeFilesOrigin
   );
   const {
@@ -931,6 +944,7 @@ export function NotebookView({
     pressedReason: string | undefined
   ): Promise<number | undefined> => {
     const resultInputs = await prepareResultInputs(plan.cells, checked.notebook.cells);
+    adoptCarriedRun(runs, resultInputs, carried.sources);
     if (!checkCanAdmitRun(checked, runtime)) {
       return undefined;
     }
@@ -1265,6 +1279,7 @@ export function NotebookView({
         onQueryTable: queryTable,
         onRedrawChart: redrawChart,
         onInspectValue: inspectValue,
+        onLoadFigure: carried.loadFigure,
         onPickRows: rowIds => {
           checkingRef.current.hasReaderActivity = true;
           return pickRows(runtimeRef.current, runs, cell.name, rowIds);
@@ -2432,6 +2447,18 @@ function useNotebookOpening(
 /*
  * Helpers.
  */
+
+/**
+ * Gives each carried result the admitted program's imports, against the sources it was carried with.
+ * @sideEffect Updates `runs`.
+ */
+function adoptCarriedRun(
+  runs: RunStore,
+  inputs: ResultInputs,
+  carriedSources: ReadonlyMap<string, string> | undefined
+): void {
+  runs.update(current => adoptCarriedInputs(current, inputs, carriedSources));
+}
 
 /**
  * Reveals the destination after its drawings and their layout agree across consecutive paints.

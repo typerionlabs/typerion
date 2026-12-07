@@ -30,8 +30,8 @@ const EAGER_PICTURES = 4;
  * record that defers its figures needs a host whose `figureFiles` are `readable`.
  * @sideEffect Logs why a record couldn't be drawn.
  */
-export function readRecordedRun(
-  record: RecordedViewSnapshot | undefined,
+export function readRecordedRun<Recorded extends Pick<RecordedViewSnapshot, 'cells'>>(
+  record: Recorded | undefined,
   sources: RunSources,
   figureFiles: 'readable' | 'unreadable',
   imageURL?: (hash: string) => string | undefined
@@ -53,7 +53,7 @@ export function readRecordedRun(
  * must be this exact source's: its caller checks.
  */
 function computeRecordedRun(
-  record: RecordedViewSnapshot,
+  record: Pick<RecordedViewSnapshot, 'cells'>,
   sources: RunSources,
   imageURL: ((hash: string) => string | undefined) | undefined
 ): NotebookRun {
@@ -157,7 +157,10 @@ function computeRecordedText(
   return {expressions: textSource.expressions, values: snapshot.text};
 }
 
-function checkCanDrawFigures(record: RecordedViewSnapshot, figureFiles: 'readable' | 'unreadable'): void {
+function checkCanDrawFigures(
+  record: Pick<RecordedViewSnapshot, 'cells'>,
+  figureFiles: 'readable' | 'unreadable'
+): void {
   if (figureFiles === 'readable') {
     return;
   }

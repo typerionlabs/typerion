@@ -15,10 +15,19 @@ export default defineConfig<ListingOptions>({
   testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts', '**/layoutStability.spec.ts'],
   projects: [
     DESKTOP,
-    {name: 'firefox', testMatch: '**/saveStatus.spec.ts', use: devices['Desktop Firefox']},
+    {
+      name: 'firefox',
+      testMatch: ['**/copiedResults.spec.ts', '**/saveStatus.spec.ts'],
+      use: devices['Desktop Firefox']
+    },
     {
       name: 'phone',
-      testMatch: ['**/about.spec.ts', '**/dialogPreparation.spec.ts', '**/partLoading.spec.ts'],
+      testMatch: [
+        '**/about.spec.ts',
+        '**/copiedResults.spec.ts',
+        '**/dialogPreparation.spec.ts',
+        '**/partLoading.spec.ts'
+      ],
       use: {...DESKTOP.use, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
     }
   ],

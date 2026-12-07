@@ -129,11 +129,12 @@ function NotebookPage({
   readonly linkedDefinition: LinkedDefinition | undefined;
 }) {
   const {host} = useApp();
-  const copying = useNotebookCopy(
-    article.text,
-    captureCopyTarget,
-    article.reading.kind === 'read' ? article.reading.record : undefined
-  );
+  const record = article.reading.kind === 'read' ? article.reading.record : undefined;
+  const copying = useNotebookCopy(article.text, captureCopyTarget, {
+    record,
+    readFigure: readRecordedFigure,
+    pictureURL: recordedFigureImageURL
+  });
   // The article's file as published, which a reader can keep or open elsewhere without a copy.
   const download = (): void => {
     try {

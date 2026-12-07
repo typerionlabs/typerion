@@ -30,6 +30,7 @@ export const DESKTOP = {name: 'desktop', use: CHROMIUM};
  */
 export const BUILT_APP_SPECS = [
   '**/about.spec.ts',
+  '**/copiedResults.spec.ts',
   '**/largeNotebook.spec.ts',
   '**/firstLoad.spec.ts',
   '**/saveStatus.spec.ts',

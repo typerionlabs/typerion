@@ -21,6 +21,14 @@ Reservations precede visible drawing content in streamed HTML, so a response chu
 loading control before its recorded box arrives.
 Copy-only layout storage and validation load with the editor or the copy action, not a public reader.
 
+A copy also carries its source's recorded results: each cell's record entry, with the figure files and
+saved pictures it names, kept by `keepCopiedResults` in this browser's own `typerion-carried-results`
+IndexedDB database, keyed by the copy's notebook id. Files are keyed by hash, so copies of one page
+share them, and only the newest 20 copies keep theirs. The editor opens on them through the reader's
+own `readRecordedRun`, but only while every cell is as it was copied. Once a run admits the program,
+each carried result reads its imports, so an edit marks it as it marks a result the editor ran. A host
+passes only what readers are served at the moment of copying. Nothing carried leaves the browser.
+
 ## Private browser presentation
 
 Hosts with private browser data supply `NotebookStore.snapshotAdmissionScript`, a self-contained

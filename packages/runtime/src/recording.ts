@@ -9,7 +9,7 @@ export {
   RECORDED_DRAWING_WIDTHS
 } from '#/schemas/recordedAssets.ts';
 export type {RecordedNativeDrawing} from '#/schemas/recordedAssets.ts';
-export {recordedCellSizingSchema} from '#/schemas/recording.ts';
+export {recordedCellSizingSchema, recordedCellSnapshotSchema} from '#/schemas/recording.ts';
 export type {
   RecordedCellSizing,
   RecordedCellSnapshot,

@@ -1,9 +1,15 @@
 import type {Cell} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
-import {adoptRewrittenSources, prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
+import {
+  adoptCarriedInputs,
+  adoptRewrittenSources,
+  prepareResultInputs,
+  readResultSources,
+  trackResultSources
+} from '#/resultFreshness.ts';
 import {moveRunCellName} from '#/runCellIdentity.ts';
-import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
+import {applyRuntimeMessage, IDLE_RUN, NO_RUN} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
 
 /*
@@ -29,6 +35,41 @@ test('an edit marks its own result and transitive readers, but not an independen
   expect(changed.cells.get('c')?.outdated).toEqual([{name: 'a', kind: 'changed'}]);
   expect(changed.cells.get('apart')?.outdated).toBeUndefined();
   expect(trackResultSources(changed, CELLS).cells.get('c')?.outdated).toBeUndefined();
+});
+
+test('a carried result is marked by edits to its own code and its inputs, as a run result is', async () => {
+  const carried: NotebookRun = {
+    ...NO_RUN,
+    cells: new Map(CELLS.map(cell => [cell.name, {...IDLE_RUN, status: 'finished', hasRecordedResult: true}]))
+  };
+  const inputs = await prepareResultInputs(
+    CELLS.map(cell => ({name: cell.name, javascript: cell.source})),
+    CELLS
+  );
+  const adopted = adoptCarriedInputs(carried, inputs, readResultSources(CELLS));
+  expect([...adopted.cells.values()].map(cell => cell.outdated)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined
+  ]);
+  const edited = trackResultSources(adopted, [makeCell('a', 'export const a = 2;'), ...CELLS.slice(1)]);
+  expect(edited.cells.get('a')?.outdated).toBe('code');
+  expect(edited.cells.get('c')?.outdated).toEqual([{name: 'a', kind: 'changed'}]);
+  expect(edited.cells.get('apart')?.outdated).toBeUndefined();
+});
+
+test('a carried result made from code edited before the run starts is marked at once', async () => {
+  const carried: NotebookRun = {
+    ...NO_RUN,
+    cells: new Map([['a', {...IDLE_RUN, status: 'finished', hasRecordedResult: true}]])
+  };
+  const edited = [makeCell('a', 'export const a = 2;'), ...CELLS.slice(1)];
+  const inputs = await prepareResultInputs(
+    edited.map(cell => ({name: cell.name, javascript: cell.source})),
+    edited
+  );
+  expect(adoptCarriedInputs(carried, inputs, readResultSources(CELLS)).cells.get('a')?.outdated).toBe('code');
 });
 
 test('deleting an input marks readers using the imports of the result still on screen', async () => {

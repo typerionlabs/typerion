@@ -1,8 +1,21 @@
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 
+import {keepCarriedResults} from '#/lib/carriedResults.ts';
+import type {CarriedRecord} from '#/lib/carriedResults.ts';
 import {rememberCopiedCellSizing} from '#/lib/copiedSizing.ts';
-import type {ReaderBuildRecord} from '#/schemas/readerBuild.ts';
+import type {ReadRecordedFigure} from '#/recordedFigures.ts';
+
+/*
+ * Types.
+ */
+
+/** The record of what a copy was made from, with where its figure files and saved pictures are read. */
+export type CopiedRecord = {
+  readonly record: CarriedRecord;
+  readonly readFigure: ReadRecordedFigure | undefined;
+  readonly pictureURL: ((hash: string) => string | undefined) | undefined;
+};
 
 /*
  * Constants.
@@ -27,19 +40,37 @@ export function computeNotebookCopy(text: string): Notebook {
   return {...read.notebook, title: computeCopyTitle(read.notebook.title)};
 }
 
-/** @sideEffect Retains a copy's source-matched drawing reservations before navigation. */
-export function rememberNotebookSizing(
-  notebook: Notebook,
-  record: ReaderBuildRecord,
-  sandboxOrigin: string
-): void {
-  const cells = new Map(notebook.cells.map(cell => [cell.name, cell]));
-  for (const [name, result] of record.cells) {
+/**
+ * Keeps what a copy brings from its source's record: each drawing's reserved size at `sandboxOrigin`, and
+ * each cell's recorded result with the files it names.
+ * @sideEffect Writes `localStorage` and IndexedDB, and fetches the record's files.
+ */
+export async function keepCopiedRecord(
+  copy: CopiedRecord & {
+    readonly notebookId: string;
+    readonly notebook: Notebook;
+    readonly sandboxOrigin: string;
+  }
+): Promise<void> {
+  const cells = new Map(copy.notebook.cells.map(cell => [cell.name, cell]));
+  for (const [name, result] of copy.record.cells) {
     const cell = cells.get(name);
     if (cell !== undefined && result.sizing !== undefined) {
-      rememberCopiedCellSizing(sandboxOrigin, cell, result.sizing);
+      rememberCopiedCellSizing(copy.sandboxOrigin, cell, result.sizing);
     }
   }
+  await keepCopiedResults(copy);
+}
+
+/**
+ * Keeps each cell's recorded result from the record a copy was made with, with the files it names, which
+ * show, in their recorded sizes, until the copy's own runs replace them.
+ * @sideEffect Writes IndexedDB and `localStorage`, and fetches the record's files.
+ */
+export async function keepCopiedResults(
+  copy: CopiedRecord & {readonly notebookId: string; readonly notebook: Notebook}
+): Promise<void> {
+  await keepCarriedResults({...copy, cells: copy.notebook.cells});
 }
 
 /**
