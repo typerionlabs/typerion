@@ -23,6 +23,105 @@ The runtime's cross-language value check exercises all twenty directed pairs of 
 Python, R, SQL and Lua, including rows, numbers, booleans, Unicode and missing values. Each consumer
 computes in its own language before the result is checked.
 
+## Adding a language
+
+Work through the packages in dependency order. Each site below says what fails when it is skipped:
+
+- **Build:** `bun run check` fails until the site is filled.
+- **Test:** a named suite fails.
+- **Silent:** nothing fails. The new language just misses the behavior. Check these by hand.
+
+1. **Identity, in `packages/format`.**
+   - `src/languages.ts`: add the row to `LANGUAGES` (kind and runtime name) and to `LANGUAGE_NAMES`.
+     Adding the key widens `CellLanguage`, which turns on every **Build** site below.
+   - `src/fileLanguages.ts`: `FILE_LANGUAGES` fence tags and lock ecosystem. **Build.**
+   - `src/attributes.ts`: `READ_ATTRIBUTES_BY_LANGUAGE`. **Build.**
+   - `src/types/notebook.ts`: the `Cell` row (**Build**). A plain script cell also joins the
+     `ScriptCell` union. **Silent.**
+   - `src/schemas/notebook.ts`: the `language` picklist of `cellSchema`. **Silent** at build time,
+     then `invalid-notebook` on every write.
+   - `src/codeCells.ts` and `src/writeNotebookFile.ts`: the fence read and write switches. **Build.**
+     Add the tag to the "not a cell language" message in `codeCells.ts`. **Silent.**
+   - A new lock ecosystem: `LockEcosystem` in `src/types/notebook.ts`, then `ECOSYSTEM_LABELS` and
+     `ECOSYSTEM_EXAMPLES` in `src/closingBlocks.ts` (**Build**).
+2. **Syntax, in `packages/format/src/cells`.**
+   - A `{language}Cells.ts` module with the import, export and rename readers and writers.
+   - `importLine.ts`: the `LANGUAGE_SYNTAX` row, `undefined` for each capability the language lacks.
+     **Build.** `listCellImports` is optional, so leaving it `undefined` also drops the shared
+     read-from-below rule. **Silent.**
+   - `nativeNotebookImports.ts`: the `'python' | 'r' | 'lua'` parameter unions (**Silent**), then its
+     two switches (**Build**).
+3. **Checking, in `packages/compiler`.**
+   - `src/checkingLanguages.ts`: the `CHECKING_LANGUAGES` row, with every feature and `undefined` for
+     each absent capability. **Build.** A new checker adds its id to `checker` and its backend to
+     `QuestionBackend`, which turns on the backend switches in `checkingLanguages.ts` and
+     `checkerService.ts` (**Build**).
+   - A native checker needs its own folder, as `src/luaChecker/` does, and its vendored Wasm under
+     `src/vendor/`. Parse every answer with valibot where it enters TypeScript.
+   - `src/compileTools.ts`, `src/buildNotebook.ts`, `src/notebookImportBuild.ts`,
+     `src/checkerService.ts`, `src/notebookProgram.ts` and `src/notebookExportCatalog.ts` thread each
+     native checker by name and compare `CHECKING_LANGUAGES[…].checker === 'lua'`. **Silent:** the
+     language-comparison lint does not see these.
+   - `src/runProblems.ts`: `PYTHON_TYPE_CODE_PREFIX`, `LUA_CHECKER_CODE_PREFIX` and
+     `NATIVE_SYNTAX_ERROR_CODES` decide which findings stop a run or refuse a publish. **Silent:** a new
+     checker's findings refuse publishes by default.
+   - `src/nativeFiles.ts`: `NATIVE_FILES`, so the check CLI ships the checker's Wasm and licences.
+     **Silent** unless `nativeFiles.test.ts` lists it too.
+   - `src/renameCollisions.ts`, `src/shareHints.ts`, `src/unfollowedReaders.ts` and
+     `src/dependencyUsage.ts`: exhaustive switches. **Build.** The ecosystem list in
+     `dependencyUsage.ts` is **Silent.**
+   - The unions in `src/sqlCells.ts`, `src/sqlCompletionCatalog.ts` and `src/notebookProgram.ts`, and
+     `KIND_NAMES` in `src/sqlSymbols.ts`. **Silent.**
+4. **Running, in `packages/runtime`.**
+   - `src/sandbox/{language}/`: the worker, its runner script and the value codec in both directions.
+     Each runner binds a control to its export name itself. **Silent:** compare `runCell.py`,
+     `runCell.R` and `runCell.lua`.
+   - `src/sandbox/runtime.ts`: the `LANE_LANGUAGES` row, including the parser its cells need
+     (`loadSyntax`) and the check on values it reads (`checkInputs`). **Build.** The
+     `'python' | 'lua'` preload unions there are **Silent.**
+   - `src/lib/capturedGraph.ts`: the `CAPTURED_LANGUAGES` row. **Build.**
+     `src/schemas/capturedGraph.ts`: the runtime-language picklist and `checkIsNativeCell`. **Silent.**
+   - `src/schemas/messages.ts`: the cell's schema in `runCellSchema` and its member of `LaneCell`.
+     The lane row reads its cell type from `LaneCell`, so a missing member fails there. **Build.**
+     Its `PACKAGE_ECOSYSTEMS`, the `preload-engine` picklist and the `engine-download` names are
+     **Silent**, as are the names `src/sandbox/engineLoading.ts` and `src/createRuntimeHost.ts`
+     repeat.
+   - `vite.config.ts`: add the language's folder to `FIREFOX_SUITES`. **Silent:** its suites skip
+     Firefox. `globalSetup.ts`: `computeNativeFixtureRunCell`. **Silent.**
+5. **Editing, in `packages/editor`.**
+   - `src/editingLanguages.ts`: the `EDITING_LANGUAGES` row: grammar, completion, starter, prompt,
+     documentation and highlighting. **Build.** `src/readerLanguages.ts`: `READING_LANGUAGES` and
+     `READING_RUNTIME_LANGUAGES`, including whether read mode offers Stop. **Build.** Edit mode
+     offers Stop to every worker language. `src/CellGap.tsx`: `ADD_CELL_NAMES`. **Build.**
+   - A new grammar joins the unions in `src/editingLanguages.ts`, `src/types/language.ts`,
+     `src/cellEditorView.ts` and `src/languageDocs.ts` (**Silent**), which turns on their switches
+     (**Build**). `src/languageFeatures.ts` lists the native source modes in two `if` chains.
+     **Silent.**
+   - Frame completion: the `frameCompletion` union in `packages/compiler/src/checkingLanguages.ts`
+     (**Silent**), which turns on the switches in `src/frameCompletion.ts` (**Build**).
+   - `src/notebookLanguage.ts` (`readFrameColumns`) and `src/NotebookView.tsx` (its Lua frame-column
+     fallback). **Silent.**
+   - `src/cellProblems.ts`: `TYPE_CHECKER_CODES` and `SYNTAX_ERROR_CODES`. **Silent:** a new checker's
+     findings read as the compiler's own.
+   - `src/enginePrestart.ts` and `src/NotebookArticle.tsx`: what a cell reads, and the preload call.
+     The switch is **Build.** The preload call is **Silent.**
+   - Package management: `SOURCE_LABELS` and `SECTIONS` in `src/DependenciesPanel.tsx`, and the
+     ecosystem branches in `src/AddPackageForm.tsx` and `src/VersionChooser.tsx`. **Silent.**
+6. **Pictures, in `packages/run`.** `src/record/pictureEligibility.ts`: the `PICTURE_LANGUAGES` row,
+   with the language's own allowlist. **Build.**
+7. **Packages.** A resolver of its own, as `packages/lua` and `packages/python` are, named by
+   `packageResolver` in `CHECKING_LANGUAGES`.
+8. **Guide and examples, in `packages/library`.** A topic in `src/guide/guide.ts` with its
+   `src/guide/{language}.md`, and two example notebooks in `src/notebooks/`, listed in
+   `src/notebookCatalog.ts`, `src/catalogAddresses.ts` and `src/builds.ts`. **Silent.**
+9. **Tooling and copy.**
+   - `tools/config/src/languageLint.ts`: add the language's folders to `OWN_LANGUAGE_FOLDER`.
+     **Build:** without them, the lint flags the comparisons in its own folders.
+   - `apps/local/src/lib/siteDescription.ts`: the languages the site names. **Silent.**
+10. **Prove it.** Pass `bun run check`, the value-pair matrix in
+    `packages/runtime/src/languageValues.test.ts`, which grows with `CELL_LANGUAGES` (**Test**), the
+    library's example runs and the first-load suite.
+
 ## SQL references
 
 The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.

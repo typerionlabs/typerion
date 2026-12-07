@@ -149,12 +149,7 @@ For component work, `bun run storybook` serves the composed UI and editor storie
 
 ## Adding a language
 
-1. Define its identity, fences, names, execution kind, runtime name and lock ecosystem in `format/languages`.
-2. Complete `READ_ATTRIBUTES_BY_LANGUAGE` and `LANGUAGE_SYNTAX`, including import, export and rename syntax.
-3. Complete `CHECKING_LANGUAGES`, with every editor feature and explicit `undefined` for absent capabilities.
-4. Complete runtime lane, request and captured-graph hooks. Preserve message and recording names.
-5. Complete `EDITING_LANGUAGES`: grammar, completion, starter, prompt, documentation and highlighting.
-6. Use exhaustive switches. Pass lint, conformance, value-pair, library-run and first-load checks.
+Follow the checklist in [Languages and packages](docs/languages.md#adding-a-language).
 
 ## Status and scope
 
