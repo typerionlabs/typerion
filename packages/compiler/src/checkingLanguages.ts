@@ -24,8 +24,11 @@ export type {LanguageFeature};
 
 type QuestionBackend = 'typescript' | 'python' | 'lua' | 'r' | 'r-editor' | 'sql' | 'sqlCatalog';
 
+/** The checkers that read a language's cells. */
+export type Checker = 'typescript' | 'python' | 'lua' | 'r-parser' | 'duckdb';
+
 type CheckingLanguage = {
-  readonly checker: 'typescript' | 'python' | 'lua' | 'r-parser' | 'duckdb' | undefined;
+  readonly checker: Checker | undefined;
   readonly features: {
     readonly [Feature in LanguageFeature]:
       | Exclude<QuestionBackend, 'r' | 'r-editor' | 'sqlCatalog'>

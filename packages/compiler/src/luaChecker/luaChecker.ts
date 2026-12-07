@@ -5,7 +5,7 @@ import * as v from 'valibot';
 import {CHECK_UNAVAILABLE} from '#/checkUnavailable.ts';
 import {formatLuaDataType} from '#/luaChecker/luaTypes.ts';
 import type {LuaType} from '#/luaChecker/luaTypes.ts';
-import {LUA_CHECKER_CODE_PREFIX} from '#/runProblems.ts';
+import {CHECKER_CODES} from '#/runProblems.ts';
 import type {SourceProblem} from '#/types/compile.ts';
 
 /*
@@ -236,7 +236,7 @@ export function luaProblems(notebook: Notebook, result: LuaResult): readonly Sou
         cell: cell.name,
         span: from === undefined || to === undefined ? undefined : {from, to},
         severity: readSeverity(diagnostic),
-        code: `${LUA_CHECKER_CODE_PREFIX}${diagnostic.code ?? 'diagnostic'}`,
+        code: `${CHECKER_CODES.lua.prefix}${diagnostic.code ?? 'diagnostic'}`,
         message: diagnostic.message.trim()
       };
     });

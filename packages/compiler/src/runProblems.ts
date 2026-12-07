@@ -1,20 +1,38 @@
+import type {Checker} from '#/checkingLanguages.ts';
 import type {ProblemSeverity} from '#/types/compile.ts';
+
+/*
+ * Types.
+ */
+
+/** A checker's own finding codes, each led by `prefix`, and the one its parser gives a syntax error. */
+type CheckerCodes = {readonly prefix: string; readonly syntaxCode: string};
 
 /*
  * Constants.
  */
 
-/** ty's codes. Its type findings are advisory because valid runtime code can exceed its model. */
-export const PYTHON_TYPE_CODE_PREFIX = 'ty-';
-
-/** The Lua analyzer's codes, advisory for the same reason, since Lua is dynamically typed as Python is. */
-export const LUA_CHECKER_CODE_PREFIX = 'lua-';
-
 /**
- * The parsers' syntax errors, which a type checker's prefix carries. Each fails its cell at runtime with
- * the language's own message, so neither stops a run, and a publish refuses both.
+ * The codes of each checker whose type findings are advisory, because valid runtime code in a dynamic
+ * language can exceed its model. A syntax error fails its cell at runtime with the language's own
+ * message, so it never stops a run, and a publish refuses it. TypeScript's numbered codes follow
+ * their own rules, and the R parser and DuckDB give no type findings.
  */
-const NATIVE_SYNTAX_ERROR_CODES: ReadonlySet<string> = new Set(['ty-invalid-syntax', 'lua-syntax-error']);
+export const CHECKER_CODES = {
+  typescript: undefined,
+  python: {prefix: 'ty-', syntaxCode: 'ty-invalid-syntax'},
+  lua: {prefix: 'lua-', syntaxCode: 'lua-syntax-error'},
+  'r-parser': undefined,
+  duckdb: undefined
+} as const satisfies Readonly<Record<Checker, CheckerCodes | undefined>>;
+
+const ADVISORY_CHECKER_CODES: readonly CheckerCodes[] = Object.values(CHECKER_CODES).filter(
+  codes => codes !== undefined
+);
+
+const NATIVE_SYNTAX_ERROR_CODES: ReadonlySet<string> = new Set(
+  ADVISORY_CHECKER_CODES.map(codes => codes.syntaxCode)
+);
 
 const TYPESCRIPT_CODE = /^ts(\d+)$/;
 
@@ -122,7 +140,7 @@ function checkIsTypeFinding(problem: Parameters<typeof checkStopsRun>[0]): boole
 function checkIsNativeTypeFinding(problem: Parameters<typeof checkStopsRun>[0]): boolean {
   const code = problem.code ?? '';
   return (
-    (code.startsWith(PYTHON_TYPE_CODE_PREFIX) || code.startsWith(LUA_CHECKER_CODE_PREFIX)) &&
+    ADVISORY_CHECKER_CODES.some(codes => code.startsWith(codes.prefix)) &&
     !NATIVE_SYNTAX_ERROR_CODES.has(code)
   );
 }

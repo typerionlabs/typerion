@@ -16,7 +16,7 @@ import {
   withPythonWorkspace
 } from '#/pythonChecker/pythonWorkspace.ts';
 import {readPythonCell} from '#/pythonStackError.ts';
-import {PYTHON_TYPE_CODE_PREFIX} from '#/runProblems.ts';
+import {CHECKER_CODES} from '#/runProblems.ts';
 import {describeComputedPythonShares, describeUnsharedValue} from '#/shareHints.ts';
 import type {ProblemFix, SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';
@@ -363,7 +363,8 @@ function readCellProblems(
         }
         const severity = computeProblemSeverity(diagnostic.severity());
         const unshared = rewordUnshared(message, project);
-        const code = unshared === undefined ? `${PYTHON_TYPE_CODE_PREFIX}${diagnostic.id()}` : UNSHARED_CODE;
+        const code =
+          unshared === undefined ? `${CHECKER_CODES.python.prefix}${diagnostic.id()}` : UNSHARED_CODE;
         const problem = {cell, span, severity, code, message: `${unshared ?? message} (${diagnostic.id()})`};
         const fixes =
           unshared === undefined
