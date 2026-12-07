@@ -24,13 +24,4 @@ function About() {
   );
 }
 
-const column = css({
-  maxWidth: 'readableColumn',
-  width: 'fill',
-  minWidth: 'none',
-  marginInline: 'auto',
-  '& h1': {
-    marginInline: 'calc({spacing.output} + {borderWidths.control})',
-    _moreContrast: {marginInline: 'calc({spacing.output} + {borderWidths.control.more})'}
-  }
-});
+const column = css({maxWidth: 'readableColumn', width: 'fill', minWidth: 'none', marginInline: 'auto'});
