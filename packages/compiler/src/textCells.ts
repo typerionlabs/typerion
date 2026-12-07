@@ -96,6 +96,11 @@ export function compileTextCell(
  * Helpers.
  */
 
+/** The sentence for a read of a cell below the reader, worded for any language. */
+export function describeCellBelow(cellName: string): string {
+  return `Cell \`${cellName}\` is below this one. A cell imports only the cells above it.`;
+}
+
 /**
  * The author's sentence for a live value that names a cell no cell above holds, or a value its cell
  * doesn't share, or `undefined` for any other message. `describeUnshared` words the share by the
@@ -118,7 +123,7 @@ export function describeTextReference(
   }
   const below = [...describeUnshared.keys()].find(name => computeCellProperty(name) === property);
   if (below !== undefined) {
-    return `Cell \`${below}\` is below this one. A cell imports only the cells above it.`;
+    return describeCellBelow(below);
   }
   return `No cell above this one is named \`${property}\`.`;
 }

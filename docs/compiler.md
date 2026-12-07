@@ -149,6 +149,26 @@ Python stubs widen string value enums above 64 members to `str`: larger mixed-va
 exhaust WebKit workers' native checker stack. Smaller enums remain literal types. Finite `Record` key
 unions remain exact, so a misspelled key still fails checking.
 
+### Import order
+
+A cell reads only the cells above it, in every language, so the dependency graph has no cycles. A read
+of the cell itself or of one below it is an error. In a TypeScript, Python, R or Lua cell its code is
+`import-from-below`, which stops the run before any cell starts. A cycle always holds one such read, in
+its upper cell.
+
+What each language says:
+
+- TypeScript: `` `cell:b` is below this cell. A cell imports only the cells above it. `` and
+  `A cell can't import itself.`
+- Python, R and Lua: ``Cell `b` is below this one. A cell imports only the cells above it.`` and
+  `A cell can't import itself.`
+- Text: ``Cell `b` is below this one. A cell imports only the cells above it.`` and
+  ``No cell above this one is named `t`.``
+- SQL: ``Cell `b` is below this one. A query reads the cells above it.`` and
+  ``No cell above this one is named `a`.``
+
+A cell of an imported notebook gets the same code with `A cell imports only the cells above it.`
+
 ### Cell ownership
 
 A shared value belongs to the cell that made it. Importing cells cannot change its supported data.

@@ -1,0 +1,58 @@
+{
+  "problems": [
+    {
+      "cell": "trace",
+      "line": 8,
+      "column": 24,
+      "endLine": 8,
+      "endColumn": 34,
+      "severity": "error",
+      "code": "import-from-below"
+    },
+    {
+      "cell": "trace",
+      "line": 9,
+      "column": 23,
+      "endLine": 9,
+      "endColumn": 33,
+      "severity": "error",
+      "code": "import-from-below"
+    },
+    {
+      "cell": "fit",
+      "line": 21,
+      "column": 11,
+      "endLine": 21,
+      "endColumn": 15,
+      "severity": "error",
+      "code": "import-from-below"
+    },
+    {
+      "cell": "fit",
+      "line": 22,
+      "column": 11,
+      "endLine": 22,
+      "endColumn": 14,
+      "severity": "error",
+      "code": "import-from-below"
+    },
+    {
+      "cell": "summary",
+      "line": 30,
+      "column": 15,
+      "endLine": 30,
+      "endColumn": 19,
+      "severity": "error",
+      "code": "import-from-below"
+    },
+    {
+      "cell": "summary",
+      "line": 30,
+      "column": 33,
+      "endLine": 30,
+      "endColumn": 40,
+      "severity": "error",
+      "code": "import-from-below"
+    }
+  ]
+}

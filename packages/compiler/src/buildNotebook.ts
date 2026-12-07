@@ -86,7 +86,7 @@ import {
   listSqlTableReferences
 } from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
-import {describeTextReference} from '#/textCells.ts';
+import {describeCellBelow, describeTextReference} from '#/textCells.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {
   BuildResult,
@@ -298,6 +298,7 @@ export async function buildNotebook(
     ...codeImports.problems,
     ...visibility.cells,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
+    ...(await computeWorkerOrderProblems(notebook.cells)),
     ...computeEmittedProblems(layout.cells, modules),
     ...computeSecondFaceProblems(notebook.cells),
     ...computeMissingViewProblems(notebook.cells),
@@ -875,6 +876,43 @@ function computeOrderProblems(
       }
     );
   });
+}
+
+/**
+ * The same rule for Python, R and Lua cells, which read cells by name rather than through the program.
+ * Without it such a cell waits on a cell that never runs first, and the run says only that it didn't
+ * finish.
+ */
+async function computeWorkerOrderProblems(cells: readonly Cell[]): Promise<readonly SourceProblem[]> {
+  const indexByName = new Map(cells.map((cell, index) => [cell.name, index]));
+  const problems = await Promise.all(
+    cells.map(async (cell, index) => {
+      if (!isWorkerCell(cell)) {
+        return [];
+      }
+      const syntax = LANGUAGE_SYNTAX[cell.language];
+      const names = (await syntax.listCellImports?.(cell.source)) ?? [];
+      const late = names.filter(name => (indexByName.get(name) ?? -1) >= index);
+      return (
+        await Promise.all(
+          late.map(async (name): Promise<readonly SourceProblem[]> => {
+            const message = name === cell.name ? "A cell can't import itself." : describeCellBelow(name);
+            // A rename to the same name edits exactly where the cell names the one it reads.
+            const mentions = (await syntax.renameCellImports?.(cell.source, name, name)) ?? [];
+            const spans = mentions.length === 0 ? [undefined] : mentions.map(({from, to}) => ({from, to}));
+            return spans.map(span => ({
+              cell: cell.name,
+              span,
+              severity: 'error' as const,
+              code: 'import-from-below',
+              message
+            }));
+          })
+        )
+      ).flat();
+    })
+  );
+  return problems.flat();
 }
 
 function listCellImports(

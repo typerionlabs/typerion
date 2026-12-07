@@ -107,6 +107,20 @@ describe.shuffle('buildNotebook', () => {
     tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
   });
 
+  it('words a Lua read of a cell below, or of itself, as it words a TypeScript import', async () => {
+    const notebook = readFencedNotebook([
+      '```lua {#trace}\nlocal angle = require("cell.paint").angle\nlocal same = require("cell.trace")\nreturn {doubled = angle * 2, same = same}\n```',
+      "```ts {#paint}\nimport {doubled} from 'cell:trace';\nexport const angle = 30 + doubled;\n```"
+    ]);
+
+    const {problems} = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(problems.map(({message}) => message)).toEqual([
+      'Cell `paint` is below this one. A cell imports only the cells above it.',
+      "A cell can't import itself."
+    ]);
+  });
+
   it('checks R data-frame readers against retained columns after reopening the notebook', async () => {
     const notebook = readFencedNotebook([
       "```r {#planets}\n#' @export\nrows <- data.frame(name = c('Mars', 'Venus'), mass = c(0.107, 0.815))\n```",
