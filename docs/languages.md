@@ -77,15 +77,15 @@ Work through the packages in dependency order. Each site below says what fails w
      Each runner binds a control to its export name itself. **Silent:** compare `runCell.py`,
      `runCell.R` and `runCell.lua`.
    - `src/sandbox/runtime.ts`: the `LANE_LANGUAGES` row, including the parser its cells need
-     (`loadSyntax`) and the check on values it reads (`checkInputs`). **Build.** The
-     `'python' | 'lua'` preload unions there are **Silent.**
+     (`loadSyntax`), the check on values it reads (`checkInputs`) and whether its engine may start
+     early (`preload`). **Build.**
    - `src/lib/capturedGraph.ts`: the `CAPTURED_LANGUAGES` row. **Build.**
      `src/schemas/capturedGraph.ts`: the runtime-language picklist and `checkIsNativeCell`. **Silent.**
    - `src/schemas/messages.ts`: the cell's schema in `runCellSchema` and its member of `LaneCell`.
      The lane row reads its cell type from `LaneCell`, so a missing member fails there. **Build.**
      Its `PACKAGE_ECOSYSTEMS`, the `preload-engine` picklist and the `engine-download` names are
-     **Silent**, as are the names `src/sandbox/engineLoading.ts` and `src/createRuntimeHost.ts`
-     repeat.
+     **Silent**, as are the names `src/sandbox/engineLoading.ts` repeats and the preload union in
+     `src/createRuntimeHost.ts`. In the editor, `preloader` in `src/readerLanguages.ts` repeats it.
    - `vite.config.ts`: add the language's folder to `FIREFOX_SUITES`. **Silent:** its suites skip
      Firefox. `globalSetup.ts`: `computeNativeFixtureRunCell`. **Silent.**
 5. **Editing, in `packages/editor`.**
