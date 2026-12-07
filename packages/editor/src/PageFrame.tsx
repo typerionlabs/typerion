@@ -55,7 +55,15 @@ function AppPageFrame(props: PageFrameProps) {
   useEffect(() => {
     host.onPageTitleChange?.(props.title);
   }, [host, props.title]);
-  return <FrameLayout {...props} homeHref={host.paths.home} pathname={pathname} shell={shell} />;
+  return (
+    <FrameLayout
+      {...props}
+      homeHref={host.paths.home}
+      pathname={pathname}
+      shell={shell}
+      trailing={host.slots?.trailingAction}
+    />
+  );
 }
 
 function FrameLayout({
@@ -74,11 +82,17 @@ function FrameLayout({
   headerLinks,
   lockup,
   pathname,
-  shell
-}: PageFrameProps & {homeHref: string; pathname: string; shell: 'alone' | 'in-shell'}) {
+  shell,
+  trailing
+}: PageFrameProps & {
+  homeHref: string;
+  pathname: string;
+  shell: 'alone' | 'in-shell';
+  trailing?: PageAction;
+}) {
   const barRef = useBarFocusHandoff();
-  const controls = primary === undefined ? actions : [...actions, primary];
-  const fold = computeFold(controls.length, modes);
+  const controls = listControls(actions, primary);
+  const fold = computeFold(controls, trailing, modes);
   return (
     <main className={frame} data-has-footer={footer !== undefined}>
       <header ref={barRef} className={bar} data-page-bar>
@@ -92,9 +106,16 @@ function FrameLayout({
           lockup={lockup}
         />
         <div className={barEnd({fold: 'none'})}>{headerLinks}</div>
-        <BarControls actions={actions} modes={modes} primary={primary} fold={fold} />
+        <BarControls actions={actions} modes={modes} primary={primary} trailing={trailing} fold={fold} />
         {fold !== 'none' && (
-          <BarOverflow key={pathname} actions={controls} modes={modes} barRef={barRef} fold={fold} />
+          <BarOverflow
+            key={pathname}
+            actions={controls}
+            modes={modes}
+            trailing={trailing}
+            barRef={barRef}
+            fold={fold}
+          />
         )}
       </header>
       <BesidePage beside={beside}>
@@ -125,11 +146,13 @@ function BarControls({
   actions,
   modes,
   primary,
+  trailing,
   fold
 }: {
   actions: readonly PageAction[];
   modes: PageModes | undefined;
   primary: PageAction | undefined;
+  trailing: PageAction | undefined;
   fold: Fold;
 }) {
   return (
@@ -149,6 +172,7 @@ function BarControls({
         <div className={barEnd({fold: 'none'})}>
           {primary !== undefined && <ActionButton action={primary} emphasis="primary" />}
           <ThemeToggle />
+          {trailing !== undefined && <ActionButton action={trailing} emphasis="quiet" />}
         </div>
       </div>
     </>
@@ -214,7 +238,7 @@ function BesidePage({beside, children}: {beside: ReactNode; children: ReactNode}
   );
 }
 
-function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primary' | 'secondary'}) {
+function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primary' | 'secondary' | 'quiet'}) {
   const intent = useIntentPreparation(action.isDisabled === true ? undefined : action.onPrepare, 'first');
   const props = {
     ...intent,
@@ -241,16 +265,18 @@ function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primar
 
 /**
  * A narrow bar's ⋮, which holds its end: Edit and Preview as a choice that marks the current one, each
- * action, then the theme.
+ * action, the theme, then the action every bar ends with.
  */
 function BarOverflow({
   actions,
   modes,
+  trailing,
   barRef,
   fold
 }: {
   actions: readonly PageAction[];
   modes: PageModes | undefined;
+  trailing: PageAction | undefined;
   barRef: RefObject<HTMLElement | null>;
   fold: Fold;
 }) {
@@ -363,6 +389,22 @@ function BarOverflow({
           >
             {computeThemeToggleLabel(shownTheme)}
           </MenuItem>
+          {trailing !== undefined && (
+            <MenuItem
+              id="trailing"
+              icon={trailing.glyph}
+              lead="icon-room"
+              isDisabled={trailing.isDisabled === true || trailing.isPending === true}
+              onFocus={trailing.onPrepare}
+              onHoverStart={trailing.onPrepare}
+              onPressStart={trailing.onPrepare}
+              onAction={() =>
+                defer(() => trailing.onAction(readAnchor(overflowRef.current?.querySelector('button'))))
+              }
+            >
+              {trailing.label}
+            </MenuItem>
+          )}
         </Menu>
       </MenuTrigger>
     </div>
@@ -384,13 +426,27 @@ function useBarFocusHandoff(): RefObject<HTMLElement | null> {
 }
 
 /**
- * How the bar's end folds into its ⋮. A lone theme toggle never does, as a menu of one isn't worth a press.
+ * How the bar's end folds into its ⋮, counting the trailing action as one of the page's. A lone theme toggle
+ * never does, as a menu of one isn't worth a press.
  */
-function computeFold(actionCount: number, modes: PageModes | undefined): Fold {
+function computeFold(
+  controls: readonly PageAction[],
+  trailing: PageAction | undefined,
+  modes: PageModes | undefined
+): Fold {
+  const actionCount = controls.length + (trailing === undefined ? 0 : 1);
   if (actionCount === 0 && modes === undefined) {
     return 'none';
   }
   return actionCount + (modes?.hiddenActionCount ?? 0) >= WIDE_ACTION_COUNT ? 'wide' : 'normal';
+}
+
+/** The page's actions, then its primary action, in the order a folded bar's ⋮ lists them. */
+function listControls(
+  actions: readonly PageAction[],
+  primary: PageAction | undefined
+): readonly PageAction[] {
+  return primary === undefined ? actions : [...actions, primary];
 }
 
 /** The mode a menu's choice picked, from React Aria's selection. */

@@ -310,6 +310,11 @@ export type EditorHost = {
   readonly Script: ComponentType<{children: string}>;
   readonly slots?: DraftSlots & {
     readonly routes?: readonly {readonly label: string; readonly href: string; readonly glyph?: Glyph}[];
+    /**
+     * An action every page bar ends with, after the theme toggle, which a narrow bar's ⋮ holds last. It
+     * counts toward when the bar folds, as the page's own actions do.
+     */
+    readonly trailingAction?: PageAction;
     /** Replaces the default Settings corner. Provides its own path to Settings. */
     readonly corner?: ReactNode;
     readonly frontPage?: ReactNode;

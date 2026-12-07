@@ -317,6 +317,29 @@ test('a lone theme toggle stays in a narrow bar without a menu', async () => {
   await expect.element(screen.getByRole('button', {name: 'More actions'})).not.toBeInTheDocument();
 });
 
+test("a host's trailing action ends the bar after the theme, and the ⋮ after the theme when folded", async () => {
+  const onAction = vi.fn<(anchor: HTMLElement) => void>();
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const trailing: PageAction = {id: 'note', label: 'Note', onAction};
+  const withTrailing = {...host, slots: {...host.slots, trailingAction: trailing}};
+  const screen = await render(<Frame width={800} host={withTrailing} />);
+  const button = screen.getByRole('button', {name: 'Note', exact: true});
+  await expect.element(button).toBeVisible();
+  const theme = screen.getByRole('button', {name: /mode/}).element();
+  expect(theme.compareDocumentPosition(button.element()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await button.click();
+  expect(onAction).toHaveBeenLastCalledWith(button.element());
+
+  await screen.rerender(<Frame width={320} host={withTrailing} />);
+  await expect.element(screen.getByRole('button', {name: 'Note', includeHidden: true})).not.toBeVisible();
+  const trigger = screen.getByRole('button', {name: 'More actions'});
+  await trigger.click();
+  const items = [...screen.getByRole('menu').element().querySelectorAll('[role="menuitem"]')];
+  expect(items.at(-1)?.textContent).toBe('Note');
+  await screen.getByRole('menuitem', {name: 'Note'}).click();
+  await vi.waitFor(() => expect(onAction).toHaveBeenLastCalledWith(trigger.element()));
+});
+
 test('five controls fold sooner than a shorter action bar', async () => {
   const actions: readonly PageAction[] = ['Download', 'Run all', 'Share', 'Publish'].map(label => ({
     id: label,
