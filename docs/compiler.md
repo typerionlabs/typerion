@@ -68,10 +68,11 @@ still blocks its importing cell.
 
 ## Headless dependency failures
 
-`checkNotebook` includes each build package failure in its problem output, with the resolver's
-unchanged reason and error severity. A failure already reported at an import is not repeated.
-This includes declared Lua packages with no importing cell. npm declaration-fetch warnings retain
-their existing severity.
+`checkNotebook` includes package failures without repeating a failure already reported at an import.
+An unfetchable PyPI or LuaRocks package is a warning, like an npm declaration-fetch failure. A package
+the registry says is missing remains an error. This includes declared Lua packages with no importing
+cell. Warnings alone do not make the check CLI exit with `1`; failures loading the checker or checking
+the notebook use exit code `2`.
 
 The checker package probes SQL calls in their authored expression or relation position. Probe
 cache keys include that position, so a scalar or aggregate success cannot mask a table-call error.

@@ -9,24 +9,24 @@ It sends nothing to Typerion. Typerion's sandbox pages are served on your machin
 
 ## Run it
 
+This is a private workspace package. Build it from the repository checkout:
+
 ```sh
-npx @typerionlabs/run notebook.typerion.md
-npx @typerionlabs/run notebook.typerion.md --json
-npx @typerionlabs/run notebook.typerion.md --timeout=600
+bun run --cwd packages/run build
+node packages/run/dist/cli.js notebook.typerion.md
+node packages/run/dist/cli.js notebook.typerion.md --json
+node packages/run/dist/cli.js notebook.typerion.md --timeout=600
 ```
 
-It needs Node 22 or later. `--help` prints the usage. `--timeout` is how long the whole run may take, in
-seconds, 300 by default. A notebook's first Python or R run downloads its runtime, and later runs keep it
-in a browser cache under `~/.cache/typerion-run/`.
+Run these commands from the repository root after `bun install`. It needs Node 22 or later.
+`--help` prints usage. `--timeout` bounds the whole run in seconds, 300 by default. A notebook's first
+Python or R run downloads its runtime; later runs keep it in a browser cache.
 
 ## The browser
 
 It uses Google Chrome when one is installed, and otherwise Playwright's Chromium headless shell. With
-neither, it exits 2 and says how to get one:
-
-```sh
-npx playwright-core install chromium-headless-shell
-```
+neither, it exits 2 and says how to get one. The headless shell must match the pinned Playwright
+version.
 
 ## Exit codes
 

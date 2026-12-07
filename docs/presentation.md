@@ -453,3 +453,32 @@ Keys handled inside a view's widget stay local.
 Both contain the same package-private notice frame and accept paragraph children and optional
 `actions`. Neither accepts a role or urgency prop. Their layout, warning edge and focus behavior
 are identical. `DraftConflict` owns the replacement confirmation, not the notice frame.
+
+## Reviewing interface changes
+
+Keep the design system's look, tokens and behavior. Group with space before adding another
+background or line. Use shared alignment edges and the established reading measure. Wide code,
+tables and charts scroll inside their own surface rather than widening the page.
+
+Prefer known cached content to a placeholder. Review pending, empty, error, disabled and stale
+states, including touch use. Accessible names and descriptions must survive simplified visible
+copy. Give quiet updates a status announcement and urgent failures an alert. Mount the live region
+before changing its message.
+
+For a shared primitive, inspect relevant consumers and token dependencies, including the next
+shared layer. Review the whole component and token organization, not only added lines. Check removed
+lines for lost focus behavior, accessible names, descriptions, styling and replacement text.
+Classify findings as introduced, regressed or pre-existing.
+
+Observe the actual first paint and live result at narrow, intermediate and wide widths, with
+relevant themes and zoom. Zero layout shift and a fixed outer box do not prove the drawing inside
+stayed the same size or aspect. Compare the content through the handover, on reload and resize.
+Prevent obvious flashes and width corrections; subpixel raster differences are not the requirement.
+
+Add motion for an approved interaction, using existing tokens and reduced-motion behavior. Keep it
+interruptible. Prefer transforms and opacity over layout changes. Frequent actions need little
+or no motion. Investigate dropped frames rather than hiding a discontinuity with another animation.
+
+Jakub Krehel's Interface Skills, Vercel's Web Interface Guidelines and Emil Kowalski's motion
+references inform this review method. They are references, not packages or skills to install.
+Repository conventions, adopted primitives and existing tokens take precedence.

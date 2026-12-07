@@ -96,3 +96,34 @@ answers a topic byte for byte, or `undefined`. The local app serves each at `/gu
 `text/markdown`, and a host serves the same text. A topic's id is its permanent address. A topic is
 plain Markdown with no templating, and each whole notebook it shows must pass the checker, which
 `packages/check`'s `guideExamples.test.ts` enforces.
+
+## Writing library notebooks
+
+An article opens with its subject and the relationship its figures explore. Teach that subject,
+not the fact that the page is a notebook. Prefer small cuts that preserve an article's voice.
+A tutorial or reference opens with the task, prerequisite and first action with an observable result.
+Its mechanics are legitimate subjects: name the exact edit and show its effect.
+
+Titles name the subject or feature. Summaries add a useful promise rather than repeating the title.
+Use American spelling, present tense for behavior and past tense for history. Distinguish model
+assumptions from observations. Retain exact values, units, sources, uncertainty and citations.
+
+Use control for a UI element and input for its role, live value in prose and expression for its
+syntax, display generally and chart, table or figure specifically. A package is an imported
+dependency and a pick is a selected range, category or row. Keep view shell distinct from its
+`view` element, module names distinct from package names, version pins distinct from their lock,
+and reader-selected files distinct from attached data.
+
+Build examples around a working result, the cells that consume it, a concrete change to try and
+the limits that matter there. Explain language-specific exceptions to imports and package references
+at first use. Never imply that functions or models cross language boundaries like ordinary data.
+Chart examples name their data, source and units, explain the chart's purpose and show the exact
+pick gesture and downstream effect.
+
+An editorial change preserves executable behavior, data, formulas, outputs, cell identities,
+order and locks. Backtick identifiers and syntax and use exact control labels. Significant
+rewrites need a read for flow while preserving numerical and scientific meaning.
+
+Use the documented build, recording and cover process for affected artifacts and importers.
+Serve the matching runtime and inspect the real reader. A source/build identity check does not
+by itself prove that a saved picture is current.

@@ -738,9 +738,10 @@ and Cancel on desktop and inside the phone sheet.
 ## History
 
 History stays in the authoring panel and previews source without opening another notebook or running
-its cells. Current draft is the first row, including when no older versions exist. Every row has the
-same 64 px height and only hover or focus adds a tint. Returning from a preview restores focus to its
-row without marking a last-previewed version. A restore creates an ordinary saved-version row.
+its cells. Current draft is the first row, including when no older versions exist. Rows grow around
+their two-line content and stay at least 44 px high. Only hover or focus adds a tint. Returning from
+a preview restores focus to its row without marking a last-previewed version. A restore creates an
+ordinary saved-version row.
 
 Rows use the sidebar's typography, inset and radius. Today shows a relative time. Other day groups
 show the time of day because their heading already gives the date. `createHistoryDates` uses the

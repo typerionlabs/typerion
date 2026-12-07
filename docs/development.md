@@ -2,6 +2,32 @@
 
 Local servers, test ports and dependency caches. Start with the [quick start](../README.md#quick-start) for installation and the local app.
 
+## Parallel work and evidence
+
+Use a separate Git worktree for each concurrent change and install dependencies there. Do not switch
+its branch while a build or test is queued or running. Leave other sessions' work alone. Git stashes
+are shared by worktrees; keep unfinished work on its branch instead. Do not remove a dirty worktree
+or bypass hooks.
+
+Use the test-port settings below when servers would conflict. Coordinate heavy jobs on a shared
+machine and stop the servers and browser processes you start. Keep generated build output matched
+to its source commit. If sandbox output looks stale after moving commits, rebuild through the owning
+package's script before using it as evidence.
+
+Before reversing behavior, read the change that introduced it and find its guards. Inspect callers
+and user-visible consumers, including accessible names and end-to-end locators for copy changes and
+exact-key assertions for new fields. For retained content, check owner boundaries and late results
+as well as the initial state.
+
+Distinguish a product fault, an expectation made stale by an intentional change and an execution
+environment failure. Fix product faults at their cause. A pass on rerun does not establish that a
+suite-only failure is fixed. Preserve the tested commit and original failure evidence.
+
+Report each suite's exit status and test counts, including unhandled errors and rejections. A
+successful launcher or log filter does not prove its child suite passed. Preserve pipeline failures.
+Save a failed browser run's log and configured output directory before another run replaces it.
+Treat signed-in traces as sensitive: they can contain credentials entered in forms.
+
 ## Validation scope
 
 In a session, run the static checks and only the test files you added or edited, plus existing files
@@ -78,17 +104,14 @@ coverage, ports and cache setup.
 ## Continuous integration
 
 Sessions run static checks and the tests that exercise their change, then land on `main`.
-Staging deploys from `main` after static checks, with a smoke test after the deploy. No push
-starts the full run. CI never deploys.
+CI never deploys.
 
-`.github/workflows/continuous-integration.yaml` runs only when dispatched by hand, on Ubicloud
-runners. The coordinator dispatches it at a settle point, once the work in progress has landed.
-The `verified` branch moves only by fast-forward to a commit whose full run passed. Fix a red
-run's failures against the single failing tests on a local machine, then dispatch one more full
-run on the final commit. Never repeat a full run to turn it green.
-`docs/scripts.md` has a small **Scripts reference** workflow, so a push that changes the scripts
-table is still checked.
-One run finishes while at most one newer run waits. Another push replaces that waiting run,
+`.github/workflows/continuous-integration.yaml` runs when dispatched by hand on Ubicloud runners.
+The `verified` branch moves only by fast-forward to a commit whose full run passed. Diagnose a
+failed test and prove its correction before a full run on the final commit. Do not repeat a full
+run merely to turn it green. A runner or network failure is a different failure class.
+The **Scripts reference** workflow checks changes to the scripts table on push.
+One run finishes while at most one newer run waits. Another queued run replaces the waiting run,
 not the active run.
 
 Test jobs wait for static checks and dependency preparation. Static checks cover format, lint,
@@ -112,8 +135,8 @@ failure bounds, not performance budgets. The first cold Linux run exceeded the o
 A static failure requests ordinary run cancellation with `gh run cancel`. Only the static job has
 `actions: write`. Test failures never cancel sibling shards.
 
-For a manual full pass, the coordinator uses the same suite entry points. Sessions do not run
-this set:
+The following commands document a deliberate full run. They are not the validation loop for an
+individual change:
 
 ```sh
 bun run check
@@ -136,7 +159,7 @@ gh run view <run-id> --log-failed
 gh run rerun <run-id> --failed
 ```
 
-Do not make this job a required pre-merge check: it runs only at a settle point.
+Do not make this job a required pre-merge check: it runs only when dispatched.
 `gh run rerun --failed` is for a job whose runner or network failed, never for a failed test.
 
 Failure artifacts retain Playwright traces and HTML reports, plus Vitest browser failure screenshots,
@@ -196,6 +219,19 @@ lockfile also covers their remote dependencies. Dependabot checks `github-action
 `main` and groups minor and patch updates. Major updates stay separate. It updates existing lock
 entries with action version changes. New workflows still need onboarding with `gh actions-lock`.
 Avoid external reusable workflows unless their calls use full commit SHAs.
+
+## Browser setup
+
+Install Git, Bun and Node.js before workspace dependencies. The root `package.json` pins Bun;
+the standalone CLI packages require Node.js 22 or later. Run `bun install` from the repository root.
+Browser suites need the Chromium, Firefox and WebKit binaries pinned by the checkout. On
+Linux they also need Playwright's system libraries, which may require administrator privileges.
+There is no local browser-install script; see the browser preparation in
+[the CI dependency action](../.github/actions/test-dependencies/action.yaml) for the pinned setup.
+
+Fill the shared dependency cache with `bun run test-assets` before a strict offline run. Cold
+installs and new package cases can need network access. Core development needs no application
+secrets or staging account.
 
 ## Test servers
 

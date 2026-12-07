@@ -123,7 +123,7 @@ registered notebook files. Other SQL syntax, binding and runtime errors still ne
   The pack checks for pandas API mistakes and NumPy dtype arguments without executing cells.
   These cover public APIs, not actual DataFrame column names or array shapes.
   Some invalid keyword arguments remain undetected.
-  The browser editor does not load this pack.
+  The browser editor uses the same scientific type pack.
 - R is checked for syntax, not types. If its parser cannot download, R remains unchecked and stderr
   explains why, such as `R syntax not checked: offline.`
 - SQL checks cell references, exported values and table types, not query syntax or DuckDB binding.
