@@ -21,6 +21,7 @@ export const READING_LANGUAGES = {
   ts: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   py: {shouldDeferRecordedEngine: true, canStopReader: true, preloader: 'python'},
   lua: {shouldDeferRecordedEngine: true, canStopReader: true, preloader: 'lua'},
+  // R runs in a Worker, which the editor's Stop ends, yet read mode offers no Stop.
   r: {shouldDeferRecordedEngine: undefined, canStopReader: undefined, preloader: undefined},
   sql: {shouldDeferRecordedEngine: true, canStopReader: undefined, preloader: undefined}
 } as const satisfies Readonly<Record<CellLanguage, ReaderLanguage>>;

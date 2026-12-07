@@ -85,9 +85,6 @@ const QUIET_TEXT_STATUS: CellStatus = {
 
 const HIDDEN_IN_READ = 'Hidden in read mode';
 
-/** Python, R and Lua run in Workers, which a Stop ends. */
-const STOPPABLE_LANGUAGES: ReadonlySet<CellLanguage> = new Set(['py', 'r', 'lua']);
-
 /** From this width of the notebook's column, a cell sets its output beside its code. */
 const SPLIT_COLUMN = '@article/split';
 
@@ -505,7 +502,8 @@ function CellHeader({
   onStop: () => void;
   textAction?: ReactNode;
 }) {
-  const isStoppable = useIsLongRunning(run) && STOPPABLE_LANGUAGES.has(language);
+  // A Stop ends the Worker a language runs in.
+  const isStoppable = useIsLongRunning(run) && LANGUAGES[language].kind === 'worker';
   const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run, turn);
   return (
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>

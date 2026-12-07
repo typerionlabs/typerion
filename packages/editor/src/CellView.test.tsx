@@ -1,5 +1,7 @@
 import '#/index.css';
 import {writeNotebookFile, type CellLanguage} from '@typerionlabs/format';
+import type {LANGUAGES} from '@typerionlabs/format/languages';
+import {CELL_LANGUAGES, readLanguageKind} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import type {ControlValue, RuntimeMessage} from '@typerionlabs/runtime';
@@ -47,6 +49,16 @@ vi.mock('#/cellEditorView.ts', async original => {
   await editorLoading.promise;
   return original<typeof EditorModule>();
 });
+
+/*
+ * Types.
+ */
+
+type WorkerCellLanguage = {
+  readonly [Language in CellLanguage]: (typeof LANGUAGES)[Language]['kind'] extends 'worker'
+    ? Language
+    : never;
+}[CellLanguage];
 
 /*
  * Constants.
@@ -141,6 +153,27 @@ const STILL_RUNNING_TIMEOUT_MS = 20_000;
 const WEBR_TIMEOUT_MS = 60_000;
 
 const TEST_TIMEOUT_MS = 120_000;
+
+/** How long a cell runs before Stop is offered. */
+const STOP_OFFER_MS = 10_000;
+
+/** Languages that run in a Worker, which a Stop ends. */
+const WORKER_LANGUAGES = CELL_LANGUAGES.filter(
+  (language): language is WorkerCellLanguage => readLanguageKind(language) === 'worker'
+);
+
+/** Languages that run on the page itself, which a Stop cannot end. */
+const RUNNING_IN_PAGE_LANGUAGES = CELL_LANGUAGES.filter(language => {
+  const kind = readLanguageKind(language);
+  return kind === 'compiled' || kind === 'query';
+});
+
+/** What read mode shows on a long run, per worker language. R shows no Stop there, unlike the editor. */
+const READER_STOPS = {
+  py: 'Stop',
+  r: 'no Stop',
+  lua: 'Stop'
+} as const satisfies Readonly<Record<WorkerCellLanguage, 'Stop' | 'no Stop'>>;
 
 /** A small button's one-line height, `control.sm`. */
 const SMALL_BUTTON_PX = 28;
@@ -400,21 +433,48 @@ test('Run keeps its name and marks itself busy until the runtime is ready', asyn
   await expect.element(screen.getByRole('button', {name: 'Run cell running', exact: true})).toBeEnabled();
 });
 
-test.each(['py', 'r', 'lua'] as const)(
-  'a %s cell offers Stop once it has run 10 s, and a TypeScript cell never does',
+test.each(WORKER_LANGUAGES)('a %s cell offers Stop once it has run 10 s', async language => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
+  try {
+    const worker = await render(<RunningCell language={language} />);
+
+    await vi.advanceTimersByTimeAsync(9999);
+    await settleRender();
+    expect(worker.container.textContent).not.toContain('Stop');
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect.element(worker.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each(RUNNING_IN_PAGE_LANGUAGES)('a %s cell never offers Stop, however long it runs', async language => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
+  try {
+    const cell = await render(<RunningCell language={language} />);
+
+    await vi.advanceTimersByTimeAsync(STOP_OFFER_MS);
+    await settleRender();
+
+    expect(cell.container.textContent).not.toContain('Stop');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each(WORKER_LANGUAGES)(
+  'in read mode, a long-running %s cell shows what its table says',
   async language => {
     vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
     try {
-      const worker = await render(<RunningCell language={language} />);
-      const typescript = await render(<RunningCell language="ts" />);
+      const reader = await render(<ReadingCell language={language} />);
 
-      await vi.advanceTimersByTimeAsync(9999);
+      await vi.advanceTimersByTimeAsync(STOP_OFFER_MS);
       await settleRender();
-      expect(worker.container.textContent).not.toContain('Stop');
-      await vi.advanceTimersByTimeAsync(1);
 
-      await expect.element(worker.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
-      expect(typescript.container.textContent).not.toContain('Stop');
+      const stop = reader.container.querySelector('button[aria-label="Stop cell running"]');
+      expect(stop === null ? 'no Stop' : 'Stop').toBe(READER_STOPS[language]);
     } finally {
       vi.useRealTimers();
     }
@@ -1384,6 +1444,45 @@ function RunningCell({language, runs, view}: {language: CellLanguage; runs?: Run
         )}
       />
     </Provider>
+  );
+}
+
+/** A read-mode cell whose run has started, as a reader's page draws it. */
+function ReadingCell({language}: {language: CellLanguage}) {
+  const [runs] = useState(() => {
+    const started = createRunStore();
+    started.update(run =>
+      applyRuntimeMessage(run, {channel: 'typerion-runtime', type: 'cell-started', runId: 1, name: 'running'})
+    );
+    return started;
+  });
+  const runtime: ReaderRuntime = {
+    runs,
+    sandboxOrigin: location.origin,
+    runtimeKey: 0,
+    runId: 1,
+    onReachCell: () => undefined,
+    onRunCell: () => undefined,
+    onStopCell: () => undefined,
+    onControlChange: () => undefined,
+    onInspectValue: async () => undefined,
+    onQueryTable: async () => undefined,
+    onRedrawChart: async () => undefined,
+    onPickRows: () => 'refused',
+    onMatchRows: () => 'refused',
+    onRetry: () => undefined
+  };
+  const entry: ArticleCell = {id: 'running', cell: {name: 'running', language, source: '', read: ['output']}};
+  return (
+    <ol>
+      <ReadCell
+        entry={entry}
+        prepared={undefined}
+        marks={{citations: new Map(), notes: new Map()}}
+        problems={[]}
+        runtime={runtime}
+      />
+    </ol>
   );
 }
 
