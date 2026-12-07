@@ -94,6 +94,12 @@ assert find_spec('dacite') is None
 answer = 44
 __all__ = ['answer']`;
 
+/**
+ * The prestart's own bound on waiting for an idle moment. A busy page may never idle, and an idle
+ * callback asked for after the prestart's, with the same bound, still runs after it.
+ */
+const IDLE_BOUND_MS = 3000;
+
 /*
  * Tests.
  */
@@ -457,7 +463,7 @@ async function settleWatch(): Promise<void> {
   requestAnimationFrame(() => requestAnimationFrame(() => frames.resolve()));
   await frames.promise;
   const idle = createDeferred<void>();
-  requestIdleCallback(() => idle.resolve());
+  requestIdleCallback(() => idle.resolve(), {timeout: IDLE_BOUND_MS});
   await idle.promise;
 }
 
