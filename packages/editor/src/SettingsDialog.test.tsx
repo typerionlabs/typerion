@@ -113,7 +113,7 @@ test.each([
   {width: 1280, height: 900},
   {width: 390, height: 844}
 ])(
-  'Settings keeps its heading and close control reachable while a section scrolls at $width px',
+  'Settings keeps its heading and close control in the corner while a section scrolls at $width px',
   async ({width, height}) => {
     await page.viewport(width, height);
     onTestFinished(() => page.viewport(1280, 900));
@@ -171,9 +171,15 @@ test.each([
     expect(close.element().getBoundingClientRect().top).toBe(before.close);
     expect(heading.element().getBoundingClientRect().top).toBe(before.heading);
     await expect.element(close).toBeVisible();
+    const frame = dialog.element().getBoundingClientRect();
+    const closeBox = close.element().getBoundingClientRect();
+    const headingBox = heading.element().getBoundingClientRect();
+    expect(Math.abs(closeBox.top - frame.top - (frame.right - closeBox.right))).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(headingBox.top + headingBox.height / 2 - (closeBox.top + closeBox.height / 2))
+    ).toBeLessThanOrEqual(1);
     if (width === 390) {
-      const box = dialog.element().getBoundingClientRect();
-      expect(box.height).toBeGreaterThanOrEqual(height - 1);
+      expect(frame.height).toBeGreaterThanOrEqual(height - 1);
       await userEvent.click(dialog.getByRole('button', {name: 'All sections'}));
       await expect.element(dialog.getByRole('tablist')).toBeVisible();
     }

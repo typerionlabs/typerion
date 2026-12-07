@@ -818,7 +818,13 @@ export const semanticTokens = defineSemanticTokens({
       gap: {value: '{spacing.3}'},
       edge: {value: '{spacing.4}'},
       actions: {value: '{spacing.2}'},
-      actionsTop: {value: '{spacing.1}'}
+      actionsTop: {value: '{spacing.1}'},
+      // The close button stands as far from the header's top as from its end. A finger-sized button
+      // grows into that room, so its glyph and the header's height stay put on a coarse pointer.
+      close: {
+        DEFAULT: {value: '{spacing.3}'},
+        coarse: {value: 'calc({spacing.3} - ({sizes.touchTarget} - {sizes.control.md}) / 2)'}
+      }
     },
     sheet: {value: '{spacing.3}'},
     sidePanel: {DEFAULT: {value: '{spacing.4}'}, gap: {value: '{spacing.2.4}'}},

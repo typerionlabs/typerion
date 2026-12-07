@@ -10,6 +10,15 @@ import {AlertDialog, Dialog} from '#/Dialog.tsx';
 import {hoverMouse, moveMouse} from '#/pointer.fixture.ts';
 
 /*
+ * Constants.
+ */
+
+/** How far two edges or centers may differ and still read as lined up. */
+const ALIGNED_WITHIN_PX = 1;
+
+const LONG_TITLE = 'Delete “Orbital mechanics for the curious reader, with worked examples”?';
+
+/*
  * Tests.
  */
 
@@ -183,9 +192,60 @@ test.each([
   }
 );
 
+test.each([
+  {width: 1440, height: 900},
+  {width: 390, height: 844}
+])(
+  'the close button stands as far from the top as the end, beside its title, at $width px',
+  async ({width, height}) => {
+    await page.viewport(width, height);
+    onTestFinished(() => page.viewport(1280, 900));
+    const screen = await render(
+      <Dialog title="Settings" isOpen onOpenChange={() => undefined}>
+        <p>Nothing to set yet.</p>
+      </Dialog>
+    );
+    const dialog = screen.getByRole('dialog').element();
+    await waitForDialogMotion(dialog);
+
+    const frame = dialog.parentElement!.getBoundingClientRect();
+    const close = screen.getByRole('button', {name: 'Close dialog'}).element().getBoundingClientRect();
+    const title = screen.getByRole('heading', {name: 'Settings'}).element().getBoundingClientRect();
+    expect(Math.abs(close.top - frame.top - (frame.right - close.right))).toBeLessThanOrEqual(
+      ALIGNED_WITHIN_PX
+    );
+    expect(Math.abs(title.top + title.height / 2 - (close.top + close.height / 2))).toBeLessThanOrEqual(
+      ALIGNED_WITHIN_PX
+    );
+  }
+);
+
+test('a long title wraps beside the close button without reaching it', async () => {
+  await page.viewport(390, 844);
+  onTestFinished(() => page.viewport(1280, 900));
+  const screen = await render(
+    <Dialog title={LONG_TITLE} isOpen onOpenChange={() => undefined}>
+      <p>Nothing to set yet.</p>
+    </Dialog>
+  );
+  await waitForDialogMotion(screen.getByRole('dialog').element());
+
+  const title = screen.getByRole('heading', {name: LONG_TITLE}).element().getBoundingClientRect();
+  const close = screen.getByRole('button', {name: 'Close dialog'}).element().getBoundingClientRect();
+  const lineHeight = Number.parseFloat(getComputedStyle(screen.getByRole('heading').element()).lineHeight);
+  expect(title.height).toBeGreaterThan(lineHeight);
+  expect(title.right).toBeLessThanOrEqual(close.left);
+});
+
 /*
  * Helpers.
  */
+
+/** Resolves once the dialog's entrance has finished, so boxes are measured at rest. */
+async function waitForDialogMotion(dialog: Element): Promise<void> {
+  await new Promise(requestAnimationFrame);
+  await Promise.all(dialog.parentElement!.getAnimations().map(animation => animation.finished));
+}
 
 /** The dimmed page around the dialog, where a press counts as outside it. */
 function findBackdrop(): Element {

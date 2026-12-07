@@ -20,7 +20,8 @@ import {useKeyBindings} from '#/keyBindings.ts';
 import {useAppDispatch} from '#/state/app.ts';
 import {keyBindingsChanged} from '#/state/preferences.ts';
 import type {EditorHost} from '#/types/host.ts';
-import {css} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
+import {dialog} from '#styled-system/recipes/index.js';
 
 /*
  * Constants.
@@ -80,8 +81,8 @@ export function SettingsDialog({
   if (isSheet) {
     return (
       <Sheet side="end" layout="edge" isOpen={isOpen} onOpenChange={onOpenChange} label={{headingId}}>
-        <div className={sheetHeader}>
-          <h2 id={headingId} className={sheetHeading}>
+        <div className={cx(dialogClasses.header, sheetHeaderStart)}>
+          <h2 id={headingId} className={dialogClasses.heading}>
             Settings
           </h2>
           <IconButton
@@ -147,23 +148,9 @@ function GeneralSettings({headingLevel: Heading}: {headingLevel: 'h3' | 'h4'}) {
 const section = css({display: 'flex', flexDirection: 'column', gap: 'field.gap', marginBlock: 'dialog.gap'});
 const sectionHeading = css({fontSize: 'label', fontWeight: 'settingHeading'});
 const settingHint = css({fontSize: 'hint', color: 'text.muted'});
-const sheetHeader = css({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 'dialog.gap',
-  flexShrink: '0',
-  padding: 'sheet',
-  borderBottomWidth: 'control',
-  borderBottomStyle: 'solid',
-  borderBottomColor: 'border'
-});
-const sheetHeading = css({
-  flex: '1',
-  minWidth: 'none',
-  fontFamily: 'heading',
-  fontSize: 'dialogHeading',
-  fontWeight: 'heading'
-});
+// The sheet shares a dialog's header, with the title lined up on the sheet's narrower body.
+const dialogClasses = dialog();
+const sheetHeaderStart = css({paddingInlineStart: 'sheet'});
 const sheetBody = css({
   flex: '1',
   minHeight: 'none',

@@ -14,6 +14,9 @@ import {tapFinger} from '#/pointer.fixture.ts';
 
 const PHONE = {width: 414, height: 896};
 
+/** WCAG 2.5.5's target size, which a coarse pointer's close button meets. */
+const FINGER_TARGET = 44;
+
 /*
  * Tests.
  */
@@ -34,6 +37,27 @@ test('a tap opens a named dialog without a keyboard ring or close tooltip', asyn
   await new Promise(requestAnimationFrame);
   await tapFinger(close.element());
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('a finger-sized close button keeps equal insets and stays centered on its title', async () => {
+  const {innerWidth, innerHeight} = window;
+  await page.viewport(PHONE.width, PHONE.height);
+  onTestFinished(() => page.viewport(innerWidth, innerHeight));
+  const screen = await render(
+    <Dialog title="Details" isOpen onOpenChange={() => undefined}>
+      Notebook details.
+    </Dialog>
+  );
+  const dialog = screen.getByRole('dialog').element();
+  await new Promise(requestAnimationFrame);
+  await Promise.all(dialog.parentElement!.getAnimations().map(animation => animation.finished));
+
+  const frame = dialog.parentElement!.getBoundingClientRect();
+  const close = screen.getByRole('button', {name: 'Close dialog'}).element().getBoundingClientRect();
+  const title = screen.getByRole('heading', {name: 'Details'}).element().getBoundingClientRect();
+  expect(close.height).toBeGreaterThanOrEqual(FINGER_TARGET);
+  expect(close.top - frame.top).toBe(frame.right - close.right);
+  expect(Math.abs(title.top + title.height / 2 - (close.top + close.height / 2))).toBeLessThanOrEqual(1);
 });
 
 /*

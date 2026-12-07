@@ -46,7 +46,10 @@ export const dialogRecipe = defineSlotRecipe({
       alignItems: 'center',
       flexShrink: '0',
       gap: 'dialog.gap',
-      padding: 'dialog',
+      paddingBlock: 'dialog.close',
+      paddingInlineStart: 'dialog',
+      paddingInlineEnd: 'dialog.close',
+      _pointerCoarse: {paddingBlock: 'dialog.close.coarse', paddingInlineEnd: 'dialog.close.coarse'},
       borderBottomWidth: 'control',
       borderBottomStyle: 'solid',
       borderBottomColor: 'border'
