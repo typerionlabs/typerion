@@ -117,6 +117,8 @@ export default defineConfig({
       name: 'phone',
       testIgnore: [
         'servers.spec.ts',
+        // It sets each window width it checks itself.
+        'pictureHandover.spec.ts',
         'sidebarPeek.spec.ts',
         'libraryServer.spec.ts',
         // Catalog results, keyboard chart marks and network recovery do not depend on a viewport.
