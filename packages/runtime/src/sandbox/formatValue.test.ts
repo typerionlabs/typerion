@@ -1,4 +1,4 @@
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {formatError, formatPreview} from '#/sandbox/formatValue.ts';
 import {freezeOwnedData} from '#/sandbox/ownedData.ts';
@@ -18,6 +18,21 @@ describe('formatPreview', () => {
     );
     expect(formatPreview(circular)).toBe('{self: [Circular]}');
     expect(formatPreview('x'.repeat(200))).toHaveLength(120);
+  });
+
+  test('previews a large typed array from the entries it shows, without listing every index', () => {
+    const bytes = Uint8Array.from({length: 192_000}, (_, index) => index % 256);
+    const listKeys = vi.spyOn(Object, 'keys');
+
+    const preview = formatPreview(bytes);
+
+    expect(listKeys).not.toHaveBeenCalledWith(bytes);
+    listKeys.mockRestore();
+    expect(preview).toBe(
+      'Uint8Array {"0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "10": 10, "11": 11, "12": 1…'
+    );
+    expect(formatPreview(new Uint8Array([7, 9]))).toBe('Uint8Array {"0": 7, "1": 9}');
+    expect(formatPreview(new Uint8Array(0))).toBe('Uint8Array {}');
   });
 
   test('names what crosses no message as itself', () => {

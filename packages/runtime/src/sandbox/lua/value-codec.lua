@@ -30,11 +30,16 @@ local function hex(s) return (s:gsub('.', function(c) return string.format('%02x
 local function unhex(s) return (s:gsub('..', function(c) return string.char(tonumber(c,16)) end)) end
 -- Raised in place of a message for a value only Lua can hold, so an export can stay Lua's.
 local lua_only_mt = {}
-local function sized_wire(tag, s) return tag .. #s .. ':' .. hex(s) end
-local function encode_at(value, root)
+-- A wire read through the raw string API carries a string's own bytes under an upper-case tag. Hex keeps
+-- a wire that wasmoon converts, such as a host call's, plain ASCII.
+local function sized_wire(tag, s, form)
+  if form == 'raw' then return tag:upper() .. #s .. ':' .. s end
+  return tag .. #s .. ':' .. hex(s)
+end
+local function encode_at(value, root, form)
   local out, holding = {}, {}
   local function put(s) out[#out+1] = s end
-  local function sized(tag, s) put(sized_wire(tag, s)) end
+  local function sized(tag, s) put(sized_wire(tag, s, form)) end
   local function fail(path, reason, remedy) error(path .. ': ' .. reason .. '; ' .. remedy,0) end
   local function keep_in_lua(path, kind, remedy)
     error(setmetatable({path=path, kind=kind, remedy=remedy}, lua_only_mt), 0)
@@ -135,13 +140,13 @@ function M.encodeExports(exports)
   local parts, code = {}, {}
   for name, item in pairs(exports) do
     if type(name) ~= 'string' then error('A Lua cell export name must be text.', 0) end
-    local ok, result = pcall(encode_at, item, '$["values"][' .. string.format('%q', name) .. ']')
-    if ok then parts[#parts+1] = sized_wire('s', name) .. result
+    local ok, result = pcall(encode_at, item, '$["values"][' .. string.format('%q', name) .. ']', 'raw')
+    if ok then parts[#parts+1] = sized_wire('s', name, 'raw') .. result
     elseif getmetatable(result) == lua_only_mt then code[name] = type(item)
     else error(result, 0) end
   end
-  return 'o2:' .. sized_wire('s', 'values') .. 'o' .. #parts .. ':' .. table.concat(parts) ..
-    sized_wire('s', 'code') .. M.encode(code)
+  return 'o2:' .. sized_wire('s', 'values', 'raw') .. 'o' .. #parts .. ':' .. table.concat(parts) ..
+    sized_wire('s', 'code', 'raw') .. M.encode(code)
 end
 function M.decode(wire)
   local p=1

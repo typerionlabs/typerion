@@ -190,12 +190,28 @@ function inspectRecord(value: object, depth: number, seen: ReadonlySet<object>):
   if (depth >= MAX_DEPTH) {
     return `[${label === '' ? 'Object' : label}]`;
   }
-  const keys = Object.keys(value);
-  const shown = keys
-    .slice(0, MAX_ENTRIES)
-    .map(key => `${formatKey(key)}: ${inspect((value as Record<string, unknown>)[key], depth + 1, seen)}`);
-  const body = keys.length === 0 ? '{}' : `{${formatEntries(shown, keys.length)}}`;
+  const {keys, total} = readShownKeys(value);
+  const shown = keys.map(
+    key => `${formatKey(key)}: ${inspect((value as Record<string, unknown>)[key], depth + 1, seen)}`
+  );
+  const body = total === 0 ? '{}' : `{${formatEntries(shown, total)}}`;
   return label === '' ? body : `${label} ${body}`;
+}
+
+/**
+ * A typed array's keys are its indices, so it names only those it shows: listing all of a large one's
+ * keys takes WebKit tens of milliseconds.
+ */
+function readShownKeys(value: object): {readonly keys: readonly string[]; readonly total: number} {
+  if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
+    const {length} = value as unknown as ArrayLike<unknown>;
+    return {
+      keys: Array.from({length: Math.min(length, MAX_ENTRIES)}, (_, index) => String(index)),
+      total: length
+    };
+  }
+  const keys = Object.keys(value);
+  return {keys: keys.slice(0, MAX_ENTRIES), total: keys.length};
 }
 
 /** Reads no further than `count`, so a huge collection costs only what it shows. */

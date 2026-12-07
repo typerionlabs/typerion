@@ -192,22 +192,27 @@ export function encode(value) {
   return enc(value, 0, '$');
 }
 
+/**
+ * Reads a wire: a host call's ASCII text, or the bytes a run's result holds, whose upper-case `S` and `B`
+ * values carry their own bytes rather than hex.
+ */
 export function decode(wire) {
+  const bytes = typeof wire === 'string' ? utf8.encode(wire) : wire;
   const cursor = {position: 0};
   const take = n => {
-    if (cursor.position + n > wire.length) {
+    if (cursor.position + n > bytes.length) {
       throw new Error('Truncated Value wire');
     }
-    const s = wire.slice(cursor.position, cursor.position + n);
+    const s = bytes.subarray(cursor.position, cursor.position + n);
     cursor.position += n;
     return s;
   };
   const count = delimiter => {
-    const end = wire.indexOf(delimiter, cursor.position);
+    const end = bytes.indexOf(delimiter.charCodeAt(0), cursor.position);
     if (end < 0) {
       throw new Error('Invalid Value wire');
     }
-    const s = wire.slice(cursor.position, end);
+    const s = readAsciiBytes(bytes.subarray(cursor.position, end));
     cursor.position = end + 1;
     return s;
   };
@@ -215,7 +220,7 @@ export function decode(wire) {
     if (depth > 100) {
       throw new TypeError('Value nesting exceeds 100');
     }
-    return decTag(take(1), depth);
+    return decTag(readAsciiBytes(take(1)), depth);
   }
   function decTag(tag, depth) {
     if (tag === 'p' || tag === 'q') {
@@ -281,13 +286,16 @@ export function decode(wire) {
   }
   function decBytes(tag) {
     if (tag === 's' || tag === 'b') {
-      const bytes = decodeHex(take(Number(count(':')) * 2));
-      if (tag === 'b') {
-        return bytes;
-      }
-      return text.decode(bytes);
+      return decSized(tag, decodeHex(take(Number(count(':')) * 2)));
+    }
+    if (tag === 'S' || tag === 'B') {
+      // A copy, so the value holds only its own bytes and not the whole wire.
+      return decSized(tag.toLowerCase(), take(Number(count(':'))).slice());
     }
     throw new Error('Invalid Value wire tag: ' + tag);
+  }
+  function decSized(tag, payload) {
+    return tag === 'b' ? payload : text.decode(payload);
   }
   function decCapability(tag, depth) {
     const value = dec(depth + 1);
@@ -311,7 +319,7 @@ export function decode(wire) {
     );
   }
   const result = dec(0);
-  if (cursor.position !== wire.length) {
+  if (cursor.position !== bytes.length) {
     throw new Error('Trailing Value wire');
   }
   return result;
@@ -355,7 +363,7 @@ export function runEncoded(lua, source, name = '@typerion-run.lua') {
     if (status.resultCount !== 1) {
       throw new Error('Codec chunk must return one wire string');
     }
-    return readAscii(thread, -1);
+    return readBytes(thread, -1);
   } finally {
     thread.close();
     lua.global.setTop(base);
@@ -366,10 +374,15 @@ function encodeHex(bytes) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function decodeHex(source) {
-  return Uint8Array.from({length: source.length / 2}, (_, index) =>
-    parseInt(source.slice(index * 2, index * 2 + 2), 16)
+/** Hex digits as ASCII codes, two to a byte. */
+function decodeHex(digits) {
+  return Uint8Array.from({length: digits.length / 2}, (_, index) =>
+    parseInt(readAsciiBytes(digits.subarray(index * 2, index * 2 + 2)), 16)
   );
+}
+
+function readAsciiBytes(bytes) {
+  return String.fromCharCode(...bytes);
 }
 
 function writeSizedValue(tag, bytes) {
@@ -378,27 +391,20 @@ function writeSizedValue(tag, bytes) {
 
 /** @sideEffect Reads the Lua stack through its raw string API. */
 function readText(thread, index) {
+  return text.decode(readBytes(thread, index));
+}
+
+/** @sideEffect Copies a Lua string's bytes out of the engine's memory through its raw string API. */
+function readBytes(thread, index) {
   const m = thread.lua.module;
   const length = m._malloc(4);
   try {
     const pointer = m._lua_tolstring(thread.address, index, length);
     const size = m.HEAPU32[length >>> 2];
-    const bytes = m.HEAPU8.subarray(pointer, pointer + size);
-    return text.decode(bytes);
+    return m.HEAPU8.slice(pointer, pointer + size);
   } finally {
     m._free(length);
   }
-}
-
-/** @sideEffect Reads the Lua stack's codec transport. */
-function readAscii(thread, index) {
-  const value = readText(thread, index);
-  for (const character of value) {
-    if (character.charCodeAt(0) > 127) {
-      throw new Error('Non-ASCII codec transport');
-    }
-  }
-  return value;
 }
 
 /** @sideEffect Restores declared missing cells on an owned decoded record. */

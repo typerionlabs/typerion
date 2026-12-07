@@ -15,6 +15,17 @@ import {
 } from '#/sandbox/lua/value-codec.js';
 import VALUE_CODEC from '#/sandbox/lua/value-codec.lua?raw';
 
+/*
+ * Constants.
+ */
+
+/** A buffer far past a picture's, since no limit applies to one value's bytes. */
+const LARGE_BYTES = 16 * 1024 * 1024;
+
+/*
+ * Tests.
+ */
+
 describe('Lua value codec', () => {
   test('round trips values through Lua without lossy conversion', async () => {
     const factory = new LuaFactory(wasmUrl);
@@ -159,6 +170,42 @@ describe('Lua value codec', () => {
       expect(decode(runEncoded(lua, 'return V.encode({nested={text=string.char(0,255,128)}})'))).toEqual({
         nested: {text: new Uint8Array([0, 255, 128])}
       });
+    } finally {
+      lua.global.close();
+    }
+  });
+
+  test("carries a run result's strings as their own bytes, from every byte value to 16 MiB", async () => {
+    const factory = new LuaFactory(wasmUrl);
+    const lua = await factory.createEngine({enableProxy: false});
+    try {
+      await factory.mountFile('/typerion-codec.lua', VALUE_CODEC);
+      const wire = runEncoded(
+        lua,
+        `
+        local V = assert(loadfile('/typerion-codec.lua'))()
+        local all = {}
+        for byte = 0, 255 do all[#all + 1] = string.char(byte) end
+        local every = table.concat(all)
+        return V.encodeExports({
+          every = V.bytes(every), zeros = V.bytes('\0a\0'), empty = V.bytes(''), text = 'été\0',
+          invalid = string.char(255, 0), large = V.bytes(string.rep(every, ${LARGE_BYTES / 256}))
+        })
+      `
+      );
+      const {values} = decode(wire) as {values: Record<string, Uint8Array | string>};
+      const large = values.large as Uint8Array;
+
+      expect(wire.length).toBeLessThan(LARGE_BYTES + 2_000);
+      expect(values.every).toEqual(Uint8Array.from({length: 256}, (_, byte) => byte));
+      expect(values.zeros).toEqual(new Uint8Array([0, 97, 0]));
+      expect(values.empty).toEqual(new Uint8Array(0));
+      expect(values.text).toBe('été\0');
+      expect(values.invalid).toEqual(new Uint8Array([255, 0]));
+      expect(large).toHaveLength(LARGE_BYTES);
+      expect(large.buffer.byteLength).toBe(LARGE_BYTES);
+      expect(large[LARGE_BYTES - 1]).toBe(255);
+      expect(large[1_000_005]).toBe(1_000_005 % 256);
     } finally {
       lua.global.close();
     }
