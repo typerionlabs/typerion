@@ -19,7 +19,6 @@ const FIGURE_KINDS = [
   {kind: 'Plotly from Python', article: 'examples/charts', cell: 'series-plotly'},
   {kind: 'Plotly from R', article: 'examples/charts', cell: 'ggplotly'},
   {kind: 'Matplotlib', article: 'examples/charts', cell: 'months'},
-  {kind: 'ggplot2', article: 'examples/comparing', cell: 'bars-ggplot'},
   {kind: 'Observable Plot', article: 'examples/over-time-and-spread', cell: 'contour-plot'},
   {kind: 'Canvas 2D view', article: 'examples/graphics', cell: 'canvas'},
   {kind: 'SVG view', article: 'examples/graphics', cell: 'svg'},
