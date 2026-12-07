@@ -28,14 +28,17 @@ type PictureLanguage = {
   readonly checkState: ((source: string) => boolean) | undefined;
   readonly checkImports: ((source: string) => PictureResult<boolean>) | undefined;
   /**
-   * `listed` admits only known calls from listed modules. `named` admits any call from a pinned package,
-   * as its code is fixed, and still refuses the names of live data, clocks, randomness and dynamic code.
+   * A function admits only the calls it knows from listed modules. `named` admits any call from a pinned
+   * package, as its code is fixed, and still refuses the names of live data, clocks, randomness and
+   * dynamic code.
    */
-  readonly calls: 'listed' | 'named';
+  readonly calls: 'named' | ((code: string, cells: PictureSource['cells']) => boolean);
   readonly readInputs:
     | ((source: string, cells: PictureSource['cells']) => PictureResult<readonly string[] | undefined>)
     | undefined;
   readonly hasQueryLineage: true | undefined;
+  /** The functions a cell defines, which a figure in the same language may call once that cell passes. */
+  readonly listFunctions: ((source: string) => readonly string[]) | undefined;
 };
 
 /*
@@ -49,11 +52,137 @@ const DYNAMIC_CODE =
 const NONDETERMINISTIC =
   /\b(?:random|rand|randn|randint|default_rng|empty|sample|rnorm|runif|rbinom|rexp|rgamma|rpois|rchisq|rbeta|rcauchy|rf|rgeom|rhyper|rlnorm|rlogis|rmultinom|rnbinom|rsignrank|rt|rweibull|rwilcox|Sys\.time|Sys\.Date|proc\.time|performance|Date|datetime|time|today|now|uuid|secrets|crypto|play|file)\b/;
 const PYTHON_PROCESS_STATE = /\b(?:hash|id)\b/;
-/** Lua loaders also accept a string argument without parentheses. */
-const LUA_DYNAMIC_CODE = /\b(?:load|loadfile|dofile|_G|_ENV|debug|os|io|package)\b/;
+/**
+ * Lua loaders also accept a string argument without parentheses. Beside dynamic code, Lua's hash order
+ * changes between runs (`pairs`, `next`), an address shows in `tostring` of a table, the collector runs
+ * when it likes (`collectgarbage`, `__gc`, `__mode`), and a string's metatable reaches every string
+ * function (`getmetatable`).
+ */
+const LUA_DYNAMIC_CODE =
+  /\b(?:load|loadfile|dofile|_G|_ENV|debug|os|io|package|pairs|next|tostring|collectgarbage|getmetatable|coroutine|__gc|__mode)\b/;
+/**
+ * The standard library functions whose result follows from their arguments alone. Left out: `math.random`
+ * and `math.randomseed`, `string.format` (`%p` and a table's `%s` print an address), `string.dump`, and
+ * `table.sort`, which picks a random pivot in a long array, so equal elements may land in either order.
+ */
+const LUA_PURE_LIBRARY: Readonly<Record<string, ReadonlySet<string>>> = {
+  math: new Set([
+    'abs',
+    'acos',
+    'asin',
+    'atan',
+    'ceil',
+    'cos',
+    'deg',
+    'exp',
+    'floor',
+    'fmod',
+    'huge',
+    'log',
+    'max',
+    'maxinteger',
+    'min',
+    'mininteger',
+    'modf',
+    'pi',
+    'rad',
+    'sin',
+    'sqrt',
+    'tan',
+    'tointeger',
+    'type',
+    'ult'
+  ]),
+  string: new Set([
+    'byte',
+    'char',
+    'find',
+    'gmatch',
+    'gsub',
+    'len',
+    'lower',
+    'match',
+    'pack',
+    'packsize',
+    'rep',
+    'reverse',
+    'sub',
+    'unpack',
+    'upper'
+  ]),
+  table: new Set(['concat', 'insert', 'move', 'pack', 'remove', 'unpack']),
+  utf8: new Set(['char', 'charpattern', 'codepoint', 'codes', 'len', 'offset'])
+};
+/** The base functions that are pure, and `typerion.value`'s constructors. */
+const LUA_PURE_CALLS: ReadonlySet<string> = new Set([
+  'assert',
+  'error',
+  'ipairs',
+  'rawequal',
+  'rawget',
+  'rawlen',
+  'rawset',
+  'select',
+  'setmetatable',
+  'tonumber',
+  'type',
+  'bytes',
+  'date',
+  'rows'
+]);
+/** A read of a library table, with the member it names, if any. */
+const LUA_LIBRARY_READ = /(?<![\w.:])(math|string|table|utf8)\b(?:\s*\.\s*([A-Za-z_]\w*))?/g;
+/** A Lua comment or string, long or short, whose words are no code. */
+const LUA_STRING_OR_COMMENT =
+  /--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|\[(=*)\[[\s\S]*?\]\2\]|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
+/**
+ * A call by any of Lua's forms, `f(…)`, `f{…}` and `f"…"`, including a method or field of an
+ * expression, such as `(s):rep(2)`, which starts at its `:` or `.`.
+ */
+const LUA_CALL = /(?<![\w.:])((?:[.:]\s*)?[A-Za-z_]\w*(?:\s*[.:]\s*[A-Za-z_]\w*)*)\s*(?=[({"'])/g;
+const LUA_KEYWORDS: ReadonlySet<string> = new Set([
+  'and',
+  'break',
+  'do',
+  'else',
+  'elseif',
+  'end',
+  'false',
+  'for',
+  'function',
+  'goto',
+  'if',
+  'in',
+  'local',
+  'nil',
+  'not',
+  'or',
+  'repeat',
+  'return',
+  'then',
+  'true',
+  'until',
+  'while'
+]);
+/** A function's definition in Lua: `function a.b:name(`, `local function name(` or `name = function(`. */
+const LUA_FUNCTION_DEFINITION =
+  /\bfunction\s+(?:[A-Za-z_]\w*\s*[.:]\s*)*([A-Za-z_]\w*)\s*\(|([A-Za-z_]\w*)\s*=\s*function\s*\(/g;
+/** `local a, b = math.sqrt, string.rep`, an alias of library functions. */
+const LUA_LOCAL_ASSIGNMENT = /\blocal\s+([A-Za-z_][\w\s,]*?)\s*=\s*([^\n;]+)/g;
+const LUA_LIBRARY_FUNCTION = /^(math|string|table|utf8)\s*\.\s*([A-Za-z_]\w*)$/;
 const TS_MODULES = /^(?:typerion:(?:view|input|signal)|cell:[\w-]+)$/;
 const KNOWN_CALLS =
   /^(?:Figure|StringIO|array|arange|linspace|zeros|ones|full|sin|cos|tan|exp|log|log10|sqrt|abs|round|floor|ceil|sum|min|max|mean|median|len|range|list|tuple|dict|str|int|float|enumerate|zip|sorted|subplots|subplot|plot|bar|barh|scatter|hist|imshow|contour|contourf|pie|stem|step|fill_between|axhline|axvline|set_title|set_xlabel|set_ylabel|set_xlim|set_ylim|set_xticks|set_yticks|set_xticklabels|set_yticklabels|set|title|xlabel|ylabel|xlim|ylim|legend|grid|tight_layout|show|suptitle|chart|svg|slider|number|select|checkbox|c|seq|seq_len|seq_along|rep|data\\.frame|tibble|matrix|factor|as\\.factor|aes|ggplot|geom_point|geom_line|geom_col|geom_bar|geom_histogram|geom_tile|geom_raster|geom_boxplot|labs|ggtitle|theme|theme_minimal|theme_classic|library|print|par|lines|points|abline|image|rasterImage|array|map|filter|reduce|join|signal|view|append|mount|addEventListener|getContext|fillRect|clearRect|beginPath|moveTo|lineTo|stroke|fill|arc|fillText|setTransform|translate|scale|save|restore)$/;
+
+/**
+ * A canvas the cell makes and its 2D drawing and pixel calls. A drawing's only sources are what the cell
+ * draws itself, since `Image`, `createImageBitmap` and `fetch` stay refused, so its pixels follow from
+ * the cell's code.
+ */
+const TS_CANVAS_CALLS =
+  /^(?:canvas|OffscreenCanvas|ImageData|Uint8ClampedArray|subarray|createImageData|getImageData|putImageData|drawImage|strokeRect|rect|closePath|quadraticCurveTo|bezierCurveTo|arcTo|ellipse|rotate|transform|resetTransform|createLinearGradient|createRadialGradient|addColorStop|strokeText|clip|setLineDash)$/;
+/** Keywords a parenthesis follows, which read as calls otherwise. */
+const TS_KEYWORDS = /^(?:if|for|while|switch|catch|return)$/;
 
 const SQL_LIVE_DATA = /\b(?:read_\w+|httpfs|sqlite_scan|postgres_scan|delta_scan|iceberg_scan)\s*\(/i;
 const SQL_UNVERIFIED =
@@ -67,28 +196,31 @@ const PICTURE_LANGUAGES = {
     compute: computeStaticPictureEligibility,
     normalize: undefined,
     checkState: undefined,
-    calls: 'listed',
+    calls: checkHasKnownCalls,
     checkImports: undefined,
     readInputs: undefined,
-    hasQueryLineage: undefined
+    hasQueryLineage: undefined,
+    listFunctions: undefined
   },
   data: {
     compute: computeStaticPictureEligibility,
     normalize: undefined,
     checkState: undefined,
-    calls: 'listed',
+    calls: checkHasKnownCalls,
     checkImports: undefined,
     readInputs: undefined,
-    hasQueryLineage: undefined
+    hasQueryLineage: undefined,
+    listFunctions: undefined
   },
   ts: {
     compute: computeCodePictureEligibility,
     normalize: undefined,
     checkState: undefined,
-    calls: 'listed',
+    calls: checkHasKnownTypeScriptCalls,
     checkImports: checkHasTypeScriptImports,
     readInputs: readTypeScriptInputs,
-    hasQueryLineage: undefined
+    hasQueryLineage: undefined,
+    listFunctions: undefined
   },
   py: {
     compute: computeCodePictureEligibility,
@@ -97,7 +229,8 @@ const PICTURE_LANGUAGES = {
     calls: 'named',
     checkImports: undefined,
     readInputs: listPythonCellImports,
-    hasQueryLineage: undefined
+    hasQueryLineage: undefined,
+    listFunctions: undefined
   },
   r: {
     compute: computeCodePictureEligibility,
@@ -106,25 +239,28 @@ const PICTURE_LANGUAGES = {
     calls: 'named',
     checkImports: undefined,
     readInputs: listRCellImports,
-    hasQueryLineage: undefined
+    hasQueryLineage: undefined,
+    listFunctions: undefined
   },
   lua: {
     compute: computeCodePictureEligibility,
     normalize: blankLuaImports,
     checkState: source => !LUA_DYNAMIC_CODE.test(source),
-    calls: 'listed',
+    calls: checkHasKnownLuaCalls,
     checkImports: checkHasLuaImports,
     readInputs: listLuaCellImports,
-    hasQueryLineage: undefined
+    hasQueryLineage: undefined,
+    listFunctions: source => listLuaFunctions(blankLuaText(source))
   },
   sql: {
     compute: computeSqlPictureEligibility,
     normalize: undefined,
     checkState: undefined,
-    calls: 'listed',
+    calls: checkHasKnownCalls,
     checkImports: undefined,
     readInputs: readSqlInputs,
-    hasQueryLineage: true
+    hasQueryLineage: true,
+    listFunctions: undefined
   }
 } satisfies Readonly<Record<CellLanguage, PictureLanguage>>;
 
@@ -189,30 +325,48 @@ function computeStaticPictureEligibility(): PictureEligibility {
   return {isEligible: true};
 }
 
-async function computeCodePictureEligibility(cell: PictureCell): Promise<PictureEligibility> {
+async function computeCodePictureEligibility(
+  cell: PictureCell,
+  cells: PictureSource['cells']
+): Promise<PictureEligibility> {
   const normalized = (await readPictureLanguage(cell.language)?.normalize?.(cell.source)) ?? cell.source;
   const code = normalized.replace(/\bread_csv\s*\(\s*StringIO\s*\(/g, 'read_saved_csv(StringIO(');
   if (LIVE_DATA.test(code)) {
     return {isEligible: false, reason: 'live-data'};
   }
-  if (!(await checkHasKnownExecution(cell, code))) {
+  if (!(await checkHasKnownExecution(cell, code, cells))) {
     return {isEligible: false, reason: 'unverified-execution'};
   }
   return {isEligible: true};
 }
 
-async function checkHasKnownExecution(cell: PictureCell, code: string): Promise<boolean> {
+async function checkHasKnownExecution(
+  cell: PictureCell,
+  code: string,
+  cells: PictureSource['cells']
+): Promise<boolean> {
   const language = readPictureLanguage(cell.language);
   if (DYNAMIC_CODE.test(code) || NONDETERMINISTIC.test(code) || language?.checkState?.(code) === false) {
     return false;
   }
-  if (language?.calls === 'named') {
-    return true;
+  if (language === undefined || language.calls === 'named') {
+    return language !== undefined;
   }
-  return (await language?.checkImports?.(cell.source)) === true && checkHasKnownCalls(code);
+  return (await language.checkImports?.(cell.source)) === true && language.calls(code, cells);
 }
 
 function checkHasKnownCalls(code: string): boolean {
+  return checkEveryCall(code, () => false);
+}
+
+function checkHasKnownTypeScriptCalls(code: string): boolean {
+  return checkEveryCall(
+    code,
+    callee => TS_KEYWORDS.test(callee) || TS_CANVAS_CALLS.test(callee.split('.').at(-1)!)
+  );
+}
+
+function checkEveryCall(code: string, checkIsKnown: (callee: string) => boolean): boolean {
   const functions = Array.from(code.matchAll(/\bdef\s+([A-Za-z_]\w*)\s*\(/g), match => match[1]);
   return Array.from(code.matchAll(/([A-Za-z_][\w.]*)\s*\(/g)).every(
     match =>
@@ -222,8 +376,67 @@ function checkHasKnownCalls(code: string): boolean {
         match[1]!.split('.').at(-1)!
       ) ||
       functions.includes(match[1]!) ||
-      KNOWN_CALLS.test(match[1]!.split('.').at(-1)!)
+      KNOWN_CALLS.test(match[1]!.split('.').at(-1)!) ||
+      checkIsKnown(match[1]!)
   );
+}
+
+/**
+ * Lua admits pure library functions, `typerion` modules' known calls, and the functions the figure's
+ * own cells define, since each of those cells is checked in turn.
+ */
+function checkHasKnownLuaCalls(source: string, cells: PictureSource['cells']): boolean {
+  const code = blankLuaText(source);
+  if (!checkReadsPureLibrary(code)) {
+    return false;
+  }
+  const defined = new Set(
+    cells.flatMap(cell => readPictureLanguage(cell.language)?.listFunctions?.(cell.source) ?? [])
+  );
+  return Array.from(code.matchAll(LUA_CALL)).every(match => {
+    const callee = match[1]!.replaceAll(/\s+/g, '');
+    const name = callee.split(/[.:]/).at(-1)!;
+    const library = LUA_LIBRARY_FUNCTION.exec(callee)?.[1];
+    if (library !== undefined) {
+      return LUA_PURE_LIBRARY[library]?.has(name) === true;
+    }
+    const isMethod = callee.includes(':');
+    return (
+      LUA_KEYWORDS.has(callee) ||
+      defined.has(name) ||
+      KNOWN_CALLS.test(name) ||
+      (isMethod ? LUA_PURE_LIBRARY.string!.has(name) : LUA_PURE_CALLS.has(name))
+    );
+  });
+}
+
+/**
+ * Every library table that code outside strings and comments reads is one of its pure functions, so
+ * no other one can be reached, as by an alias or an index.
+ */
+function checkReadsPureLibrary(code: string): boolean {
+  return Array.from(code.matchAll(LUA_LIBRARY_READ)).every(
+    ([, library, member]) => member !== undefined && LUA_PURE_LIBRARY[library!]?.has(member) === true
+  );
+}
+
+/** Lua code with each comment a space and each string empty, which keeps a call such as `f"…"` a call. */
+function blankLuaText(source: string): string {
+  return source.replace(LUA_STRING_OR_COMMENT, text => (text.startsWith('--') ? ' ' : '""'));
+}
+
+/** The functions Lua code defines, and its local aliases of pure library functions. */
+function listLuaFunctions(code: string): readonly string[] {
+  const definitions = Array.from(code.matchAll(LUA_FUNCTION_DEFINITION), match => match[1] ?? match[2]!);
+  const aliases = Array.from(code.matchAll(LUA_LOCAL_ASSIGNMENT)).flatMap(match => {
+    const names = match[1]!.split(',').map(name => name.trim());
+    const values = match[2]!.split(',').map(value => value.trim());
+    return names.filter((_, index) => {
+      const [, library, member] = LUA_LIBRARY_FUNCTION.exec(values[index] ?? '') ?? [];
+      return library !== undefined && LUA_PURE_LIBRARY[library]?.has(member!) === true;
+    });
+  });
+  return [...definitions, ...aliases];
 }
 
 async function listFigureInputs(

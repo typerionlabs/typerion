@@ -104,6 +104,132 @@ for (const [language, source, reason] of [
   });
 }
 
+/** A Lua library cell whose functions a Lua figure below calls. */
+const LUA_TRACER = [
+  'local M = {}',
+  'local sqrt, floor = math.sqrt, math.floor',
+  'local function shade(x) return floor(sqrt(x) * 255) end',
+  'function M.row(width)',
+  '  local out = {}',
+  '  for x = 1, width do out[x] = shade(x / width) end',
+  '  return string.char(table.unpack(out))',
+  'end',
+  'return M'
+].join('\n');
+
+const LUA_FIGURE = [
+  'local tracer = require("cell.tracer")',
+  'local view = require("typerion.view")',
+  'local rows = {}',
+  'for y = 1, 4 do rows[y] = tracer.row(8) end',
+  'local pixels = table.concat(rows)',
+  'view.svg("<svg width=\\"" .. #pixels .. "\\"/>")'
+].join('\n');
+
+for (const source of [
+  'local function square(x) return x * x end\nlocal value = square(3)',
+  'local M = {}\nfunction M.square(x) return x * x end\nlocal value = M.square(3)',
+  'local square = function(x) return x * x end\nlocal value = square(3)',
+  'local row = {}\ntable.move({1, 2, 3}, 1, 3, 1, row)\nlocal text = string.char(table.unpack(row))',
+  'local line = string.rep("-", 4) .. ("ab"):rep(2) .. string.sub("abc", 2)',
+  'local value = math.fmod(5, 2) + math.atan(1, 2) + utf8.len("été")',
+  'local move = table.move\nlocal copy = move({1}, 1, 1, 1, {})',
+  'local value = require("typerion.value")\nlocal bytes = value.bytes(string.char(0, 255))'
+]) {
+  test(`deterministic Lua is admitted: ${source}`, async () => {
+    expect(await computePictureEligibility({cells: [{language: 'lua', source}], hasImports: false})).toEqual({
+      isEligible: true
+    });
+  });
+}
+
+for (const source of [
+  'local function stamp() return os.clock() end\nlocal value = stamp()',
+  'local function jitter() return math.random() end\nlocal value = jitter()',
+  'local values = {3, 1, 2}\ntable.sort(values)',
+  'local label = string.format("%p", {})',
+  'local label = ("%p"):format({})',
+  'local label = tostring({})',
+  'local keys = {}\nfor key in pairs({a = 1, b = 2}) do keys[#keys + 1] = key end',
+  'local keys = {}\nfor key in next, {a = 1, b = 2} do keys[#keys + 1] = key end',
+  'local m = math\nlocal value = m.floor(1.5)',
+  'local value = math["ran" .. "dom"]',
+  'local format = string.format\nlocal label = format("%s", "x")',
+  'local value = collectgarbage("count")',
+  'local value = undefinedHelper(3)'
+]) {
+  test(`uncertain Lua keeps pending: ${source}`, async () => {
+    expect(await computePictureEligibility({cells: [{language: 'lua', source}], hasImports: false})).toEqual({
+      isEligible: false,
+      reason: 'unverified-execution'
+    });
+  });
+}
+
+test("a Lua figure admits the functions of the cell it imports only while that cell's code is certain", async () => {
+  const notebook = (tracer: string): NonNullable<PageRecorder['pictureSource']> => ({
+    hasImports: false,
+    cells: [
+      {name: 'tracer', language: 'lua', source: tracer},
+      {name: 'figure', language: 'lua', source: LUA_FIGURE}
+    ]
+  });
+  const target = {cellName: 'figure', drawingKind: 'svg'};
+
+  expect(await computePictureEligibility(notebook(LUA_TRACER), target)).toEqual({isEligible: true});
+  expect(
+    await computePictureEligibility(
+      notebook(LUA_TRACER.replace('floor(sqrt(x) * 255)', 'floor(os.clock() * 255)')),
+      target
+    )
+  ).toEqual({isEligible: false, reason: 'unverified-execution'});
+  expect(
+    await computePictureEligibility(
+      {hasImports: false, cells: [{name: 'figure', language: 'lua', source: LUA_FIGURE}]},
+      target
+    )
+  ).toEqual({isEligible: false, reason: 'unverified-execution'});
+});
+
+test('a TypeScript cell that draws pixels it made on a canvas it made is admitted', async () => {
+  const source = [
+    "import {canvas} from 'typerion:view';",
+    'const rgba = new Uint8ClampedArray(16).fill(255);',
+    'const picture = new OffscreenCanvas(2, 2);',
+    "picture.getContext('2d')?.putImageData(new ImageData(rgba, 2, 2), 0, 0);",
+    'canvas(({context}) => {',
+    '  for (let x = 0; x < 2; x++) {',
+    '    context.drawImage(picture, x, 0);',
+    '  }',
+    '});'
+  ].join('\n');
+  expect(await computePictureEligibility({cells: [{language: 'ts', source}], hasImports: false})).toEqual({
+    isEligible: true
+  });
+});
+
+for (const [source, reason] of [
+  [
+    "import {canvas} from 'typerion:view';\nconst photo = new Image();\nphoto.src = '/photo.png';\ncanvas(({context}) => context.drawImage(photo, 0, 0));",
+    'unverified-execution'
+  ],
+  [
+    "import {canvas} from 'typerion:view';\nconst photo = await createImageBitmap(await (await fetch('https://example.test/photo.png')).blob());\ncanvas(({context}) => context.drawImage(photo, 0, 0));",
+    'live-data'
+  ],
+  [
+    'const picture = new OffscreenCanvas(2, 2);\nexport const link = picture.convertToBlob();',
+    'unverified-execution'
+  ]
+]) {
+  test(`a canvas fed from outside the cell keeps pending: ${source}`, async () => {
+    expect(await computePictureEligibility({cells: [{language: 'ts', source}], hasImports: false})).toEqual({
+      isEligible: false,
+      reason
+    });
+  });
+}
+
 test('an effect in an upstream cell refuses every picture, including a literal chart downstream', async () => {
   expect(
     await computePictureEligibility({

@@ -399,7 +399,10 @@ loads. The cap bounds the optional picture, not the original figure data needed 
 Saved pictures require recorded inputs and no named nondeterminism in the figure's cell or the cells
 it imports. Network data, clock or random reads, dynamic code and external notebook imports keep the
 pending state until a fresh run draws.
-R and Python calls into their pinned packages count as known, so an ordinary analysis keeps its pictures. Moving a control hides affected saved pictures immediately.
+R and Python calls into their pinned packages count as known, so an ordinary analysis keeps its pictures.
+Lua calls into the pure parts of its standard library, and into functions the figure's own cells define,
+count as known. Hash order (`pairs`, `next`), `tostring`, `string.format`, `table.sort` and the collector
+do not, since each can differ between runs. TypeScript draws on a canvas it makes, from pixels it makes. Moving a control hides affected saved pictures immediately.
 Markdown images retain their original source with decoded width, height and a fixed aspect ratio, so
 loading the image cannot change its reserved box. An image the recorder can't load, such as one on
 a host its network refuses, is left out of the record and loads unsized in the reader's browser. The
