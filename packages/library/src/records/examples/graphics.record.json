@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "71bb8bc0238573c771875cd4e66e35926aac092aebd3e913726c41d24f49543d",
-  "frameCssHash": "ef65f9ac3ba26cdea47ed376df4f2376fe2f7b0995670448cf422740699ba6b4",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "level",
@@ -60,12 +60,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "f597021f6f90d1224cb86536473edcb363dc60adf647b63618f3e270a6079c2b",
+          "hash": "c591dd188b4e2c33cdec0a0fb8b4aaf725b28c585ec1e0f15f10637d50022830",
           "description": "View of cell canvas",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            264,
+            264,
+            264
           ]
         }
       }
@@ -98,12 +103,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "2077bb92e968ff5e835166fb3574450d0f0fe753f006be617c7166c44acf4e8f",
+          "hash": "8c296ff52c6c959ce8caa734fdb4d593f27154b779f0ee722c83ea1e1930309d",
           "description": "View of cell svg",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            264,
+            264,
+            264
           ]
         }
       }
@@ -133,11 +143,26 @@
             {
               "fromWidth": 204,
               "height": 208,
-              "slope": 0
+              "slope": -1
+            },
+            {
+              "fromWidth": 206,
+              "height": 206,
+              "slope": 1
+            },
+            {
+              "fromWidth": 207,
+              "height": 207,
+              "slope": 9
             },
             {
               "fromWidth": 208,
-              "height": 208,
+              "height": 216,
+              "slope": -7
+            },
+            {
+              "fromWidth": 209,
+              "height": 209,
               "slope": 1
             },
             {
@@ -153,22 +178,7 @@
             {
               "fromWidth": 217,
               "height": 218,
-              "slope": 0.5
-            },
-            {
-              "fromWidth": 219,
-              "height": 219,
-              "slope": 5
-            },
-            {
-              "fromWidth": 220,
-              "height": 224,
-              "slope": 0
-            },
-            {
-              "fromWidth": 224,
-              "height": 224,
-              "slope": 1
+              "slope": 0.92857
             },
             {
               "fromWidth": 231,
@@ -177,6 +187,16 @@
             },
             {
               "fromWidth": 232,
+              "height": 264,
+              "slope": -10
+            },
+            {
+              "fromWidth": 233,
+              "height": 233,
+              "slope": 1
+            },
+            {
+              "fromWidth": 264,
               "height": 264,
               "slope": 0
             },
@@ -191,12 +211,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "c62ee20c8e64aa3fffaa2478691812e9579c6ec91930f501ee09e92bfba214ed",
+          "hash": "18fecd75f5e1fc89f4db66938d53cba8d14c4310ecfc3a108d7d5e04fcf47c1a",
           "description": "View of cell pixi",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            264,
+            264,
+            264
           ]
         }
       }
@@ -225,12 +250,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "e5b3765341c77e1ec22b55c335fc0fcf8f402cbef6e5c86bdbeb33ac7b7e38eb",
+          "hash": "f546b2fb4a9ed6b89223f1b113ca6f54d599948922fa9e9f3ff1c635a10a366d",
           "description": "View of cell three",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            210.75,
+            423.375,
+            531.375
           ]
         }
       }

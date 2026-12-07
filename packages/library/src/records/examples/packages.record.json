@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "9777da13ed18b04c2caee5346c9cd4e086b4d6e481a2ae7120993fad626f59a6",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "digest",
@@ -42,12 +42,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "4a1f0016583f8222d0002680c58878ac8820746e32474bec713256457d095f76",
+          "hash": "223c6f113f59633de540bf9895b0c8e88369babe2cc20e510efe6d164024a002",
           "description": "View of cell cube",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            210.75,
+            423.375,
+            531.375
           ]
         }
       }
@@ -94,12 +99,17 @@
           }
         ],
         "viewImage": {
-          "hash": "efa57f6efc079f17b2d34a7248533ca3bd41958b30599e778ff04d319b06fbd4",
+          "hash": "f0193fa992667122c8dcc3953b2f41456a3ac3ddbf5eb92a9ac093cac98b87a2",
           "description": "View of cell axis",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            68,
+            68,
+            68
           ]
         }
       }
@@ -127,12 +137,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "c51eeeb6bd4c13fb8a69be2e53fc0f89319fb9956d27a361af7e5e948bfe9766",
+          "hash": "ac48a73b85eaa07b94ed001c0202344f5d9c6ef5c5d8a78a00ef105c40213870",
           "description": "View of cell badge",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            57.78125,
+            57.78125,
+            57.78125
           ]
         }
       }
@@ -146,7 +161,7 @@
         "exports": [
           {
             "name": "coin",
-            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.06647343863729659, p_env_punch: 0.5614957893113799,…",
+            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.07605749459886889, p_env_punch: 0.30804505986781966…",
             "isExpandable": true
           }
         ],

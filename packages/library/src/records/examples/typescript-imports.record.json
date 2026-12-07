@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "b63feb14ea25aac327d3ea468e2041739c03f40dc4e518d0ae039aacdf5526ca",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "inks",
@@ -57,12 +57,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "c6cb500b559190027fe755c643f6fba680e8b8b6c41aaa157438f9e049d858f0",
+          "hash": "c62bdbf6af16a3764960c103bd6ddf5da98af9dcca5578367886adabb4b61338",
           "description": "View of cell inks",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            163.59375,
+            87.796875,
+            87.796875
           ]
         }
       }
@@ -188,12 +193,17 @@
           }
         ],
         "viewImage": {
-          "hash": "ab84b03ef2cc2546050ea19f41b46bf5b5936ff10f77911ab7ecbe7ab4cc0508",
+          "hash": "7b5bb4f7eb5c175fc1257eb8c4ba4cceacf1d897decc551c69d531f7e87d8cc3",
           "description": "View of cell gauge",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            190,
+            264,
+            264
           ]
         }
       }
@@ -787,12 +797,17 @@
           "kind": "figure",
           "hash": "09125a0e7f859184f7838f6accdc7fc8f67d948ed0d6fbdb0661cb873e609036",
           "image": {
-            "hash": "cae67cc95aa11df406f11c7245070643cad9ad28029ebe43a2c00517bd35a66d",
+            "hash": "08fe2cba513aedf3b20963dc6b41f678e5196ad4923e89d96fa14185ca78b320",
             "description": "The week, today at 40%",
             "widths": [
               356,
               734,
               926
+            ],
+            "heights": [
+              228,
+              318,
+              318
             ]
           }
         }
@@ -831,12 +846,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "7f4b661bba732633864a78108de06e4a3324b0fa867763b523b0f3bee136801a",
+          "hash": "b7f32f9de1108c363d98942efc274cb7eb5b5bc794f5f4b653bd3cae134d1f9b",
           "description": "View of cell environment",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            108,
+            108,
+            108
           ]
         }
       }
@@ -912,12 +932,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "3bfc98539bd9174c58bacfa2febc754d3f3fcd3f7c1193478a17e6a5e48f8e33",
+          "hash": "133716ff5251dade98ab565278a633148da8b884d4344c037e33b4a9f8e7f827",
           "description": "View of cell star-colors",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            163.59375,
+            87.796875,
+            87.796875
           ]
         }
       }

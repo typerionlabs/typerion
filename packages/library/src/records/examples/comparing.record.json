@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "d39bce7641207a6306d33190212f962828455397680dc5f19ee430d182976144",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "days",
@@ -660,12 +660,17 @@
           "kind": "figure",
           "hash": "a07f45ddec7564172291a1e05aa9a972204e244a968386ad4f83752b6402e5ea",
           "image": {
-            "hash": "01f693dd9a428891249797916e573e332c3af0a36f9376d7607bb3f6def44f69",
+            "hash": "c27e0a521a19802232d9fde9bc6941ecc7dcc90bcb0d8aab1c6afdc5efa15e5d",
             "description": "Seattle's days of 2025 by kind. bar chart of Days by Kind",
             "widths": [
               356,
               734,
               926
+            ],
+            "heights": [
+              304,
+              474,
+              474
             ]
           }
         }

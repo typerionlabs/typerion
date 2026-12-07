@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "1390edcd72e9d505f040f7c0e2d30fab3d09e12a82cf1ed9110ebaad9201d18a",
-  "frameCssHash": "ef65f9ac3ba26cdea47ed376df4f2376fe2f7b0995670448cf422740699ba6b4",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "days",
@@ -1155,33 +1155,8 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 304,
-              "slope": 10
-            },
-            {
-              "fromWidth": 201,
               "height": 382,
-              "slope": 0
-            },
-            {
-              "fromWidth": 212,
-              "height": 382,
-              "slope": -10
-            },
-            {
-              "fromWidth": 213,
-              "height": 363,
-              "slope": 0
-            },
-            {
-              "fromWidth": 226,
-              "height": 363,
-              "slope": -10
-            },
-            {
-              "fromWidth": 227,
-              "height": 344,
-              "slope": 0
+              "slope": -1.1875
             },
             {
               "fromWidth": 232,
@@ -1293,12 +1268,17 @@
             ]
           },
           "image": {
-            "hash": "e449c57320d5571e3fabf47c701eb2708986ff8a70478618a7109761006b473e",
+            "hash": "66e10c7f8d08c5eb2720f83ec3bcf6a83a7bf2015f6ef1fa560d0991ceb88cf2",
             "description": "Seattle's rain against its high, each day of 2025 by kind. scatter chart of Rain (mm) by High (°C)",
             "widths": [
               356,
               734,
               926
+            ],
+            "heights": [
+              327,
+              474,
+              474
             ]
           }
         }
@@ -2047,12 +2027,27 @@
               "slope": 0
             },
             {
-              "fromWidth": 215,
+              "fromWidth": 219,
               "height": 348,
               "slope": -10
             },
             {
-              "fromWidth": 216,
+              "fromWidth": 220,
+              "height": 310,
+              "slope": 0
+            },
+            {
+              "fromWidth": 231,
+              "height": 310,
+              "slope": 10
+            },
+            {
+              "fromWidth": 232,
+              "height": 348,
+              "slope": -10
+            },
+            {
+              "fromWidth": 233,
               "height": 310,
               "slope": 0
             },
@@ -2119,12 +2114,17 @@
           "kind": "figure",
           "hash": "e8b615f3fdd9be94dd3d1d2041e2af406f287cb845765df53b6066874a0cb2a5",
           "image": {
-            "hash": "f81f5493f89875a160ced5360b4b47421c714eb8441a83433d53a7058db9ae83",
+            "hash": "0cd42b370f746869eb27deda9cd0aeac081a09626ebc68f9a0e0f834c089687c",
             "description": "Seattle's rain against its high, each day of 2025, drawn with Plotly",
             "widths": [
               356,
               734,
               926
+            ],
+            "heights": [
+              310,
+              474,
+              474
             ]
           }
         }
@@ -2183,12 +2183,17 @@
           "kind": "figure",
           "hash": "384ad1b7c164bc7a461d57b638578fd44eefd1e645ecfd8bd5b729db6629125c",
           "image": {
-            "hash": "2c4acdbbce1bc5eda15490dae3bbddfdd309cc38130a4e3402ee37cd0baa37e4",
+            "hash": "17a3cdf336e7d05447892f4abf2024a5530fe0f290dd16a7ebf703a5693b2eaf",
             "description": "Seattle's 2025 in 3D, each day's high and rain along the year, drawn with Plotly",
             "widths": [
               356,
               734,
               926
+            ],
+            "heights": [
+              323,
+              474,
+              474
             ]
           }
         }
@@ -2319,12 +2324,17 @@
           "kind": "figure",
           "hash": "b9ac5714dac79f346b6c069f90478ecf9cedb95452a3338898fba53fda15a2b2",
           "image": {
-            "hash": "b668c93a96ae2f5e2b96a88805f34cbbe936e8a8331e4d1645e8af5231e97347",
+            "hash": "43eeb62817cb5aa52dfc38a35fa3f07e57a736e924ff7a813ecbfa66e6953c59",
             "description": "Seattle's daily high through 2025, drawn with ggplot2 and ggplotly",
             "widths": [
               356,
               734,
               926
+            ],
+            "heights": [
+              304,
+              474,
+              474
             ]
           }
         }

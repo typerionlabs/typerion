@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "6eb250f86b126b147d00fdf4099730b8267010a27d60ca4257153bd8d4f00a95",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "mark",
@@ -288,12 +288,17 @@
           }
         ],
         "viewImage": {
-          "hash": "3f8afd79f0baa187aa9e1361fd1fc6b5e0505a394953db692c2efc6b7d2ec1a5",
+          "hash": "99fedc3add37065f384792a1247a685ad1b71e69998254658e7d7ea78ab7689b",
           "description": "Drawing progress",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            210.75,
+            384,
+            384
           ]
         }
       }

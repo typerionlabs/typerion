@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dd0126277ef93006ce8eb0c2456851ddc7774f7df063950be83da7d5369f4163",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "level",
@@ -59,12 +59,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "c77c1136c9a0b77a89b97e03cc4fdfee0baf024268380f95c8744d09df1d4932",
+          "hash": "b751aa635ae0baebfe40d0ac2fb9aa595a58e51a24c5740af394c0067b4c744b",
           "description": "View of cell react",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            124,
+            124,
+            124
           ]
         }
       }
@@ -92,12 +97,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "66174a4b7ad115079e75e54b36d4dec144299450824f7af5322201d66f946977",
+          "hash": "30c2ea39b46c7099e36d8e7e56cbac34eba431ab7c0a54c4cd0b54e736dda4ab",
           "description": "View of cell dom",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            124,
+            124,
+            124
           ]
         }
       }
@@ -125,12 +135,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "8d2e7cb7fa1f60f2f2d005c95158874be0533643c5545b90d525ad5f3b3b6916",
+          "hash": "a0d10e6ac04116650962551f29754a997dca6a628eca4c468a1137473561a9a7",
           "description": "View of cell vue",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            124,
+            124,
+            124
           ]
         }
       }
@@ -158,12 +173,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "1eaeae86b4ea086cca2b32f76c1111c448855ef3e7c49b26a4d6ae053401cf05",
+          "hash": "61242d7fc05918a8c408dbd3855f5fbbb4198f6702cbca2920808c6c7d7b4227",
           "description": "View of cell solid",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            124,
+            124,
+            124
           ]
         }
       }
@@ -192,12 +212,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "ff3798584dd466542ddc445cd7c8d9e08cd3081a8f510c11b7bb41dd91b1351f",
+          "hash": "7767d2ad515f2da088904c3b889619a3ccdde9c11a186988b87d713541fdecb2",
           "description": "View of cell lit",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            124,
+            124,
+            124
           ]
         }
       }

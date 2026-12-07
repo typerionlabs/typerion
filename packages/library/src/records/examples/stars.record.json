@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "6d0c765dff4dfe1f4ff1a6f8ba4193632fedf1fa0995774a20aa5e0dadec972f",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "light",
@@ -105,12 +105,17 @@
           }
         ],
         "viewImage": {
-          "hash": "527f55d5acd8cb5bb481a83cda1b758e6959bdb73fa61798506c6607623ab6da",
+          "hash": "6fd2c25338d99193f2696e4d428ab352872e1bc00ea350b2271b963812485eb0",
           "description": "View of cell glow",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            374,
+            374
           ]
         }
       }
@@ -419,12 +424,17 @@
           }
         ],
         "viewImage": {
-          "hash": "cdd3aba1cfb5029debd21af77a111b5fa09c2538aef484811df4ad19e7a3a563",
+          "hash": "51a2aeb3bab9e00a9613cb1472d8327a0dd16147601d91ba26465483161b6d44",
           "description": "View of cell diagram",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            314.5,
+            514,
+            514
           ]
         }
       }
@@ -460,12 +470,17 @@
           }
         ],
         "viewImage": {
-          "hash": "aa59b3070f67e958b5689df47e5857bdbc56d51a16663eedaa6e198e398c85e2",
+          "hash": "3291abc14f3604abc3eabff052f853260b8c5c17eb02d8af60a4d61d822a1623",
           "description": "View of cell sky",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            210.75,
+            423.375,
+            531.375
           ]
         }
       }

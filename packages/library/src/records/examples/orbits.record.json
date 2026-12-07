@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "90fbf444feec28e6e9da43b140d04df0b2e3b72a069bb7f5d130bbc8c37839a8",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "kepler",
@@ -102,12 +102,17 @@
           }
         ],
         "viewImage": {
-          "hash": "91e08236eb50752ecbed89a1afe9d6532c1c84beabd6e5374e19c473035dbfc5",
+          "hash": "54f1c994f465d339b4d761721c21a7fe8ba733cf14ede1c022de679c00a47a84",
           "description": "View of cell orbit",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            273,
+            444,
+            444
           ]
         }
       }
@@ -208,12 +213,17 @@
           }
         ],
         "viewImage": {
-          "hash": "4772151035cbbc324216b4472091c836a45dca86e67188328bb24846e7f9e2fd",
+          "hash": "b59d5f675d244be6dd5c1f196d441621fb50ad7e9ce1e40435a9bbc63696ed1e",
           "description": "View of cell periods",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            273,
+            444,
+            444
           ]
         }
       }
@@ -306,12 +316,17 @@
           }
         ],
         "viewImage": {
-          "hash": "bb0f08bac27e676126113515c55cdb8aade218e8d5e76a195d8a211a969a0c03",
+          "hash": "3860d5550f2e1492e87dc33eeef7da9ea6e6cbdb3bef3cb817901869920ae84a",
           "description": "View of cell system",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            210.75,
+            423.375,
+            531.375
           ]
         }
       }

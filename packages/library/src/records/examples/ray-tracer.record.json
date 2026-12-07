@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "f2bd0b18e5293fcc3bcc3e849e98e82c15432efa3bb09af47d03ceab83e5efcb",
-  "frameCssHash": "ef65f9ac3ba26cdea47ed376df4f2376fe2f7b0995670448cf422740699ba6b4",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "paint",
@@ -65,12 +65,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "6e0f6d6a5c80aae75f5eb631b31ac65a681adcea756977e8426c906ac03c5897",
+          "hash": "263fff554c316dfce1505bcca00ed951b672c1d2025cbcf29667d01a563cefed",
           "description": "View of cell camera-view",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            467.75,
+            587.75
           ]
         }
       }
@@ -131,12 +136,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "fc947177467a8a6b4c5b59b801782f5e371a9dee82b22997c091847ef6521640",
+          "hash": "14b670802c11f20fc02f3cefd31b8254a713915b7fd31e4e135343be5db1a2c7",
           "description": "View of cell hits-view",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            467.75,
+            587.75
           ]
         }
       }
@@ -197,12 +207,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "2fbcd0a92cbbd4176f6b93fd5d111f99fc34808fe983edaffff3d278b7d3af57",
+          "hash": "cbba13e273da1d1655f3a9d97e8f27b94d1cbfb17196a7f77d4e9ba9441410fa",
           "description": "View of cell lambert-view",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            467.75,
+            587.75
           ]
         }
       }
@@ -250,12 +265,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "ac2dc076250ded37e0bcb42e46d0dd62cc9c1fba635c0f96b9a4bbe5d55324af",
+          "hash": "4e096b1fa2b2edfca8d48ca5aa6ae7de0f7aaf9403f8ada4d3f646711cfd44c2",
           "description": "View of cell specular-view",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            467.75,
+            587.75
           ]
         }
       }
@@ -303,12 +323,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "89474bb3fb6470acb5f88c7346581e39c44e6a5aecd9a3beeacef183c0fc63d6",
+          "hash": "49c1e1812f8cb591cf56c5779762a746ef1ccac29ec484a173f5f9461b8b909b",
           "description": "View of cell shadow-view",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            467.75,
+            587.75
           ]
         }
       }
@@ -356,12 +381,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "1ceec3f7a2b3ec3b8aae57e0703d14488c86482d7279edca1fe1ab49aa31fe33",
+          "hash": "13d92ed78f6644e55bcb3a4a4c41c03b6f49fe05fc2e640e6d241a1c25a63167",
           "description": "View of cell reflection-view",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            467.75,
+            587.75
           ]
         }
       }
@@ -460,12 +490,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "e1553b308dc4892682af847d0c3582ec6af47a0b9039346d1656511c8597a9dc",
+          "hash": "47f687c0c10c1766a0c980234a0207063da8d6416c00cb60107c1bf558d5a737",
           "description": "View of cell picture",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            467.75,
+            587.75
           ]
         }
       }

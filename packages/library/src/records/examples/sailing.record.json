@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2446d637da3cfc6266b5a1962b0e37a918955b29db454b91d7a1e0f73e5cbd54",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "fa7afdabfa46465ba3c70213bf369c4fb57d501100cd9a8fa8cda94ce137861c",
   "cells": [
     [
       "vectors",
@@ -283,12 +283,17 @@
           }
         ],
         "viewImage": {
-          "hash": "b5be8db352311c252c24c521e0f00b737fc65110cc0311bd65b8131120662083",
+          "hash": "0d16be369c54161a17863d607691e8f716b64d2e65fae5f82331eb81f007d977",
           "description": "View of cell wing",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            293.75,
+            414,
+            414
           ]
         }
       }
@@ -366,12 +371,17 @@
           }
         ],
         "viewImage": {
-          "hash": "de3ee9ab1ac533c09073c7ee573268edb011be720a4777a2199a0c649321deed",
+          "hash": "5db9b5c7b7641f8068074b78b30de8deec14dd6ec16847ac738496dc7df1d5c1",
           "description": "View of cell keel",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            293.75,
+            414,
+            414
           ]
         }
       }
@@ -467,12 +477,17 @@
           }
         ],
         "viewImage": {
-          "hash": "9a3f80621b3070285fb2a3d3398f5a9ba6980f9d70a4bbd04b3eefe75f1e4e0d",
+          "hash": "442fc0a5bc7c5c89f6c8ba57e0a450d0c4ddfb025ec9e78220249a4d1ed13509",
           "description": "View of cell beating",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            387.125,
+            483.375,
+            483.375
           ]
         }
       }
@@ -506,12 +521,17 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "2ec1aa9981e112c3d87aa5f484578a184cc63f063bcb4ac9878403fc451ff38a",
+          "hash": "df1801045f7d39d7ba19fae5e8bf21606346d5ae102dc4e2e2f2cd0b07809d0e",
           "description": "View of cell polar",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            231.5,
+            324,
+            324
           ]
         }
       }
@@ -633,12 +653,17 @@
           }
         ],
         "viewImage": {
-          "hash": "42d4036958fc1ac952a16a56a901bc5b3f09767aff7b3d710a380c84c21067cf",
+          "hash": "21411b33ca7845566e48df9f2f3fef7a40e2d477e3d3fe7e0140761b295f0739",
           "description": "View of cell helm",
           "widths": [
             356,
             734,
             926
+          ],
+          "heights": [
+            387.125,
+            549,
+            549
           ]
         }
       }
