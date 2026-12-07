@@ -45,6 +45,24 @@ return {}`;
   expect(listStoppedCells(result.problems)).toEqual(new Set());
 });
 
+it('lists each Lua finding once, without the trailing space the analyzer leaves', async () => {
+  const tools = await loadCompileTools({fetch: createFakeFetch({})});
+  const syntax = await buildNotebook(tools, notebook('local x = = 1\nreturn {x = x}'), async () => ({
+    kind: 'missing'
+  }));
+  const placed = syntax.problems.map(problem => JSON.stringify(problem));
+  expect(placed.length).toBeGreaterThan(0);
+  expect(new Set(placed).size).toBe(placed.length);
+  const typed = await buildNotebook(
+    tools,
+    notebook('---@type number\nlocal n = "four"\nreturn {n = n}'),
+    async () => ({kind: 'missing'})
+  );
+  const messages = typed.problems.map(problem => problem.message);
+  expect(messages).toContain('Cannot assign `string` to `number`.');
+  expect(messages.filter(message => message !== message.trim())).toEqual([]);
+});
+
 it('checks data imports in both directions across Lua and TypeScript', async () => {
   const read = readNotebookFile(`---
 typerion: 1

@@ -79,7 +79,7 @@ export function luaProblems(notebook: Notebook, result: LuaResult): readonly Sou
       const lineStart = lines.slice(0, position.line).reduce((sum, text) => sum + text.length + 1, 0);
       return lineStart + characters.slice(0, position.character).join('').length;
     };
-    return cell.diagnostics.map(diagnostic => {
+    const problems = cell.diagnostics.map(diagnostic => {
       const from = offset(diagnostic.range.start);
       const to = offset(diagnostic.range.end);
       return {
@@ -87,9 +87,15 @@ export function luaProblems(notebook: Notebook, result: LuaResult): readonly Sou
         span: from === undefined || to === undefined ? undefined : {from, to},
         severity: readSeverity(diagnostic),
         code: `${LUA_CHECKER_CODE_PREFIX}${diagnostic.code ?? 'diagnostic'}`,
-        message: diagnostic.message
+        message: diagnostic.message.trim()
       };
     });
+    // The analyzer's parser can report one syntax error twice at the same place.
+    return [
+      ...new Map(
+        problems.map(problem => [JSON.stringify([problem.span, problem.code, problem.message]), problem])
+      ).values()
+    ];
   });
 }
 

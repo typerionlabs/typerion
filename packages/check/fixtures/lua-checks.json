@@ -30,7 +30,7 @@
         "line": 3,
         "column": 7,
         "severity": "error",
-        "message": "Cannot assign `integer` to `string`. ",
+        "message": "Cannot assign `integer` to `string`.",
         "language": "lua"
       }
     ]
@@ -44,7 +44,7 @@
         "line": 3,
         "column": 7,
         "severity": "error",
-        "message": "Cannot assign `number` to `string`. ",
+        "message": "Cannot assign `number` to `string`.",
         "language": "lua"
       }
     ]
@@ -96,7 +96,7 @@
         "line": 7,
         "column": 25,
         "severity": "error",
-        "message": "expected `number` but found `\"bad\"`. ",
+        "message": "expected `number` but found `\"bad\"`.",
         "language": "lua"
       },
       {
