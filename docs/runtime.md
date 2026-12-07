@@ -323,6 +323,8 @@ pixel density and framing, with reduced motion to keep autoplay at its starting 
 The writer honors each notebook's `preview` cell and scrolls its opening output into view before
 waiting for deferred figures, diagrams, fonts in the page and frame, and stable bounds. Custom views
 also wait for their live cell to finish, since a placeholder's height can arrive before its drawing.
+When the selected opening is a saved-capture viewport, the writer waits for the live frame inside it
+and its fonts too. Saved pixels may contain an older frame surface or fallback font.
 A text-only notebook keeps a text card. The covers test decodes every light/dark pair and compares
 image dimensions and the drawn content's four edges within one pixel, including low-contrast surfaces.
 Every card size stays a separate file, including pictures smaller than Vite's inline limit, so only

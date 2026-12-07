@@ -24,6 +24,35 @@ const PIXEL_TOLERANCE = 1;
  * Tests.
  */
 
+test('a fitted orbit draws on the card surface without a saved-image matte in either theme', async () => {
+  const browser = await chromium.launch({headless: true});
+  try {
+    const page = await browser.newPage();
+    for (const theme of THEMES) {
+      for (const {suffix, width} of SIZES) {
+        const image = await readFile(new URL(`examples/orbits.${theme}${suffix}.webp`, CARDS));
+        const pixels = await page.evaluate(
+          async ({encoded, width}) => {
+            const bitmap = await createImageBitmap(
+              await (await fetch(`data:image/webp;base64,${encoded}`)).blob()
+            );
+            const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+            context.drawImage(bitmap, 0, 0);
+            return {
+              surface: [...context.getImageData(0, 0, 1, 1).data],
+              besideOrbit: [...context.getImageData(Math.round(width / 6), bitmap.height / 2, 1, 1).data]
+            };
+          },
+          {encoded: image.toString('base64'), width}
+        );
+        expect(pixels.besideOrbit, `${theme}${suffix}`).toEqual(pixels.surface);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('every cover keeps its dimensions and drawn content box when the theme changes', async () => {
   const browser = await chromium.launch({headless: true});
   try {

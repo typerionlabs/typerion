@@ -14,6 +14,7 @@ import {readLibraryNotebook} from '@typerionlabs/library';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 import {findPageCardOpening, shootPageCard} from '@typerionlabs/run/card';
 import type {PageCard} from '@typerionlabs/run/card';
+import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import {RUNTIME_CHANNEL} from '@typerionlabs/runtime/schemas';
 import {chromium} from 'playwright-core';
 import type {Locator, Page} from 'playwright-core';
@@ -87,12 +88,12 @@ try {
       });
       const page = await context.newPage();
       await page.addInitScript(
-        ({channel, key}) => {
+        ({channel, key, recorder}) => {
           if (window.top !== window) {
             return;
           }
           const finished = new Set<string>();
-          Object.assign(window, {[key]: finished});
+          Object.assign(window, {[key]: finished, [recorder]: {}});
           const rememberFinished = (message: {channel: string; event?: {type: string; name: string}}) => {
             if (message.channel === channel && message.event?.type === 'cell-finished') {
               finished.add(message.event.name);
@@ -106,7 +107,7 @@ try {
             rememberFinished(event.data);
           });
         },
-        {channel: RUNTIME_CHANNEL, key: FINISHED_CELLS}
+        {channel: RUNTIME_CHANNEL, key: FINISHED_CELLS, recorder: PAGE_RECORDER}
       );
       await replayLibraryFeeds(page);
       await page.goto(new URL(`/${node.workspace}/${node.name}`, origin).href);
@@ -214,16 +215,19 @@ async function waitForOpening(page: Page, previewCell: string | undefined): Prom
 
 /** @sideEffect Waits for a selected live frame's completed content. */
 async function waitForFrame(page: Page, frame: Locator): Promise<void> {
-  if (await frame.evaluate(element => element.tagName !== 'IFRAME')) {
+  const live = (await frame.evaluate(element => element.tagName === 'IFRAME'))
+    ? frame
+    : frame.locator('iframe').first();
+  if ((await live.count()) === 0) {
     return;
   }
-  await frame.waitFor({state: 'visible', timeout: FIGURE_MS});
+  await live.waitFor({state: 'visible', timeout: FIGURE_MS});
   await page.waitForFunction(
     element => /--(?:view|frame)-height:\s*\d/.test(element?.getAttribute('style') ?? ''),
-    await frame.elementHandle(),
+    await live.elementHandle(),
     {timeout: FIGURE_MS}
   );
-  const title = await frame.getAttribute('title');
+  const title = await live.getAttribute('title');
   if (title?.startsWith(VIEW_TITLE_PREFIX)) {
     await page.waitForFunction(
       ({key, cellName}) => (Reflect.get(window, key) as Set<string>).has(cellName),
@@ -231,7 +235,7 @@ async function waitForFrame(page: Page, frame: Locator): Promise<void> {
       {timeout: FIGURE_MS}
     );
   }
-  await frame
+  await live
     .contentFrame()
     .locator('body')
     .evaluate(() => document.fonts.ready.then(() => undefined));
