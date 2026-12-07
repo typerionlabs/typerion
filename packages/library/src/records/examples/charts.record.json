@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "1390edcd72e9d505f040f7c0e2d30fab3d09e12a82cf1ed9110ebaad9201d18a",
-  "frameCssHash": "a43ebe0c22acd79c5e5f463b99ed3fe45690acfff715bd49a84001fd30fded4b",
+  "frameCssHash": "ef65f9ac3ba26cdea47ed376df4f2376fe2f7b0995670448cf422740699ba6b4",
   "cells": [
     [
       "days",
@@ -191,7 +191,7 @@
             ],
             "appearances": {
               "light": "3383004c9c4ed88afb5c5a1e0b61d54df43c8ef9137ef7ababcded97ebc8c4c0",
-              "dark": "e0ec86e426746d90faeb19a51dc2c4a0399b1881a5d192a4a204f77bb7d68b2e",
+              "dark": "2b5c6027b9054bae45c4b311991c11b48562c6e27c8fef0677e406c1e68288d8",
               "more-light": "3383004c9c4ed88afb5c5a1e0b61d54df43c8ef9137ef7ababcded97ebc8c4c0",
               "more-dark": "e0ec86e426746d90faeb19a51dc2c4a0399b1881a5d192a4a204f77bb7d68b2e",
               "forced-light": "f37101fbb566fda4e736c3a9dd8bab2688597053a7fb6779ea3fbbd97a25ff5b",
@@ -658,13 +658,13 @@
         "status": "finished",
         "exports": [
           {
+            "name": "pickedDays",
+            "preview": "365"
+          },
+          {
             "name": "warmest",
             "preview": "{day: \"2025-07-16\", high: 33.2, kind: \"clear\", rain: 0}",
             "isExpandable": true
-          },
-          {
-            "name": "pickedDays",
-            "preview": "365"
           }
         ],
         "controls": []
@@ -1166,15 +1166,10 @@
             {
               "fromWidth": 212,
               "height": 382,
-              "slope": -9.5
+              "slope": -10
             },
             {
-              "fromWidth": 216,
-              "height": 344,
-              "slope": 10
-            },
-            {
-              "fromWidth": 217,
+              "fromWidth": 213,
               "height": 363,
               "slope": 0
             },
@@ -1216,7 +1211,12 @@
             {
               "fromWidth": 396,
               "height": 304,
-              "slope": 0.00439
+              "slope": 0
+            },
+            {
+              "fromWidth": 458,
+              "height": 304,
+              "slope": 0.14063
             },
             {
               "fromWidth": 460,
@@ -1293,7 +1293,7 @@
             ]
           },
           "image": {
-            "hash": "5b08ee5e0e8cd3a7ed4579635ac2f212de9d2b7e70def7180162c14b70a93a89",
+            "hash": "e449c57320d5571e3fabf47c701eb2708986ff8a70478618a7109761006b473e",
             "description": "Seattle's rain against its high, each day of 2025 by kind. scatter chart of Rain (mm) by High (°C)",
             "widths": [
               356,
@@ -2026,16 +2026,7 @@
             "scale": "linear",
             "isReversed": false
           }
-        ],
-        "viewImage": {
-          "hash": "9505784dee6ece7c2e8bd22b918fb124f93b76104b7fb7fe886d4f5357eacdb4",
-          "description": "View of cell scene",
-          "widths": [
-            356,
-            734,
-            926
-          ]
-        }
+        ]
       }
     ],
     [
@@ -2056,12 +2047,12 @@
               "slope": 0
             },
             {
-              "fromWidth": 219,
+              "fromWidth": 215,
               "height": 348,
               "slope": -10
             },
             {
-              "fromWidth": 220,
+              "fromWidth": 216,
               "height": 310,
               "slope": 0
             },
@@ -2128,7 +2119,7 @@
           "kind": "figure",
           "hash": "e8b615f3fdd9be94dd3d1d2041e2af406f287cb845765df53b6066874a0cb2a5",
           "image": {
-            "hash": "58352a6977c18b742d73a4619b7150cdec4dfe3f8f1f09021cff8a535a3ca4ad",
+            "hash": "f81f5493f89875a160ced5360b4b47421c714eb8441a83433d53a7058db9ae83",
             "description": "Seattle's rain against its high, each day of 2025, drawn with Plotly",
             "widths": [
               356,
