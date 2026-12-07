@@ -130,7 +130,9 @@ export const InlineCodeOnEachSurface: Story = {
     </>
   ),
   play: async ({canvasElement}) => {
-    await expect(await within(canvasElement).findAllByText('byName')).toHaveLength(SURFACES.length);
+    // Each surface prepares its own prose, so the four arrive one by one.
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getAllByText('byName')).toHaveLength(SURFACES.length));
   }
 };
 
