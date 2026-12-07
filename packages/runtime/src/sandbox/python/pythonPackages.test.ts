@@ -235,6 +235,33 @@ test(
 );
 
 test(
+  'tells a cell whose SDK package download fails on the network to check the connection and run it again',
+  async () => {
+    const python = await loadPyodide();
+    const pin = readSdkPin(python);
+    const networkFetch = globalThis.fetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (new URL(url, globalThis.location.href).pathname.endsWith('.whl')) {
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      return networkFetch(input, init);
+    });
+
+    const failure = installPythonPackages(python, 'import six', {
+      wheels: [],
+      modules: [{module: 'six', packageName: 'six'}],
+      pyodide: [pin]
+    });
+
+    await expect(failure).rejects.toMatchObject({
+      message: expect.stringMatching(/Failed to fetch[\s\S]*Check the connection, then run the cell again\.$/)
+    });
+  },
+  PYODIDE_TEST_TIMEOUT_MS
+);
+
+test(
   'hashes real wheel bytes before installation, preserves native markers, and never reinstalls or admits installed leftovers',
   async () => {
     const python = await loadPyodide();

@@ -15,5 +15,10 @@ export function describePackageFailure(failure: {
 }): string {
   const label = failure.version === undefined ? failure.name : `${failure.name}@${failure.version}`;
   const detail = failure.reason === undefined ? '' : ` ${failure.reason}`;
-  return `Package \`${label}\` couldn’t load from ${failure.source}.${detail} ${REMEDIES[failure.recovery]}`;
+  return `Package \`${label}\` couldn’t load from ${failure.source}.${detail} ${describePackageRemedy(failure.recovery)}`;
+}
+
+/** The remedy alone, for a failure whose own words already name what didn't load. */
+export function describePackageRemedy(recovery: keyof typeof REMEDIES): string {
+  return REMEDIES[recovery];
 }

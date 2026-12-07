@@ -1,5 +1,6 @@
-import {describePackageFailure} from '@typerionlabs/format/package-failure';
+import {describePackageFailure, describePackageRemedy} from '@typerionlabs/format/package-failure';
 import type {PythonPackageEnvironment, PythonWheel} from '@typerionlabs/python';
+import {PYODIDE_URL} from '@typerionlabs/python/distribution';
 import {PythonPackageError} from '@typerionlabs/python/errors';
 import type {Pyodide} from '@typerionlabs/python/pyodide';
 import {createPythonWheelClient} from '@typerionlabs/python/wheels';
@@ -243,6 +244,7 @@ async function loadSdkPackages(
     onLoading?.({phase: 'packages', names: shown});
   }
   const errors = new Set<string>();
+  const downloads = watchSdkDownloads();
   try {
     await python.loadPackage(names, {
       checkIntegrity: true,
@@ -253,15 +255,48 @@ async function loadSdkPackages(
       errorCallback: message => errors.add(message)
     });
     if (errors.size > 0) {
-      throw new PythonPackageError(
-        'resolution',
-        `Python could not load its pinned SDK packages:\n${[...errors].join('\n')}`
-      );
+      const detail = `Python could not load its pinned SDK packages:\n${[...errors].join('\n')}`;
+      if (downloads.state.hasFailed) {
+        throw new PythonPackageError('network', `${detail}\n${describePackageRemedy('run-cell')}`);
+      }
+      throw new PythonPackageError('resolution', detail);
     }
   } catch (cause) {
     brokenInterpreters.add(python);
     throw cause;
+  } finally {
+    downloads.stop();
   }
+}
+
+/**
+ * Pyodide reports a failed download only as the browser's own words, which differ by browser, so the
+ * SDK's requests are watched to tell a lost connection from a package that won't install.
+ * @sideEffect Wraps `fetch` until `stop`.
+ */
+function watchSdkDownloads(): {readonly state: {hasFailed: boolean}; readonly stop: () => void} {
+  const state = {hasFailed: false};
+  const networkFetch = globalThis.fetch;
+  const watchingFetch: typeof fetch = async (input, init) => {
+    try {
+      return await networkFetch(input, init);
+    } catch (cause) {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.startsWith(PYODIDE_URL)) {
+        state.hasFailed = true;
+      }
+      throw cause;
+    }
+  };
+  globalThis.fetch = watchingFetch;
+  return {
+    state,
+    stop: () => {
+      if (globalThis.fetch === watchingFetch) {
+        globalThis.fetch = networkFetch;
+      }
+    }
+  };
 }
 
 function readNativeString(value: unknown): string {
