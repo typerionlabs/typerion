@@ -23,7 +23,7 @@ Typerion's domain terms. Use them in code, comments and commits.
 - **Lock:** the closing block of a notebook file that pins each package to a version.
 - **Data file:** a file a notebook's cells read by its path in the notebook's `data/` folder, such as
   `data/stars.csv`. The lock's `[data]` table pins each one by its SHA-256.
-- **Package:** a third-party library a cell imports from npm, PyPI or CRAN.
+- **Package:** a third-party library a cell imports from npm, PyPI, CRAN or LuaRocks.
 
 ## Running
 
