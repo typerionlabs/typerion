@@ -807,6 +807,10 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
           });
           return {frame, height, description};
         });
+        // A lost context draws as an empty box, so its readers wait for the live view instead.
+        if (await frame.evaluate(readHasLostDrawing)) {
+          continue;
+        }
         const hash = await keepImageAsset(image.markup, assets);
         cells.set(name, {
           ...cell,
@@ -826,6 +830,22 @@ async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<
     manifest: {...record.manifest, cells: [...cells]},
     assets: [...assets]
   };
+}
+
+/**
+ * Runs in a view's frame: whether a canvas lost its WebGL context, as a browser does to the oldest once a
+ * page holds too many. Its screenshot is an empty box rather than its drawing.
+ * @sideEffect Gives a canvas with no context yet a 2D one, which draws nothing.
+ */
+function readHasLostDrawing(): boolean {
+  return Array.from(document.querySelectorAll('canvas')).some(canvas => {
+    // A canvas answers only the kind of context it already has, so a 2D one is never asked for WebGL.
+    if (canvas.getContext('2d') !== null) {
+      return false;
+    }
+    const context = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+    return context?.isContextLost() === true;
+  });
 }
 
 /** @sideEffect Validates and stores the image in `assets`, returning its content hash. */

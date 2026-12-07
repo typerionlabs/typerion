@@ -10,7 +10,7 @@ import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {FIGURE_PADDING, RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
 import {RUNTIME_CHANNEL} from '@typerionlabs/runtime/schemas';
 import {chromium} from 'playwright-core';
-import type {Page} from 'playwright-core';
+import type {Browser, Page} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
 
 import {fitFrameSizing, guardSteps, recordPage, sweepWidths} from '#/record/recordPage.ts';
@@ -573,67 +573,45 @@ test(
     const browser = await chromium.launch({headless: true});
     onTestFinished(() => browser.close());
     const page = await browser.newPage();
-    await page.setContent('<iframe title="View of cell sketch" style="width:640px;border:0"></iframe>');
-    const frame = page.frames()[1]!;
-    await frame.setContent(
-      '<body style="margin:0"><canvas data-view aria-label="Red light" width="640" height="400" style="width:100%;height:auto"></canvas></body>'
-    );
-    await frame.evaluate(() => {
-      const canvas = document.querySelector('canvas')!;
-      const context = canvas.getContext('2d')!;
+    const record = await recordSketchView(page, () => {
+      const context = document.querySelector('canvas')!.getContext('2d')!;
       context.fillStyle = 'red';
       context.fillRect(0, 0, 640, 400);
     });
-    await page.evaluate(name => {
-      Object.assign(window, {
-        [name]: {
-          ran: Promise.resolve(),
-          finish: async (sizing: [string, unknown][]) => ({
-            manifest: {
-              cells: [
-                [
-                  'sketch',
-                  {
-                    status: 'finished',
-                    exports: [],
-                    controls: [],
-                    logs: [],
-                    omittedLogs: 0,
-                    sizing: new Map(sizing).get('sketch')
-                  }
-                ]
-              ]
-            },
-            assets: [],
-            stuck: []
-          })
-        }
-      });
-    }, PAGE_RECORDER);
-
-    const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
     const image = record.manifest.cells[0]![1].viewImage!;
-    const asset = new Map(record.assets).get(image.hash)!;
-    const drawing = await readRecordedFigure(image.hash, asset);
-    if (drawing.kind !== 'svg') {
-      throw new Error('The saved canvas must be an image.');
-    }
-    // As a wide window's reader sees it, in a box the width of its widest capture.
-    const shown = await showPicture(await browser.newPage(), drawing.markup, READER_BOX_WIDTHS.at(-1)!, 600);
-    const pixel = await page.evaluate(
-      async source => {
-        const image = new Image();
-        image.src = source;
-        await image.decode();
-        const canvas = new OffscreenCanvas(image.width, image.height);
-        const context = canvas.getContext('2d')!;
-        context.drawImage(image, 0, 0);
-        return [...context.getImageData(10, 10, 1, 1).data];
-      },
-      `data:image/png;base64,${shown.toString('base64')}`
-    );
     expect(image.description).toBe('Red light');
-    expect(pixel).toEqual([255, 0, 0, 255]);
+    expect(await readShownPixel(browser, record, image.hash)).toEqual([255, 0, 0, 255]);
+  },
+  EXIT_TIMEOUT_MS
+);
+
+test(
+  'a WebGL view records its drawing',
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    const record = await recordSketchView(page, drawWebglRed);
+    const image = record.manifest.cells[0]![1].viewImage!;
+    expect(await readShownPixel(browser, record, image.hash)).toEqual([255, 0, 0, 255]);
+  },
+  EXIT_TIMEOUT_MS
+);
+
+test(
+  'a WebGL view whose context the browser dropped, like the PixiJS ring that saved as a broken-image square, records no picture',
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    const record = await recordSketchView(page, () => {
+      const context = document.querySelector('canvas')!.getContext('webgl')!;
+      context.getExtension('WEBGL_lose_context')!.loseContext();
+    });
+    const [, cell] = record.manifest.cells[0]!;
+    expect(cell.viewImage).toBeUndefined();
+    // The box still holds its height, where readers see the pending form until the live view draws.
+    expect(cell.sizing?.view).toBeDefined();
   },
   EXIT_TIMEOUT_MS
 );
@@ -765,6 +743,83 @@ test('no samples fit nothing, and one holds its height', () => {
 /*
  * Helpers.
  */
+
+/**
+ * Records a page with one finished view cell, `sketch`, whose frame holds a 640 by 400 canvas that
+ * `draw` paints.
+ */
+async function recordSketchView(
+  page: Page,
+  draw: () => void
+): Promise<Awaited<ReturnType<typeof recordPage>>> {
+  await page.setContent('<iframe title="View of cell sketch" style="width:640px;border:0"></iframe>');
+  const frame = page.frames()[1]!;
+  await frame.setContent(
+    '<body style="margin:0"><canvas data-view aria-label="Red light" width="640" height="400" style="width:100%;height:auto"></canvas></body>'
+  );
+  await frame.evaluate(draw);
+  await page.evaluate(name => {
+    Object.assign(window, {
+      [name]: {
+        ran: Promise.resolve(),
+        finish: async (sizing: [string, unknown][]) => ({
+          manifest: {
+            cells: [
+              [
+                'sketch',
+                {
+                  status: 'finished',
+                  exports: [],
+                  controls: [],
+                  logs: [],
+                  omittedLogs: 0,
+                  sizing: new Map(sizing).get('sketch')
+                }
+              ]
+            ]
+          },
+          assets: [],
+          stuck: []
+        })
+      }
+    });
+  }, PAGE_RECORDER);
+  return recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+}
+
+/** Runs in the view's frame: clears its canvas to red with WebGL, kept so a screenshot reads it. */
+function drawWebglRed(): void {
+  const context = document.querySelector('canvas')!.getContext('webgl', {preserveDrawingBuffer: true})!;
+  context.clearColor(1, 0, 0, 1);
+  context.clear(context.COLOR_BUFFER_BIT);
+}
+
+/** A pixel near the corner of the saved view picture, as a wide window's reader sees it. */
+async function readShownPixel(
+  browser: Browser,
+  record: Awaited<ReturnType<typeof recordPage>>,
+  hash: string
+): Promise<readonly number[]> {
+  const drawing = await readRecordedFigure(hash, new Map(record.assets).get(hash)!);
+  if (drawing.kind !== 'svg') {
+    throw new Error('The saved view must be an image.');
+  }
+  // In a box the width of its widest capture.
+  const viewer = await browser.newPage();
+  const shown = await showPicture(viewer, drawing.markup, READER_BOX_WIDTHS.at(-1)!, 600);
+  return viewer.evaluate(
+    async source => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(10, 10, 1, 1).data];
+    },
+    `data:image/png;base64,${shown.toString('base64')}`
+  );
+}
 
 function readPictureSandboxFile(
   url: URL,
