@@ -101,7 +101,9 @@ test("an article's old editor address moves to it for good, and an address the l
   expect(missing.status()).toBe(404);
   const missingHtml = await missing.text();
   expect(missingHtml).toContain('This page doesn’t exist');
-  expect(missingHtml).toContain('There’s no page at <code>examples/not-in-the-library</code>.');
+  expect(missingHtml).toContain(
+    'There’s no page at <code class="ty-inline-code">examples/not-in-the-library</code>.'
+  );
 });
 
 test('the removed checkout article is a server-rendered not-found page, without a redirect', async ({
@@ -109,7 +111,9 @@ test('the removed checkout article is a server-rendered not-found page, without 
 }) => {
   const missing = await request.get('/examples/checkout', {maxRedirects: 0});
   expect(missing.status()).toBe(404);
-  expect(await missing.text()).toContain('There’s no page at <code>examples/checkout</code>.');
+  expect(await missing.text()).toContain(
+    'There’s no page at <code class="ty-inline-code">examples/checkout</code>.'
+  );
 });
 
 test('a reader runtime receives live motion preferences without intercepting the page', async ({page}) => {
