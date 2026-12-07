@@ -1,12 +1,12 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {useContext, useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
-import {TooltipTrigger, TooltipTriggerStateContext} from 'react-aria-components';
 import {flushSync} from 'react-dom';
 
 import {useMediaQuery} from '#/lib/mediaQuery.ts';
 import {INITIAL_OVERLAY_FOCUS} from '#/overlayFocusMarker.ts';
 import {TOOLTIP_CLOSE_DELAY_MS, TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
+import {TooltipTrigger, TooltipTriggerContext} from '#/TooltipTrigger.tsx';
 import {tooltip} from '#styled-system/recipes/index.js';
 
 /*
@@ -73,9 +73,9 @@ export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
  * key can still dismiss the enclosing panel or dialog.
  */
 export function TooltipEscape() {
-  const state = useContext(TooltipTriggerStateContext);
+  const state = useContext(TooltipTriggerContext)?.state;
   useEffect(() => {
-    if (state === null || !state.isOpen) {
+    if (state === undefined || !state.isOpen) {
       return undefined;
     }
     const dismiss = (event: KeyboardEvent): void => {

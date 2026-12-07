@@ -54,6 +54,16 @@ const EDITOR_SITS_BELOW_APPS = {
   message: 'The editor builds on `format`, `compiler`, `runtime` and `ui`, and runs in the browser.'
 };
 
+/**
+ * React Aria's trigger shares a module with its tooltip, whose overlay positioning would join every
+ * page's first load beside it.
+ */
+const ARIA_TOOLTIP_TRIGGER = {
+  name: 'react-aria-components',
+  importNames: ['TooltipTrigger'],
+  message: "Use `#/TooltipTrigger.tsx`, which leaves React Aria's tooltip to load when first asked for."
+};
+
 /** The runtime's build, which writes the sandbox pages, run first and cached. */
 const PAGES_BUILD = '@typerionlabs/runtime#build';
 
@@ -135,7 +145,12 @@ export default defineConfig({
       },
       {
         files: ['packages/ui/src/**'],
-        rules: {'no-restricted-imports': ['error', {patterns: [RELATIVE_IMPORTS, DEEP_IMPORTS]}]}
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            {paths: [ARIA_TOOLTIP_TRIGGER], patterns: [RELATIVE_IMPORTS, DEEP_IMPORTS]}
+          ]
+        }
       },
       {
         files: ['packages/runtime/src/**'],

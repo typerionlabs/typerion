@@ -1,9 +1,10 @@
 import {useRef, useState} from 'react';
 import type {ReactNode} from 'react';
-import {Group, TooltipTrigger} from 'react-aria-components';
+import {Group} from 'react-aria-components';
 
 import {TooltipEscape} from '#/Tooltip.tsx';
 import {useTooltipPopup} from '#/tooltipLoad.ts';
+import {TooltipTrigger} from '#/TooltipTrigger.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*

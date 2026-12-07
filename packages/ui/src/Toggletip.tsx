@@ -1,10 +1,11 @@
 import {isValidElement, useEffect, useId, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
-import {ButtonContext, TooltipTrigger} from 'react-aria-components';
+import {ButtonContext} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
 import {watchPressLoss} from '#/pressLoss.ts';
 import {TOOLTIP_CLOSE_DELAY_MS, TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
+import {TooltipTrigger} from '#/TooltipTrigger.tsx';
 import {tooltip} from '#styled-system/recipes/index.js';
 
 /*
