@@ -404,7 +404,8 @@ test(
     await expect.element(spin.getByTitle('Python')).toHaveTextContent('PY');
     const stop = spin.getByRole('button', {name: 'Stop cell spin'});
     await expect.element(stop, {timeout: STILL_RUNNING_TIMEOUT_MS}).toBeVisible();
-    expect(spin.element().textContent).toContain('Still running');
+    // The status settles a task after Stop shows, since a first run's progress waits on a timer.
+    await expect.poll(() => spin.element().textContent).toContain('Still running');
     await userEvent.click(stop);
     await waitForText(spin, /Stopped after 1\d s\./, STILL_RUNNING_TIMEOUT_MS);
   },
@@ -493,7 +494,8 @@ test(
 
     const stop = spin.getByRole('button', {name: 'Stop cell spin'});
     await expect.element(stop, {timeout: WEBR_TIMEOUT_MS + STILL_RUNNING_TIMEOUT_MS}).toBeVisible();
-    expect(spin.element().textContent).toContain('Still running');
+    // The status settles a task after Stop shows, since a first run's progress waits on a timer.
+    await expect.poll(() => spin.element().textContent).toContain('Still running');
     await userEvent.click(stop);
     await waitForText(spin, /Stopped after \d+ s\./, STILL_RUNNING_TIMEOUT_MS);
   },
