@@ -14,11 +14,18 @@ runs:
         } else {
           const result = JSON.parse(fs.readFileSync(report, 'utf8'));
           const failed = new Set();
+          let notRun = 0;
           function visit(suite) {
             for (const spec of suite.specs ?? []) {
               for (const test of spec.tests ?? []) {
                 if (test.status === 'unexpected' || test.status === 'flaky') {
                   failed.add(JSON.stringify([test.projectName, spec.file ?? suite.file, spec.line, spec.title]));
+                }
+                // A stop at the global timeout or the failure cap reports its unstarted tests as skipped,
+                // without the annotation that a deliberate skip carries.
+                const isSkippedOnPurpose = (test.annotations ?? []).some(({type}) => type === 'skip' || type === 'fixme');
+                if (test.status === 'skipped' && !isSkippedOnPurpose) {
+                  notRun += 1;
                 }
               }
             }
@@ -36,8 +43,13 @@ runs:
           for (const error of result.errors ?? []) {
             lines.push('- Runner error: ' + JSON.stringify(error.message ?? error));
           }
+          if (notRun > 0) {
+            const message = notRun + ' tests did not run. They are not passing results.';
+            console.log('::error title=Tests did not run::' + message);
+            lines.push('', '**' + message + '**');
+          }
           lines.push('', 'Counts: ' + JSON.stringify(result.stats));
-          if (failed.size === 0 && (result.errors ?? []).length === 0) {
+          if (failed.size === 0 && notRun === 0 && (result.errors ?? []).length === 0) {
             lines.push('No failing specs were reported.');
           }
         }
