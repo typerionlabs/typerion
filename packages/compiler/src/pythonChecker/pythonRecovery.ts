@@ -1,3 +1,4 @@
+import {CHECK_UNAVAILABLE} from '#/checkUnavailable.ts';
 import {REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import type {SourceProblem} from '#/types/compile.ts';
@@ -7,7 +8,6 @@ import type {PythonCheckRecovery} from '#/types/python.ts';
  * Constants.
  */
 
-const CHECK_UNAVAILABLE = "Typerion couldn't check this cell. That's a bug in Typerion, not in the cell.";
 const NO_PROBLEMS: readonly SourceProblem[] = [];
 
 /*

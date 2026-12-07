@@ -3,40 +3,17 @@ import {checkIsLuaName} from '@typerionlabs/format/cells';
 import * as v from 'valibot';
 
 import {analyzeLua} from '#/luaChecker/luaChecker.ts';
-import type {LuaAnalyzer, LuaStub} from '#/luaChecker/luaChecker.ts';
+import type {LuaAnalyzer, LuaQueryAnswer, LuaStub} from '#/luaChecker/luaChecker.ts';
 import {createLuaPositionMap} from '#/luaChecker/luaPositions.ts';
 import {planLuaRename} from '#/luaChecker/luaRename.ts';
-import type {LuaRenameAnswer} from '#/luaChecker/luaRename.ts';
 import type {LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
-import type {
-  CellCompletion,
-  CellEdit,
-  CellReferences,
-  CellSignatureHelp,
-  CellSpan,
-  DefinitionTarget
-} from '#/types/language.ts';
+import type {CellCompletion, CellEdit, CellReferences, CellSpan, DefinitionTarget} from '#/types/language.ts';
 
 type Location = {readonly uri: string; readonly from: number; readonly to: number};
-type CompletionMember = {
-  readonly name: string;
-  readonly type: string;
-  readonly documentation?: string;
-  readonly module?: string;
-};
 type CompletionScope = {
   readonly notebook: Notebook;
   readonly stubs: readonly LuaStub[];
   readonly token: string;
-};
-type QueryAnswer = LuaRenameAnswer & {
-  readonly token?: string;
-  readonly token_range?: Location;
-  readonly hover?: {readonly display: string};
-  readonly completion?: readonly CompletionMember[];
-  readonly autoImports?: readonly CompletionMember[];
-  readonly signatureHelp?: CellSignatureHelp;
-  readonly definition?: Location;
 };
 
 const completionDataSchema = v.object({
@@ -78,9 +55,7 @@ export function askLua(
         : []
   };
   const answer =
-    offset === undefined
-      ? undefined
-      : readQueryAnswer(analyzeLua(analyzer, question.notebook, [query], stubs).queries[0]);
+    offset === undefined ? undefined : analyzeLua(analyzer, question.notebook, [query], stubs).queries[0];
   const place = (location: Location): {cell: string; span: CellSpan} | undefined => {
     const path = new URL(location.uri).pathname;
     if (!path.startsWith('/workspace/cell/')) {
@@ -105,7 +80,7 @@ function answerLuaQuestion(
   stubs: readonly LuaStub[],
   cells: readonly {readonly name: string; readonly source: string}[],
   cell: {readonly name: string; readonly source: string} | undefined,
-  answer: QueryAnswer | undefined,
+  answer: LuaQueryAnswer | undefined,
   place: (location: Location) => {cell: string; span: CellSpan} | undefined
 ): LanguageAnswer {
   switch (question.feature) {
@@ -127,7 +102,7 @@ function answerLuaQuestion(
               return replacement === undefined ? current : {...current, source: replacement.source};
             })
           };
-          return analyzeLua(analyzer, notebook, queries, stubs).queries as readonly LuaRenameAnswer[];
+          return analyzeLua(analyzer, notebook, queries, stubs).queries;
         },
         checkConsumers: () => undefined
       });
@@ -138,12 +113,12 @@ function answerLuaQuestion(
     case 'complete':
       return answerLuaCompletion(analyzer, question, stubs, cell, answer);
     case 'signatureHelp':
-      return {feature: 'signatureHelp', value: answer?.signatureHelp ?? undefined};
+      return {feature: 'signatureHelp', value: answer?.signatureHelp};
   }
 }
 
 function answerLuaDefinition(
-  answer: QueryAnswer | undefined,
+  answer: LuaQueryAnswer | undefined,
   place: (location: Location) => {cell: string; span: CellSpan} | undefined
 ): LanguageAnswer {
   const target = answer?.definition === undefined ? undefined : place(answer.definition);
@@ -158,7 +133,7 @@ function answerLuaDefinition(
 
 function answerLuaReferences(
   cells: readonly {readonly name: string; readonly source: string}[],
-  answer: QueryAnswer | undefined,
+  answer: LuaQueryAnswer | undefined,
   place: (location: Location) => {cell: string; span: CellSpan} | undefined
 ): LanguageAnswer {
   const references = (answer?.references ?? []).flatMap(location => place(location) ?? []);
@@ -173,7 +148,7 @@ function answerLuaReferences(
 
 function answerLuaHover(
   cell: {readonly name: string; readonly source: string} | undefined,
-  answer: QueryAnswer | undefined,
+  answer: LuaQueryAnswer | undefined,
   place: (location: Location) => {cell: string; span: CellSpan} | undefined
 ): LanguageAnswer {
   if (cell === undefined || answer?.hover === undefined || answer.token === undefined) {
@@ -191,7 +166,7 @@ function answerLuaCompletion(
   question: Extract<LanguageQuestion, {feature: 'complete'}>,
   stubs: readonly LuaStub[],
   cell: {readonly name: string; readonly source: string} | undefined,
-  answer: QueryAnswer | undefined
+  answer: LuaQueryAnswer | undefined
 ): LanguageAnswer {
   if (cell === undefined || answer === undefined) {
     return {feature: 'complete', value: undefined};
@@ -213,7 +188,7 @@ function answerLuaCompletion(
       item: {
         label: member.name,
         detail: member.type,
-        documentation: member.documentation ?? undefined,
+        documentation: member.documentation,
         data: {cell: cell.name, cellSource: cell.source, offset, scope, module: member.module}
       }
     }));
@@ -330,12 +305,4 @@ function readCompletionScope(analyzer: LuaAnalyzer, notebook: Notebook, stubs: r
   const token = crypto.randomUUID();
   completionScopes.set(analyzer, {notebook, stubs, token});
   return token;
-}
-
-/** The analyzer writes `null` for a part it found nothing for, such as a hover over a brace. */
-function readQueryAnswer(answer: unknown): QueryAnswer | undefined {
-  if (typeof answer !== 'object' || answer === null) {
-    return undefined;
-  }
-  return Object.fromEntries(Object.entries(answer).filter(([, part]) => part !== null)) as QueryAnswer;
 }

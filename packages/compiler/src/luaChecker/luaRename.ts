@@ -60,7 +60,7 @@ export function planLuaRename(options: {
   readonly analyze: (
     cells: readonly LuaRenameCell[],
     queries: readonly LuaRenameQuery[]
-  ) => readonly LuaRenameAnswer[];
+  ) => readonly (LuaRenameAnswer | undefined)[];
   /** Check edits in other languages and any cross-language binding collisions. */
   readonly checkConsumers: (changes: readonly CellRenameChange[], newName: string) => string | undefined;
 }): RenameOutcome {
@@ -140,9 +140,10 @@ function recheckLuaRename(
   if (
     before.some(
       (answer, index) =>
-        answer.decl !== undefined &&
-        answer.decl !== 'None' &&
-        !sameMappedReferences(answer, after[index + 1], cells, candidates, changes)
+        answer === undefined ||
+        (answer.decl !== undefined &&
+          answer.decl !== 'None' &&
+          !sameMappedReferences(answer, after[index + 1], cells, candidates, changes))
     )
   ) {
     return {kind: 'refused', reason: UNSAFE};

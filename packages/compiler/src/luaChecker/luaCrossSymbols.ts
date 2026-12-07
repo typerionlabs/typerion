@@ -1,5 +1,6 @@
 import type {Notebook} from '@typerionlabs/format';
 
+import {runLuaAnalyzer} from '#/luaChecker/luaChecker.ts';
 import type {LuaAnalyzer} from '#/luaChecker/luaChecker.ts';
 import {createLuaPositionMap} from '#/luaChecker/luaPositions.ts';
 import {planLuaRename} from '#/luaChecker/luaRename.ts';
@@ -13,7 +14,6 @@ type Probe = {
   readonly source: string;
   readonly offset: number;
 };
-type Result = {readonly queries: readonly LuaRenameAnswer[]};
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const KEYWORDS = new Set([
@@ -222,8 +222,8 @@ function runLuaQueries(
   analyze: LuaAnalyzer,
   cells: readonly LuaRenameCell[],
   queries: readonly LuaRenameQuery[]
-): readonly LuaRenameAnswer[] {
-  return (JSON.parse(analyze(JSON.stringify({cells, queries}))) as Result).queries;
+): readonly (LuaRenameAnswer | undefined)[] {
+  return runLuaAnalyzer(analyze, cells, queries).queries;
 }
 
 function readCellUri(name: string): string {

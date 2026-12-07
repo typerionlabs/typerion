@@ -5,8 +5,11 @@ import type {Notebook} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
 import {buildNotebook, listStoppedCells} from '#/buildNotebook.ts';
+import {CHECK_UNAVAILABLE} from '#/checkUnavailable.ts';
 import {createFakeFetch} from '#/fakeFetch.fixture.ts';
-import {analyzeLua, loadLuaAnalyzer, luaSharedTypes} from '#/luaChecker/luaChecker.ts';
+import {analyzeLua, loadLuaAnalyzer, luaProblems, luaSharedTypes} from '#/luaChecker/luaChecker.ts';
+import type {LuaAnalyzer} from '#/luaChecker/luaChecker.ts';
+import {resolveLuaSharedSymbol} from '#/luaChecker/luaCrossSymbols.ts';
 import {computeLuaCrossTypeStub} from '#/luaChecker/luaCrossTypes.ts';
 import {askLua} from '#/luaChecker/luaLanguage.ts';
 import {loadCompileTools} from '#/node.ts';
@@ -17,6 +20,20 @@ function notebook(source: string): Notebook {
     throw new Error('Notebook fixture did not parse.');
   }
   return result.notebook;
+}
+
+/** An analyzer that answers each cell with `cell` and each query with `query`, as a broken build might. */
+function answering(parts: {readonly cell?: object; readonly query?: object}): LuaAnalyzer {
+  return input => {
+    const request = JSON.parse(input) as {
+      readonly cells: readonly {readonly name: string}[];
+      readonly queries: readonly {readonly name: string}[];
+    };
+    return JSON.stringify({
+      cells: request.cells.map(cell => ({name: cell.name, diagnostics: [], typeGraph: null, ...parts.cell})),
+      queries: request.queries.map(query => ({name: query.name, ...parts.query}))
+    });
+  };
 }
 
 async function analyzer() {
@@ -606,5 +623,107 @@ ${call}`;
     expect(fields?.get('row')).toContain('string');
     expect(fields?.get('items')).toContain('number');
     expect(fields?.get('items')).toContain('null');
+  });
+});
+
+describe('a malformed analyzer answer', () => {
+  const source = 'local total = 3\nreturn {total = total}';
+  const at = {notebook: notebook(source), cell: 'producer', offset: 7} as const;
+  const unavailable = {
+    cell: 'producer',
+    severity: 'info',
+    code: 'lua-check-unavailable',
+    message: CHECK_UNAVAILABLE
+  };
+
+  it('reads diagnostics the analyzer left null as none', () => {
+    const result = analyzeLua(answering({cell: {diagnostics: null}}), at.notebook);
+    expect(luaProblems(at.notebook, result)).toEqual([]);
+  });
+
+  it.each([
+    ['a diagnostic with no range', {diagnostics: [{message: 'x'}]}],
+    [
+      'a diagnostic whose message is a number',
+      {diagnostics: [{message: 5, range: {start: {line: 0, character: 0}, end: {line: 0, character: 1}}}]}
+    ],
+    ['a type graph whose record has no fields list', {typeGraph: {kind: 'record', fields: null}}]
+  ])('marks the cell unavailable for %s, rather than throwing', (_, cell) => {
+    const result = analyzeLua(answering({cell}), at.notebook);
+    expect(luaProblems(at.notebook, result)).toEqual([expect.objectContaining(unavailable)]);
+    expect(luaSharedTypes(result)).toEqual(new Map());
+  });
+
+  it.each([
+    ['text that is not JSON', 'not json'],
+    ['null', 'null']
+  ])('marks every Lua cell unavailable and answers no question for %s', (_, text) => {
+    const broken: LuaAnalyzer = () => text;
+    expect(luaProblems(at.notebook, analyzeLua(broken, at.notebook))).toEqual([
+      expect.objectContaining(unavailable)
+    ]);
+    expect(askLua(broken, {...at, feature: 'hover'}, [])).toEqual({feature: 'hover', value: undefined});
+  });
+
+  it('answers no hover for a hover with no display text', () => {
+    const query = {
+      token: 'total',
+      token_range: {uri: 'file:///workspace/cell/producer.lua', from: 6, to: 11},
+      hover: {display: 5}
+    };
+    expect(askLua(answering({query}), {...at, feature: 'hover'}, [])).toEqual({
+      feature: 'hover',
+      value: undefined
+    });
+  });
+
+  it('answers no completion for a member with no type', () => {
+    const query = {completion: [{name: 'total'}], autoImports: []};
+    expect(askLua(answering({query}), {...at, feature: 'complete', triggerCharacter: undefined}, [])).toEqual(
+      {
+        feature: 'complete',
+        value: undefined
+      }
+    );
+  });
+
+  it('answers no definition for a location whose address is not a URL', () => {
+    const query = {definition: {uri: 5, from: 0, to: 1}};
+    expect(askLua(answering({query}), {...at, feature: 'definition'}, [])).toEqual({
+      feature: 'definition',
+      value: []
+    });
+  });
+
+  it('answers no signature help for signatures that are not a list', () => {
+    const query = {signatureHelp: {signatures: 'total(x)', activeSignature: 0}};
+    expect(
+      askLua(answering({query}), {...at, feature: 'signatureHelp', triggerCharacter: undefined}, [])
+    ).toEqual({
+      feature: 'signatureHelp',
+      value: undefined
+    });
+  });
+
+  it('finds no references for a reference with no address', () => {
+    const query = {references: [{from: 6, to: 11}]};
+    expect(askLua(answering({query}), {...at, feature: 'references'}, [])).toEqual({
+      feature: 'references',
+      value: {places: [], firstReads: [], unlisted: []}
+    });
+  });
+
+  it('refuses a rename whose edits carry no replacement', () => {
+    const location = {uri: 'file:///workspace/cell/producer.lua', from: 6, to: 11};
+    const query = {decl: 'Some(total)', references: [location], rename: [location]};
+    const answer = askLua(answering({query}), {...at, feature: 'rename', newName: 'sum'}, []);
+    expect(answer).toEqual({feature: 'rename', value: expect.objectContaining({kind: 'refused'})});
+  });
+
+  it('resolves no shared symbol when the queries are not a list', () => {
+    const broken: LuaAnalyzer = () => JSON.stringify({cells: [], queries: null});
+    expect(
+      resolveLuaSharedSymbol(broken, at.notebook, 'producer', 7, [{cell: 'other', name: 'total'}])
+    ).toBeUndefined();
   });
 });

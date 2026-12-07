@@ -19,6 +19,7 @@ import type {PythonNamedPin} from '@typerionlabs/python';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
+import {CHECK_UNAVAILABLE} from '#/checkUnavailable.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readDefinitionPositions} from '#/definitionPositions.ts';
@@ -1222,7 +1223,7 @@ function placeCellDiagnostics(
       severity: 'error',
       code: 'generated-code-bug',
       // The code at fault is made from the cell, and the author never sees it, so it isn't shown.
-      message: "Typerion couldn't check this cell. That's a bug in Typerion, not in the cell."
+      message: CHECK_UNAVAILABLE
     }
   ];
 }
