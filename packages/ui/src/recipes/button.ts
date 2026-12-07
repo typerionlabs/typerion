@@ -373,7 +373,7 @@ export const buttonRecipe = defineRecipe({
     },
     {
       variant: 'chip',
-      // The chip recipe's box and type, at any size, with no edge until forced colors needs one.
+      // The chip recipe's box, fill and type, at any size, with an edge only where contrast modes need one.
       css: {
         minHeight: '0',
         paddingBlock: 'chip.block',
@@ -381,13 +381,14 @@ export const buttonRecipe = defineRecipe({
         borderRadius: 'chip',
         borderColor: 'transparent',
         borderWidth: '0',
-        backgroundColor: 'code.bg',
+        backgroundColor: 'code.bg.inline',
         fontSize: 'chip',
         fontWeight: 'chip',
         lineHeight: 'chip',
         color: 'text.muted',
         whiteSpace: 'nowrap',
         _hover: {bgImage: 'none', color: 'text'},
+        _moreContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
         _highContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
         // A chip keeps its face on a touch screen and reaches a finger's size past it.
         _pointerCoarse: {minHeight: '0', '&::after': TOUCH_REACH}
