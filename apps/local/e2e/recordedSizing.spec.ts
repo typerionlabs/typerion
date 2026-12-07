@@ -232,8 +232,13 @@ test(`${MATH_ARTICLE} paints its formulas in their own fonts when they arrive a 
   await page.waitForFunction(() => (window as FormulaFrameWindow).formulaFrames?.at(-1) === 'done');
   const frames = (await page.evaluate(() => (window as FormulaFrameWindow).formulaFrames ?? [])).slice(0, -1);
   expect(frames.length).toBeGreaterThan(0);
-  // Every frame that drew a formula drew it at the size its own fonts give it.
-  expect(new Set(frames)).toEqual(new Set([frames.at(-1)]));
+  const settled = frames.at(-1)?.split(' ') ?? [];
+  // Every frame that drew a formula drew it at the size its own fonts give it. A page still arriving
+  // has drawn only its first formulas.
+  for (const frame of frames) {
+    const sizes = frame.split(' ');
+    expect(sizes).toEqual(settled.slice(0, sizes.length));
+  }
 });
 
 /*
