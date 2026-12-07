@@ -233,6 +233,9 @@ const test = base.extend<{pageConsole: void}>({
   ]
 });
 
+// Each test opens its own page and shares no state, so a CI shard can take any of them.
+test.describe.configure({mode: 'parallel'});
+
 for (const mode of ['edit', 'read'] as const) {
   for (const width of [1440, 390, 320]) {
     for (const scale of ['100%', '200%']) {

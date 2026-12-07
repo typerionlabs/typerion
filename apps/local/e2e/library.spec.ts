@@ -34,6 +34,9 @@ const HTTP_UNAVAILABLE = 503;
  * Tests.
  */
 
+// Each test opens its own page and shares no state, so a CI shard can take any of them.
+test.describe.configure({mode: 'parallel'});
+
 // An article that reads a live feed reads the answer its record was made from, never the network.
 test.beforeEach(({page}) => replayLibraryFeeds(page));
 

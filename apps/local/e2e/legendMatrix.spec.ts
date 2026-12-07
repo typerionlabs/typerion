@@ -42,6 +42,10 @@ window.__vite_plugin_react_preamble_installed__ = true;
  * Tests.
  */
 
+// Each test opens its own page, and a test that finds no cached record captures its own, so a CI shard can
+// take any of them.
+test.describe.configure({mode: 'parallel'});
+
 // Each reader is its own test, so a browser whose interpreter reruns slower still finishes each within the
 // test budget.
 for (const kind of KINDS) {
