@@ -201,6 +201,7 @@ async function readNoWebglOutcomes(
 ): Promise<readonly string[]> {
   return Promise.all(
     cellNames.map(async cellName => {
+      await expect(page.getByTitle(`View of cell ${cellName}`, {exact: true})).toBeAttached();
       const status = statuses.find(cell => cell.name === cellName)?.status;
       const [message, ...stack] = (await readError(page, cellName)).split('\n');
       const others = stack.filter(line => !STACK_FRAME.test(line));

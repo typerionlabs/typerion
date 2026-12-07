@@ -52,6 +52,11 @@ Firefox's routed dependency cache replays a redirected response's final body, as
 Following a synthetic redirect bypasses Firefox's route and can send a suite's client-address
 header to the real CDN. Chromium's dependency proxy retains native redirects and caching.
 
+Firefox's library-notebook checks probe WebGL in the page. Without it, cells whose source creates a
+WebGL renderer must have an attached view and fail with exactly three.js's context-creation error,
+ignoring only stack frames. Every other cell keeps its usual assertions. The no-WebGL path prints the
+affected cell names. Verify both paths with normal Firefox and with its `webgl.disabled` preference.
+
 Pending-shell box comparisons start once optional fonts settle, so they compare the pending and live
 shells in the same font. Layout-shift observation still starts at navigation. Keep prose preparation
 held until the pending font-ready baseline has painted.
