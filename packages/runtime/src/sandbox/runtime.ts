@@ -235,7 +235,7 @@ type PendingRun = {
   readonly moduleUrlByPackage: Readonly<Record<string, string>>;
   readonly packageStores: PackageStores | undefined;
   readonly files: Readonly<Record<string, string>>;
-  preloads?: Set<'python' | 'lua'>;
+  preloads?: Set<PreloadLanguage>;
   /** The renames received before this run, by the runtime's name for each cell, which it commits. */
   readonly renames: ReadonlyMap<string, string>;
 };
@@ -243,6 +243,13 @@ type PendingRun = {
 type LaneStep = Extract<CellStep, LaneCell>;
 
 type LaneByLanguage = {readonly python: ChartLane; readonly r: RLane; readonly lua: PreloadLane};
+
+/** A language whose row lets the host start its engine before a run needs it. */
+type PreloadLanguage = {
+  readonly [Language in LaneLanguage]: (typeof LANE_LANGUAGES)[Language]['preload'] extends undefined
+    ? never
+    : Language;
+}[LaneLanguage];
 
 type LaneImports = readonly {readonly cellName: string; readonly path: string}[];
 
@@ -278,6 +285,11 @@ type LaneLanguageInfo<Language extends LaneLanguage> = {
   readonly checkInputs: LaneReader['checkInputs'];
   /** Loads the parser the language's cells are read with before a run, once a cell needs it. */
   readonly loadSyntax: (() => Promise<unknown>) | undefined;
+  /**
+   * When the host may start the engine before a run needs it: `speculative` before any of the
+   * language's cells is known, `admitted` once the latest manifest holds one.
+   */
+  readonly preload: 'speculative' | 'admitted' | undefined;
   readonly start: (events: LaneEvents) => LaneByLanguage[Language];
   /** The module path other cells of the language import a cell as. */
   readonly computeModulePath: (cellName: string) => string;
@@ -480,9 +492,7 @@ const HOST_MESSAGE_HANDLERS: {
   'runtime-files': message => runtimeFiles?.receive(message.port)
 };
 
-const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Language>} & {
-  readonly [Language in Exclude<RuntimeLanguage, LaneLanguage>]: undefined;
-} = {
+const LANE_LANGUAGES = {
   typescript: undefined,
   sql: undefined,
   python: {
@@ -497,6 +507,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     name: LANGUAGE_NAMES.py.name,
     checkInputs: undefined,
     loadSyntax: undefined,
+    preload: 'speculative',
     start: events => createPythonLane(events, openWorkerRuntimeFiles),
     computeModulePath: computePythonModulePath,
     computeNotebookPath: computeNativeNotebookPath,
@@ -517,6 +528,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     name: LANGUAGE_NAMES.r.name,
     checkInputs: undefined,
     loadSyntax: undefined,
+    preload: undefined,
     start: events => createRLane(events, openWorkerRuntimeFiles),
     computeModulePath: computeRNamespace,
     computeNotebookPath: computeNativeNotebookPath,
@@ -541,6 +553,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     name: LANGUAGE_NAMES.lua.name,
     checkInputs: checkLuaValueProjection,
     loadSyntax: loadLuaParser,
+    preload: 'admitted',
     start: events => createLuaLane(events),
     computeModulePath: cellName => `cell.${cellName}`,
     computeNotebookPath: computeLuaNotebookInputPath,
@@ -550,6 +563,8 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     readPins: undefined,
     readPackageStore: undefined
   }
+} satisfies {readonly [Language in LaneLanguage]: LaneLanguageInfo<Language>} & {
+  readonly [Language in Exclude<RuntimeLanguage, LaneLanguage>]: undefined;
 };
 
 /*
@@ -1694,7 +1709,7 @@ function queueNotebook(message: Extract<HostMessage, {readonly type: 'run'}>): v
 }
 
 /** @sideEffect Starts only the latest admitted manifest's engine, or waits for its admission. */
-function preloadEngine(runId: number, language: 'python' | 'lua'): void {
+function preloadEngine(runId: number, language: PreloadLanguage): void {
   const pending = admission.latest;
   if (pending?.runId !== runId || !checkCanPreload(pending, language)) {
     return;
@@ -1702,7 +1717,7 @@ function preloadEngine(runId: number, language: 'python' | 'lua'): void {
   startOrQueueEnginePreload(pending, language);
 }
 
-function startOrQueueEnginePreload(pending: PendingRun, language: 'python' | 'lua'): void {
+function startOrQueueEnginePreload(pending: PendingRun, language: PreloadLanguage): void {
   if (notebook.runId === pending.runId) {
     lanes[language].lane.preload();
     return;
@@ -1711,8 +1726,8 @@ function startOrQueueEnginePreload(pending: PendingRun, language: 'python' | 'lu
   pending.preloads.add(language);
 }
 
-function checkCanPreload(pending: PendingRun, language: 'python' | 'lua'): boolean {
-  if (language === 'python') {
+function checkCanPreload(pending: PendingRun, language: PreloadLanguage): boolean {
+  if (LANE_LANGUAGES[language].preload === 'speculative') {
     return true;
   }
   if (pending.cells.some(cell => 'language' in cell && cell.language === language)) {
