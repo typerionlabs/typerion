@@ -32,6 +32,7 @@ select json_extract('{}', '$.name'), made_up_function(1)
       column: 8,
       language: 'sql',
       severity: 'error',
+      code: 'sql-capability',
       message: "ST_Area needs DuckDB's spatial extension, which isn't available in the browser."
     },
     {
@@ -40,6 +41,7 @@ select json_extract('{}', '$.name'), made_up_function(1)
       column: 41,
       language: 'sql',
       severity: 'error',
+      code: 'sql-capability',
       message: "ST_Read needs DuckDB's spatial extension, which isn't available in the browser."
     }
   ]);
@@ -114,6 +116,7 @@ select * from (select round(sum(i)) from range(3) as t(i))
       column: 33,
       language: 'sql',
       severity: 'error',
+      code: 'sql-capability',
       message: "round needs DuckDB's core_functions extension, which isn't available in the browser."
     },
     {
@@ -122,6 +125,7 @@ select * from (select round(sum(i)) from range(3) as t(i))
       column: 45,
       language: 'sql',
       severity: 'error',
+      code: 'sql-capability',
       message: "ST_Read needs DuckDB's spatial extension, which isn't available in the browser."
     }
   ]);
