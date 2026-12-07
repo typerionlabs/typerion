@@ -2,6 +2,7 @@
 typerion: 1
 title: "Parts and flows"
 summary: "Choose charts for shares, nested groups, monthly changes and flows between categories."
+preview: "slices-ggplot"
 ---
 
 <!-- cell intro -->
