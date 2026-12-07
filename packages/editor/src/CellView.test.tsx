@@ -168,13 +168,6 @@ const RUNNING_IN_PAGE_LANGUAGES = CELL_LANGUAGES.filter(language => {
   return kind === 'compiled' || kind === 'query';
 });
 
-/** What read mode shows on a long run, per worker language. R shows no Stop there, unlike the editor. */
-const READER_STOPS = {
-  py: 'Stop',
-  r: 'no Stop',
-  lua: 'Stop'
-} as const satisfies Readonly<Record<WorkerCellLanguage, 'Stop' | 'no Stop'>>;
-
 /** A small button's one-line height, `control.sm`. */
 const SMALL_BUTTON_PX = 28;
 
@@ -464,23 +457,21 @@ test.each(RUNNING_IN_PAGE_LANGUAGES)('a %s cell never offers Stop, however long 
   }
 });
 
-test.each(WORKER_LANGUAGES)(
-  'in read mode, a long-running %s cell shows what its table says',
-  async language => {
-    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
-    try {
-      const reader = await render(<ReadingCell language={language} />);
+test.each(WORKER_LANGUAGES)('in read mode, a %s cell offers Stop once it has run 10 s', async language => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
+  try {
+    const reader = await render(<ReadingCell language={language} />);
 
-      await vi.advanceTimersByTimeAsync(STOP_OFFER_MS);
-      await settleRender();
+    await vi.advanceTimersByTimeAsync(9999);
+    await settleRender();
+    expect(reader.container.textContent).not.toContain('Stop');
+    await vi.advanceTimersByTimeAsync(1);
 
-      const stop = reader.container.querySelector('button[aria-label="Stop cell running"]');
-      expect(stop === null ? 'no Stop' : 'Stop').toBe(READER_STOPS[language]);
-    } finally {
-      vi.useRealTimers();
-    }
+    await expect.element(reader.getByRole('button', {name: 'Stop cell running'})).toBeVisible();
+  } finally {
+    vi.useRealTimers();
   }
-);
+});
 
 test(
   'an R cell that never ends offers a Stop that ends it, said in its status',
