@@ -1,0 +1,7 @@
+# The spec files whose tests take longest each, in every project that runs them. CI shards these
+# apart from the rest, because Playwright splits shards by test count, not time, and together they
+# would fill a few shards past their time limit. A test missing from this list runs with the rest.
+layoutStability.spec.ts
+legendMatrix.spec.ts
+library.spec.ts
+libraryNotebooks.spec.ts

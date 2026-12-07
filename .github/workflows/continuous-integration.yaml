@@ -108,16 +108,38 @@ jobs:
           include-hidden-files: true
           path: packages/*/.vitest/attachments
 
+  # Playwright shards by test count, so the specs in `slowSpecs.txt` get more shards per test than the rest.
   e2e:
-    name: E2e ${{ matrix.shard }}/12
+    name: E2e ${{ matrix.lane }} ${{ matrix.shard }}
     needs: static
     runs-on: ubicloud-standard-2
     timeout-minutes: 35
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 21
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        include:
+          - {lane: slow, shard: '1/8'}
+          - {lane: slow, shard: '2/8'}
+          - {lane: slow, shard: '3/8'}
+          - {lane: slow, shard: '4/8'}
+          - {lane: slow, shard: '5/8'}
+          - {lane: slow, shard: '6/8'}
+          - {lane: slow, shard: '7/8'}
+          - {lane: slow, shard: '8/8'}
+          - {lane: rest, shard: '1/13'}
+          - {lane: rest, shard: '2/13'}
+          - {lane: rest, shard: '3/13'}
+          - {lane: rest, shard: '4/13'}
+          - {lane: rest, shard: '5/13'}
+          - {lane: rest, shard: '6/13'}
+          - {lane: rest, shard: '7/13'}
+          - {lane: rest, shard: '8/13'}
+          - {lane: rest, shard: '9/13'}
+          - {lane: rest, shard: '10/13'}
+          - {lane: rest, shard: '11/13'}
+          - {lane: rest, shard: '12/13'}
+          - {lane: rest, shard: '13/13'}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -129,13 +151,14 @@ jobs:
       - name: Run desktop, phone and WebKit specs
         env:
           SHARD: ${{ matrix.shard }}
-        run: bun run --cwd apps/local e2e --shard="$SHARD/12" --workers=1 --max-failures=20 --global-timeout="$PLAYWRIGHT_GLOBAL_TIMEOUT_MS" --reporter=list,json,html,./e2e/testAssets.reporter.ts
+          LIST: ${{ matrix.lane == 'slow' && '--test-list' || '--test-list-invert' }}
+        run: bun run --cwd apps/local e2e "$LIST=e2e/slowSpecs.txt" --shard="$SHARD" --workers=1 --max-failures=20 --global-timeout="$PLAYWRIGHT_GLOBAL_TIMEOUT_MS" --reporter=list,json,html,./e2e/testAssets.reporter.ts
       - if: always()
         uses: $/.github/actions/playwright-summary
       - if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: e2e-${{ matrix.shard }}-${{ github.run_attempt }}
+          name: e2e-${{ strategy.job-index }}-${{ github.run_attempt }}
           retention-days: 3
           path: |
             apps/local/dist/e2e

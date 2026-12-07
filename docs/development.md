@@ -93,8 +93,14 @@ not the active run.
 
 Test jobs wait for static checks and dependency preparation. Static checks cover format, lint,
 types, comment formatting, fallow and the Actions lockfile. The test matrix has six runtime shards,
-four editor shards, UI, Python, the remaining package suites, twelve local e2e shards across the
-configured desktop, phone and WebKit projects, and built first-load checks.
+four editor shards, UI, Python, the remaining package suites, 21 local e2e shards across the
+configured desktop, phone, Firefox and WebKit projects, and built first-load checks.
+Playwright splits shards by test count, not time, so the files in `apps/local/e2e/slowSpecs.txt`
+take eight shards of their own and every other test takes the other 13. A file belongs in that
+list when its tests take far longer each than the suite's average, and its tests must not depend
+on one another, since a shard may take any one of them.
+A shard stopped by its time limit or failure cap fails, and its summary names how many tests did
+not run.
 Functional suites exclude `@timing`, including the navigation indicator's delay and minimum lifetime.
 Run those measurements through `e2e:timing` on a steady machine.
 Shards continue independently after another shard fails. Each test command stops at 20 failures
