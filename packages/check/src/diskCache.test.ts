@@ -222,6 +222,87 @@ it('keeps TypeScript diagnostics on a second notebook check with the network una
   expect(offline).not.toHaveBeenCalled();
 });
 
+it('makes no request on a second check whose declarations reference a file missing under an exact version', async () => {
+  const root = await createDirectory();
+  const missing = 'https://esm.sh/sample@1.2.3/missing.js';
+  const network = vi.fn<typeof fetch>().mockImplementation(async input => {
+    const request = new Request(input);
+    if (request.method === 'HEAD') {
+      return new Response(undefined, {
+        headers: {
+          ...IMMUTABLE,
+          'x-esm-path': '/sample@1.2.3/es2022/sample.mjs',
+          'x-typescript-types': PINNED
+        }
+      });
+    }
+    if (request.url === missing) {
+      return new Response('Types Not Found', {status: 404, headers: IMMUTABLE});
+    }
+    return new Response(`export * from './missing.js';\n${DECLARATION}`, {headers: IMMUTABLE});
+  });
+  const source =
+    "---\ntyperion: 1\n---\n```ts {#use}\nimport {value} from 'sample@1.2.3';\nexport const invalid: string = value;\n```\n";
+  const first = await checkNotebook(
+    await loadCompileTools({fetch: await createDeclarationFetch(root, network)}),
+    source,
+    async () => ({kind: 'unchecked'}),
+    async () => ({kind: 'skipped'})
+  );
+  expect(network.mock.calls.map(([input]) => new Request(input).url)).toContain(missing);
+  const offline = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'));
+  const second = await checkNotebook(
+    await loadCompileTools({fetch: await createDeclarationFetch(root, offline)}),
+    source,
+    async () => ({kind: 'unchecked'}),
+    async () => ({kind: 'skipped'})
+  );
+  expect(second.problems).toEqual(first.problems);
+  expect(offline).not.toHaveBeenCalled();
+});
+
+it('asks again about a missing file under a version range', async () => {
+  const root = await createDirectory();
+  const network = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => new Response('Types Not Found', {status: 404, headers: IMMUTABLE}));
+  for (const url of [`${RANGED.replace('index', 'missing')}`, 'https://esm.sh/sample/missing.d.ts']) {
+    expect((await (await createDeclarationFetch(root, network))(url)).status).toBe(404);
+    expect((await (await createDeclarationFetch(root, network))(url)).status).toBe(404);
+  }
+  expect(network).toHaveBeenCalledTimes(4);
+  expect(await readdir(join(root, 'npm-types'))).toEqual([]);
+});
+
+it('follows an expired range redirect offline while its stale-if-error allows', async () => {
+  const root = await createDirectory();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000_000);
+  const network = vi.fn<typeof fetch>().mockImplementation(async input => {
+    const url = new Request(input).url;
+    if (url === RANGED) {
+      // A CDN copy served past its max-age arrives already expired.
+      return new Response(undefined, {
+        status: 302,
+        headers: {
+          location: PINNED,
+          'cache-control': 'public, max-age=600, stale-while-revalidate=86400, stale-if-error=86400',
+          age: '900'
+        }
+      });
+    }
+    const response = new Response(DECLARATION, {headers: IMMUTABLE});
+    Object.defineProperty(response, 'url', {value: url});
+    return response;
+  });
+  expect(await (await (await createDeclarationFetch(root, network))(RANGED)).text()).toBe(DECLARATION);
+  const offline = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'));
+  const warm = await (await createDeclarationFetch(root, offline))(RANGED);
+  expect(warm.url).toBe(PINNED);
+  expect(await warm.text()).toBe(DECLARATION);
+  clock.mockReturnValue(1_000_000_000 + 2 * DAY_MS);
+  await expect((await createDeclarationFetch(root, offline))(RANGED)).rejects.toThrow('offline');
+});
+
 it('answers package files from the cache while fresh, and from an expired copy only offline', async () => {
   const root = await createDirectory();
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);

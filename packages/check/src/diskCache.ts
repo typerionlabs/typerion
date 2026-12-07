@@ -16,11 +16,22 @@ type CachePolicy = {
   /**
    * What a request gets when its entry has expired and the network fails. `stale` suits files whose
    * every reader verifies them against a pin, so an older copy can't change what a check accepts.
+   * `stale-if-error` answers only within the window the response's own `stale-if-error` grants.
    */
-  readonly whenOffline: 'fail' | 'stale';
+  readonly whenOffline: 'stale-if-error' | 'stale';
+  /**
+   * Requests whose "not found" is kept like a hit, for its own lifetime. A file missing under an exact
+   * package version can never appear, so it needs asking only once.
+   */
+  readonly missingFiles: RegExp | undefined;
 };
 
-type CachedEntry = {readonly response: Response; readonly isFresh: boolean};
+type CachedEntry = {
+  readonly response: Response;
+  readonly isFresh: boolean;
+  /** Until when the entry may answer once the network fails. */
+  readonly offlineUntil: number;
+};
 
 /*
  * Constants.
@@ -32,12 +43,18 @@ const UNUSED_MS = 90 * 24 * 60 * 60 * SECOND_MS;
 const CACHE_FILE = /^[a-f0-9]{64}\.cache$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const NOT_FOUND = 404;
+
+/** A file under an exact npm version on esm.sh, such as `/@scope/name@1.2.3/lib/index.d.ts`. */
+const EXACT_VERSION_FILE =
+  /^https:\/\/esm\.sh\/(?:@[^/@]+\/)?[^/@]+@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\/[^?#]+$/;
 
 const DECLARATIONS: CachePolicy = {
   folder: 'npm-types',
   prefixes: ['https://esm.sh/'],
   maxEntryBytes: 8_000_000,
-  whenOffline: 'fail'
+  whenOffline: 'stale-if-error',
+  missingFiles: EXACT_VERSION_FILE
 };
 
 /**
@@ -56,7 +73,8 @@ const PACKAGE_FILES: CachePolicy = {
     'https://files.pythonhosted.org/packages/'
   ],
   maxEntryBytes: 64_000_000,
-  whenOffline: 'stale'
+  whenOffline: 'stale',
+  missingFiles: undefined
 };
 
 /*
@@ -130,7 +148,7 @@ async function createCachedFetch(
     }
     const started = Date.now();
     const response = await fetchFile(new Request(request, {redirect: 'manual'})).catch((error: unknown) => {
-      if (cached !== undefined && policy.whenOffline === 'stale') {
+      if (cached !== undefined && (policy.whenOffline === 'stale' || cached.offlineUntil > Date.now())) {
         return cached.response;
       }
       throw error;
@@ -140,7 +158,10 @@ async function createCachedFetch(
     }
     await cached?.response.body?.cancel();
     const expires = computeExpiry(response.headers, started);
-    if (expires > Date.now() && (response.ok || REDIRECT_STATUSES.has(response.status))) {
+    if (
+      expires + readStaleIfErrorMs(response.headers) > Date.now() &&
+      checkIsStorable(response.status, request.url, policy)
+    ) {
       return cacheResponse(path, response, request.url, expires, request.method, policy.maxEntryBytes);
     }
     return response;
@@ -177,6 +198,13 @@ function checkIsCacheableRequest(request: Request, policy: CachePolicy): boolean
   );
 }
 
+function checkIsStorable(status: number, url: string, policy: CachePolicy): boolean {
+  if ((status >= 200 && status < 300) || REDIRECT_STATUSES.has(status)) {
+    return true;
+  }
+  return status === NOT_FOUND && policy.missingFiles?.test(url) === true;
+}
+
 /** Uses the original response's age, not the redirected destination's cache policy. */
 function computeExpiry(headers: Headers, started: number): number {
   const policy = headers.get('cache-control') ?? '';
@@ -188,6 +216,12 @@ function computeExpiry(headers: Headers, started: number): number {
   const date = Date.parse(headers.get('date') ?? '');
   const apparentAge = Number.isNaN(date) ? 0 : Math.max(0, started - date);
   return started + seconds * SECOND_MS - Math.max(age, apparentAge);
+}
+
+/** How long past its expiry a response may still answer when the network fails, from its own policy. */
+function readStaleIfErrorMs(headers: Headers): number {
+  const policy = headers.get('cache-control') ?? '';
+  return Number(/(?:^|,)\s*stale-if-error\s*=\s*"?(\d+)"?/i.exec(policy)?.[1] ?? 0) * SECOND_MS;
 }
 
 /** @sideEffect Reads and touches a hash-verified response. A corrupt entry is a miss. */
@@ -219,7 +253,11 @@ async function readEntry(path: string): Promise<CachedEntry | undefined> {
     Object.defineProperty(response, 'url', {value: url});
     const now = new Date();
     await utimes(path, now, now);
-    return {response, isFresh: Number(expiry) > Date.now()};
+    return {
+      response,
+      isFresh: Number(expiry) > Date.now(),
+      offlineUntil: Number(expiry) + readStaleIfErrorMs(headers)
+    };
   } catch {
     return undefined;
   }
@@ -237,7 +275,8 @@ async function cacheResponse(
   method: string,
   maxEntryBytes: number
 ): Promise<Response> {
-  if (method === 'HEAD' || REDIRECT_STATUSES.has(response.status) || response.body === null) {
+  // A redirect's or a missing file's body says nothing its reader uses.
+  if (method === 'HEAD' || !response.ok || response.body === null) {
     await writeEntry(path, response, url, expires, method, Buffer.alloc(0));
     return response;
   }
