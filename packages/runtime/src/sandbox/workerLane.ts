@@ -13,7 +13,6 @@ import * as v from 'valibot';
 import {readControlSignal} from '#/sandbox/controls.ts';
 import type {NamedDataFile, NamedDataFiles} from '#/sandbox/dataFiles.ts';
 import {computeVegaAxes, readKnownVegaAxes} from '#/sandbox/display/vegaAxes.ts';
-import {checkLuaValueProjection} from '#/sandbox/lua/luaValueAdmission.ts';
 import {readNativeChart} from '#/sandbox/nativeChart.ts';
 import type {NativeChart} from '#/sandbox/nativeChart.ts';
 import {collectPickReferences, restorePickReply} from '#/sandbox/pickTransport.ts';
@@ -261,6 +260,14 @@ export type SharedExports = {
   readonly values: Readonly<Record<string, unknown>>;
   /** Each shared name that stays the cell's own language's code, by its type there. */
   readonly code: Readonly<Record<string, string>>;
+};
+
+/** The language that reads a run's inputs. */
+export type LaneReader = {
+  /** The language as its messages name it. */
+  readonly name: string;
+  /** Refuses inputs the language would read back in another shape, before they are cloned. */
+  readonly checkInputs: ((inputs: unknown) => void) | undefined;
 };
 
 /*
@@ -957,7 +964,7 @@ function readSentFiles(
  */
 export function readLaneInputs(
   exported: Readonly<Record<string, SharedExports>>,
-  readerName: string
+  reader: LaneReader
 ): Readonly<Record<string, LaneInput>> {
   const inputs: Record<string, ReturnType<typeof readLaneInput>> = Object.create(null);
   const entries = Object.entries(exported);
@@ -967,14 +974,12 @@ export function readLaneInputs(
   for (const [modulePath, shared] of entries) {
     inputs[modulePath] = readLaneInput(shared);
   }
-  if (readerName === 'Lua') {
-    checkLuaValueProjection(inputs);
-  }
+  reader.checkInputs?.(inputs);
   const captured = captureReaderValue(inputs);
   if (captured !== undefined) {
     return captured.value;
   }
-  refuseUncloneableExports(inputs, readerName);
+  refuseUncloneableExports(inputs, reader.name);
   const remaining = captureReaderValue(inputs);
   if (remaining === undefined) {
     throw new Error('The imported values changed while their uncloneable exports were being isolated.');

@@ -1,5 +1,6 @@
 import {describe, expect, test, vi} from 'vite-plus/test';
 
+import {checkLuaValueProjection} from '#/sandbox/lua/luaValueAdmission.ts';
 import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {signal, untrack} from '#/sandbox/signals.ts';
 import {attachTableColumns, prepareTableClone, readTableColumns} from '#/sandbox/tableColumns.ts';
@@ -401,7 +402,7 @@ describe('createWorkerLane', () => {
     try {
       const inputs = readLaneInputs(
         {'cell.source': {language: 'typescript', values: {nested: graph}, code: {}}},
-        'Test'
+        {name: 'Test', checkInputs: undefined}
       );
       const request = {
         cellName: 'reader',
@@ -677,7 +678,7 @@ describe('readLaneInputs', () => {
         {
           'cell.source': {language: 'typescript', values: {value}, code: {}}
         },
-        'Lua'
+        {name: 'Lua', checkInputs: checkLuaValueProjection}
       );
     const items = Object.assign([1], {extra: 'not an index'});
     expect(() => read(items)).toThrow(/value.*non-index property extra.*record/);
@@ -703,7 +704,7 @@ describe('readLaneInputs', () => {
           },
           'cell.r': {language: 'r', values: {total: 1}, code: {fit: 'lm'}}
         },
-        'Python'
+        {name: 'Python', checkInputs: undefined}
       )
     );
     const fromTypeScript = inputs['cell.typescript'];
@@ -739,7 +740,7 @@ describe('readLaneInputs', () => {
     const file = new File(['ok'], 'ok.txt');
     const inputs = readLaneInputs(
       {'cell.source': {language: 'typescript', values: {refused, rows, file}, code: {}}},
-      'Python'
+      {name: 'Python', checkInputs: undefined}
     );
     const source = inputs['cell.source'];
     expect(source?.leftBehind).toEqual({refused: expect.any(String)});
@@ -771,7 +772,7 @@ describe('readLaneInputs', () => {
             code: {}
           }
         },
-        'Python'
+        {name: 'Python', checkInputs: undefined}
       );
       expect(clone).toHaveBeenCalledTimes(1);
       expect(reads).toBe(1);
@@ -797,7 +798,7 @@ describe('readLaneInputs', () => {
           code: {}
         }
       },
-      'Python'
+      {name: 'Python', checkInputs: undefined}
     );
     const reference = prepareReaderFileInputs(seed, [], 'python').references[0];
     if (reference === undefined) {
@@ -809,7 +810,7 @@ describe('readLaneInputs', () => {
     try {
       const inputs = readLaneInputs(
         {'cell.source': {language: 'typescript', values: fixture.values, code: {}}},
-        'Python'
+        {name: 'Python', checkInputs: undefined}
       );
       expect(clone).toHaveBeenCalledTimes(1);
       const captured = inputs['cell.source'];
@@ -845,7 +846,7 @@ describe('readLaneInputs', () => {
           code: {}
         }
       },
-      'Python'
+      {name: 'Python', checkInputs: undefined}
     );
     const {references, occurrences} = prepareReaderFileInputs(inputs, [], 'python');
     expect(references).toHaveLength(2);
@@ -973,7 +974,7 @@ async function assertNativeAtomicRefusals(fixture: NativeAtomicFixture) {
   for (const {name, value} of fixture.refusedAtoms) {
     const inputs = readLaneInputs(
       {'cell.source': {language: 'typescript', values: {...fixture.values, [name]: value}, code: {}}},
-      'Python'
+      {name: 'Python', checkInputs: undefined}
     );
     const captured = inputs['cell.source'];
     expect(captured?.leftBehind).toEqual({[name]: expect.any(String)});

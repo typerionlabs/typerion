@@ -61,6 +61,7 @@ import {checkIsExpandable, inspectLevel, UNREADABLE_PREVIEW} from '#/sandbox/ins
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
 import {createLuaLane} from '#/sandbox/lua/luaLane.ts';
+import {checkLuaValueProjection} from '#/sandbox/lua/luaValueAdmission.ts';
 import {
   checkIsModuleLoadFailure,
   importModule,
@@ -115,6 +116,7 @@ import type {
   LaneLanguage,
   LaneNotebookFiles,
   LanePackages,
+  LaneReader,
   LaneResult,
   LaneRunRequest,
   RLane,
@@ -272,7 +274,8 @@ type RShareReport = NonNullable<Extract<RuntimeMessage, {readonly type: 'cell-fi
 /** What the runtime reads of each language that runs in a Worker of its own. */
 type LaneLanguageInfo<Language extends LaneLanguage> = {
   /** The language as its messages name it. */
-  readonly name: string;
+  readonly name: LaneReader['name'];
+  readonly checkInputs: LaneReader['checkInputs'];
   readonly start: (events: LaneEvents) => LaneByLanguage[Language];
   /** The module path other cells of the language import a cell as. */
   readonly computeModulePath: (cellName: string) => string;
@@ -491,6 +494,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     },
     readShareReport: undefined,
     name: LANGUAGE_NAMES.py.name,
+    checkInputs: undefined,
     start: events => createPythonLane(events, openWorkerRuntimeFiles),
     computeModulePath: computePythonModulePath,
     computeNotebookPath: computeNativeNotebookPath,
@@ -509,6 +513,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
       return shares === undefined ? undefined : {source: step.source, shares};
     },
     name: LANGUAGE_NAMES.r.name,
+    checkInputs: undefined,
     start: events => createRLane(events, openWorkerRuntimeFiles),
     computeModulePath: computeRNamespace,
     computeNotebookPath: computeNativeNotebookPath,
@@ -531,6 +536,7 @@ const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Lan
     packageTransition: undefined,
     readShareReport: undefined,
     name: LANGUAGE_NAMES.lua.name,
+    checkInputs: checkLuaValueProjection,
     start: events => createLuaLane(events),
     computeModulePath: cellName => `cell.${cellName}`,
     computeNotebookPath: computeLuaNotebookInputPath,
@@ -3432,7 +3438,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
     const inputs = readProducedInputs(
       readLaneInputs(
         {...modules, ...Object.fromEntries(imported.map(({path, shared}) => [path, shared]))},
-        info.name
+        info
       ),
       imported,
       step.language

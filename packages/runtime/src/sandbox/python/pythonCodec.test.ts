@@ -156,7 +156,7 @@ test(
         ].join('\n'),
         inputs: readLaneInputs(
           {'cell.source': {language: 'typescript', values: {rows, lookup}, code: {}}},
-          'Python'
+          {name: 'Python', checkInputs: undefined}
         )
       });
       if (result.kind !== 'finished') {
@@ -199,7 +199,7 @@ test(
     );
     const inputs = readLaneInputs(
       {'cell.source': {language: 'typescript', values: {shared, lookup, refused}, code: {}}},
-      'Python'
+      {name: 'Python', checkInputs: undefined}
     );
     expect(inputs['cell.source']?.leftBehind).toEqual({refused: expect.any(String)});
     const worker = new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module'});
@@ -319,7 +319,7 @@ test(
           {
             'cell.origin': {language: 'python', values: selected.exports, code: selected.code}
           },
-          'Python'
+          {name: 'Python', checkInputs: undefined}
         )
       });
       if (held.kind !== 'finished') {
@@ -337,7 +337,7 @@ test(
           {
             'cell.holder': {language: 'python', values: held.exports, code: held.code}
           },
-          'Python'
+          {name: 'Python', checkInputs: undefined}
         )
       };
       const live = await lane.run({...bridge, livePaths: ['cell.origin', 'cell.holder']});
@@ -615,7 +615,7 @@ test(
               code: {}
             }
           },
-          'Python'
+          {name: 'Python', checkInputs: undefined}
         )
       });
       if (result.kind !== 'finished') {
