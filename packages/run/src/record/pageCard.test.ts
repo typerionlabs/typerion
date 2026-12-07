@@ -32,6 +32,18 @@ const SHOWN_PIXELS = 500;
 /** How far a pixel may drift from its paint, as encoding and scaling move it. */
 const PAINT_TOLERANCE = 10;
 
+/** A filled card is the picture to its corners, less only the blend at its scaled edges. */
+const FILLED_SHARE = 0.99;
+
+/** A fitted 1.6:1 or squarer figure leaves surface beside it, so it covers well under this share. */
+const FITTED_SHARE = 0.9;
+
+const CARD_SIZE = {width: 1200, height: 630};
+const CARD_PIXELS = CARD_SIZE.width * CARD_SIZE.height;
+const FITTED_PADDING = 16;
+
+const WHITE_PIXEL = [255, 255, 255];
+
 const TWO_FIGURES = [
   cellItem('first', frame('View of cell first', 'red')),
   cellItem('second', frame('Figure of cell second', 'blue'))
@@ -113,6 +125,58 @@ test('a recorded view image supplies the card while its live frame is dormant', 
   const shown = await readShownPaints(page, {});
   expect(shown).toContain('blue');
   expect(shown).not.toContain('red');
+  expect(await readPaintShare(page, 'blue')).toBeGreaterThan(FILLED_SHARE);
+});
+
+test('a dormant recorded strip supplies only its visible capture, not the neighboring capture', async () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="200"><rect width="320" height="200" fill="${toCss('green')}"/><rect x="320" width="320" height="200" fill="${toCss('blue')}"/></svg>`;
+  const page = await openPage(
+    cellItem(
+      'saved',
+      `<div><div style="position:relative;overflow:hidden;width:320px;height:200px">
+        <img data-capture-strip="saved:view" alt="View of cell saved" style="position:absolute;left:-320px;width:640px;height:200px" src="data:image/svg+xml,${encodeURIComponent(svg)}">
+      </div>${frame('View of cell saved', 'red').replace('height:150px', 'height:0')}</div>`
+    )
+  );
+  expect(await readShownPaints(page, {})).toEqual(['blue']);
+  expect(await readPaintShare(page, 'blue')).toBeGreaterThan(FILLED_SHARE);
+});
+
+test('a strip waiting for a matching capture gives way to the live figure', async () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="${toCss('green')}"/></svg>`;
+  const page = await openPage(
+    cellItem(
+      'saved',
+      `<div><div style="width:320px;height:200px;background:${toCss('green')}">
+        <img data-capture-strip="saved:figure" alt="" style="visibility:hidden" src="data:image/svg+xml,${encodeURIComponent(svg)}">
+      </div>${sizedFrame('Figure of cell saved', 'blue', 320, 200)}</div>`
+    )
+  );
+  expect(await readShownPaints(page, {})).toEqual(['blue']);
+});
+
+test('a saved view can hand over to its live frame while the card is prepared', async () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="${toCss('green')}"/></svg>`;
+  const page = await openPage(
+    cellItem(
+      'saved',
+      `<div style="display:grid;width:320px"><div data-saved-viewport="" style="grid-area:1/1;overflow:hidden;height:200px">
+        <img data-capture-strip="saved:view" alt="View of cell saved" width="320" height="200" src="data:image/svg+xml,${encodeURIComponent(svg)}">
+      </div>${sizedFrame('View of cell saved', 'blue', 320, 200).replace('height:200px', 'height:0;grid-area:1/1')}</div>`
+    )
+  );
+  const handoff = page
+    .context()
+    .waitForEvent('page')
+    .then(() =>
+      page.evaluate(() => {
+        document.querySelector('[data-saved-viewport]')!.remove();
+        document.querySelector('iframe')!.style.height = '200px';
+      })
+    );
+  const shown = await readShownPaints(page, {});
+  await handoff;
+  expect(shown).toEqual(['blue']);
 });
 
 test('a preview cell that is not the first figure is the one shot', async () => {
@@ -192,6 +256,51 @@ test('paired captures keep the drawing fixed when the other theme reveals edge i
   const dark = (await shootPageCard(page, {framing: light.framing}))!;
   expect(dark.png).toBe(light.png);
 });
+
+test('a painted view that reaches its own edges fills the card, as a traced scene does', async () => {
+  const page = await openPage(cellItem('scene', sizedFrame('View of cell scene', 'red', 320, 200)));
+
+  expect(await readPaintShare(page, 'red')).toBeGreaterThan(FILLED_SHARE);
+});
+
+test('a chart keeps the surface round it, so its axes and labels stay whole', async () => {
+  const page = await openPage(cellItem('chart', sizedFrame('Figure of cell chart', 'blue', 320, 200)));
+
+  expect(await readPaintShare(page, 'blue')).toBeLessThan(FITTED_SHARE);
+  expect((await shootPageCard(page))!.framing).toEqual({
+    crop: {x: 0, y: 0, width: 320, height: 200},
+    scale: (CARD_SIZE.height - 2 * FITTED_PADDING) / 200
+  });
+});
+
+test.each([
+  ['an orbit', 300, 240],
+  ['spinning circles', 240, 270]
+])(
+  'a painted view shaped like %s stays fitted, since filling would crop too much of it',
+  async (_, width, height) => {
+    const page = await openPage(cellItem('shape', sizedFrame('View of cell shape', 'red', width, height)));
+
+    expect(await readPaintShare(page, 'red')).toBeLessThan(FITTED_SHARE);
+  }
+);
+
+test('a painted view drawn on the page surface stays fitted', async () => {
+  const ring = `<div style='margin:20px;height:150px;border:4px solid ${toCss('red')}'></div>`;
+  const page = await openPage(
+    cellItem(
+      'ring',
+      `<iframe title="View of cell ring" style="border:0;width:320px;height:200px;display:block" srcdoc="<body style='margin:0'>${ring}</body>"></iframe>`
+    )
+  );
+  const card = (await shootPageCard(page))!;
+
+  const corners = await page.evaluate(readCorners, card.png);
+
+  expect(corners).toEqual([WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL, WHITE_PIXEL]);
+  expect(card.framing.crop).toEqual({x: 20, y: 20, width: 280, height: 158});
+});
+
 test('a preview text cell is shot whole, formula and words together', async () => {
   const page = await openPage(
     [
@@ -380,6 +489,36 @@ function cellItem(cellName: string, body: string): string {
 
 function frame(title: string, paint: Paint): string {
   return `<iframe title="${title}" style="border:0;width:300px;height:150px;display:block" srcdoc="<body style='margin:0;background:${toCss(paint)}'></body>"></iframe>`;
+}
+
+function sizedFrame(title: string, paint: Paint, width: number, height: number): string {
+  return frame(title, paint)
+    .replace('width:300px', `width:${width}px`)
+    .replace('height:150px', `height:${height}px`);
+}
+
+/** The share of `page`'s card that `paint` covers. */
+async function readPaintShare(page: Page, paint: Paint): Promise<number> {
+  const card = (await shootPageCard(page))!;
+  const counts = await page.evaluate(countPaints, {
+    png: card.png,
+    paints: PAINTS,
+    tolerance: PAINT_TOLERANCE
+  });
+  return (counts[paint] ?? 0) / CARD_PIXELS;
+}
+
+/** Runs in the page: the color of each of the card's corners. */
+async function readCorners(png: string): Promise<number[][]> {
+  const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+  const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+  context.drawImage(image, 0, 0);
+  return [
+    [0, 0],
+    [image.width - 1, 0],
+    [0, image.height - 1],
+    [image.width - 1, image.height - 1]
+  ].map(([x, y]) => [...context.getImageData(x!, y!, 1, 1).data].slice(0, 3));
 }
 
 function block(paint: Paint, height: number): string {

@@ -297,10 +297,14 @@ title and summary. Capture uses the chosen element's bounds, not a page offset. 
 bar, outer cell edges, cell backgrounds and rounded clipping are hidden only during capture.
 The browser resolves the page's painted background, including theme tokens and translucent colors,
 instead of guessing a surface from the figure's enclosing card or falling back to white.
-The drawing scales to fit the 1200 by 630 box with modest padding, without a small-figure enlargement
-cap. Figures and tables stay whole. A long code fallback keeps its width and shows its opening lines.
+The drawing scales to fit the 1200 by 630 box with 16 card pixels of padding, without a small-figure
+enlargement cap. A custom view fills the box only when ink covers at least 95% of its trimmed bounds
+and a centered fill crop loses at most 20% of its area. Painted bounds exclude thin recorded frame
+strokes and their inset. Charts, tables and other drawings stay fitted.
+A long code fallback keeps its width and shows its opening lines.
 A surface-colored halo keeps fractional screenshot bounds from adding stray edge pixels to the crop.
 Capture draws on a canvas in the page's own browser, so it needs no image library.
+Saved capture strips use their visible viewport, keeping neighboring captures out of the card.
 After a sizing sweep, capture waits for the chosen frame's restored viewport and painted pixels,
 not just its unchanged height. These waits are bounded, so a stalled redraw fails only its cover.
 

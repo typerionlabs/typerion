@@ -14,7 +14,7 @@ export type Box = {readonly x: number; readonly y: number; readonly width: numbe
 
 export type CardFrame = {readonly scale: number; readonly crop: Box};
 
-export type FrameAnchor = 'whole' | 'top';
+export type FrameAnchor = 'whole' | 'top' | 'painted';
 
 type Run = {readonly start: number; readonly end: number; readonly ink: number};
 
@@ -35,8 +35,20 @@ const ALPHA_CHANNEL = 3;
 /** A pixel may differ this far from the surface and still count as empty. */
 export const INK_THRESHOLD = 12;
 
+/** A painted background covers its box, unlike a chart's marks on the page surface. */
+const FULL_BLEED_SHARE = 0.95;
+
+/**
+ * Filling may lose at most a fifth of a picture: a wide scene loses sky and floor (16% at 1.6:1),
+ * while squarer drawings would lose their subject.
+ */
+const MAX_FILL_CROP = 0.2;
+
 /** This many empty captured rows or columns separates two runs of ink. */
 const RUN_GAP = 16;
+
+/** A single empty band separates a recorded frame's stroke from the painted picture inside it. */
+const PAINTED_RUN_GAP = 1;
 
 /** Edge-cut runs below this share of the ink are clipped fragments rather than the drawing. */
 const CUT_SHARE = 0.15;
@@ -73,11 +85,64 @@ export function computeCardFrame(
   room: {readonly width: number; readonly height: number},
   anchor: FrameAnchor
 ): CardFrame {
-  if (anchor === 'whole') {
+  if (anchor !== 'top') {
     return {scale: Math.min(room.width / box.width, room.height / box.height), crop: box};
   }
   const scale = room.width / box.width;
   return {scale, crop: {...box, height: Math.min(box.height, Math.round(room.height / scale))}};
+}
+
+/** Finds a picture's painted box, excluding drawings that leave its surface mostly empty. */
+export function findFullBleedBox(image: RawImage, surface: Rgb): Box | undefined {
+  const ink = findInk(image, surface)?.ink;
+  if (ink === undefined) {
+    return undefined;
+  }
+  const rows = countInk(image, ink, surface, 'rows');
+  const inkCount = rows.reduce((total, count) => total + count, 0);
+  if (inkCount < FULL_BLEED_SHARE * ink.width * ink.height) {
+    return undefined;
+  }
+  const columns = findPaintedSpan(countInk(image, ink, surface, 'columns'), ink.height);
+  const paintedRows = findPaintedSpan(rows, ink.width);
+  if (columns === undefined || paintedRows === undefined) {
+    return undefined;
+  }
+  return {
+    x: columns.start,
+    y: paintedRows.start,
+    width: columns.end - columns.start + 1,
+    height: paintedRows.end - paintedRows.start + 1
+  };
+}
+
+/** Centers a fill crop, or leaves a picture fitted when filling would lose too much of it. */
+export function computeFillFrame(
+  box: Box,
+  size: {readonly width: number; readonly height: number}
+): CardFrame | undefined {
+  const cardAspect = size.width / size.height;
+  const aspect = box.width / box.height;
+  if (Math.min(aspect / cardAspect, cardAspect / aspect) < 1 - MAX_FILL_CROP) {
+    return undefined;
+  }
+  const width = aspect > cardAspect ? box.height * cardAspect : box.width;
+  const height = width / cardAspect;
+  return {
+    scale: size.width / width,
+    crop: {x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height}
+  };
+}
+
+/** Drops sparse inset bands and isolated frame strokes, keeping surface-colored patches inside. */
+function findPaintedSpan(counts: readonly number[], crossSize: number): Run | undefined {
+  const dense = counts.map(count => (count >= FULL_BLEED_SHARE * crossSize ? count : 0));
+  const runs = listRuns(dense, PAINTED_RUN_GAP);
+  const total = runs.reduce((sum, run) => sum + run.ink, 0);
+  const kept = runs.filter(run => run.ink >= total * CUT_SHARE);
+  const first = kept[0];
+  const last = kept.at(-1);
+  return first === undefined || last === undefined ? undefined : {...first, end: last.end};
 }
 
 function findInk(image: RawImage, surface: Rgb): {ink: Box; reach: Box} | undefined {
@@ -173,7 +238,7 @@ function computeKeptSpan(counts: readonly number[]): KeptSpan | undefined {
   };
 }
 
-function listRuns(counts: readonly number[]): readonly Run[] {
+function listRuns(counts: readonly number[], gap = RUN_GAP): readonly Run[] {
   const runs: Run[] = [];
   let current: {start: number; end: number; ink: number} | undefined;
   let empty = 0;
@@ -181,7 +246,7 @@ function listRuns(counts: readonly number[]): readonly Run[] {
     const count = counts[index] ?? 0;
     if (count === 0) {
       empty += 1;
-      if (current !== undefined && empty >= RUN_GAP) {
+      if (current !== undefined && empty >= gap) {
         runs.push(current);
         current = undefined;
       }

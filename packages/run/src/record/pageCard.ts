@@ -1,12 +1,18 @@
 /*
- * A published page's preview card: its preview cell or opening figure, as the page draws it, fitted to a
+ * A published page's preview card: its preview cell or opening figure, as the page draws it, framed on a
  * 1200 by 630 card on the theme's page surface. The image work happens in the recorder's browser, on a
  * canvas: the figure is shot, its pixels read to find the drawing, and the card drawn and encoded there.
  */
 
 import type {Locator, Page} from 'playwright-core';
 
-import {computeCardBox, computeCardFrame, INK_THRESHOLD} from '#/record/previewFraming.ts';
+import {
+  computeCardBox,
+  computeCardFrame,
+  computeFillFrame,
+  findFullBleedBox,
+  INK_THRESHOLD
+} from '#/record/previewFraming.ts';
 import type {CardFrame, FrameAnchor, Rgb} from '#/record/previewFraming.ts';
 
 /*
@@ -39,11 +45,11 @@ type CardPixels = {width: number; height: number; data: string; hasInk: boolean}
 /** The size platforms show a shared link's picture at. */
 const CARD_SIZE = {width: 1200, height: 630} as const;
 
-/** The room the card leaves round its figure. */
-const CARD_PADDING = 24;
+/** Card-pixel padding stays constant regardless of the figure's capture size. */
+const CARD_PADDING = 16;
 
-/** Empty surface kept round the drawing, so its marks never touch the card's edge. */
-const TRIM_MARGIN = 24;
+/** The card supplies its padding, so a scaled CSS-pixel margin would add an uneven inset. */
+const TRIM_MARGIN = 0;
 
 /** The frames a page's figures draw in, in the order a card prefers them. */
 const FIGURE_FRAMES = 'iframe[title^="View of cell "], iframe[title^="Figure of cell "]';
@@ -116,17 +122,14 @@ export async function shootPageCard(
       width: CARD_SIZE.width - 2 * CARD_PADDING,
       height: CARD_SIZE.height - 2 * CARD_PADDING
     };
+    const pixels = {...image, data: Buffer.from(image.data, 'base64')};
+    const painted = anchor === 'painted' ? findFullBleedBox(pixels, surface) : undefined;
+    const fill =
+      painted === undefined
+        ? undefined
+        : computeFillFrame({...painted, x: painted.x + TRIM_MARGIN, y: painted.y + TRIM_MARGIN}, CARD_SIZE);
     const frame =
-      options.framing ??
-      computeCardFrame(
-        computeCardBox(
-          {...image, data: Uint8Array.from(Buffer.from(image.data, 'base64'))},
-          surface,
-          TRIM_MARGIN
-        ),
-        room,
-        anchor
-      );
+      options.framing ?? fill ?? computeCardFrame(computeCardBox(pixels, surface, TRIM_MARGIN), room, anchor);
     return await canvas.evaluate(drawCard, {
       shot,
       surface,
@@ -157,9 +160,13 @@ export async function findPageCardOpening(
   if (!isFrame) {
     return opening;
   }
-  // A recorded image remains visible while its live frame is dormant.
-  const savedImage = opening.figure.locator('xpath=..').locator(':scope > img').first();
-  return (await savedImage.count()) > 0 ? {figure: savedImage, anchor: opening.anchor} : opening;
+  const anchor = await opening.figure.evaluate(element =>
+    element.getAttribute('title')?.startsWith('View of cell ') ? 'painted' : 'whole'
+  );
+  // The shared viewport clips strip neighbors and survives a saved picture's handoff to its live frame.
+  const viewport = opening.figure.locator('xpath=..');
+  const hasSavedImage = (await viewport.locator('img:visible').count()) > 0;
+  return {figure: hasSavedImage ? viewport : opening.figure, anchor};
 }
 
 /**
