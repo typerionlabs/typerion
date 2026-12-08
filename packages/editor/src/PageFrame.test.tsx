@@ -291,6 +291,19 @@ test('the home bar brand shows exactly when the sidebar brand is hidden', async 
   root.dataset.sidebarDrawer = '';
   expect(sidebar.checkVisibility()).toBe(true);
   expect(brand.checkVisibility()).toBe(false);
+  root.removeAttribute('data-sidebar-drawer');
+  await screen.rerender(
+    <ShellContext value={{...SHUT_SHELL, mode: 'drawer', isDrawerOpen: true, isSidebarShown: true}}>
+      <Frame width={PHONE.width} title="Typerion" barTitle="brand" />
+    </ShellContext>
+  );
+  await expect.element(screen.getByRole('link', {name: 'Typerion', includeHidden: true})).not.toBeVisible();
+  await screen.rerender(
+    <ShellContext value={SHUT_SHELL}>
+      <Frame width={PHONE.width} title="Typerion" barTitle="brand" />
+    </ShellContext>
+  );
+  await expect.element(screen.getByRole('link', {name: 'Typerion'})).toBeVisible();
 });
 
 test('home branding stays in the chrome without leaving a large heading gap', async () => {

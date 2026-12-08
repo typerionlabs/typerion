@@ -59,8 +59,9 @@ Constants occupy their own catalog section, separate from example notebooks.
 `AppShell` owns the sidebar. `PageFrame` owns the page's single main landmark, title and actions.
 Hosts can use `barTitle="brand"` with `PageHeading titleVisibility="hidden"` to keep the compact
 lockup in the chrome and the heading accessible without taking layout space. The bar shows the brand
-when the sidebar is hidden, using the sidebar's own breakpoint and open, drawer and peek attributes.
-It hides the duplicate when the sidebar is visible. `barTitle="hidden"` omits the bar title at every width.
+when the sidebar is hidden, using the sidebar's own breakpoint and open, drawer and peek state.
+The early drawer's root attribute and hydrated shell's `isDrawerOpen` keep the bar brand hidden through
+the handoff. `barTitle="hidden"` omits the bar title at every width.
 Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
 bar narrows. Draft titles fill the remaining row and truncate their end, with the full title on hover.
 Its optional `status` sits after the title menu. A draft fills it with whether its edits are saved and

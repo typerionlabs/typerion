@@ -192,6 +192,7 @@ function BarStart({
   shell: 'in-shell' | 'alone';
   homeHref: string;
 }) {
+  const chrome = useContext(ShellContext);
   if (shell === 'alone') {
     return (
       <div className={barStart}>
@@ -205,7 +206,7 @@ function BarStart({
       <SidebarToggle />
       <BarName titleMenu={titleMenu} status={status} />
       {titleMenu === undefined && titleVisibility === 'brand' && (
-        <span className={barBrand}>
+        <span className={barBrand} data-drawer-open={chrome?.isDrawerOpen || undefined}>
           <SidebarBrand home={homeHref} lockup={lockup} />
         </span>
       )}
@@ -607,6 +608,7 @@ const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 
 const barBrand = css({
   display: 'flex',
   flex: 'none',
+  '&[data-drawer-open]': {visibility: 'hidden'},
   _sidebarOpen: {sidebar: {display: 'none'}},
   ':root[data-sidebar-drawer] &': {display: 'none'},
   ':root[data-sidebar-peek] &': {sidebar: {visibility: 'hidden'}}
