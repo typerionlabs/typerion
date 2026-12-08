@@ -192,7 +192,6 @@ function BarStart({
   shell: 'in-shell' | 'alone';
   homeHref: string;
 }) {
-  const chrome = useContext(ShellContext);
   if (shell === 'alone') {
     return (
       <div className={barStart}>
@@ -202,17 +201,38 @@ function BarStart({
     );
   }
   return (
-    <div className={barStart}>
+    <div className={barStart} data-bar-title={titleVisibility}>
       <SidebarToggle />
       <BarName titleMenu={titleMenu} status={status} />
-      {titleMenu === undefined && titleVisibility === 'brand' && (
-        <span className={barBrand} data-drawer-open={chrome?.isDrawerOpen || undefined}>
-          <SidebarBrand home={homeHref} lockup={lockup} />
-        </span>
+      {titleMenu === undefined && (
+        <BarTitle title={title} titleVisibility={titleVisibility} homeHref={homeHref} lockup={lockup} />
       )}
-      {titleMenu === undefined && titleVisibility === 'visible' && <span className={barTitle}>{title}</span>}
     </div>
   );
+}
+
+/** What names a page without a title menu: its plain title, or below the drawer breakpoint its lockup. */
+function BarTitle({
+  title,
+  titleVisibility,
+  homeHref,
+  lockup
+}: Pick<PageFrameProps, 'title' | 'lockup'> & {
+  titleVisibility: PageFrameProps['barTitle'];
+  homeHref: string;
+}) {
+  const chrome = useContext(ShellContext);
+  if (titleVisibility === 'brand') {
+    return (
+      <span className={barBrand} data-drawer-open={chrome?.isDrawerOpen || undefined}>
+        <SidebarBrand home={homeHref} lockup={lockup} />
+      </span>
+    );
+  }
+  if (titleVisibility === 'hidden') {
+    return undefined;
+  }
+  return <span className={barTitle}>{title}</span>;
 }
 
 /**
@@ -590,7 +610,9 @@ const barStart = css({
   paddingInline: 'calc(token(borderWidths.focusRing) + token(spacing.focusRing.offset))',
   marginInline: 'calc(-1 * (token(borderWidths.focusRing) + token(spacing.focusRing.offset)))',
   paddingInlineStart: 'pageBar.inline',
-  marginInlineStart: '-pageBar.inline'
+  marginInlineStart: '-pageBar.inline',
+  // Spaced as the sidebar's brand row, so the bar's lockup sits exactly where the drawer's does.
+  '&[data-bar-title=brand]': {gap: 'sidebar.gap'}
 });
 const barName = css({
   anchorScope: '--save-status-word, --save-status-start',
@@ -609,9 +631,8 @@ const barBrand = css({
   display: 'flex',
   flex: 'none',
   '&[data-drawer-open]': {visibility: 'hidden'},
-  _sidebarOpen: {sidebar: {display: 'none'}},
-  ':root[data-sidebar-drawer] &': {display: 'none'},
-  ':root[data-sidebar-peek] &': {sidebar: {visibility: 'hidden'}}
+  sidebar: {display: 'none'},
+  ':root[data-sidebar-drawer] &': {visibility: 'hidden'}
 });
 /** A bar whose save failed, whose end folds sooner so the failure's short form keeps its room. */
 const FAILED_BAR = '[data-page-bar]:has([data-save-state="failed"]) &';

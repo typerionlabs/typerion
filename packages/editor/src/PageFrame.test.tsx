@@ -12,6 +12,7 @@ import {
   useCopyConfirmation,
   Wordmark
 } from '@typerionlabs/ui';
+import {breakpoints} from '@typerionlabs/ui/breakpoints';
 import {useState} from 'react';
 import type {ReactNode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -28,6 +29,8 @@ import {SaveStatus} from '#/SaveStatus.tsx';
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
+import {SidebarColumnToggle} from '#/SidebarColumnToggle.tsx';
+import {brandRow} from '#/sidebarStyles.ts';
 import type {NotebookMode, PageAction, PageFrameProps, PageModes, ShellChrome} from '#/types/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
 
@@ -66,6 +69,7 @@ const PHONE = {width: 320, height: 700};
 const WIDE = {width: 1920, height: 900};
 
 const REM_PX = 16;
+const SIDEBAR_BREAKPOINT_PX = Number.parseFloat(breakpoints.sidebar) * REM_PX;
 
 const WIDEST_BAR_REM = 56;
 
@@ -258,7 +262,7 @@ test('a home page can omit its bar title without changing its heading or documen
   await expect.element(screen.getByRole('button', {name: 'Show sidebar', exact: true})).toBeVisible();
 });
 
-test('the home bar brand shows exactly when the sidebar brand is hidden', async () => {
+test('the home bar brand follows the drawer breakpoint, not the desktop sidebar preference', async () => {
   const previous = {width: window.innerWidth, height: window.innerHeight};
   const root = document.documentElement;
   const previousSidebar = root.getAttribute('data-sidebar');
@@ -280,17 +284,26 @@ test('the home bar brand shows exactly when the sidebar brand is hidden', async 
   );
   const sidebar = findElement(screen.container, '#notebooks-sidebar');
   const brand = findElement(screen.container, '[data-page-bar] a');
-  for (const width of [320, 390, 479, 480, 768, 1024, 1440]) {
+  for (const width of [
+    360,
+    430,
+    768,
+    SIDEBAR_BREAKPOINT_PX - 1,
+    SIDEBAR_BREAKPOINT_PX,
+    SIDEBAR_BREAKPOINT_PX + 1,
+    1024,
+    1440
+  ]) {
     await page.viewport(width, PHONE.height);
     for (const state of ['closed', 'open']) {
       root.dataset.sidebar = state;
-      expect(brand.checkVisibility(), `${width}px, sidebar ${state}`).toBe(!sidebar.checkVisibility());
+      expect(brand.checkVisibility(), `${width}px, sidebar ${state}`).toBe(width < SIDEBAR_BREAKPOINT_PX);
     }
   }
   await page.viewport(390, PHONE.height);
   root.dataset.sidebarDrawer = '';
   expect(sidebar.checkVisibility()).toBe(true);
-  expect(brand.checkVisibility()).toBe(false);
+  expect(brand.checkVisibility({visibilityProperty: true})).toBe(false);
   root.removeAttribute('data-sidebar-drawer');
   await screen.rerender(
     <ShellContext value={{...SHUT_SHELL, mode: 'drawer', isDrawerOpen: true, isSidebarShown: true}}>
@@ -306,10 +319,19 @@ test('the home bar brand shows exactly when the sidebar brand is hidden', async 
   await expect.element(screen.getByRole('link', {name: 'Typerion'})).toBeVisible();
 });
 
-test('home branding stays in the chrome without leaving a large heading gap', async () => {
+test('home keeps its large heading only above the drawer breakpoint', async () => {
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
-  for (const width of [360, 390, 430, 768, 1024]) {
+  for (const width of [
+    360,
+    430,
+    768,
+    SIDEBAR_BREAKPOINT_PX - 1,
+    SIDEBAR_BREAKPOINT_PX,
+    SIDEBAR_BREAKPOINT_PX + 1,
+    1024,
+    1440
+  ]) {
     await page.viewport(width, 844);
     const screen = await render(
       <ShellContext value={SHUT_SHELL}>
@@ -320,7 +342,7 @@ test('home branding stays in the chrome without leaving a large heading gap', as
           heading={
             <PageHeading
               title={<Wordmark size="title" />}
-              titleVisibility="hidden"
+              titleVisibility="sidebar"
               lede="Published notebooks."
               layout="listing"
             />
@@ -332,10 +354,54 @@ test('home branding stays in the chrome without leaving a large heading gap', as
     const brand = bar.querySelector('a')!;
     const heading = screen.getByRole('heading', {level: 1}).element();
     const description = heading.parentElement!.querySelector('p')!;
-    expect(brand.checkVisibility()).toBe(true);
-    expect(heading.getBoundingClientRect().width).toBe(1);
-    expect(description.getBoundingClientRect().top).toBe(heading.parentElement!.getBoundingClientRect().top);
+    const isDrawerWidth = width < SIDEBAR_BREAKPOINT_PX;
+    expect(brand.checkVisibility()).toBe(isDrawerWidth);
+    if (isDrawerWidth) {
+      expect(heading.getBoundingClientRect().width).toBe(1);
+      expect(description.getBoundingClientRect().top).toBe(
+        heading.parentElement!.getBoundingClientRect().top
+      );
+    } else {
+      expect(heading.getBoundingClientRect().height).toBeGreaterThan(1);
+      expect(description.getBoundingClientRect().top).toBeGreaterThan(heading.getBoundingClientRect().bottom);
+    }
     await screen.unmount();
+  }
+});
+
+test('opening the home drawer preserves the lockup, logo and wordmark boxes exactly', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(async () => {
+    document.documentElement.removeAttribute('data-sidebar-drawer');
+    await page.viewport(previous.width, previous.height);
+  });
+  const screen = await render(
+    <ShellContext value={SHUT_SHELL}>
+      <ShellLayout
+        sidebar={
+          <div className={brandRow}>
+            <SidebarColumnToggle />
+            <SidebarBrand home="/" />
+          </div>
+        }
+      >
+        <Frame width={1440} title="Typerion" barTitle="brand" />
+      </ShellLayout>
+    </ShellContext>
+  );
+  for (const width of [360, 430, 768, SIDEBAR_BREAKPOINT_PX - 1]) {
+    await page.viewport(width, PHONE.height);
+    document.documentElement.removeAttribute('data-sidebar-drawer');
+    const brand = findElement(screen.container, '[data-page-bar] [role="img"]');
+    const before = [brand, findElement(brand, 'svg'), findElement(brand, 'span')].map(element =>
+      element.getBoundingClientRect().toJSON()
+    );
+    document.documentElement.dataset.sidebarDrawer = '';
+    const drawerBrand = findElement(screen.container, '#notebooks-sidebar [role="img"]');
+    const after = [drawerBrand, findElement(drawerBrand, 'svg'), findElement(drawerBrand, 'span')].map(
+      element => element.getBoundingClientRect().toJSON()
+    );
+    expect(after, `${width}px drawer handoff`).toEqual(before);
   }
 });
 
@@ -560,10 +626,11 @@ test('a phone title uses the space released by its folded save status', async ()
       const button = screen.getByRole('button', {name: title}).element();
       const label = findElement(button, 'span');
       const gap = Number.parseFloat(getComputedStyle(bar).columnGap);
-      expect(readEndBox(bar).left - button.getBoundingClientRect().right).toBeLessThanOrEqual(gap * 2);
       expect(label.getBoundingClientRect().width).toBeGreaterThan(0);
       if (title === DRAFT_TITLES[0]) {
         expect(label.scrollWidth).toBe(label.clientWidth);
+      } else {
+        expect(readEndBox(bar).left - button.getBoundingClientRect().right).toBeLessThanOrEqual(gap * 2);
       }
       await screen.unmount();
     }

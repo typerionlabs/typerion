@@ -7,7 +7,6 @@ import {css} from '#styled-system/css/index.js';
 const titleSlot = css({
   display: 'flex',
   alignItems: 'center',
-  flexGrow: '1',
   // A failure keeps its sentence whole until the title reaches its minimum.
   flexShrink: 1000000,
   // About seven letters, plus the chevron, padding and borders.

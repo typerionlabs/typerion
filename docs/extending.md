@@ -57,13 +57,15 @@ The local app links to its home page's Articles and Constants sections.
 Constants occupy their own catalog section, separate from example notebooks.
 
 `AppShell` owns the sidebar. `PageFrame` owns the page's single main landmark, title and actions.
-Hosts can use `barTitle="brand"` with `PageHeading titleVisibility="hidden"` to keep the compact
-lockup in the chrome and the heading accessible without taking layout space. The bar shows the brand
-when the sidebar is hidden, using the sidebar's own breakpoint and open, drawer and peek state.
-The early drawer's root attribute and hydrated shell's `isDrawerOpen` keep the bar brand hidden through
-the handoff. `barTitle="hidden"` omits the bar title at every width.
+Hosts can use `barTitle="brand"` with `PageHeading titleVisibility="sidebar"` to move a home page's
+lockup into the bar below the sidebar breakpoint, where the sidebar becomes a drawer. There the bar's
+lockup sits exactly where the drawer's does, and the heading stays accessible without taking layout
+space. At and above the breakpoint the heading shows the lockup and the bar shows none, whether the
+sidebar is open or closed. The early drawer's root attribute and hydrated shell's `isDrawerOpen` hide
+the bar's lockup while a drawer covers it. `barTitle="hidden"` omits the bar title at every width.
 Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
-bar narrows. Draft titles fill the remaining row and truncate their end, with the full title on hover.
+bar narrows. Draft titles keep their start, take the room their text needs up to what the row leaves,
+and truncate their end, with the full title on hover.
 Its optional `status` sits after the title menu. A draft fills it with whether its edits are saved and
 when it was last edited. Below 24 rem of room after the sidebar toggle and bar controls, the whole
 settled status leaves layout, including its measuring copy. A failure stays visible and folds to its
