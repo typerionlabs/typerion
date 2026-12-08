@@ -22,10 +22,10 @@ export type InputGraph = {
 };
 
 /**
- * How a reader moved a cell's inputs. Moved controls change the cell's own result too. Picked rows only
- * change what reads them.
+ * How a reader moved a cell's inputs. Controls and clocks change the cell's own result too. Picked
+ * rows only change what reads them.
  */
-type Move = {readonly name: string; readonly by: 'controls' | 'picks'};
+type Move = {readonly name: string; readonly by: 'controls' | 'clock' | 'picks'};
 
 /*
  * Helpers.
@@ -112,26 +112,23 @@ function readMove(
   const hasMovedControls = cell.controls.some(control =>
     checkIsMovedControl(
       control,
-      recorded?.controls.find(candidate => candidate.id === control.id),
-      played.has(computeControlKey(name, control.id))
+      recorded?.controls.find(candidate => candidate.id === control.id)
     )
   );
   if (hasMovedControls) {
     return 'controls';
   }
+  if (
+    cell.controls.some(control => control.kind === 'play' && played.has(computeControlKey(name, control.id)))
+  ) {
+    return 'clock';
+  }
   return cell.picks.rowIds.length > 0 || cell.picks.match !== undefined ? 'picks' : undefined;
 }
 
 /** A control the record never drew has no recorded value to differ from. */
-function checkIsMovedControl(
-  control: ControlDescriptor,
-  recorded: ControlDescriptor | undefined,
-  hasPlayed: boolean
-): boolean {
-  if (control.kind === 'play') {
-    return hasPlayed;
-  }
-  if (recorded === undefined || recorded.kind === 'play') {
+function checkIsMovedControl(control: ControlDescriptor, recorded: ControlDescriptor | undefined): boolean {
+  if (control.kind === 'play' || recorded === undefined || recorded.kind === 'play') {
     return false;
   }
   return JSON.stringify(control.value) !== JSON.stringify(recorded.value);
@@ -143,11 +140,14 @@ function describeMovedInputs(
   moved: readonly Move[]
 ): CellRun['outdated'] {
   const changed = moved.filter(
-    move => inputs?.has(move.name) === true && (move.by === 'controls' || move.name !== cellName)
+    move => inputs?.has(move.name) === true && (move.by !== 'picks' || move.name !== cellName)
   );
   return changed.length === 0
     ? undefined
-    : changed.map(move => ({name: move.name, kind: 'changed' as const}));
+    : changed.map(move => ({
+        name: move.name,
+        kind: move.by === 'clock' ? ('clock' as const) : ('changed' as const)
+      }));
 }
 
 function computeControlKey(cellName: string, controlId: number): string {

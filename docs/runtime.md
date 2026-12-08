@@ -268,7 +268,9 @@ page while the next proof's live frame paints. Every proof still opens fresh doc
 
 Recorded results stay unmarked until their inputs change or live results replace them. A recorded
 result awaiting its engine or first reach uses the same delayed sweep as a queued or running result,
-without visible changed-input words. Its accessible changed-input description and announcement remain.
+without visible changed-input words. Its accessible changed-input description and announcement remain,
+except for clock playback. Starting a clock uses the existing pending-output description and makes no
+changed-input announcement. A separate input edit still gets its changed-input description.
 Failure, stopped or held runs, missing files, removed inputs and unrun source changes keep their words.
 Current reader output adds no caption.
 Pending retained prose uses this cue too, without adding a row or changing its height. Current prose

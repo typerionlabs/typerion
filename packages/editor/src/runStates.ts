@@ -52,7 +52,7 @@ export type CellRun = {
   readonly resultInputs: ResultInputs | undefined;
   readonly outdated:
     | 'code'
-    | readonly {readonly name: string; readonly kind: 'changed' | 'removed'}[]
+    | readonly {readonly name: string; readonly kind: 'changed' | 'removed' | 'clock'}[]
     | undefined;
   readonly durationMs: number | undefined;
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];

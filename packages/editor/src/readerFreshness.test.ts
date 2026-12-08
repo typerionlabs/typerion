@@ -121,13 +121,28 @@ test('picked rows mark the results that read the table they were picked from, no
   expect(cleared.cells.get('bands')?.outdated).toBeUndefined();
 });
 
-test('a clock that has played stays moved after it stops, since its time changed', async () => {
+test('a clock marks retained results for replacement without calling it an input edit, even after pause', async () => {
   const recorded = makeRecordedRun({coffee: [CLOCK], cup: [], bands: [], apart: []});
   const store = createRunStore(recorded);
   const stop = await trackChangedInputs(store, CELLS, recorded);
   store.update(run => sendControlValue(run, 'coffee', 0, {isPlaying: true}));
+  expect(store.read().cells.get('coffee')?.outdated).toEqual([{name: 'coffee', kind: 'clock'}]);
+  expect(store.read().cells.get('cup')?.outdated).toEqual([{name: 'coffee', kind: 'clock'}]);
+  expect(store.read().cells.get('apart')?.outdated).toBeUndefined();
   store.update(run => sendControlValue(run, 'coffee', 0, {isPlaying: false}));
+  expect(store.read().cells.get('cup')?.outdated).toEqual([{name: 'coffee', kind: 'clock'}]);
+  stop();
+});
+
+test('a moved slider takes precedence over a played clock in the same input cell', async () => {
+  const recorded = makeRecordedRun({coffee: [CLOCK, ROOM], cup: [], bands: [], apart: []});
+  const store = createRunStore(recorded);
+  const stop = await trackChangedInputs(store, CELLS, recorded);
+  store.update(run => sendControlValue(run, 'coffee', 0, {isPlaying: true}));
+  store.update(run => sendControlValue(run, 'coffee', 1, 25));
   expect(store.read().cells.get('cup')?.outdated).toEqual([{name: 'coffee', kind: 'changed'}]);
+  store.update(run => sendControlValue(run, 'coffee', 1, ROOM.value));
+  expect(store.read().cells.get('cup')?.outdated).toEqual([{name: 'coffee', kind: 'clock'}]);
   stop();
 });
 

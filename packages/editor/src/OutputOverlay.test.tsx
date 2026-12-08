@@ -106,6 +106,40 @@ test('a published result is labeled through its first live replacement and a fai
   expect(output.element()).not.toHaveAccessibleDescription();
 });
 
+test('starting a recorded clock stays silent, while a separate changed input is still announced', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  announce('Ready.');
+  await observeDeferredSpeech();
+  const speech = recordLiveSpeech();
+  onTestFinished(speech.stop);
+  const recorded = RECORDED.cells.get('a')!;
+  const draw = (run: CellRun, runtimeLoad: 'ready' | 'unreachable' = 'ready') => (
+    <OutputOverlay cellName="a" run={run} runtimeLoad={runtimeLoad}>
+      <p>110</p>
+    </OutputOverlay>
+  );
+  const screen = await render(draw(recorded));
+  const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
+  const clock = {name: 'a', kind: 'clock' as const};
+  await screen.rerender(draw({...recorded, outdated: [clock]}));
+  await observeDeferredSpeech();
+  expect(output).toHaveAccessibleDescription('The previous output stays visible while this cell runs.');
+  expect(output.querySelector('[data-output-label]')).toBeNull();
+  expect(speech.read()).toEqual([]);
+  await screen.rerender(draw({...recorded, outdated: [clock]}, 'unreachable'));
+  await observeDeferredSpeech();
+  expect(output).toHaveAccessibleDescription('This is the previous output.');
+  expect(output.querySelector('[data-output-label]')).not.toBeNull();
+  expect(speech.read()).toEqual([]);
+  await screen.rerender(draw({...recorded, outdated: [clock, {name: 'days', kind: 'changed'}]}));
+  await observeDeferredSpeech();
+  expect(output).toHaveAccessibleDescription('Input cell days changed since this output was made.');
+  expect(speech.read()).toEqual(['Cell a. Input cell days changed since this output was made.']);
+});
+
 test.each(['ts', 'md'] as const)(
   'a recorded %s input move sweeps through engine wait and queueing without words or a second delay',
   async language => {

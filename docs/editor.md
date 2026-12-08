@@ -539,6 +539,10 @@ inputs changed. Moving a control or picking rows marks dependent results without
 engine, the reader to reach the cell, or execution. Their existing changed-input descriptions remain
 accessible, and the delayed sweep covers that entire pending interval. Unreachable runtimes and held
 cells keep their explanation and retry action. Code changes and removed inputs keep their words.
+Starting a clock marks recorded results for replacement without a changed-input announcement. While
+the live view starts, its accessible description says “The previous output stays visible while this
+cell runs.” Clock movement remains tracked after pause. A slider or other edited input still keeps
+its changed-input description and announcement, including when a clock has also played.
 A cell whose inputs return to their recorded values has no flag. The tracker loads with the first
 move, so an untouched page loads none of it. Moving a control reaches its own cell, even offscreen.
 Published readers admit prose once all of its code inputs have been reached, even when the prose is

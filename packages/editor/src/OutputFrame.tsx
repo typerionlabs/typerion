@@ -37,6 +37,16 @@ type OutputLabel = {
 };
 
 /*
+ * Constants.
+ */
+
+const UPDATING_OUTPUT: OutputLabel = {
+  flag: 'Updating…',
+  description: 'The previous output stays visible while this cell runs.',
+  isPending: true
+};
+
+/*
  * Components.
  */
 
@@ -246,11 +256,7 @@ function describeResultOutput(
     return describeFirstOutput(run, turn, language);
   }
   if (run.status === 'running' || turn !== 'not queued') {
-    return {
-      flag: 'Updating…',
-      description: 'The previous output stays visible while this cell runs.',
-      isPending: true
-    };
+    return UPDATING_OUTPUT;
   }
   const previous = describePreviousResult(run, reason);
   if (previous !== undefined) {
@@ -291,10 +297,23 @@ function describeChangedInputs(
   if (inputs === undefined || inputs.length === 0) {
     return undefined;
   }
-  const first = inputs[0]!;
-  const more = inputs.length === 1 ? '' : ` and ${inputs.length - 1} more`;
-  const action = inputs.every(input => input.kind === 'removed') ? 'removed' : 'changed';
-  const description = inputs
+  const changed = inputs.filter(input => input.kind !== 'clock');
+  if (changed.length === 0) {
+    return replacement === 'automatic'
+      ? UPDATING_OUTPUT
+      : {flag: 'Previous result', description: 'This is the previous output.'};
+  }
+  return describeInputChanges(changed, replacement);
+}
+
+function describeInputChanges(
+  changed: Exclude<CellRun['outdated'], string | undefined>,
+  replacement: 'automatic' | 'manual'
+): OutputLabel {
+  const first = changed[0]!;
+  const more = changed.length === 1 ? '' : ` and ${changed.length - 1} more`;
+  const action = changed.every(input => input.kind === 'removed') ? 'removed' : 'changed';
+  const description = changed
     .map(input =>
       input.kind === 'removed'
         ? `Input cell ${input.name} was removed after this output was made.`
@@ -305,7 +324,7 @@ function describeChangedInputs(
     flag: `${first.name}${more} ${action}`,
     description,
     freshness: description,
-    isPending: replacement === 'automatic' && inputs.every(input => input.kind === 'changed')
+    isPending: replacement === 'automatic' && changed.every(input => input.kind === 'changed')
   };
 }
 

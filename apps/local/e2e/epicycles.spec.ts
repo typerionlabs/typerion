@@ -32,6 +32,17 @@ test('the reader keeps its complete drawing until Play, then pauses on a second 
   }, SETTLED_FRAMES);
   await expect(picture).toBeVisible();
   await expect(page.getByTitle('Notebook runtime', {exact: true})).not.toHaveAttribute('src');
+  const speech = await page.evaluateHandle(() => {
+    const messages = new Set<string>();
+    new MutationObserver(() => {
+      for (const log of document.querySelectorAll('[role="log"][aria-live="polite"]')) {
+        if (log.textContent) {
+          messages.add(log.textContent);
+        }
+      }
+    }).observe(document.body, {childList: true, subtree: true});
+    return messages;
+  });
   await page.getByRole('button', {name: 'Play clock', exact: true}).click();
   await page.locator(CANVAS).scrollIntoViewIfNeeded();
   const canvas = page.frameLocator(CANVAS).getByRole('slider', {name: 'Drawing progress'});
@@ -48,6 +59,11 @@ test('the reader keeps its complete drawing until Play, then pauses on a second 
   const liveBox = await page.locator(CANVAS).boundingBox();
   expect(liveBox?.width).toBeCloseTo(box!.width, 0);
   expect(liveBox?.height).toBeCloseTo(box!.height, 0);
+  expect(
+    await speech.evaluate(messages =>
+      [...messages].filter(message => message.includes('changed since this output was made.'))
+    )
+  ).toEqual([]);
 });
 
 test('the editor opens with the complete drawing and waits for Play', async ({page}) => {
