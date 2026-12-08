@@ -48,7 +48,7 @@ const FAILED_LATER: SaveState = {kind: 'failed', message: REFUSAL, retry: 'later
 /** A bar wide enough for every part of the status. */
 const WIDE_BAR_PX = 900;
 
-/** Clear of the slack a status keeps past what fits, either way. */
+/** Clear of the slack a failure keeps past what fits, either way. */
 const ROOM_PX = 4;
 
 /*
@@ -119,15 +119,10 @@ test('the metadata separator leaves equal space on either side of its dot', asyn
   expect(Math.abs(dot.left - label.right - (time.left - dot.right))).toBeLessThanOrEqual(0.5);
 });
 
-test('a settled status folds away as a whole when its line no longer fits', async () => {
-  const measured = await renderStatus({saveState: {kind: 'saved'}, confirmedAt: Date.now()});
-  const lineWidth = measured.container
-    .querySelector('[data-save-state]')!
-    .lastElementChild!.getBoundingClientRect().width;
-  await measured.unmount();
-
-  const roomy = await readSettledShown(lineWidth + ROOM_PX);
-  const tight = await readSettledShown(lineWidth - ROOM_PX);
+test('a settled status releases the title row below its readable width', async () => {
+  const titleRowWidth = 24 * 16;
+  const roomy = await readSettledShown(titleRowWidth);
+  const tight = await readSettledShown(titleRowWidth - 1);
 
   expect([roomy, tight]).toEqual([
     {label: true, time: true},
@@ -254,7 +249,7 @@ function wrapStatus({
     <QueryClientProvider client={queryClient}>
       <header
         data-page-bar
-        style={{containerName: 'pageBar', containerType: 'inline-size', width, display: 'flex'}}
+        style={{containerName: 'pageName', containerType: 'inline-size', width, display: 'flex'}}
       >
         <AnnouncedStatus saveState={saveState} store={store} confirmedAt={confirmedAt} />
       </header>

@@ -152,9 +152,9 @@ export default defineConfig({
       // actually takes without a hidden copy of it, so these are fixed. They measure the bar inside its
       // padding, as its container query does.
       //
-      // The save status measures the room past its whole line. Below `saveStatusFits`, the settled
-      // line leaves together and a failure folds to its short form.
-      containerNames: ['cellHeader', 'saveStatusRoom'],
+      // Settled saves leave the title's row entirely below `pageStatus`. Failures instead measure the
+      // room past their sentence and fold below `saveStatusFits`.
+      containerNames: ['cellHeader', 'saveStatusRoom', 'pageName'],
       containers: {
         exports: '19.5rem',
         fullLabels: '34rem',
@@ -163,6 +163,8 @@ export default defineConfig({
         pageEndWide: '48rem',
         pageEndFailed: '39rem',
         pageEndFailedWide: '54rem',
+        // Leaves a readable title beside a whole settled status, after the bar's controls take their room.
+        pageStatus: '24rem',
         saveStatusFits: '0.0625rem'
       },
       // The editor's roles, each named for what it styles and drawn from the design system's scale.
@@ -178,6 +180,7 @@ export default defineConfig({
         containerNames: {
           article: {value: 'article'},
           pageBar: {value: 'pageBar'},
+          pageName: {value: 'pageName'},
           cellHeader: {value: 'cellHeader'},
           saveStatusRoom: {value: 'saveStatusRoom'}
         }
@@ -328,10 +331,8 @@ export default defineConfig({
           renameRefusal: {value: '{sizes.64}'},
           // About six letters of a cell's name, which it keeps before its status gives way.
           cellNameMin: {value: '{sizes.12}'},
-          // About seven letters of a draft's title in the page bar, which it keeps, ending in an ellipsis,
-          // before its save status folds, so a reader still knows which notebook the bar is about. Once
-          // the status has folded and the bar is narrower still, it keeps `folded`: a letter and its
-          // ellipsis.
+          // About seven letters before a failure folds. `folded` keeps a letter and its ellipsis beside
+          // the failure's short form on the narrowest bars.
           titleMin: {DEFAULT: {value: '{sizes.16}'}, folded: {value: '{sizes.8}'}},
           // A folded failure's room, "Not saved" and its ⓘ, which the title leaves it on the narrowest bar.
           saveStatusShort: {value: '{sizes.22}'},

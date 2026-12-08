@@ -13,6 +13,7 @@ export function PageHeading({
   lines = 'text',
   ledeWidth = 'reading',
   layout = 'page',
+  titleVisibility = 'visible',
   level = 1
 }: {
   readonly title: string | ReactElement;
@@ -25,6 +26,8 @@ export function PageHeading({
   readonly ledeWidth?: 'reading' | 'full';
   /** Listings reserve the brand mark's height even when their heading has no mark. */
   readonly layout?: 'page' | 'listing';
+  /** A branded home keeps its heading accessible while its phone bar carries the visible wordmark. */
+  readonly titleVisibility?: 'visible' | 'wide';
   /** An embedded notebook keeps its title below the host's section heading. */
   readonly level?: 1 | 2 | 3 | 4 | 5 | 6;
 }) {
@@ -32,7 +35,12 @@ export function PageHeading({
   const Heading = `h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
   return (
     <header className={pageHeading.column}>
-      <Heading className={pageHeading.title} data-layout={layout} data-level={level}>
+      <Heading
+        className={pageHeading.title}
+        data-layout={layout}
+        data-level={level}
+        data-visibility={titleVisibility}
+      >
         <span className={lineClass}>
           {typeof title === 'string' && title.trim() === '' ? 'Untitled' : title}
         </span>
@@ -66,6 +74,9 @@ export const pageHeading = {
       display: 'flex',
       alignItems: 'center',
       minHeight: 'listingTitle'
+    },
+    '&[data-visibility=wide]': {
+      narrowDown: {srOnly: true, minHeight: 'none'}
     }
   }),
   lede: css({

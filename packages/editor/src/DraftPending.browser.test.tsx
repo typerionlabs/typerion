@@ -136,7 +136,8 @@ test('keyboard focus on a pending bar control that renamed itself moves to the l
 
 test.each(['unknown', 'confirmed'] as const)(
   'a %s save state paints no partial status while notebook text prepares',
-  phase => {
+  async phase => {
+    await resizeViewport(DESKTOP_WIDTH);
     const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
     const query = new QueryClient();
     const host: EditorHost = {

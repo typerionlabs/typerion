@@ -116,6 +116,9 @@ test.each(['none', 'saved'] as const)(
 );
 
 test('a title-menu copy changes only its glyph and stays operable during confirmation', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  await page.viewport(1024, previous.height);
   const host: EditorHost = {
     ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
     slots: {

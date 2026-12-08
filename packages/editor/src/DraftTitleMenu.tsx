@@ -64,7 +64,7 @@ export function DraftTitleMenu({
             className={draftTitle.button}
             aria-label={displayTitle}
           >
-            <span>{displayTitle}</span>
+            <span title={displayTitle}>{displayTitle}</span>
             <Icon glyph={confirmationGlyph ?? chevronDownGlyph} size="md" className={draftTitle.chevron} />
           </Button>
         )}

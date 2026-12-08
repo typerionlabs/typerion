@@ -196,8 +196,7 @@ function SettledLabel({
  */
 
 const status = cva({
-  // As wide as its words, and it gives way only once the title has, since the title gives way by a far
-  // greater weight down to its least width.
+  // Failure sentences yield only after the title reaches its minimum.
   base: {
     display: 'flex',
     alignItems: 'center',
@@ -208,7 +207,12 @@ const status = cva({
     whiteSpace: 'nowrap',
     anchorName: '--save-status-start'
   },
-  variants: {tone: {quiet: {}, failure: {color: 'danger'}}}
+  variants: {
+    tone: {
+      quiet: {flex: 'none', '@pageName/pageStatusDown': {display: 'none'}},
+      failure: {color: 'danger'}
+    }
+  }
 });
 
 const reservedLine = css({visibility: 'hidden', '&:not([data-save-reserved])': {display: 'none'}});

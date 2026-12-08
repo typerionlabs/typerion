@@ -46,8 +46,8 @@ export type PageFrameProps = {
   readonly headerLinks?: ReactNode;
   /** What the bar's home link holds in place of the wordmark, on a public page with its own lockup. */
   readonly lockup?: ReactElement;
-  /** Keeps the document title while omitting its visible copy in the bar. */
-  readonly barTitle?: 'visible' | 'hidden';
+  /** `brand` replaces the title with the sidebar lockup on phones and omits it at wider widths. */
+  readonly barTitle?: 'visible' | 'hidden' | 'brand';
   /** Replaces the plain bar title without changing the page heading. */
   readonly titleMenu?: ReactNode;
   /** Where the page's edits stand, such as a draft's saves, beside its title. */

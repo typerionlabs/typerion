@@ -55,12 +55,15 @@ parent stays visible. The local app links to its home page's Articles and Consta
 Constants occupy their own catalog section, separate from example notebooks.
 
 `AppShell` owns the sidebar. `PageFrame` owns the page's single main landmark, title and actions.
-Home uses `barTitle="hidden"` to omit the visible bar title while keeping its document title and heading.
+Hosts can use `barTitle="brand"` with `PageHeading titleVisibility="wide"` to move the sidebar's compact
+lockup into a phone's bar below 30 rem. Wider pages retain their large heading and omit the bar brand.
+The heading remains accessible on phones. `barTitle="hidden"` omits the bar title at every width.
 Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
-bar narrows. Draft titles keep their start and truncate their end.
+bar narrows. Draft titles fill the remaining row and truncate their end, with the full title on hover.
 Its optional `status` sits after the title menu. A draft fills it with whether its edits are saved and
-when it was last edited. The status folds by the room available, and a folded failure keeps its full
-reason on its info button.
+when it was last edited. Below 24 rem of room after the sidebar toggle and bar controls, the whole
+settled status leaves layout, including its measuring copy. A failure stays visible and folds to its
+short form when its sentence cannot fit, with the full reason on its info button.
 The title menu and save line share a compact row. A menu confirmation keeps the save word's origin.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.

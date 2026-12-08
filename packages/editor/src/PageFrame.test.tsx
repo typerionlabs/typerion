@@ -9,7 +9,8 @@ import {
   messageGlyph,
   playGlyph,
   shareGlyph,
-  useCopyConfirmation
+  useCopyConfirmation,
+  Wordmark
 } from '@typerionlabs/ui';
 import {useState} from 'react';
 import type {ReactNode} from 'react';
@@ -22,6 +23,7 @@ import type {SaveState} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
+import {PageHeading} from '#/PageHeading.tsx';
 import {SaveStatus} from '#/SaveStatus.tsx';
 import {ShellContext} from '#/shellContext.ts';
 import type {NotebookMode, PageAction, PageFrameProps, PageModes, ShellChrome} from '#/types/chrome.ts';
@@ -254,6 +256,46 @@ test('a home page can omit its bar title without changing its heading or documen
   await expect.element(screen.getByRole('button', {name: 'Show sidebar', exact: true})).toBeVisible();
 });
 
+test('home branding moves into the phone bar without leaving a large heading gap', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  for (const width of [360, 390, 430, 768, 1024]) {
+    await page.viewport(width, 844);
+    const screen = await render(
+      <ShellContext value={SHUT_SHELL}>
+        <Frame
+          width={width}
+          title="Typerion"
+          barTitle="brand"
+          heading={
+            <PageHeading
+              title={<Wordmark size="title" />}
+              titleVisibility="wide"
+              lede="Published notebooks."
+              layout="listing"
+            />
+          }
+        />
+      </ShellContext>
+    );
+    const bar = findElement(screen.container, '[data-page-bar]');
+    const brand = bar.querySelector('a')!;
+    const heading = screen.getByRole('heading', {level: 1}).element();
+    const description = heading.parentElement!.querySelector('p')!;
+    expect(brand.checkVisibility()).toBe(width < 480);
+    if (width < 480) {
+      expect(heading.getBoundingClientRect().width).toBe(1);
+      expect(description.getBoundingClientRect().top).toBe(
+        heading.parentElement!.getBoundingClientRect().top
+      );
+    } else {
+      expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
+      expect(description.getBoundingClientRect().top).toBeGreaterThan(heading.getBoundingClientRect().bottom);
+    }
+    await screen.unmount();
+  }
+});
+
 test('actions fold by the bar width and keep their order, state and callbacks', async () => {
   const previousTheme = localStorage.getItem(THEME_STORAGE_KEY);
   onTestFinished(() => {
@@ -463,6 +505,20 @@ test('at 320 px the mode switches from the ⋮ by keyboard, and the ⋮ says whi
   await expect
     .element(screen.getByRole('menuitemradio', {name: 'Preview', exact: true}))
     .toHaveAttribute('aria-checked', 'true');
+});
+
+test('a phone title uses the space released by its folded save status', async () => {
+  const title = DRAFT_TITLES[1]!;
+  for (const width of [360, 390, 430]) {
+    const screen = await render(
+      <DraftBarFrame title={title} saveState={{kind: 'saved'}} kind="host" shell="in-shell" width={width} />
+    );
+    const bar = findElement(screen.container, '[data-page-bar]');
+    const button = screen.getByRole('button', {name: title}).element();
+    const gap = Number.parseFloat(getComputedStyle(bar).columnGap);
+    expect(readEndBox(bar).left - button.getBoundingClientRect().right).toBeLessThanOrEqual(gap * 2);
+    await screen.unmount();
+  }
 });
 
 test(

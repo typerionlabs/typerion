@@ -7,12 +7,10 @@ import {css} from '#styled-system/css/index.js';
 const titleSlot = css({
   display: 'flex',
   alignItems: 'center',
-  // Shrinking shares a shortfall by weight, and any share at all folds the save status's words. This
-  // weight leaves the status less than a layout unit, a sixty-fourth of a pixel, while the title has
-  // room to give.
+  flexGrow: '1',
+  // A failure keeps its sentence whole until the title reaches its minimum.
   flexShrink: 1000000,
-  // The least text the title keeps, with its ⌄, the button's padding and edges: about seven letters, as a
-  // settled status gives way whole before the title goes under them.
+  // About seven letters, plus the chevron, padding and borders.
   minWidth:
     'calc(token(sizes.titleMin) + token(spacing.pageBar.titleGap) + 2 * token(sizes.icon) / 3 + 2 * token(spacing.row.inline) + 2 * token(borderWidths.control))',
   // A failure never goes, so on a bar too narrow for both the title goes down to a letter and its
