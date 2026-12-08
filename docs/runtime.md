@@ -320,6 +320,9 @@ the chosen figure's redraw. An unrelated frame must not hold up a card it does n
 (`cwebp`) first. The writer encodes the PNG losslessly with its slow compression method, keeping faint
 surfaces without the browser encoder's larger maximum-quality files. Both themes use the same viewport,
 pixel density and framing, with reduced motion to keep autoplay at its starting position.
+The library writer captures at four device pixels per CSS pixel, including Chromium's browser-wide
+device scale so cross-origin figure frames do not rasterize at 1×. This keeps short vector figures
+sharp when their trimmed ink enlarges beyond 2× to fill the card. Output dimensions stay unchanged.
 The writer honors each notebook's `preview` cell and scrolls its opening output into view before
 waiting for deferred figures, diagrams, fonts in the page and frame, and stable bounds. Custom views
 also wait for their live cell to finish, since a placeholder's height can arrive before its drawing.

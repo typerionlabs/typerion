@@ -32,8 +32,8 @@ const THEMES = ['light', 'dark'] as const;
 /** Wide enough that an article lays out at its reading measure, as a desktop reader sees it. */
 const VIEWPORT = {width: 1200, height: 900};
 
-/** Twice the CSS pixels, so a card's figure stays crisp. */
-const CAPTURE_SCALE = 2;
+/** Short figures enlarge beyond twice their CSS size when their ink fills a card. */
+const CAPTURE_SCALE = 4;
 
 const CARD_SIZES = [
   {suffix: '', width: 1200, height: 630},
@@ -70,7 +70,11 @@ if (origin === undefined || URL.parse(origin) === null) {
 }
 // A card previews a notebook. A set of constants has no figure to open with.
 const notebooks = listNamedNotebooks(ONLY_NAMES);
-const browser = await chromium.launch({headless: true});
+// Cross-origin figure frames otherwise rasterize at 1x, ignoring the context's device scale.
+const browser = await chromium.launch({
+  headless: true,
+  args: [`--force-device-scale-factor=${CAPTURE_SCALE}`]
+});
 try {
   for (const node of notebooks) {
     const snapshot = await readLibraryNotebook(node.workspace, node.name);

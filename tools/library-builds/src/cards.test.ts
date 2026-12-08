@@ -24,6 +24,46 @@ const PIXEL_TOLERANCE = 1;
  * Tests.
  */
 
+test('the enlarged R donut keeps its legend edges within two card pixels', async () => {
+  const browser = await chromium.launch({headless: true});
+  try {
+    const page = await browser.newPage();
+    for (const theme of THEMES) {
+      for (const {suffix} of SIZES) {
+        const image = await readFile(new URL(`examples/parts-and-flows.${theme}${suffix}.webp`, CARDS));
+        const transition = await page.evaluate(async encoded => {
+          const bitmap = await createImageBitmap(
+            await (await fetch(`data:image/webp;base64,${encoded}`)).blob()
+          );
+          const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+          context.drawImage(bitmap, 0, 0);
+          const {data} = context.getImageData(0, Math.round(bitmap.height * 0.4), bitmap.width, 1);
+          const swatchBlue = 168;
+          const surfaceBlue = data[2]!;
+          const solid = Array.from({length: bitmap.width}, (_, x) => x).find(
+            x =>
+              x > bitmap.width / 2 &&
+              data[x * 4] === 76 &&
+              data[x * 4 + 1] === 120 &&
+              data[x * 4 + 2] === swatchBlue
+          );
+          if (solid === undefined) {
+            throw new Error('The blue legend swatch is missing.');
+          }
+          // Ten to ninety percent excludes the faint resampling halo on either side of the edge.
+          return Array.from({length: 16}, (_, offset) => solid - offset - 1).filter(x => {
+            const coverage = (data[x * 4 + 2]! - surfaceBlue) / (swatchBlue - surfaceBlue);
+            return coverage > 0.1 && coverage < 0.9;
+          }).length;
+        }, image.toString('base64'));
+        expect(transition, `${theme}${suffix}`).toBeLessThanOrEqual(2);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('a fitted orbit draws on the card surface without a saved-image matte in either theme', async () => {
   const browser = await chromium.launch({headless: true});
   try {
