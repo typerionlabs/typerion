@@ -190,7 +190,7 @@ test.each(['/learn', '/'])('the brand leaves %s for home and dismisses the touch
   await expect.element(screen.getByRole('button', {name: 'Show sidebar', exact: true})).toHaveFocus();
 });
 
-test('touch rows keep status visible beside an independent menu target', async () => {
+test('touch rows lead with status and keep an independent trailing menu target', async () => {
   const previousViewport = {width: window.innerWidth, height: window.innerHeight};
   const queryClient = new QueryClient();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -210,7 +210,8 @@ test('touch rows keep status visible beside an independent menu target', async (
             title: LONG_TITLE,
             editedAt: 0,
             status: {label: 'Published.', tone: 'accent'}
-          }
+          },
+          {id: 'without-status', title: 'Notebook', editedAt: 0}
         ]
       }
     ]
@@ -237,8 +238,11 @@ test('touch rows keep status visible beside an independent menu target', async (
   const titleBounds = link.element().getBoundingClientRect();
   const dotBounds = dot.getBoundingClientRect();
   const menuBounds = trigger.element().getBoundingClientRect();
-  expect(titleBounds.right).toBeLessThanOrEqual(dotBounds.left);
-  expect(dotBounds.right).toBeLessThanOrEqual(menuBounds.left);
+  expect(dotBounds.right).toBeLessThanOrEqual(titleBounds.left);
+  expect(titleBounds.right).toBeLessThanOrEqual(menuBounds.left);
+  expect(
+    drawer.getByRole('link', {name: 'Notebook', exact: true}).element().getBoundingClientRect().left
+  ).toBe(titleBounds.left);
   const reach = getComputedStyle(trigger.element(), '::after');
   const targetLeft = menuBounds.left + parseFloat(reach.left);
   const targetWidth = menuBounds.width - parseFloat(reach.left) - parseFloat(reach.right);
@@ -246,6 +250,7 @@ test('touch rows keep status visible beside an independent menu target', async (
   expect(targetWidth).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   expect(targetHeight).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   expect(dotBounds.right).toBeLessThanOrEqual(targetLeft);
+  expect(titleBounds.right).toBeLessThanOrEqual(targetLeft);
   expect(document.elementFromPoint(targetLeft + 1, menuBounds.top + menuBounds.height / 2)).toBe(
     trigger.element()
   );

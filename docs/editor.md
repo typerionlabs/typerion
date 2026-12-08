@@ -334,10 +334,10 @@ reader's position. A host remounted during the exit cannot reopen the dismissed 
 Notebook lists load most recently edited first. New notebooks join at the top without replacing the
 rows already shown. Saving the open notebook may move it to the top immediately. Other rows keep their
 relative order until the list is next loaded.
-On fine pointers, a notebook's status dot and More button share one end slot. Hover or keyboard focus
-swaps them without moving the row. Touch keeps the passive dot beside an always-visible More button,
-with a compact status column reserved even for notebooks without a status. The notebook link and menu
-button are separate sibling targets.
+On hover-capable fine pointers, a notebook's status dot and More button share one end slot. Hover or
+keyboard focus swaps them without moving the row. Without hover, the passive dot leads the title and
+More stays visible at the trailing edge. A compact leading status column keeps titles aligned even
+for notebooks without a status. The notebook link and menu button are separate sibling targets.
 Long notebook titles truncate inside their links. Touch rows reserve room for the More button's
 44 px hit area, so the notebook list has no horizontal scroll.
 

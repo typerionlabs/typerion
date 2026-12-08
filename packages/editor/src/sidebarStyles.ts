@@ -193,8 +193,9 @@ const groupRow = css({
   position: 'relative',
   '& > a': {gridArea: '1 / 1'},
   '& > span:last-child, & > span:last-child button, & > button:last-child': {gridArea: '1 / 2'},
-  _pointerCoarse: {
-    gridTemplateColumns: 'minmax(0, 1fr) token(sizes.radio.dot) auto',
+  '@media (hover: none)': {
+    gridTemplateColumns: 'token(sizes.radio.dot) minmax(0, 1fr) auto',
+    '& > a': {gridArea: '1 / 2'},
     '& > span:last-child, & > span:last-child button, & > button:last-child': {gridArea: '1 / 3'}
   },
   '@media (hover: hover) and (pointer: fine)': {
@@ -220,7 +221,7 @@ const statusDot = cva({
     display: 'grid',
     placeItems: 'center',
     pointerEvents: 'none',
-    _pointerCoarse: {width: 'radio.dot'}
+    '@media (hover: none)': {gridArea: '1 / 1', width: 'radio.dot'}
   },
   variants: {
     tone: {
