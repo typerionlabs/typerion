@@ -35,6 +35,14 @@ The pending and loaded frames each render one host panel.
 Closing a host panel clears the workspace mode even after its draft retires. Opening remains scoped
 to the mounted draft, so a late asynchronous answer cannot revive a departed notebook.
 
+## Notebook file selection
+
+All notebook pickers share `NOTEBOOK_FILE_TYPES`, including the deferred sidebar's native control.
+Offer `.md` and `text/markdown` rather than the compound `.typerion.md` extension so native pickers
+can select notebook files. Keep `.ipynb` and `.py` available for conversion guidance.
+The importer validates picked and dropped files before creating a draft. Ordinary Markdown keeps
+the existing format error and opens nothing.
+
 ## Cold editor input
 
 Standard keys and pasted text entered before CodeMirror loads are replayed when it mounts.

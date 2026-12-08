@@ -85,6 +85,29 @@ test('the front page offers a dropped file only where a mouse can drag one, neve
   await expect(page.getByRole('main').getByText('Open…', {exact: true})).toBeVisible();
 });
 
+test('the picker offers Markdown, refuses ordinary prose, and still opens a notebook', async ({page}) => {
+  await gotoHydrated(page, '/');
+  const choosing = page.waitForEvent('filechooser');
+  await page.getByRole('main').getByRole('button', {name: 'Open…', exact: true}).click();
+  const picker = await choosing;
+  const accepted = (await picker.element().getAttribute('accept'))?.split(',');
+  expect(accepted).toEqual(expect.arrayContaining(['.md', '.ipynb', '.py']));
+  await picker.setFiles({
+    name: 'list.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('Just a shopping list.')
+  });
+  await expect(page.getByRole('alert')).toContainText(
+    'A notebook file starts with front matter: a line of three dashes, then `typerion: 1`.'
+  );
+  await expect(page).toHaveURL('/');
+  expect(await readDrafts(page)).toEqual([]);
+
+  await chooseNotebook(page, NOTEBOOK_TEXT);
+  await expect(page).toHaveURL(EDIT_PATH);
+  await expectImportedEditor(page);
+});
+
 test('a chosen notebook opens a fresh draft and keeps all content and metadata through a reload', async ({
   page
 }, testInfo) => {
