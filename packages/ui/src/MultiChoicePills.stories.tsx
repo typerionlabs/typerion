@@ -3,6 +3,7 @@ import {useState} from 'react';
 
 import type {PillOption} from '#/ChoicePills.tsx';
 import {MultiChoicePills} from '#/MultiChoicePills.tsx';
+import {LONG_PILL_OPTIONS} from '#/pills.fixture.ts';
 
 /*
  * Constants.
@@ -39,6 +40,17 @@ export const Multiple: Story = {name: 'Default'};
 
 /** A series' color beside its words, ringed so it shows on a picked pill too. */
 export const Swatches: Story = {args: {label: 'Gases', options: SERIES}};
+
+export const LongLabels: Story = {
+  args: {label: 'What are you seeing right now?', options: LONG_PILL_OPTIONS},
+  decorators: [
+    Story => (
+      <div style={{width: 280, maxWidth: '100%'}}>
+        <Story />
+      </div>
+    )
+  ]
+};
 
 /*
  * Helpers.

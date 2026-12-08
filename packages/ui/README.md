@@ -7,6 +7,12 @@ Component contracts for workspace consumers. Run `bun run storybook` from the re
 Use `InlineSeparator` between metadata items, without spaces in the caller. It preserves one space on
 each side of the dot in both inline and flex rows.
 
+## Choice pills
+
+`ChoicePills` and `MultiChoicePills` wrap options within their column. Long labels wrap inside a pill,
+including unspaced text, without truncation. Pills grow vertically and retain their selection,
+keyboard focus ring and 44 px touch reach on coarse pointers.
+
 ## Streamed card galleries
 
 `ReservedCardGrid` takes the complete `cards` list. It sends inert sizing frames before the visible

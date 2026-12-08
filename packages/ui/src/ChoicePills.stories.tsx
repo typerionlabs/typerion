@@ -4,6 +4,7 @@ import {useState} from 'react';
 import {ChoicePills} from '#/ChoicePills.tsx';
 import type {PillOption} from '#/ChoicePills.tsx';
 import {pauseGlyph, playGlyph, restartGlyph} from '#/glyphs.tsx';
+import {LONG_PILL_OPTIONS} from '#/pills.fixture.ts';
 import {focusByKeyboard, hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
 
 /*
@@ -55,6 +56,17 @@ export const Pressed: Story = {play: context => pressFirst(context, 'radio')};
 
 /** The picked pill takes the keyboard's ring, and the arrow keys move the pick. */
 export const Focused: Story = {play: focusByKeyboard};
+
+export const LongLabels: Story = {
+  args: {label: 'What are you seeing right now?', options: LONG_PILL_OPTIONS},
+  decorators: [
+    Story => (
+      <div style={{width: 280, maxWidth: '100%'}}>
+        <Story />
+      </div>
+    )
+  ]
+};
 
 /*
  * Helpers.

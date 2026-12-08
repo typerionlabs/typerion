@@ -40,6 +40,8 @@ export const choicePillsRecipe = defineSlotRecipe({
     pills: {
       display: 'flex',
       flexWrap: 'wrap',
+      minWidth: '0',
+      maxWidth: '100%',
       gap: 'pills.gap',
       _pointerCoarse: {rowGap: 'pills.coarseRow'}
     },
@@ -49,14 +51,17 @@ export const choicePillsRecipe = defineSlotRecipe({
       position: 'relative',
       display: 'inline-flex',
       alignItems: 'center',
-      height: 'control.sm',
+      minWidth: '0',
+      maxWidth: '100%',
+      minHeight: 'control.sm',
+      paddingBlock: 'control.block.sm',
       paddingInline: 'control.inline.sm',
       fontFamily: 'body',
       fontSize: 'control.sm',
       fontWeight: 'control',
       lineHeight: 'control',
       color: 'text.muted',
-      whiteSpace: 'nowrap',
+      whiteSpace: 'normal',
       bgGradient: 'hoverTint',
       borderWidth: 'control',
       borderStyle: 'solid',
@@ -101,7 +106,7 @@ export const choicePillsRecipe = defineSlotRecipe({
     },
     // An icon and its words as one inline run, so the icon sits on the text's baseline rather than on the
     // centre of a flex line, which is above the lowercase letters.
-    face: {display: 'inline-block', whiteSpace: 'nowrap'},
+    face: {display: 'inline-block', minWidth: '0', overflowWrap: 'anywhere'},
     // Inline, since the reset draws every `svg` as a block of its own, which would stand above the words.
     icon: {display: 'inline-block', marginInlineEnd: 'pills.icon', verticalAlign: 'baseline'},
     // A series' color, as the chart draws it, ringed in the page's color so it shows on a picked pill's
