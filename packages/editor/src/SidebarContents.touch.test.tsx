@@ -257,14 +257,36 @@ test('touch rows lead with status and keep an independent trailing menu target',
   expect(titleBounds.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   expect(row.scrollWidth).toBe(row.clientWidth);
   expect(link.element().contains(trigger.element())).toBe(false);
-  await tapFinger(trigger.element(), protocol);
+  const resting = getComputedStyle(row).backgroundImage;
+  const backgrounds = new Set<string>();
+  const recordBackground = (): void => {
+    backgrounds.add(getComputedStyle(row).backgroundImage);
+  };
+  const pressEvents = ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'];
+  for (const event of pressEvents) {
+    row.addEventListener(event, recordBackground, true);
+  }
+  onTestFinished(() => {
+    for (const event of pressEvents) {
+      row.removeEventListener(event, recordBackground, true);
+    }
+  });
+  await tapFinger(trigger.element(), protocol, async () => {
+    await expect.element(trigger).toHaveAttribute('data-pressed');
+    expect(getComputedStyle(trigger.element()).backgroundImage).not.toBe('none');
+    expect(getComputedStyle(row).backgroundImage).toBe(resting);
+  });
   await expect.element(screen.getByRole('menuitem', {name: 'Delete…', exact: true})).toBeVisible();
+  expect([...backgrounds]).toEqual([resting]);
   await expect.element(screen.getByRole('heading', {name: host.paths.home, exact: true})).toBeInTheDocument();
   await expect.element(dot).toBeVisible();
   expect(link.element().getBoundingClientRect().toJSON()).toEqual(titleBounds.toJSON());
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
-  await tapFinger(link.element(), protocol);
+  await tapFinger(link.element(), protocol, async () => {
+    await expect.element(link).toHaveAttribute('data-pressed');
+    expect(getComputedStyle(row).backgroundImage).not.toBe(resting);
+  });
   await expect
     .element(screen.getByRole('heading', {name: host.paths.edit(SAMPLE_ID), exact: true}))
     .toBeVisible();
@@ -303,7 +325,11 @@ async function pressRefused(control: Locator, reason: Locator, protocol: CDPSess
 }
 
 /** @sideEffect Sends trusted touch input in the runner window's coordinates. */
-async function tapFinger(element: Element, protocol: CDPSession): Promise<void> {
+async function tapFinger(
+  element: Element,
+  protocol: CDPSession,
+  whilePressed?: () => Promise<void>
+): Promise<void> {
   const box = element.getBoundingClientRect();
   const point = {x: box.left + box.width / 2, y: box.top + box.height / 2};
   const frame = window.frameElement?.getBoundingClientRect();
@@ -314,6 +340,7 @@ async function tapFinger(element: Element, protocol: CDPSession): Promise<void> 
   }
   try {
     await protocol.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [touch]});
+    await whilePressed?.();
   } finally {
     await protocol.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
   }

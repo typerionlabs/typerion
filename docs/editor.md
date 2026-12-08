@@ -338,6 +338,8 @@ On hover-capable fine pointers, a notebook's status dot and More button share on
 keyboard focus swaps them without moving the row. Without hover, the passive dot leads the title and
 More stays visible at the trailing edge. A compact leading status column keeps titles aligned even
 for notebooks without a status. The notebook link and menu button are separate sibling targets.
+The row's pressed feedback follows its link's React Aria `data-pressed` state. Pressing the sibling
+More button leaves the row's background unchanged.
 Long notebook titles truncate inside their links. Touch rows reserve room for the More button's
 44 px hit area, so the notebook list has no horizontal scroll.
 

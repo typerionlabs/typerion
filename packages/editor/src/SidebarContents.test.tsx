@@ -112,6 +112,85 @@ test('pointer dismissal hides an idle row menu even when its trigger regains foc
   await expect.poll(() => getComputedStyle(trigger.element()).opacity).toBe('0');
 });
 
+test.each(['local', 'grouped'] as const)(
+  '%s row presses stay separate from their mouse and keyboard menu presses',
+  async kind => {
+    await prepareSidebar();
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const host: EditorHost = {
+      ...base,
+      notebookGroups:
+        kind === 'local'
+          ? undefined
+          : [
+              {
+                key: 'browser',
+                label: 'Browser',
+                ownerKey: undefined,
+                edit: base.paths.edit,
+                store: base.store
+              }
+            ]
+    };
+    const screen = await render(<Route host={host} />);
+    const link = screen.getByRole('link', {name: SAMPLE_ID, exact: true});
+    const trigger = screen.getByRole('button', {name: `More for ${SAMPLE_ID}`, exact: true});
+    await expect.element(trigger).toHaveAttribute('data-rac');
+    const row = link.element().closest('li')!;
+    const resting = getComputedStyle(row).backgroundImage;
+    const menuPoint = computePointAlong(trigger.element(), 1 / 2);
+    await moveMouse(menuPoint);
+    const hovered = getComputedStyle(row).backgroundImage;
+    expect(hovered).not.toBe(resting);
+    const menuResting = getComputedStyle(trigger.element()).backgroundImage;
+    await pressMouse(menuPoint);
+    try {
+      await expect.element(trigger).toHaveAttribute('data-pressed');
+      expect(getComputedStyle(trigger.element()).backgroundImage).not.toBe(menuResting);
+      expect(getComputedStyle(row).backgroundImage).toBe(row.matches(':hover') ? hovered : resting);
+    } finally {
+      await releaseMouse(menuPoint);
+    }
+    await expect.element(screen.getByRole('menu')).toBeVisible();
+    await expect.element(screen.getByRole('heading', {name: host.paths.home, exact: true})).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await moveMouse(computePointAlong(screen.container.querySelector('main')!, 1 / 2));
+    trigger.element().focus();
+    const keyboardResting = getComputedStyle(row).backgroundImage;
+    await userEvent.keyboard('{Space>}');
+    try {
+      expect(getComputedStyle(row).backgroundImage).toBe(keyboardResting);
+    } finally {
+      await userEvent.keyboard('{/Space}');
+    }
+    await expect.element(screen.getByRole('menu')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    const linkPoint = computePointAlong(link.element(), 1 / 2);
+    await moveMouse(linkPoint);
+    const linkHover = getComputedStyle(row).backgroundImage;
+    await pressMouse(linkPoint);
+    try {
+      await expect.element(link).toHaveAttribute('data-pressed');
+      expect(getComputedStyle(row).backgroundImage).not.toBe(linkHover);
+    } finally {
+      await releaseMouse(linkPoint);
+    }
+    await expect
+      .element(screen.getByRole('heading', {name: host.paths.edit(SAMPLE_ID), exact: true}))
+      .toBeVisible();
+    await moveMouse(computePointAlong(screen.container.querySelector('main')!, 1 / 2));
+    link.element().focus();
+    const currentResting = getComputedStyle(row).backgroundImage;
+    await userEvent.keyboard('{Enter>}');
+    try {
+      await expect.element(link).toHaveAttribute('data-pressed');
+      expect(getComputedStyle(row).backgroundImage).not.toBe(currentResting);
+    } finally {
+      await userEvent.keyboard('{/Enter}');
+    }
+  }
+);
+
 test('copying from a row menu restores pointer focus without holding the row or trigger active', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});

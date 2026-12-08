@@ -129,7 +129,7 @@ const row = css({
   '& > span button': {color: 'text.muted', _highContrast: {color: 'text'}},
   _nativeHover: {bgGradient: 'hoverTint', '& > span button': {color: 'text'}},
   '&:has([data-focus-visible], [aria-expanded="true"])': {'& > span button': {color: 'text'}},
-  _active: {bgGradient: 'pressedTint'},
+  '&:has(> a[data-pressed])': {bgGradient: 'pressedTint'},
   '&[data-current="true"]': {
     bgGradient: 'activeTint',
     _nativeHover: {
