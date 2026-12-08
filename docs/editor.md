@@ -326,6 +326,8 @@ notebook has a soft tint that deepens on hover without changing its size. Touch 
 44 px tall. Open notebook uses the same tray icon as file selection.
 Hosts that replace the sidebar corner provide Settings there. Without a replacement, the local app
 keeps its Settings button.
+Settings sections scroll inside their existing panel on desktop and phone, leaving the dialog header
+fixed. Host content grows naturally inside that panel rather than adding nested list scrollers.
 Closing Settings removes its section fragment as the close starts. Hosts honor `navigate`'s
 `scroll: 'preserve'` for that replacement, so a sheet finishes sliding out without resetting the
 reader's position. A host remounted during the exit cannot reopen the dismissed section.

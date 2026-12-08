@@ -623,8 +623,6 @@ export const semanticTokens = defineSemanticTokens({
     dialog: {value: '{sizes.128}'},
     sectionedDialog: {value: '{sizes.232}'},
     sectionedDialogHeight: {value: '{sizes.192}'},
-    // One grant fits without moving setup when the connection list arrives or fails.
-    agentConnections: {value: '{sizes.48}'},
     scrollCover: {value: '{sizes.8}'},
     scrollShadow: {value: '{sizes.3}'},
     sectionNavigation: {
