@@ -4,14 +4,14 @@ import {LinkProvider} from '@typerionlabs/ui';
 import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import type {RenderResult} from 'vitest-browser-react';
-import {cdp, page} from 'vitest/browser';
+import {cdp, page, userEvent} from 'vitest/browser';
 import type {CDPSession, Locator} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {resetBrowserStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
-import {createMemoryHost} from '#/host.fixture.ts';
+import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
 import {OpenNotebookRow} from '#/OpenNotebookRow.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
@@ -23,6 +23,11 @@ import type {EditorHost} from '#/types/host.ts';
 
 const PHONE = {width: 320, height: 720};
 const REFUSAL = 'This host cannot keep another notebook just now.';
+
+/** A finger's reach, `touchTarget`. */
+const TOUCH_TARGET_PX = 44;
+
+const LONG_TITLE = 'Why everything becomes a bell curve with enough independent observations';
 
 /** Past React Aria's press fallback when a finger lifts without a native click. */
 const PRESS_FALLBACK_MS = 150;
@@ -183,6 +188,82 @@ test.each(['/learn', '/'])('the brand leaves %s for home and dismisses the touch
   await expect.poll(() => dialog.isConnected).toBe(false);
   await expect.element(screen.getByRole('heading', {name: '/', exact: true})).toBeVisible();
   await expect.element(screen.getByRole('button', {name: 'Show sidebar', exact: true})).toHaveFocus();
+});
+
+test('touch rows keep status visible beside an independent menu target', async () => {
+  const previousViewport = {width: window.innerWidth, height: window.innerHeight};
+  const queryClient = new QueryClient();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...base,
+    slots: {notebookMenuActions: () => []},
+    notebookGroups: [
+      {
+        key: 'account',
+        label: 'Cloud',
+        ownerKey: undefined,
+        edit: base.paths.edit,
+        store: base.store,
+        initialNotebooks: [
+          {
+            id: SAMPLE_ID,
+            title: LONG_TITLE,
+            editedAt: 0,
+            status: {label: 'Published.', tone: 'accent'}
+          }
+        ]
+      }
+    ]
+  };
+  onTestFinished(async () => {
+    queryClient.clear();
+    await page.viewport(previousViewport.width, previousViewport.height);
+  });
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(<Route host={host} queryClient={queryClient} />);
+  const protocol = cdp();
+  await tapFinger(screen.getByRole('button', {name: 'Show sidebar', exact: true}).element(), protocol);
+  const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
+  await expect
+    .poll(() => Math.abs(drawer.element().getBoundingClientRect().left))
+    .toBeLessThan(SHEET_EDGE_TOLERANCE_PX);
+  const link = drawer.getByRole('link', {name: LONG_TITLE, exact: true});
+  const trigger = drawer.getByRole('button', {name: `More for ${LONG_TITLE}`, exact: true});
+  const row = link.element().closest('li')!;
+  const dot = row.querySelector<HTMLElement>('[data-tone]')!;
+  await expect.element(dot).toBeVisible();
+  await expect.element(trigger).toBeVisible();
+  await expect.element(link).toHaveAccessibleDescription('Published.');
+  const titleBounds = link.element().getBoundingClientRect();
+  const dotBounds = dot.getBoundingClientRect();
+  const menuBounds = trigger.element().getBoundingClientRect();
+  expect(titleBounds.right).toBeLessThanOrEqual(dotBounds.left);
+  expect(dotBounds.right).toBeLessThanOrEqual(menuBounds.left);
+  const reach = getComputedStyle(trigger.element(), '::after');
+  const targetLeft = menuBounds.left + parseFloat(reach.left);
+  const targetWidth = menuBounds.width - parseFloat(reach.left) - parseFloat(reach.right);
+  const targetHeight = menuBounds.height - parseFloat(reach.top) - parseFloat(reach.bottom);
+  expect(targetWidth).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  expect(targetHeight).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  expect(dotBounds.right).toBeLessThanOrEqual(targetLeft);
+  expect(document.elementFromPoint(targetLeft + 1, menuBounds.top + menuBounds.height / 2)).toBe(
+    trigger.element()
+  );
+  expect(titleBounds.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  expect(row.scrollWidth).toBe(row.clientWidth);
+  expect(link.element().contains(trigger.element())).toBe(false);
+  await tapFinger(trigger.element(), protocol);
+  await expect.element(screen.getByRole('menuitem', {name: 'Delete…', exact: true})).toBeVisible();
+  await expect.element(screen.getByRole('heading', {name: host.paths.home, exact: true})).toBeInTheDocument();
+  await expect.element(dot).toBeVisible();
+  expect(link.element().getBoundingClientRect().toJSON()).toEqual(titleBounds.toJSON());
+  await userEvent.keyboard('{Escape}');
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  await tapFinger(link.element(), protocol);
+  await expect
+    .element(screen.getByRole('heading', {name: host.paths.edit(SAMPLE_ID), exact: true}))
+    .toBeVisible();
+  await expect.element(drawer).not.toBeInTheDocument();
 });
 
 /*

@@ -193,6 +193,10 @@ const groupRow = css({
   position: 'relative',
   '& > a': {gridArea: '1 / 1'},
   '& > span:last-child, & > span:last-child button, & > button:last-child': {gridArea: '1 / 2'},
+  _pointerCoarse: {
+    gridTemplateColumns: 'minmax(0, 1fr) token(sizes.radio.dot) auto',
+    '& > span:last-child, & > span:last-child button, & > button:last-child': {gridArea: '1 / 3'}
+  },
   '@media (hover: hover) and (pointer: fine)': {
     // A tooltip's `display: contents` ignores wrapper opacity, so its painted button hides too.
     // Opacity keeps the idle control focusable for Escape restoration.
@@ -216,7 +220,7 @@ const statusDot = cva({
     display: 'grid',
     placeItems: 'center',
     pointerEvents: 'none',
-    _pointerCoarse: {visibility: 'hidden'}
+    _pointerCoarse: {width: 'radio.dot'}
   },
   variants: {
     tone: {
