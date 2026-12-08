@@ -385,6 +385,12 @@ that surface's reader policy to note-only markup, requires a prepared template, 
 template-publication callback.
 Preview's `ArticleProse` still publishes newly prepared metadata so citations and notes follow edits.
 
+Diagram notices use muted status text, including incomplete syntax while editing. A Mermaid drawing
+that exceeds its five-second deadline keeps its renderer and temporary layout DOM alive until it
+settles. A late result replaces the notice and the cached timeout without a reload. The drawing queue
+keeps Mermaid's global configuration exclusive until that result settles. An edited or removed
+diagram never receives the old result. Failed module loads still explain that reloading can help.
+
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. A view's height belongs to Edit or Preview, independently of whether its run hint is visible.
 Live figures without a saved picture draw even below the viewport. Eligible native recordings

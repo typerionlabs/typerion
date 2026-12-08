@@ -57,6 +57,46 @@ it('keeps a good drawing stale during an edit and failure, then clears the probl
   );
 });
 
+it.each(['matching', 'edited', 'stopped'] as const)(
+  'a late drawing replaces its deadline notice only for a %s surface',
+  async state => {
+    const late = createDeferred<DiagramDrawing>();
+    const draw = vi
+      .fn()
+      .mockResolvedValueOnce({problem: 'Taking longer', pending: late.promise})
+      .mockResolvedValueOnce({svg: '<svg>new source</svg>'});
+    const publish = vi.fn();
+    const scheduler = createDiagramScheduler(draw, publish);
+    scheduler.start();
+    scheduler.update([{language: 'mermaid', source: 'original'}], 'light');
+    await vi.waitFor(() =>
+      expect(publish).toHaveBeenLastCalledWith([
+        {drawing: {problem: 'Taking longer', pending: late.promise}, isStale: false}
+      ])
+    );
+    if (state === 'edited') {
+      scheduler.update([{language: 'mermaid', source: 'edited'}], 'light');
+    }
+    if (state === 'stopped') {
+      scheduler.stop();
+    }
+    publish.mockClear();
+    late.resolve({svg: '<svg>late original</svg>'});
+    if (state === 'stopped') {
+      await late.promise;
+      expect(publish).not.toHaveBeenCalled();
+      return;
+    }
+    const svg = state === 'edited' ? '<svg>new source</svg>' : '<svg>late original</svg>';
+    await vi.waitFor(() => expect(publish).toHaveBeenLastCalledWith([{drawing: {svg}, isStale: false}]));
+    if (state === 'edited') {
+      expect(publish.mock.calls.some(call => call[0]?.[0]?.drawing?.svg === '<svg>late original</svg>')).toBe(
+        false
+      );
+    }
+  }
+);
+
 it('does not publish after unmount, removal or a restarted lifecycle', async () => {
   const old = createDeferred<DiagramDrawing>();
   const draw = vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue({svg: '<svg>current</svg>'});

@@ -22,7 +22,9 @@ export type FilledDiagram = {
   readonly source: string;
   readonly problem?: string;
 };
-export type DiagramDrawing = {readonly svg: string} | {readonly problem: string};
+export type DiagramDrawing =
+  | {readonly svg: string}
+  | {readonly problem: string; readonly pending?: Promise<DiagramDrawing>};
 /** Why a diagram's library can't read it, and the diagram line it names, counted from 1. */
 export type DiagramProblem = {readonly problem: string; readonly line: number | undefined};
 export type ShownDiagram = {

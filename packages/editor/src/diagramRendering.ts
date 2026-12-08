@@ -32,10 +32,19 @@ export function drawDiagram(diagram: FilledDiagram, theme: ColorScheme): Promise
   if (known !== undefined) {
     return known;
   }
-  const pending = drawWithLibrary(diagram, theme).catch(error => ({
+  const pending: Promise<DiagramDrawing> = drawWithLibrary(diagram, theme).catch(error => ({
     problem: error instanceof Error ? error.message : 'This diagram can’t be drawn.'
   }));
   remember(drawings, key, pending);
+  void pending.then(drawing => {
+    if ('problem' in drawing && drawing.pending !== undefined) {
+      void drawing.pending.then(completed => {
+        if (drawings.get(key) === pending) {
+          drawings.set(key, Promise.resolve(completed));
+        }
+      });
+    }
+  });
   return pending;
 }
 

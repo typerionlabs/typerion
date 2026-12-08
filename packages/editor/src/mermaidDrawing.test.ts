@@ -1,7 +1,10 @@
 import mermaid from 'mermaid';
+import type {RenderResult} from 'mermaid';
 import {afterEach, expect, it, vi} from 'vitest';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {DIAGRAM_DEADLINE_MS} from '#/diagramLimits.ts';
+import {drawDiagram} from '#/diagramRendering.ts';
 import {checkMermaid, drawMermaid} from '#/mermaidDrawing.ts';
 
 /*
@@ -29,17 +32,45 @@ it('reads a diagram type that failed to load as Mermaid unavailable, never as th
   });
 });
 
-it('gives up on a drawing that never settles at its deadline, and frees the queue for the next', async () => {
+it('reports a stalled drawing at its deadline without releasing Mermaid’s global configuration', async () => {
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
-  vi.spyOn(mermaid, 'render').mockReturnValueOnce(new Promise(() => undefined));
-
+  const drawing = createDeferred<RenderResult>();
+  const render = vi.spyOn(mermaid, 'render').mockReturnValueOnce(drawing.promise);
   const stuck = checkMermaid(FLOWCHART);
-  const assertion = expect(stuck).rejects.toThrow(/drawing deadline/);
+  const assertion = expect(stuck).rejects.toBeInstanceOf(Error);
   await vi.advanceTimersByTimeAsync(DIAGRAM_DEADLINE_MS);
   await assertion;
+  const next = checkMermaid(FLOWCHART);
+  await vi.advanceTimersByTimeAsync(DIAGRAM_DEADLINE_MS);
+  expect(render).toHaveBeenCalledTimes(1);
   vi.useRealTimers();
+  drawing.resolve({svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>', diagramType: 'flowchart-v2'});
+  expect(await next).toBeUndefined();
+});
 
-  expect(await checkMermaid(FLOWCHART)).toBeUndefined();
+it('recovers a real drawing when its cold load finishes after the deadline', async () => {
+  const gate = createDeferred<void>();
+  const started = createDeferred<void>();
+  const render = mermaid.render.bind(mermaid);
+  vi.spyOn(mermaid, 'render').mockImplementationOnce(async (...args) => {
+    started.resolve();
+    await gate.promise;
+    return render(...args);
+  });
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  const diagram = {language: 'mermaid', source: `${FLOWCHART}\n%% late cold load`} as const;
+  const pending = drawDiagram(diagram, 'light');
+  await started.promise;
+  await vi.advanceTimersByTimeAsync(DIAGRAM_DEADLINE_MS);
+  const drawing = await pending;
+  vi.useRealTimers();
+  gate.resolve();
+  expect(drawing).toHaveProperty('pending');
+  if (!('pending' in drawing)) {
+    throw new Error('The late drawing must remain available.');
+  }
+  await expect(drawing.pending).resolves.toHaveProperty('svg');
+  expect(await drawDiagram(diagram, 'light')).toHaveProperty('svg');
 });
 
 it('keeps security-critical options fixed across authored init directives and nested diagram configuration', async () => {

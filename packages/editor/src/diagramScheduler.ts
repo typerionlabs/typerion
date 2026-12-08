@@ -34,28 +34,28 @@ export function createDiagramScheduler(
     slot.busy = true;
     const target = slot.wanted;
     const generation = state.generation;
+    const complete = (drawing: DiagramDrawing): void => {
+      if (!state.active || generation !== state.generation || !state.slots.includes(slot)) {
+        return;
+      }
+      const pending = 'problem' in drawing ? drawing.pending : undefined;
+      slot.busy = pending !== undefined;
+      if (target.key !== slot.wanted.key) {
+        if (pending !== undefined) {
+          void pending.then(complete);
+        } else {
+          run(slot);
+        }
+        return;
+      }
+      slot.completedKey = pending === undefined ? target.key : undefined;
+      updateSlotDrawing(slot, drawing);
+      emit();
+      void pending?.then(complete);
+    };
     void draw(target.diagram, target.theme)
       .catch(() => ({problem: 'This diagram can’t be drawn.'}))
-      .then(drawing => {
-        if (!state.active || generation !== state.generation || !state.slots.includes(slot)) {
-          return;
-        }
-        slot.busy = false;
-        if (target.key !== slot.wanted.key) {
-          run(slot);
-          return;
-        }
-        slot.completedKey = target.key;
-        if ('svg' in drawing) {
-          slot.lastGood = drawing;
-          slot.shown = {drawing, isStale: false};
-        } else if (slot.lastGood !== undefined) {
-          slot.shown = {drawing: slot.lastGood, isStale: true, problem: drawing.problem};
-        } else {
-          slot.shown = {drawing, isStale: false};
-        }
-        emit();
-      });
+      .then(complete);
   };
   return {
     start(): void {
@@ -93,4 +93,18 @@ export function createDiagramScheduler(
       }
     }
   };
+}
+
+/** @sideEffect Keeps the slot's last good image through a failed or still-pending edit. */
+function updateSlotDrawing(slot: Slot, drawing: DiagramDrawing): void {
+  if ('svg' in drawing) {
+    slot.lastGood = drawing;
+    slot.shown = {drawing, isStale: false};
+    return;
+  }
+  if (slot.lastGood !== undefined) {
+    slot.shown = {drawing: slot.lastGood, isStale: true, problem: drawing.problem};
+    return;
+  }
+  slot.shown = {drawing, isStale: false};
 }
