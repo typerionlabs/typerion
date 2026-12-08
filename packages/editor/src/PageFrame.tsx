@@ -205,7 +205,7 @@ function BarStart({
       <SidebarToggle />
       <BarName titleMenu={titleMenu} status={status} />
       {titleMenu === undefined && titleVisibility === 'brand' && (
-        <span className={mobileBrand}>
+        <span className={barBrand}>
           <SidebarBrand home={homeHref} lockup={lockup} />
         </span>
       )}
@@ -604,7 +604,13 @@ const barName = css({
   '&:has([data-has-result]:not([data-copy-confirmed])) > [data-save-state]': {visibility: 'hidden'}
 });
 const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text'});
-const mobileBrand = css({display: 'none', narrowDown: {display: 'flex'}});
+const barBrand = css({
+  display: 'flex',
+  flex: 'none',
+  _sidebarOpen: {sidebar: {display: 'none'}},
+  ':root[data-sidebar-drawer] &': {display: 'none'},
+  ':root[data-sidebar-peek] &': {sidebar: {visibility: 'hidden'}}
+});
 /** A bar whose save failed, whose end folds sooner so the failure's short form keeps its room. */
 const FAILED_BAR = '[data-page-bar]:has([data-save-state="failed"]) &';
 

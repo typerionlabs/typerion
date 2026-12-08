@@ -49,15 +49,18 @@ the page error visible. Loads cancelled while leaving never pull the reader back
 Creation and navigation failures use the existing copy error.
 
 `LibraryPage.path` accepts the host's header crumb. `PagePath`, exported by both `app` and `reader`,
-draws its parent link and title in the same form as an account notebook. On narrow bars only the
-parent stays visible. The local app links to its home page's Articles and Constants sections.
+draws its optional parent link and title in the same form as an account notebook. The title uses the
+room left by the bar's controls at every width and ellipsizes only when it cannot fit. A long parent
+yields after the title reaches its minimum. Omitting both `href` and `label` draws the title alone.
+The local app links to its home page's Articles and Constants sections.
 `LibraryIndex` sections accept an optional `id` for those anchors and leave the sticky header clear.
 Constants occupy their own catalog section, separate from example notebooks.
 
 `AppShell` owns the sidebar. `PageFrame` owns the page's single main landmark, title and actions.
-Hosts can use `barTitle="brand"` with `PageHeading titleVisibility="wide"` to move the sidebar's compact
-lockup into a phone's bar below 30 rem. Wider pages retain their large heading and omit the bar brand.
-The heading remains accessible on phones. `barTitle="hidden"` omits the bar title at every width.
+Hosts can use `barTitle="brand"` with `PageHeading titleVisibility="hidden"` to keep the compact
+lockup in the chrome and the heading accessible without taking layout space. The bar shows the brand
+when the sidebar is hidden, using the sidebar's own breakpoint and open, drawer and peek attributes.
+It hides the duplicate when the sidebar is visible. `barTitle="hidden"` omits the bar title at every width.
 Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
 bar narrows. Draft titles fill the remaining row and truncate their end, with the full title on hover.
 Its optional `status` sits after the title menu. A draft fills it with whether its edits are saved and

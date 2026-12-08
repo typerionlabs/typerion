@@ -26,8 +26,8 @@ export function PageHeading({
   readonly ledeWidth?: 'reading' | 'full';
   /** Listings reserve the brand mark's height even when their heading has no mark. */
   readonly layout?: 'page' | 'listing';
-  /** A branded home keeps its heading accessible while its phone bar carries the visible wordmark. */
-  readonly titleVisibility?: 'visible' | 'wide';
+  /** A branded home keeps its heading accessible while its chrome carries the visible wordmark. */
+  readonly titleVisibility?: 'visible' | 'hidden';
   /** An embedded notebook keeps its title below the host's section heading. */
   readonly level?: 1 | 2 | 3 | 4 | 5 | 6;
 }) {
@@ -75,9 +75,7 @@ export const pageHeading = {
       alignItems: 'center',
       minHeight: 'listingTitle'
     },
-    '&[data-visibility=wide]': {
-      narrowDown: {srOnly: true, minHeight: 'none'}
-    }
+    '&[data-visibility=hidden]': {srOnly: true, minHeight: 'none'}
   }),
   lede: css({
     maxWidth: 'lede',

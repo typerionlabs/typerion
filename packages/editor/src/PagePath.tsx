@@ -6,18 +6,26 @@ import {css} from '#styled-system/css/index.js';
  * Components.
  */
 
-/** A page's parent link and title, with the title left to its heading on narrow screens. */
-export function PagePath({href, label, title}: {href: string; label: string; title: string}) {
+/** A page's title and optional parent, sharing the room left by its bar's controls. */
+export function PagePath({
+  href,
+  label,
+  title
+}: {title: string} & ({href: string; label: string} | {href?: never; label?: never})) {
   return (
     <p className={path}>
-      <span className={parentPart}>
-        <Link href={href} placement="standalone">
-          <span>{label}</span>
-        </Link>
-      </span>
+      {href !== undefined && (
+        <span className={parentPart}>
+          <Link href={href} placement="standalone">
+            <span>{label}</span>
+          </Link>
+        </span>
+      )}
       <span className={titlePart} aria-hidden="true">
-        <span className={separator}>/</span>
-        <span className={titleText}>{title}</span>
+        {href !== undefined && <span className={separator}>/</span>}
+        <span className={titleText} title={title}>
+          {title}
+        </span>
       </span>
     </p>
   );
@@ -31,7 +39,7 @@ const path = css({
   display: 'flex',
   alignItems: 'center',
   gap: 'control.gap',
-  flex: '0 1 auto',
+  flex: '1 1 auto',
   minWidth: 'none',
   margin: 'none',
   fontFamily: 'body',
@@ -65,8 +73,7 @@ const titlePart = css({
   // Shrinking shares a shortfall by weight, so this one leaves the parent whole while the title has
   // room to give.
   flex: '0 1000 auto',
-  minWidth: 'none',
-  '@pageBar/pageActionsDown': {display: 'none'}
+  minWidth: 'titleMin'
 });
 
 const separator = css({flex: 'none', color: 'text.muted'});

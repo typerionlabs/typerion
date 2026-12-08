@@ -26,6 +26,8 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {SaveStatus} from '#/SaveStatus.tsx';
 import {ShellContext} from '#/shellContext.ts';
+import {ShellLayout} from '#/ShellLayout.tsx';
+import {SidebarBrand} from '#/SidebarBrand.tsx';
 import type {NotebookMode, PageAction, PageFrameProps, PageModes, ShellChrome} from '#/types/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
 
@@ -256,7 +258,42 @@ test('a home page can omit its bar title without changing its heading or documen
   await expect.element(screen.getByRole('button', {name: 'Show sidebar', exact: true})).toBeVisible();
 });
 
-test('home branding moves into the phone bar without leaving a large heading gap', async () => {
+test('the home bar brand shows exactly when the sidebar brand is hidden', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  const root = document.documentElement;
+  const previousSidebar = root.getAttribute('data-sidebar');
+  onTestFinished(async () => {
+    if (previousSidebar === null) {
+      root.removeAttribute('data-sidebar');
+    } else {
+      root.setAttribute('data-sidebar', previousSidebar);
+    }
+    root.removeAttribute('data-sidebar-drawer');
+    await page.viewport(previous.width, previous.height);
+  });
+  const screen = await render(
+    <ShellContext value={SHUT_SHELL}>
+      <ShellLayout sidebar={<SidebarBrand home="/" />}>
+        <Frame width={PHONE.width} title="Typerion" barTitle="brand" />
+      </ShellLayout>
+    </ShellContext>
+  );
+  const sidebar = findElement(screen.container, '#notebooks-sidebar');
+  const brand = findElement(screen.container, '[data-page-bar] a');
+  for (const width of [320, 390, 479, 480, 768, 1024, 1440]) {
+    await page.viewport(width, PHONE.height);
+    for (const state of ['closed', 'open']) {
+      root.dataset.sidebar = state;
+      expect(brand.checkVisibility(), `${width}px, sidebar ${state}`).toBe(!sidebar.checkVisibility());
+    }
+  }
+  await page.viewport(390, PHONE.height);
+  root.dataset.sidebarDrawer = '';
+  expect(sidebar.checkVisibility()).toBe(true);
+  expect(brand.checkVisibility()).toBe(false);
+});
+
+test('home branding stays in the chrome without leaving a large heading gap', async () => {
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
   for (const width of [360, 390, 430, 768, 1024]) {
@@ -270,7 +307,7 @@ test('home branding moves into the phone bar without leaving a large heading gap
           heading={
             <PageHeading
               title={<Wordmark size="title" />}
-              titleVisibility="wide"
+              titleVisibility="hidden"
               lede="Published notebooks."
               layout="listing"
             />
@@ -282,16 +319,9 @@ test('home branding moves into the phone bar without leaving a large heading gap
     const brand = bar.querySelector('a')!;
     const heading = screen.getByRole('heading', {level: 1}).element();
     const description = heading.parentElement!.querySelector('p')!;
-    expect(brand.checkVisibility()).toBe(width < 480);
-    if (width < 480) {
-      expect(heading.getBoundingClientRect().width).toBe(1);
-      expect(description.getBoundingClientRect().top).toBe(
-        heading.parentElement!.getBoundingClientRect().top
-      );
-    } else {
-      expect(heading.getBoundingClientRect().width).toBeGreaterThan(1);
-      expect(description.getBoundingClientRect().top).toBeGreaterThan(heading.getBoundingClientRect().bottom);
-    }
+    expect(brand.checkVisibility()).toBe(true);
+    expect(heading.getBoundingClientRect().width).toBe(1);
+    expect(description.getBoundingClientRect().top).toBe(heading.parentElement!.getBoundingClientRect().top);
     await screen.unmount();
   }
 });
@@ -508,16 +538,22 @@ test('at 320 px the mode switches from the ⋮ by keyboard, and the ⋮ says whi
 });
 
 test('a phone title uses the space released by its folded save status', async () => {
-  const title = DRAFT_TITLES[1]!;
-  for (const width of [360, 390, 430]) {
-    const screen = await render(
-      <DraftBarFrame title={title} saveState={{kind: 'saved'}} kind="host" shell="in-shell" width={width} />
-    );
-    const bar = findElement(screen.container, '[data-page-bar]');
-    const button = screen.getByRole('button', {name: title}).element();
-    const gap = Number.parseFloat(getComputedStyle(bar).columnGap);
-    expect(readEndBox(bar).left - button.getBoundingClientRect().right).toBeLessThanOrEqual(gap * 2);
-    await screen.unmount();
+  for (const title of DRAFT_TITLES) {
+    for (const width of [320, 360, 390, 430]) {
+      const screen = await render(
+        <DraftBarFrame title={title} saveState={{kind: 'saved'}} kind="host" shell="in-shell" width={width} />
+      );
+      const bar = findElement(screen.container, '[data-page-bar]');
+      const button = screen.getByRole('button', {name: title}).element();
+      const label = findElement(button, 'span');
+      const gap = Number.parseFloat(getComputedStyle(bar).columnGap);
+      expect(readEndBox(bar).left - button.getBoundingClientRect().right).toBeLessThanOrEqual(gap * 2);
+      expect(label.getBoundingClientRect().width).toBeGreaterThan(0);
+      if (title === DRAFT_TITLES[0]) {
+        expect(label.scrollWidth).toBe(label.clientWidth);
+      }
+      await screen.unmount();
+    }
   }
 });
 
