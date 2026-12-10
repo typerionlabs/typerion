@@ -19,6 +19,8 @@ export type FetchOptions = {
   readonly credentials?: RequestCredentials;
   /** Told how many bytes have arrived each time more do. */
   readonly onProgress?: (receivedBytes: number) => void;
+  /** How the browser ranks the request against others it has open. */
+  readonly priority?: RequestPriority;
 };
 
 /**
@@ -31,7 +33,11 @@ export type FetchOptions = {
 export async function fetchPinnedFile(file: PinnedFile, options: FetchOptions = {}): Promise<ArrayBuffer> {
   const stall = watchForStall();
   try {
-    const init: RequestInit = {signal: stall.signal, credentials: options.credentials};
+    const init: RequestInit = {
+      signal: stall.signal,
+      credentials: options.credentials,
+      priority: options.priority
+    };
     const response = await fetch(file.url, init).catch((error: unknown) => {
       throw new Error(`${file.url} didn't load: ${describeLoadError(error, stall)}`);
     });

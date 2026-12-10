@@ -60,6 +60,8 @@ export type SqlRunner = {
   ) => Promise<readonly TableRow[]>;
   /** Binds a query against empty stand-ins of `tables` without running it, in turn with every run. */
   readonly check: (source: string, tables: SqlCheckTables, signal: AbortSignal) => Promise<SqlCheckAnswer>;
+  /** Starts loading the engine ahead of the first query, so its download overlaps earlier cells' work. */
+  readonly warm: () => void;
   readonly dispose: () => void;
 };
 
@@ -255,6 +257,13 @@ export function createSqlRunner(): SqlRunner {
           throw error;
         }
       }),
+    warm: () => {
+      // A failed engine is replaced by the next query, which reports its own failure.
+      if (state.isDisposed || state.generation.failure !== undefined) {
+        return;
+      }
+      void read(state.generation).catch(() => undefined);
+    },
     dispose: () => {
       state.isDisposed = true;
       lifetime.abort(new Error('This SQL runtime was disposed.'));

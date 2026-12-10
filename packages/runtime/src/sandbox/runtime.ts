@@ -97,7 +97,7 @@ import {
   untrack
 } from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
-import {checkSqlSource, disposeSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
+import {checkSqlSource, disposeSqlRuntime, warmSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
 import {readTableColumns} from '#/sandbox/tableColumns.ts';
 import {computeTableData, computeTableDisplay, readExportColumnNames} from '#/sandbox/tables.ts';
 import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
@@ -1974,10 +1974,21 @@ async function runNotebook(pending: PendingRun): Promise<void> {
       preloadEngine(pending.runId, language);
     }
   }
+  warmQueryEngine(executing);
   consumeAdmittedInvalidations(executing);
   void runSteps(execution, executing, 'source')
     .then(() => postToHost({type: 'run-finished', runId: pending.runId}))
     .catch(reportWorkFailure);
+}
+
+/**
+ * SQL's engine loads while the cells above a run's queries work, rather than after them.
+ * @sideEffect Starts loading SQL's engine when `steps` hold a query.
+ */
+function warmQueryEngine(steps: readonly CellStep[]): void {
+  if (steps.some(step => 'language' in step && isQueryCell(step))) {
+    warmSqlRuntime();
+  }
 }
 
 /** @sideEffect Captures the run's file reader and updates the package fetch guard's diagnostics. */

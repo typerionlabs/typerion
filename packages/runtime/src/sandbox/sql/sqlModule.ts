@@ -10,7 +10,7 @@ import type {SqlCheckAnswer} from '#/schemas/messages.ts';
 
 const runner = createSqlRunner();
 
-/** @sideEffect Binds every query to this cell run's lifetime. No engine files load until query is called. */
+/** @sideEffect Binds every query to this cell run's lifetime. */
 export function createSqlModule(
   scope: ViewScope,
   finishInputs?: () => void,
@@ -50,6 +50,11 @@ export function checkSqlSource(
   signal: AbortSignal
 ): Promise<SqlCheckAnswer> {
   return runner.check(source, tables, signal);
+}
+
+/** @sideEffect Starts loading SQL's engine and Worker, once, before any query asks for them. */
+export function warmSqlRuntime(): void {
+  runner.warm();
 }
 
 /** @sideEffect Ends SQL's Worker and rejects its outstanding work when the runtime leaves. */

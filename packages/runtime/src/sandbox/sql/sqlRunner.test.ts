@@ -41,6 +41,20 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('SQL with the checked DuckDB engine', () => {
   test(
+    'starts loading the engine when warmed, before any query, behind other engines',
+    async () => {
+      const fetches = vi.spyOn(globalThis, 'fetch');
+      start().warm();
+      await vi.waitFor(() =>
+        expect(
+          fetches.mock.calls.find(([url]) => String(url).endsWith('/duckdb-eh.wasm'))?.[1]
+        ).toMatchObject({priority: 'low'})
+      );
+    },
+    SQL_TIMEOUT_MS
+  );
+
+  test(
     'compares column names with DuckDB ASCII rules without merging Unicode names',
     async () => {
       const runner = start();

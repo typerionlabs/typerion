@@ -31,13 +31,19 @@ const JSON_EXTENSION = {
   sha256: 'uZcnbI4VzD697aNA1z0V3BxPR1WtKBKARRywoveTAuk='
 };
 
+/**
+ * SQL's engine yields the network to engines that load beside it, such as Python's, since a query
+ * usually reads what their cells make.
+ */
+const ENGINE_FILE_FETCH = {priority: 'low'} as const;
+
 /** @sideEffect Loads the pinned client chunk and verified engine files, then starts SQL's Worker. */
 export async function loadSqlDatabase(signal?: AbortSignal): Promise<SqlDatabase> {
   const [duckdb, workerBytes, wasmBytes, jsonBytes] = await Promise.all([
     import('@duckdb/duckdb-wasm'),
-    fetchPinnedFile(WORKER),
-    fetchPinnedFile(WASM),
-    fetchPinnedFile(JSON_EXTENSION)
+    fetchPinnedFile(WORKER, ENGINE_FILE_FETCH),
+    fetchPinnedFile(WASM, ENGINE_FILE_FETCH),
+    fetchPinnedFile(JSON_EXTENSION, ENGINE_FILE_FETCH)
   ]);
   signal?.throwIfAborted();
   const workerUrl = URL.createObjectURL(new Blob([workerBytes], {type: 'text/javascript'}));

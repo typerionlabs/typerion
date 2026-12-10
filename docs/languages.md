@@ -401,7 +401,8 @@ and editor. Python frames remain `unknown` to TypeScript's source-only checker.
 
 ## SQL queries
 
-SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary
+SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. A run that holds a SQL
+cell starts loading it at once, at a lower network priority, so its download overlaps the cells above. Results are ordinary
 JavaScript arrays with private column types. Table display pages those arrays in memory.
 
 SQL `BLOB`, Python bytes and R raw vectors share bytes, not escaped text: `Uint8Array` in TypeScript,
