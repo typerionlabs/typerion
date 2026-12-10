@@ -219,6 +219,29 @@ test('widening an open responsive sheet does not report a close', async () => {
   expect(onExited).not.toHaveBeenCalled();
 });
 
+test('a sheet fills a window-fixed overlay, so a browser that fits fixed boxes above its toolbar fits it too', async () => {
+  const screen = await render(
+    <Sheet side="start" isOpen onOpenChange={() => undefined} label={{text: 'Details'}}>
+      <Button>Done</Button>
+    </Sheet>
+  );
+
+  const dialog = screen.getByRole('dialog', {name: 'Details'}).element();
+  await vi.waitFor(() => expect(checkIsFlush(dialog)).toBe(true));
+  const track = dialog.closest('[data-sheet-scroll]');
+  const overlay = track?.parentElement;
+  if (overlay === null || overlay === undefined) {
+    throw new Error('The sheet has no track inside an overlay.');
+  }
+  expect(getComputedStyle(overlay).position).toBe('fixed');
+  // The track, its stage and the sheet span the overlay from top to bottom.
+  const bounds = overlay.getBoundingClientRect();
+  for (const box of [track, dialog.closest('[data-sheet-scroll] > *'), dialog]) {
+    const rect = box?.getBoundingClientRect();
+    expect([rect?.top, rect?.bottom]).toEqual([bounds.top, bounds.bottom]);
+  }
+});
+
 test('scrolling a control into view during entry keeps the sheet open', async () => {
   const screen = await render(<DrawerDemo onEntered={undefined} />);
   await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
