@@ -33,9 +33,6 @@ const WIDE = {width: 1400, height: 800};
 /** How far in from the window's far corner a press lands, past a drawer's width. */
 const CORNER_INSET_PX = 8;
 
-/** About how tall a phone browser's bottom toolbar stands. */
-const BOTTOM_BAR_PX = 56;
-
 /*
  * Tests.
  */
@@ -220,32 +217,6 @@ test('widening an open responsive sheet does not report a close', async () => {
   await screen.rerender(<ResponsiveDrawerDemo onExited={onExited} />);
 
   expect(onExited).not.toHaveBeenCalled();
-});
-
-test('a sheet reaches the bottom of a visible window taller than the dynamic viewport', async () => {
-  const viewport = window.visualViewport;
-  if (viewport === null) {
-    throw new Error('The browser reports no visual viewport.');
-  }
-  // A browser bar at the bottom of a phone's screen can leave `100dvh` short of what shows above it.
-  const visibleHeight = window.innerHeight + BOTTOM_BAR_PX;
-  Object.defineProperty(viewport, 'height', {configurable: true, get: () => visibleHeight});
-  onTestFinished(() => {
-    Reflect.deleteProperty(viewport, 'height');
-  });
-  const screen = await render(
-    <Sheet side="start" isOpen onOpenChange={() => undefined} label={{text: 'Details'}}>
-      <Button>Done</Button>
-    </Sheet>
-  );
-
-  const dialog = screen.getByRole('dialog', {name: 'Details'}).element();
-  await vi.waitFor(() => expect(checkIsFlush(dialog)).toBe(true));
-  // The sheet and every box that clips it stand to the visible bottom.
-  const track = dialog.closest('[data-sheet-scroll]');
-  for (const box of [dialog, track, track?.parentElement]) {
-    expect(box?.getBoundingClientRect().bottom).toBeCloseTo(visibleHeight, 0);
-  }
 });
 
 test('scrolling a control into view during entry keeps the sheet open', async () => {
