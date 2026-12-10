@@ -1,3 +1,6 @@
+import type {Cell} from '@typerionlabs/format';
+import {isCodeCell, isDataCell} from '@typerionlabs/format/languages';
+
 import type {DiagramGate} from '#/diagramChecks.ts';
 import type {CellRun, NotebookRun} from '#/runStates.ts';
 import type {DraftCheckReadiness, DraftRunReadiness} from '#/types/draftActions.ts';
@@ -13,6 +16,8 @@ export type DraftObservation = {
         readonly revision: number;
         readonly check: Exclude<DraftCheckReadiness, {kind: 'checking'}>;
         readonly names: readonly string[];
+        /** Code cells with no code, which have nothing to run and so never count as unrun. */
+        readonly emptyCells: ReadonlySet<string>;
         readonly blockedReason: string | undefined;
         readonly signatureByCell: ReadonlyMap<string, string> | undefined;
       }
@@ -69,7 +74,7 @@ export function deriveDraftReadiness(
     settled?.signatureByCell !== undefined &&
     !checkIsSameProgram(observation.admission, settled.signatureByCell);
   const currentAdmission = readCurrentAdmission(observation, frameKey, settled, hasProgramChanges);
-  const names = currentAdmission?.signatureByCell.keys() ?? settled?.names ?? NO_CELL_NAMES;
+  const names = listRunnableNames(currentAdmission, settled);
   const result = readRunResult(currentAdmission, run);
   const running: string[] = [];
   const failed: string[] = [];
@@ -113,6 +118,15 @@ export function deriveDraftReadiness(
   };
 }
 
+/** The cells with code to write and none written, whitespace aside. A comment is code. */
+export function listEmptyCodeCells(cells: readonly Cell[]): ReadonlySet<string> {
+  return new Set(
+    cells.flatMap(cell =>
+      isCodeCell(cell) && !isDataCell(cell) && cell.source.trim() === '' ? [cell.name] : []
+    )
+  );
+}
+
 /**
  * The compiler's check with the diagrams' joined to it. Neither reads as checked before the other has
  * answered for the text as it stands, so a publish can't slip through between them.
@@ -138,6 +152,14 @@ function combineChecks(
     errorCount: compiled.errorCount + diagrams.errorCount,
     isEveryErrorATypeError: compiled.isEveryErrorATypeError && diagrams.errorCount === 0
   };
+}
+
+function listRunnableNames(
+  admission: Admission | undefined,
+  settled: DraftObservation['settled']
+): readonly string[] {
+  const names = admission?.signatureByCell.keys() ?? settled?.names ?? NO_CELL_NAMES;
+  return [...names].filter(name => !settled?.emptyCells.has(name));
 }
 
 function computeFreshness(

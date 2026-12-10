@@ -171,6 +171,7 @@ class OrderingDriver {
           revision: this.revision,
           check: GREEN,
           names: hasRun ? plan.executed : [],
+          emptyCells: new Set(),
           signatureByCell: hasRun ? plan.signatureByCell : undefined,
           blockedReason: hasRun ? undefined : plan.reason
         }

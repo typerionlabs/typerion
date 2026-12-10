@@ -1,6 +1,7 @@
+import type {Cell} from '@typerionlabs/format';
 import {describe, expect, it} from 'vitest';
 
-import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
+import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION, listEmptyCodeCells} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
 import {prepareRunSignatures, prepareRunSources} from '#/readerProgram.ts';
 import {applyRuntimeMessage, IDLE_RUN, NO_RUN} from '#/runStates.ts';
@@ -23,6 +24,7 @@ const settled = {
   revision: 1,
   check: green,
   names: ['a', 'b', 'c', 'd'],
+  emptyCells: new Set<string>(),
   signatureByCell,
   blockedReason: undefined
 };
@@ -277,5 +279,25 @@ describe('draft readiness', () => {
       isPreparing: false,
       unrun: ['b', 'c', 'd']
     });
+  });
+
+  it('never counts a cell with no code as unrun, and keeps the rule for one with code', () => {
+    const withEmpty = {...observation, settled: {...settled, emptyCells: new Set(['a', 'd'])}};
+    expect(deriveDraftReadiness(withEmpty, NO_RUN, 0, NO_DIAGRAMS).run.unrun).toEqual(['b', 'c']);
+  });
+
+  it('lists a code cell with no code, whitespace aside, but not a comment, text or data', () => {
+    const cell = (name: string, language: Cell['language'], source: string) =>
+      ({name, language, source}) as Cell;
+    expect(
+      listEmptyCodeCells([
+        cell('blank', 'ts', ''),
+        cell('spaces', 'r', ' \n\t '),
+        cell('comment', 'ts', '// todo'),
+        cell('code', 'py', 'x = 1'),
+        cell('text', 'md', ''),
+        cell('table', 'data', '')
+      ])
+    ).toEqual(new Set(['blank', 'spaces']));
   });
 });

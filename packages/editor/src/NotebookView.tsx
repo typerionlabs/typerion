@@ -51,7 +51,7 @@ import type {PickOutcome} from '#/DataTable.tsx';
 import {readPackageHover} from '#/dependencyRows.ts';
 import {useDiagramProblems} from '#/diagramChecks.ts';
 import type {DiagramGate} from '#/diagramChecks.ts';
-import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
+import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION, listEmptyCodeCells} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
 import {DrawingDestinationProvider} from '#/drawingDestination.tsx';
 import {attachEditHistories, joinDeferredHistory, rememberEditHistory} from '#/editHistory.ts';
@@ -2044,6 +2044,7 @@ function useDraftObservation(): DraftObserver {
         revision: checked.editCount,
         check: computeCheckReadiness(outcome, summary),
         names: plan.kind === 'run' ? plan.executed : [],
+        emptyCells: listEmptyCodeCells(checked.notebook.cells),
         signatureByCell: plan.kind === 'run' ? plan.signatureByCell : undefined,
         blockedReason: computeBlockedReason(plan, runtime, 'names')
       };
