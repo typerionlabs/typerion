@@ -32,7 +32,7 @@ Treat signed-in traces as sensitive: they can contain credentials entered in for
 
 In a session, run the static checks and only the test files you added or edited, plus existing files
 that directly exercise the same component. Use one browser unless the change concerns another.
-CI owns the full run when a change reaches `main`. A CI failure gets a separate fix.
+CI owns the full run, which maintainers start by hand. A CI failure gets a separate fix.
 Run wider in a session only for dependencies, the lockfile, root config or shared tooling, with
 `bun run test`.
 

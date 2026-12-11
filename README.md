@@ -139,8 +139,8 @@ Validate changes in this order, stopping at the first failure:
    Use one browser unless the change concerns another.
 4. `bun run fallow:audit`, with zero findings.
 
-CI runs every package's tests, its consumers, both apps' end-to-end suites and every browser when a
-change reaches `main`. Do not repeat the full run in a session. Changes to dependencies, the lockfile,
+Maintainers start CI by hand. It runs every package's tests, its consumers, the local app's
+end-to-end suites and every browser. Do not repeat the full run in a session. Changes to dependencies, the lockfile,
 root configuration or shared tooling are the exception: run `bun run test`.
 The [testing reference](docs/development.md) explains the full commands, coverage and infrastructure.
 
