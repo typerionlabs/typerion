@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 
-import {computeSandboxOrigin, readPort} from '#/lib/origins.ts';
+import {computeRuntimeFilesOrigin, computeSandboxOrigin, readPort} from '#/lib/origins.ts';
 
 /*
  * Tests.
@@ -24,4 +24,9 @@ test("on the tailnet every notebook shares the name's next port, by the scheme t
   expect(computeSandboxOrigin('abc', new URL('http://mac.tail1234.ts.net:5380/'))).toBe(
     'http://mac.tail1234.ts.net:5381'
   );
+});
+
+test('the runtime files origin beside the app sits after its sandboxes, so a moved app moves it too', () => {
+  expect(computeRuntimeFilesOrigin(5280)).toBe('http://runtime.localhost:5282');
+  expect(computeRuntimeFilesOrigin(6000)).toBe('http://runtime.localhost:6002');
 });

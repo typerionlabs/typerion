@@ -14,6 +14,9 @@ export const APP_HOSTNAME = '127.0.0.1';
 
 const SANDBOX_HOST_SUFFIX = '.localhost';
 
+/** The shared runtime files origin's name, when it is served beside the app. */
+const RUNTIME_FILES_HOSTNAME = 'runtime.localhost';
+
 const HTTP_PORT = 80;
 
 /*
@@ -35,6 +38,14 @@ export function computeSandboxOrigin(notebookId: string, appUrl: URL): string {
     return `http://${notebookId}${SANDBOX_HOST_SUFFIX}:${sandboxPort}`;
   }
   return `${appUrl.protocol}//${appUrl.hostname}:${sandboxPort}`;
+}
+
+/**
+ * The shared runtime files origin beside the app at `appPort`, two ports on, after its sandboxes. It is
+ * found from the app's port, as theirs is, so the port can move without a rebuild.
+ */
+export function computeRuntimeFilesOrigin(appPort: number): string {
+  return `http://${RUNTIME_FILES_HOSTNAME}:${computeSandboxPort(appPort) + 1}`;
 }
 
 export function computeAppOrigin(appPort: number): string {

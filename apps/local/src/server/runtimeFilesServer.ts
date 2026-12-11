@@ -1,8 +1,7 @@
 /*
- * The shared runtime files origin on this machine, when `VITE_RUNTIME_FILES_ORIGIN` names one under
- * `localhost`: the runtime's page, filled to take the app as its one parent, and each pinned Python and
- * R file at its served path. Files share the machine's content-checked dependency cache with the
- * test runners, so worktrees never keep separate copies.
+ * The shared runtime files origin on this machine: the runtime's page, filled to take the app as its
+ * one parent, and each pinned Python and R file at its served path, from a store its caller chooses.
+ * Every file the store gives is checked against its pin before it is served.
  */
 
 import {createServer} from 'node:http';
@@ -10,8 +9,6 @@ import type {IncomingMessage, Server, ServerResponse} from 'node:http';
 
 import {computeTailnetOrigin} from '@typerionlabs/config/tailnet';
 import type {Tailnet} from '@typerionlabs/config/tailnet';
-import {createTestAssetCache} from '@typerionlabs/config/testAssets';
-import type {TestAssetCache} from '@typerionlabs/config/testAssets';
 import {computeSandboxPolicy, fillSandboxConfig, readSandboxFile} from '@typerionlabs/runtime/pages';
 import type {SandboxConfig} from '@typerionlabs/runtime/pages';
 import {
@@ -34,6 +31,28 @@ type ServedFile = {
   readonly headers: Readonly<Record<string, string>>;
 };
 
+/** Where the server gets each pinned file's bytes, and when it asks. */
+export type RuntimeFileStore = {
+  /**
+   * `at-start` reads every file as the server starts, so a frame finds each one waiting. `on-request`
+   * reads a file only once a frame first asks for it, so a language nobody runs downloads nothing.
+   */
+  readonly fill: 'at-start' | 'on-request';
+  /**
+   * The file's bytes as they arrive, so a frame sees a download's progress. The pin is checked once the
+   * last one is in, before the file is served whole or its streamed answer completes.
+   * @throws When the file can't be had, such as with no network and no copy kept.
+   */
+  readonly read: (file: RuntimeFile) => AsyncIterable<Uint8Array>;
+};
+
+type PinnedReader = {
+  /** The file once it's in and matches its pin, or `undefined` when it can't be had. */
+  readonly read: (file: RuntimeFile) => Promise<ServedFile | undefined>;
+  /** Answers `response` with the file, streamed when this ask starts its download. */
+  readonly serve: (file: RuntimeFile, response: ServerResponse) => void;
+};
+
 /*
  * Constants.
  */
@@ -42,6 +61,8 @@ const LOCAL_HOSTNAME_SUFFIX = '.localhost';
 
 /** Each served path names one release, so its bytes never change. */
 const IMMUTABLE = 'public, max-age=31536000, immutable';
+
+const PINNED_HEADERS = {'Content-Type': 'application/octet-stream', 'Cache-Control': IMMUTABLE};
 
 const NOT_FOUND = 404;
 
@@ -68,23 +89,26 @@ export function readLocalRuntimeFilesPort(origin: string | undefined): number | 
 /**
  * Serves the runtime files origin `origin` for the app at `appPort`, and at `tailnet`'s name when one is
  * configured, the same parents the sandbox pages take. It listens at once and serves each pinned file
- * as it reaches the cache, so a start with no network still serves the page, and the app reads what
- * is missing from its CDN. `downloads` settles once every file is in or has failed, each failure warned.
- * @sideEffect Listens on `127.0.0.1` and `[::1]` at the origin's port, and downloads each file the
- * cache lacks.
+ * once `store` gives it, so a start with no network still serves the page, and the app reads what is
+ * missing from its CDN. `downloads` settles once every file `at-start` asks for is in or has failed,
+ * each failure warned. `root` is where the runtime's page is built.
+ * @sideEffect Listens on `127.0.0.1` and `[::1]` at the origin's port, and reads files from `store`.
  * @throws When the page isn't built, or the port is taken.
  */
 export async function startRuntimeFilesServer(
   appPort: number,
   origin: string,
-  options: {readonly tailnet?: Tailnet; readonly cacheDir?: string} = {}
+  store: RuntimeFileStore,
+  options: {readonly tailnet?: Tailnet; readonly root?: string} = {}
 ): Promise<{readonly servers: readonly Server[]; readonly downloads: Promise<void>}> {
   const {host, port} = new URL(origin);
+  const root = options.root ?? RUNTIME_FILES_DIR;
   const appOrigins = [computeAppOrigin(appPort)];
   if (options.tailnet !== undefined) {
     appOrigins.push(computeTailnetOrigin(options.tailnet, appPort));
   }
-  const files = new Map<string, ServedFile>([[RUNTIME_FILES_PAGE_PATH, readPage({appOrigins})]]);
+  const files = new Map<string, ServedFile>([[RUNTIME_FILES_PAGE_PATH, readPage({appOrigins}, root)]]);
+  const pinnedReader = createPinnedReader(files, store);
   const handler = (request: IncomingMessage, response: ServerResponse): void => {
     response.setHeader('Origin-Agent-Cluster', '?1');
     if (request.headers.host !== host) {
@@ -92,17 +116,25 @@ export async function startRuntimeFilesServer(
       return;
     }
     const pathname = URL.parse(request.url ?? '/', origin)?.pathname ?? '';
-    const file = files.get(pathname) ?? readBuiltFile(pathname);
-    if (file === undefined) {
+    const file = files.get(pathname) ?? readBuiltFile(pathname, root);
+    if (file !== undefined) {
+      response.writeHead(200, file.headers).end(file.content);
+      return;
+    }
+    const pinned = store.fill === 'on-request' ? findPinnedFile(pathname) : undefined;
+    if (pinned === undefined) {
       response.writeHead(NOT_FOUND).end();
       return;
     }
-    response.writeHead(200, file.headers).end(file.content);
+    pinnedReader.serve(pinned, response);
   };
   const server = createServer(handler);
   await listen(server, Number(port), APP_HOSTNAME, PURPOSE);
   const ipv6 = await listenIpv6(handler, Number(port), PURPOSE);
-  const downloads = fillPinnedFiles(files, options.cacheDir);
+  const downloads =
+    store.fill === 'at-start'
+      ? Promise.all(RUNTIME_FILES.map(pinnedReader.read)).then(() => undefined)
+      : Promise.resolve();
   return {servers: ipv6 === undefined ? [server] : [server, ipv6], downloads};
 }
 
@@ -110,11 +142,11 @@ export async function startRuntimeFilesServer(
  * The page, its tag filled to take `config`'s app origins, with its policy.
  * @throws When the page isn't built.
  */
-function readPage(config: SandboxConfig): ServedFile {
-  const page = readSandboxFile(RUNTIME_FILES_PAGE_PATH, RUNTIME_FILES_DIR);
+function readPage(config: SandboxConfig, root: string): ServedFile {
+  const page = readSandboxFile(RUNTIME_FILES_PAGE_PATH, root);
   if (page === undefined) {
     throw new Error(
-      `The runtime files page isn't built at ${RUNTIME_FILES_DIR}. Run \`bun run --filter @typerionlabs/runtime build\`.`
+      `The runtime files page isn't built at ${root}. Run \`bun run --filter @typerionlabs/runtime build\`.`
     );
   }
   const headers = {
@@ -125,53 +157,103 @@ function readPage(config: SandboxConfig): ServedFile {
 }
 
 /**
- * Adds each pinned file to `files` as it reaches the cache. A file that can't is warned about and left
- * out, so the page answers that it has none.
- * @sideEffect Downloads each file the cache lacks, writes `files`, and warns of each failure.
+ * Reads a pinned file from `store` once at a time, and adds it to `files` once it matches its pin. The
+ * ask that starts a download gets its bytes as they arrive, and its answer ends only once the pin
+ * matches: on a mismatch the connection is cut, so no reader takes the bytes as the file. Asks during a
+ * download wait for it whole. A file that can't be had is warned about and left out, so the page answers
+ * that it has none, and the next ask tries again.
+ * @sideEffect The reader reads `store`, writes `files`, answers responses and warns of each failure.
  */
-async function fillPinnedFiles(files: Map<string, ServedFile>, cacheDir: string | undefined): Promise<void> {
-  const cache = createTestAssetCache({root: cacheDir});
-  await Promise.all(
-    RUNTIME_FILES.map(async file => {
-      try {
-        const content = await readCachedFile(file, cache);
-        files.set(file.servedPath, {
-          content,
-          headers: {'Content-Type': 'application/octet-stream', 'Cache-Control': IMMUTABLE}
-        });
-      } catch (error) {
-        console.warn(
-          `The runtime files origin can't serve ${file.key}, so it loads from its CDN: ${String(error)}`
-        );
+function createPinnedReader(files: Map<string, ServedFile>, store: RuntimeFileStore): PinnedReader {
+  const pending = new Map<string, Promise<ServedFile | undefined>>();
+  const start = (
+    file: RuntimeFile,
+    onChunk?: (chunk: Uint8Array) => void
+  ): Promise<ServedFile | undefined> => {
+    const reading = readChecked(file, store, files, onChunk).finally(() => pending.delete(file.servedPath));
+    pending.set(file.servedPath, reading);
+    return reading;
+  };
+  const read = (file: RuntimeFile): Promise<ServedFile | undefined> =>
+    pending.get(file.servedPath) ?? start(file);
+  const serve = (file: RuntimeFile, response: ServerResponse): void => {
+    const active = pending.get(file.servedPath);
+    if (active !== undefined) {
+      void active.then(served => answerWhole(response, served));
+      return;
+    }
+    const streaming = start(file, chunk => {
+      if (!response.headersSent) {
+        response.writeHead(200, PINNED_HEADERS);
       }
-    })
-  );
-  cache.report();
+      response.write(chunk);
+    });
+    void streaming.then(served => {
+      if (!response.headersSent) {
+        answerWhole(response, served);
+        return;
+      }
+      if (served === undefined) {
+        response.destroy();
+        return;
+      }
+      response.end();
+    });
+  };
+  return {read, serve};
+}
+
+/**
+ * The file from `store`, once every byte is in and they match its pin.
+ * @sideEffect Reads `store`, passes each chunk to `onChunk`, writes `files`, and warns of a failure.
+ */
+async function readChecked(
+  file: RuntimeFile,
+  store: RuntimeFileStore,
+  files: Map<string, ServedFile>,
+  onChunk: ((chunk: Uint8Array) => void) | undefined
+): Promise<ServedFile | undefined> {
+  try {
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of store.read(file)) {
+      chunks.push(chunk);
+      onChunk?.(chunk);
+    }
+    const content = Buffer.concat(chunks);
+    if (!(await checkHasPinnedHash(toArrayBuffer(content), file))) {
+      throw new Error(`${file.url} isn't the file Typerion pinned.`);
+    }
+    const served = {content, headers: PINNED_HEADERS};
+    files.set(file.servedPath, served);
+    return served;
+  } catch (error) {
+    console.warn(
+      `The runtime files origin can't serve ${file.key}, so it loads from its CDN: ${String(error)}`
+    );
+    return undefined;
+  }
+}
+
+/** @sideEffect Answers `response` with the whole file, or that there is none. */
+function answerWhole(response: ServerResponse, served: ServedFile | undefined): void {
+  if (served === undefined) {
+    response.writeHead(NOT_FOUND).end();
+    return;
+  }
+  response.writeHead(200, served.headers).end(served.content);
+}
+
+function findPinnedFile(pathname: string): RuntimeFile | undefined {
+  return RUNTIME_FILES.find(file => file.servedPath === pathname);
 }
 
 /** A built script or license beside the page. Its name holds its content's hash, so it never changes. */
-function readBuiltFile(pathname: string): ServedFile | undefined {
-  const file = readSandboxFile(pathname, RUNTIME_FILES_DIR);
+function readBuiltFile(pathname: string, root: string): ServedFile | undefined {
+  const file = readSandboxFile(pathname, root);
   if (file === undefined) {
     return undefined;
   }
   return {content: file.content, headers: {'Content-Type': file.contentType, 'Cache-Control': IMMUTABLE}};
-}
-
-/**
- * The file's bytes from the cache, or else from its URL, kept in the cache.
- * @sideEffect Reads the cache, and downloads and writes a file it lacks or holds with other bytes.
- * @throws When the download doesn't match its pin.
- */
-async function readCachedFile(file: RuntimeFile, cache: TestAssetCache): Promise<Buffer> {
-  const {body, status} = await cache.read(file.url);
-  if (status !== 200) {
-    throw new Error(`${file.url} didn't download: it answered ${status}.`);
-  }
-  if (!(await checkHasPinnedHash(toArrayBuffer(body), file))) {
-    throw new Error(`${file.url} isn't the file Typerion pinned.`);
-  }
-  return body;
 }
 
 function toArrayBuffer(bytes: Buffer): ArrayBuffer {

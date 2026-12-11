@@ -18,7 +18,8 @@ const SCRIPT_ROW = /^\|\s*`([^`]+)`\s*\|/;
 test.each([
   {manifest: 'package.json', document: 'docs/scripts.md', heading: 'Scripts'},
   {manifest: 'packages/editor/package.json', document: 'docs/scripts.md', heading: 'Editor workspace'},
-  {manifest: 'packages/editor/package.json', document: 'packages/editor/README.md', heading: 'Scripts'}
+  {manifest: 'packages/editor/package.json', document: 'packages/editor/README.md', heading: 'Scripts'},
+  {manifest: 'packages/typerion/package.json', document: 'docs/scripts.md', heading: 'Typerion package'}
 ])('$document ($heading) lists exactly the scripts in $manifest', ({manifest, document, heading}) => {
   const {scripts} = JSON.parse(readRepoFile(manifest)) as {scripts: Record<string, string>};
   expect(readDocumentedScripts(document, heading)).toEqual(Object.keys(scripts).toSorted());

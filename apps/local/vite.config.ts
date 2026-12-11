@@ -92,6 +92,7 @@ export default defineConfig({
   },
   plugins: [
     isolateDependencyCache(),
+    selfContainedServer(),
     localServers(tailnet),
     textRenderingNotices(),
     shareAppPandaRuntime(STYLED_SYSTEM_DIR),
@@ -115,6 +116,20 @@ function isolateDependencyCache(): Plugin {
     name: 'port-scoped-dependency-cache',
     config(config) {
       return {cacheDir: `node_modules/.vite/${config.server?.port ?? DEV_PORT}`};
+    }
+  };
+}
+
+/**
+ * The built server carries its dependencies, so it runs from any folder, such as a published package,
+ * with nothing installed beside it. Development keeps them external, as Vite's module runner expects.
+ */
+function selfContainedServer(): Plugin {
+  return {
+    name: 'self-contained-server',
+    apply: 'build',
+    config() {
+      return {environments: {ssr: {resolve: {noExternal: true}}}};
     }
   };
 }

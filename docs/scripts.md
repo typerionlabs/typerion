@@ -71,3 +71,15 @@ Run with `bun run --cwd packages/editor <script>`.
 | `test`      | Runs editor Node and browser suites after building the runtime pages.                                                                                                                             |
 | `test:node` | Runs only editor Node suites, without building or starting browser pages. Accepts file filters.                                                                                                   |
 | `typecheck` | Checks editor TypeScript without emitting files.                                                                                                                                                  |
+
+## Typerion package
+
+Run with `bun run --cwd packages/typerion <script>`.
+
+| Script        | What it does                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build`       | Builds the runtime's pages and the local app, with its runtime files origin beside it, into `dist`, then bundles the `typerion` command beside them.          |
+| `prepack`     | Runs `build`, so a packed tarball always holds a current app.                                                                                                 |
+| `test`        | Runs the package's Node suites. The packed suite is skipped.                                                                                                  |
+| `test:packed` | Runs `build`, packs the tarball, installs it offline into a temporary folder, then starts it under Node and under Bun and runs a TypeScript cell in Chromium. |
+| `typecheck`   | Checks the package's TypeScript without emitting files.                                                                                                       |

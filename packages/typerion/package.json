@@ -1,0 +1,42 @@
+{
+  "name": "@typerionlabs/typerion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Run Typerion's notebook editor on your own machine: notebooks stay in your browser, and cells run in sandboxes on localhost.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typerionlabs/typerion.git",
+    "directory": "packages/typerion"
+  },
+  "bin": {
+    "typerion": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "build": "bun run --cwd ../runtime build && VITE_RUNTIME_FILES_ORIGIN=beside-app VITE_R_PACKAGE_STORE= VITE_SANDBOX_SEPARATION= bun run --cwd ../../apps/local build --outDir ../../packages/typerion/dist/app --emptyOutDir && vp build",
+    "prepack": "bun run build",
+    "test": "vp test",
+    "test:packed": "bun run build && TYPERION_PACKED_RUN=1 vp test src/packed.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@typerionlabs/local": "workspace:*",
+    "@typerionlabs/runtime": "workspace:*",
+    "playwright": "1.65.0",
+    "valibot": "1.5.0",
+    "vite-plus": "1.5.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

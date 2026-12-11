@@ -244,6 +244,20 @@
         "playwright": "1.65.0",
       },
     },
+    "packages/typerion": {
+      "name": "@typerionlabs/typerion",
+      "version": "0.1.0",
+      "bin": {
+        "typerion": "dist/cli.js",
+      },
+      "devDependencies": {
+        "@typerionlabs/local": "workspace:*",
+        "@typerionlabs/runtime": "workspace:*",
+        "playwright": "1.65.0",
+        "valibot": "1.5.0",
+        "vite-plus": "1.5.1",
+      },
+    },
     "packages/ui": {
       "name": "@typerionlabs/ui",
       "dependencies": {
@@ -1031,6 +1045,8 @@
     "@typerionlabs/runtime": ["@typerionlabs/runtime@workspace:packages/runtime"],
 
     "@typerionlabs/storybook": ["@typerionlabs/storybook@workspace:tools/storybook"],
+
+    "@typerionlabs/typerion": ["@typerionlabs/typerion@workspace:packages/typerion"],
 
     "@typerionlabs/ui": ["@typerionlabs/ui@workspace:packages/ui"],
 

@@ -1,12 +1,14 @@
 import type {Server} from 'node:http';
 
 import type {Tailnet} from '@typerionlabs/config/tailnet';
+import {createTestAssetCache} from '@typerionlabs/config/testAssets';
 import {createRunnableDevEnvironment, resolveConfig} from 'vite-plus';
 import type {Plugin, ViteDevServer} from 'vite-plus';
 
 import {close} from '#/server/listen.ts';
 import {answerOffAppRequest, startIpv6Redirect} from '#/server/loopback.ts';
 import type * as RuntimeFilesServerModule from '#/server/runtimeFilesServer.ts';
+import type {RuntimeFileStore} from '#/server/runtimeFilesServer.ts';
 import type * as SandboxServerModule from '#/server/sandboxServer.ts';
 
 /*
@@ -93,8 +95,30 @@ async function startRuntimeFiles(
   if (origin === undefined || module.readLocalRuntimeFilesPort(origin) === undefined) {
     return [];
   }
-  const {servers} = await module.startRuntimeFilesServer(appPort, origin, {tailnet});
+  const {store, report} = createMachineRuntimeFileStore();
+  const {servers, downloads} = await module.startRuntimeFilesServer(appPort, origin, store, {tailnet});
+  void downloads.then(report);
   return servers;
+}
+
+/**
+ * Every pinned runtime file read as the server starts, from the machine's dependency cache that the
+ * test runners share, so worktrees never keep separate copies. `report` says what needed the network.
+ * @sideEffect The store reads and fills the machine cache.
+ */
+export function createMachineRuntimeFileStore(cacheDir?: string): {
+  readonly store: RuntimeFileStore;
+  readonly report: () => void;
+} {
+  const cache = createTestAssetCache({root: cacheDir});
+  const read: RuntimeFileStore['read'] = async function* (file) {
+    const {body, status} = await cache.read(file.url);
+    if (status !== 200) {
+      throw new Error(`${file.url} didn't download: it answered ${status}.`);
+    }
+    yield body;
+  };
+  return {store: {fill: 'at-start', read}, report: () => cache.report()};
 }
 
 /** @sideEffect Keeps both Vite lifecycles behind the same app-origin boundary. */

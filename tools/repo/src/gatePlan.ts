@@ -25,6 +25,7 @@ const WORKSPACES: Record<string, string> = {
   run: 'packages/run',
   runtime: 'packages/runtime',
   storybook: 'tools/storybook',
+  typerion: 'packages/typerion',
   ui: 'packages/ui'
 };
 
@@ -36,11 +37,12 @@ const CONSUMERS: Record<string, readonly string[]> = {
   format: Object.keys(WORKSPACES),
   library: ['library', 'check', 'run', 'library-builds', 'local'],
   'library-builds': ['library-builds', 'local'],
-  local: ['local'],
+  local: ['local', 'typerion'],
   python: ['python', 'compiler', 'check', 'library', 'runtime', 'editor', 'run', 'library-builds', 'local'],
   run: ['run', 'library-builds', 'local'],
-  runtime: ['runtime', 'editor', 'run', 'library-builds', 'local'],
+  runtime: ['runtime', 'editor', 'run', 'library-builds', 'local', 'typerion'],
   storybook: ['storybook', 'ui', 'editor'],
+  typerion: ['typerion'],
   ui: ['ui', 'editor', 'run', 'library-builds', 'local']
 };
 

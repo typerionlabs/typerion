@@ -85,23 +85,24 @@ Use it when reading or writing notebooks outside the app.
 Workspace packages are developed together. Import across workspaces only through their declared
 package exports.
 
-| Path                                             | Responsibility                                                                   |
-| ------------------------------------------------ | -------------------------------------------------------------------------------- |
-| [`packages/format`](packages/format/)            | Notebook file format, parsing, schemas and shared value formatting.              |
-| [`packages/python`](packages/python/)            | Pinned Python loader, package resolution and wheel contract.                     |
-| [`packages/lua`](packages/lua/)                  | LuaRocks resolution, source-rock verification and module contract.               |
-| [`packages/compiler`](packages/compiler/)        | Notebook checking, compilation and dependency resolution.                        |
-| [`packages/runtime`](packages/runtime/)          | Browser execution, language workers, signals and sandboxed output.               |
-| [`packages/library`](packages/library/README.md) | Built-in notebooks, constants and the author guide.                              |
-| [`packages/ui`](packages/ui/README.md)           | Design-system components, tokens, fonts and recipes.                             |
-| [`packages/editor`](packages/editor/)            | Notebook editing, reader pages and app extension points.                         |
-| [`packages/check`](packages/check/README.md)     | Standalone `@typerionlabs/check` command for checking notebook files.            |
-| [`packages/run`](packages/run/README.md)         | Private command for running notebooks in headless Chromium and recording output. |
-| [`apps/local`](apps/local/)                      | Browser-local app for creating, saving and running notebooks.                    |
-| [`tools/config`](tools/config/)                  | Shared build, lint and test configuration.                                       |
-| [`tools/repo`](tools/repo/)                      | Development servers, test assets and repository checks.                          |
-| [`tools/library-builds`](tools/library-builds/)  | Generates library reader builds, recordings and preview cards.                   |
-| [`tools/storybook`](tools/storybook/)            | Composes the UI and editor Storybooks.                                           |
+| Path                                               | Responsibility                                                                   |
+| -------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [`packages/format`](packages/format/)              | Notebook file format, parsing, schemas and shared value formatting.              |
+| [`packages/python`](packages/python/)              | Pinned Python loader, package resolution and wheel contract.                     |
+| [`packages/lua`](packages/lua/)                    | LuaRocks resolution, source-rock verification and module contract.               |
+| [`packages/compiler`](packages/compiler/)          | Notebook checking, compilation and dependency resolution.                        |
+| [`packages/runtime`](packages/runtime/)            | Browser execution, language workers, signals and sandboxed output.               |
+| [`packages/library`](packages/library/README.md)   | Built-in notebooks, constants and the author guide.                              |
+| [`packages/ui`](packages/ui/README.md)             | Design-system components, tokens, fonts and recipes.                             |
+| [`packages/editor`](packages/editor/)              | Notebook editing, reader pages and app extension points.                         |
+| [`packages/check`](packages/check/README.md)       | Standalone `@typerionlabs/check` command for checking notebook files.            |
+| [`packages/run`](packages/run/README.md)           | Private command for running notebooks in headless Chromium and recording output. |
+| [`packages/typerion`](packages/typerion/README.md) | Private `typerion` command that serves the local app from an installed package.  |
+| [`apps/local`](apps/local/)                        | Browser-local app for creating, saving and running notebooks.                    |
+| [`tools/config`](tools/config/)                    | Shared build, lint and test configuration.                                       |
+| [`tools/repo`](tools/repo/)                        | Development servers, test assets and repository checks.                          |
+| [`tools/library-builds`](tools/library-builds/)    | Generates library reader builds, recordings and preview cards.                   |
+| [`tools/storybook`](tools/storybook/)              | Composes the UI and editor Storybooks.                                           |
 
 `@typerionlabs/check` is currently the only non-private workspace package.
 The other packages are internal workspace dependencies, not separate npm install instructions.

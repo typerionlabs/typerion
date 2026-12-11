@@ -7,7 +7,14 @@ import {parsePackageStores} from '@typerionlabs/runtime/package-stores';
 import {windowGlyph} from '@typerionlabs/ui';
 import * as v from 'valibot';
 
-import {computeSandboxOrigin} from '#/lib/origins.ts';
+import {APP_HOSTNAME, computeRuntimeFilesOrigin, computeSandboxOrigin, readPort} from '#/lib/origins.ts';
+
+/*
+ * Constants.
+ */
+
+/** Names the runtime files origin the app's own server runs beside it, found from the app's port. */
+const BESIDE_APP = 'beside-app';
 
 /*
  * Schemas.
@@ -17,7 +24,7 @@ const originSchema = v.pipe(
   v.string(),
   v.check(
     text => URL.parse(text)?.origin === text,
-    'It must be an origin, such as http://runtime.localhost:5392.'
+    'It must be an origin, such as http://runtime.localhost:5392, or beside-app.'
   )
 );
 
@@ -103,19 +110,32 @@ function readPackageStores(): EditorHost['packageStores'] {
 
 /**
  * The shared runtime files origin from `VITE_RUNTIME_FILES_ORIGIN`, or none when it is unset or empty,
- * so every notebook reads Python and R from their CDNs.
- * @throws When it isn't an origin, naming the variable.
+ * so every notebook reads Python and R from their CDNs. `beside-app` names the one two ports after the
+ * app's, read from this page's address, and none while a page server-renders or on another name.
+ * @throws When it isn't an origin or `beside-app`, naming the variable.
  */
 function readRuntimeFilesOrigin(): string | undefined {
   const origin = import.meta.env.VITE_RUNTIME_FILES_ORIGIN;
   if (origin === undefined || origin === '') {
     return undefined;
   }
+  if (origin === BESIDE_APP) {
+    return readRuntimeFilesOriginBesideApp();
+  }
   const parsed = v.safeParse(originSchema, origin);
   if (!parsed.success) {
     throw new Error(`VITE_RUNTIME_FILES_ORIGIN can't be used: ${parsed.issues[0].message}`);
   }
   return parsed.output;
+}
+
+/** Only the app's own loopback name has the origin beside it. A server render has no address yet. */
+function readRuntimeFilesOriginBesideApp(): string | undefined {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+  const appUrl = new URL(window.location.href);
+  return appUrl.hostname === APP_HOSTNAME ? computeRuntimeFilesOrigin(readPort(appUrl)) : undefined;
 }
 
 /**

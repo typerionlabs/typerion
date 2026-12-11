@@ -6,6 +6,10 @@
     "#/*": "./src/*",
     "#styled-system/*": "./styled-system/*"
   },
+  "exports": {
+    "./built-app": "./src/server/builtApp.ts",
+    "./runtime-files": "./src/server/runtimeFilesServer.ts"
+  },
   "scripts": {
     "build": "vp build",
     "codegen": "panda codegen",

@@ -56,20 +56,23 @@ const PURPOSE = 'its sandboxes';
 
 /**
  * Serves the sandboxes of the app at `appPort`, on its next port, under each loopback address. The
- * tailnet's proxy reaches them on `127.0.0.1`.
+ * tailnet's proxy reaches them on `127.0.0.1`. `root` is where the runtime's pages are built.
  * @sideEffect Listens on `127.0.0.1` and `[::1]` at the sandbox port.
  * @throws When the runtime's pages aren't built, or the port is taken.
  */
 export async function startSandboxServer(
   appPort: number,
-  tailnet: Tailnet | undefined
+  tailnet: Tailnet | undefined,
+  root: string = SANDBOX_DIR
 ): Promise<readonly Server[]> {
   const sandboxPort = computeSandboxPort(appPort);
-  const sites = new Map<SandboxNetwork, SandboxSite>([['loopback', createSite(computeAppOrigin(appPort))]]);
+  const sites = new Map<SandboxNetwork, SandboxSite>([
+    ['loopback', createSite(computeAppOrigin(appPort), root)]
+  ]);
   if (tailnet !== undefined) {
-    sites.set('tailnet', createSite(computeTailnetOrigin(tailnet, appPort)));
+    sites.set('tailnet', createSite(computeTailnetOrigin(tailnet, appPort), root));
   }
-  const options = {sandboxPort, tailnetHostname: tailnet?.hostname, sites};
+  const options = {sandboxPort, tailnetHostname: tailnet?.hostname, sites, root};
   const handler = (request: IncomingMessage, response: ServerResponse): void =>
     serveSandboxRequest(request, response, options);
   const server = createServer(handler);
@@ -106,9 +109,9 @@ export function readSandboxRequest(
  * The site whose pages take `appOrigin` as their one parent.
  * @throws When the runtime's pages aren't built.
  */
-function createSite(appOrigin: string): SandboxSite {
+function createSite(appOrigin: string, root: string): SandboxSite {
   const config: SandboxConfig = {appOrigins: [appOrigin]};
-  return {config, filledPages: fillConfiguredPages(config)};
+  return {config, filledPages: fillConfiguredPages(config, root)};
 }
 
 function readNetwork(hostname: string, tailnetHostname: string | undefined): SandboxNetwork | undefined {
@@ -122,13 +125,13 @@ function readNetwork(hostname: string, tailnetHostname: string | undefined): San
  * Each configured page with its tag filled, once, so a page that can't be filled fails the start.
  * @throws When the runtime's pages aren't built.
  */
-function fillConfiguredPages(config: SandboxConfig): ReadonlyMap<string, SandboxFile> {
+function fillConfiguredPages(config: SandboxConfig, root: string): ReadonlyMap<string, SandboxFile> {
   return new Map(
     CONFIGURED_PAGE_PATHS.map(pagePath => {
-      const page = readSandboxFile(pagePath);
+      const page = readSandboxFile(pagePath, root);
       if (page === undefined) {
         throw new Error(
-          `The sandbox pages aren't built at ${SANDBOX_DIR}. Run \`bun run --filter @typerionlabs/runtime build\`.`
+          `The sandbox pages aren't built at ${root}. Run \`bun run --filter @typerionlabs/runtime build\`.`
         );
       }
       const content = fillSandboxConfig(page.content.toString('utf8'), config);
@@ -145,6 +148,7 @@ function serveSandboxRequest(
     readonly sandboxPort: number;
     readonly tailnetHostname: string | undefined;
     readonly sites: ReadonlyMap<SandboxNetwork, SandboxSite>;
+    readonly root: string;
   }
 ): void {
   response.setHeader('Origin-Agent-Cluster', '?1');
@@ -160,7 +164,7 @@ function serveSandboxRequest(
     return;
   }
   const {pathname} = sandboxRequest;
-  const file = site.filledPages.get(pathname) ?? readSandboxFile(pathname);
+  const file = site.filledPages.get(pathname) ?? readSandboxFile(pathname, options.root);
   if (file === undefined) {
     response.writeHead(NOT_FOUND).end();
     return;
