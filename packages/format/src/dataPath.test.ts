@@ -92,7 +92,7 @@ describe('each rule and its sentence', () => {
     expect(describeDataPathProblem(path)).toBe(sentence);
   });
 
-  it.each(RULE_SENTENCES)("reads right in saturn's wrapper, naming %s once", path => {
+  it.each(RULE_SENTENCES)("reads right inside a host's sentence, naming %s once", path => {
     const wrapped = `\`${path}\` can't be a file's path: ${findDataPathProblem(path) ?? ''}`;
     expect(wrapped.split(`\`${path}\``)).toHaveLength(2);
     expect(wrapped).toMatch(/: it /);
