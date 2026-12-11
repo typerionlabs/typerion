@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Run every cell of a Typerion notebook file in headless Chromium, on your own machine, and report what each did.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/typerionlabs/typerion.git",

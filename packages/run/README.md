@@ -131,7 +131,7 @@ Preview cards use the displayed recorded image while a view's live frame is dorm
 
 ## Licenses
 
-MIT. The TypeScript (tsrs, Apache-2.0), Python (ty, MIT) and Lua (EmmyLua, MIT) checkers ship beside the
+Apache-2.0. The TypeScript (tsrs, Apache-2.0), Python (ty, MIT) and Lua (EmmyLua, MIT) checkers ship beside the
 bundle with their licenses. Pyodide (MPL-2.0), webR (GPL-3.0) and DuckDB-WASM (MIT) load from their CDNs when a
 notebook runs, and aren't part of this package. The bundled `typerion:examples/stars` notebook carries
 data, not code: stars adapted from the HYG Database by David Nash (https://codeberg.org/astronexus/hyg),
