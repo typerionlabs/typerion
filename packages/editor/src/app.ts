@@ -14,6 +14,7 @@ export type {IndexSection} from '#/LibraryIndex.tsx';
 export {ArticleReading, LibraryPage} from '#/LibraryPage.tsx';
 export type {LibraryPageArticle} from '#/LibraryPage.tsx';
 export {NavigationPending} from '#/NavigationPending.tsx';
+export {computeNewNotebook} from '#/newNotebook.ts';
 export {OpenNotebookButton, OpenNotebookRow} from '#/OpenNotebookRow.tsx';
 export type {OtherNotebook} from '#/otherNotebook.ts';
 export {PageFrame} from '#/PageFrame.tsx';
@@ -29,6 +30,8 @@ export type {
   LibraryCopyTarget,
   NotebookChange,
   NotebookGroup,
+  NotebookStore,
+  NotebookSummary,
   RemoveAnswer
 } from '#/types/host.ts';
 export type {ImportableSpecifier} from '#/types/language.ts';

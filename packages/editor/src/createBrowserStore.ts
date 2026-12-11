@@ -9,6 +9,7 @@ import * as v from 'valibot';
 
 import {readLocal, readLocalKeys, removeLocal, writeLocal} from '#/lib/localStorage.ts';
 import {computeNewNotebook} from '#/newNotebook.ts';
+import {notebookVersionSchema} from '#/schemas/notebookVersion.ts';
 import {StorageBusy, StoreRefusal} from '#/storeRefusal.ts';
 import type {
   NotebookHistoryBundle,
@@ -118,16 +119,6 @@ const markerSchema = v.picklist([PENDING_MARKER, RETIRED_MARKER]);
 
 /** `at` is when it was written, so the newest of several is taken first. */
 const journalSchema = v.strictObject({text: v.string(), over: v.string(), at: v.number()});
-
-const versionSchema = v.strictObject({
-  id: v.pipe(v.string(), v.regex(/^[1-9]\d*$/)),
-  capturedAt: v.pipe(v.number(), v.finite()),
-  reason: v.picklist(['automatic', 'before-revert', 'revert', 'conflict', 'other-writer']),
-  origin: v.optional(v.string()),
-  displayLabel: v.optional(v.string()),
-  revertedFrom: v.optional(v.string()),
-  isOwnWork: v.optional(v.boolean())
-});
 
 const versionSourceSchema = v.strictObject({text: v.string(), title: v.string()});
 
@@ -675,7 +666,7 @@ async function listVersions(store: IDBObjectStore, id: string): Promise<readonly
   const rows: readonly unknown[] = await request(
     versionStore(store).getAll(IDBKeyRange.bound([id, 'metadata'], [id, 'metadata', []]))
   );
-  return rows.map(row => v.parse(versionSchema, row));
+  return rows.map(row => v.parse(notebookVersionSchema, row));
 }
 
 /** The metadata is immutable and admission-ordered, so its canonical encoding fences history changes. */
