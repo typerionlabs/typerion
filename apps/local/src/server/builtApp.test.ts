@@ -64,15 +64,29 @@ afterEach(async () => {
 });
 
 test('serves client files, renders every other path, and keeps its sandboxes and runtime files beside it', async () => {
-  vi.stubEnv('TYPERION_SANDBOX_DIR', undefined);
+  for (const variable of [
+    'TYPERION_SANDBOX_DIR',
+    'TYPERION_NOTEBOOK_FOLDER',
+    'TYPERION_NOTEBOOK_HISTORY',
+    'TYPERION_APP_ORIGIN'
+  ]) {
+    vi.stubEnv(variable, undefined);
+  }
   const appPort = await findFreePorts();
-  const {url, servers} = await startBuiltApp(appPort, createBuild(), UNREAD_STORE);
+  const {url, servers} = await startBuiltApp(appPort, createBuild(), UNREAD_STORE, {
+    root: '/notebooks',
+    historyRoot: '/cache/history'
+  });
   for (const server of servers) {
     started.add(server);
   }
 
   expect(url).toBe(`http://127.0.0.1:${appPort}/`);
   expect(process.env.TYPERION_SANDBOX_DIR).toBe(SANDBOX_DIR);
+  // The app's server keeps the folder, its versions apart from it, and answers only its own origin.
+  expect(process.env.TYPERION_NOTEBOOK_FOLDER).toBe('/notebooks');
+  expect(process.env.TYPERION_NOTEBOOK_HISTORY).toBe('/cache/history');
+  expect(process.env.TYPERION_APP_ORIGIN).toBe(`http://127.0.0.1:${appPort}`);
   const hashed = await ask(appPort, `127.0.0.1:${appPort}`, '/assets/entry-abc123.js');
   expect(hashed).toMatchObject({status: 200, body: 'export {};'});
   expect(hashed.headers).toMatchObject({

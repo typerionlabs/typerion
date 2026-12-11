@@ -14,6 +14,8 @@ import { Route as ShellIndexRouteImport } from './routes/_shell/index'
 import { Route as ShellSplatRouteImport } from './routes/_shell/$'
 import { Route as ShellAboutRouteImport } from './routes/_shell/about'
 import { Route as GuideChar123topicChar125DotmdRouteImport } from './routes/guide/{$topic}[.]md'
+import { Route as ShellFilesSplatRouteImport } from './routes/_shell/files/$'
+import { Route as ApiFolderSplatRouteImport } from './routes/api/folder/$'
 import { Route as ShellWorkspaceNameIndexRouteImport } from './routes/_shell/$workspace/$name/index'
 import { Route as ShellWorkspaceNameEditRouteImport } from './routes/_shell/$workspace/$name/edit'
 import { Route as ShellDraftsIdIndexRouteImport } from './routes/_shell/drafts/$id/index'
@@ -44,6 +46,16 @@ const GuideChar123topicChar125DotmdRoute =
     path: '/guide/{$topic}.md',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ShellFilesSplatRoute = ShellFilesSplatRouteImport.update({
+  id: '/files/$',
+  path: '/files/$',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ApiFolderSplatRoute = ApiFolderSplatRouteImport.update({
+  id: '/api/folder/$',
+  path: '/api/folder/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShellWorkspaceNameIndexRoute = ShellWorkspaceNameIndexRouteImport.update({
   id: '/$workspace/$name/',
   path: '/$workspace/$name/',
@@ -70,6 +82,8 @@ export interface FileRoutesByFullPath {
   '/$': typeof ShellSplatRoute
   '/about': typeof ShellAboutRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
+  '/files/$': typeof ShellFilesSplatRoute
+  '/api/folder/$': typeof ApiFolderSplatRoute
   '/$workspace/$name/edit': typeof ShellWorkspaceNameEditRoute
   '/drafts/$id/edit': typeof ShellDraftsIdEditRoute
   '/$workspace/$name/': typeof ShellWorkspaceNameIndexRoute
@@ -80,6 +94,8 @@ export interface FileRoutesByTo {
   '/about': typeof ShellAboutRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
   '/': typeof ShellIndexRoute
+  '/files/$': typeof ShellFilesSplatRoute
+  '/api/folder/$': typeof ApiFolderSplatRoute
   '/$workspace/$name/edit': typeof ShellWorkspaceNameEditRoute
   '/drafts/$id/edit': typeof ShellDraftsIdEditRoute
   '/$workspace/$name': typeof ShellWorkspaceNameIndexRoute
@@ -92,6 +108,8 @@ export interface FileRoutesById {
   '/_shell/about': typeof ShellAboutRoute
   '/guide/{$topic}.md': typeof GuideChar123topicChar125DotmdRoute
   '/_shell/': typeof ShellIndexRoute
+  '/_shell/files/$': typeof ShellFilesSplatRoute
+  '/api/folder/$': typeof ApiFolderSplatRoute
   '/_shell/$workspace/$name/edit': typeof ShellWorkspaceNameEditRoute
   '/_shell/drafts/$id/edit': typeof ShellDraftsIdEditRoute
   '/_shell/$workspace/$name/': typeof ShellWorkspaceNameIndexRoute
@@ -104,6 +122,8 @@ export interface FileRouteTypes {
     | '/$'
     | '/about'
     | '/guide/{$topic}.md'
+    | '/files/$'
+    | '/api/folder/$'
     | '/$workspace/$name/edit'
     | '/drafts/$id/edit'
     | '/$workspace/$name/'
@@ -114,6 +134,8 @@ export interface FileRouteTypes {
     | '/about'
     | '/guide/{$topic}.md'
     | '/'
+    | '/files/$'
+    | '/api/folder/$'
     | '/$workspace/$name/edit'
     | '/drafts/$id/edit'
     | '/$workspace/$name'
@@ -125,6 +147,8 @@ export interface FileRouteTypes {
     | '/_shell/about'
     | '/guide/{$topic}.md'
     | '/_shell/'
+    | '/_shell/files/$'
+    | '/api/folder/$'
     | '/_shell/$workspace/$name/edit'
     | '/_shell/drafts/$id/edit'
     | '/_shell/$workspace/$name/'
@@ -134,6 +158,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   ShellRoute: typeof ShellRouteWithChildren
   GuideChar123topicChar125DotmdRoute: typeof GuideChar123topicChar125DotmdRoute
+  ApiFolderSplatRoute: typeof ApiFolderSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -173,6 +198,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuideChar123topicChar125DotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_shell/files/$': {
+      id: '/_shell/files/$'
+      path: '/files/$'
+      fullPath: '/files/$'
+      preLoaderRoute: typeof ShellFilesSplatRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/api/folder/$': {
+      id: '/api/folder/$'
+      path: '/api/folder/$'
+      fullPath: '/api/folder/$'
+      preLoaderRoute: typeof ApiFolderSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_shell/$workspace/$name/': {
       id: '/_shell/$workspace/$name/'
       path: '/$workspace/$name'
@@ -208,6 +247,7 @@ interface ShellRouteChildren {
   ShellSplatRoute: typeof ShellSplatRoute
   ShellAboutRoute: typeof ShellAboutRoute
   ShellIndexRoute: typeof ShellIndexRoute
+  ShellFilesSplatRoute: typeof ShellFilesSplatRoute
   ShellWorkspaceNameEditRoute: typeof ShellWorkspaceNameEditRoute
   ShellDraftsIdEditRoute: typeof ShellDraftsIdEditRoute
   ShellWorkspaceNameIndexRoute: typeof ShellWorkspaceNameIndexRoute
@@ -218,6 +258,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellSplatRoute: ShellSplatRoute,
   ShellAboutRoute: ShellAboutRoute,
   ShellIndexRoute: ShellIndexRoute,
+  ShellFilesSplatRoute: ShellFilesSplatRoute,
   ShellWorkspaceNameEditRoute: ShellWorkspaceNameEditRoute,
   ShellDraftsIdEditRoute: ShellDraftsIdEditRoute,
   ShellWorkspaceNameIndexRoute: ShellWorkspaceNameIndexRoute,
@@ -229,6 +270,7 @@ const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   ShellRoute: ShellRouteWithChildren,
   GuideChar123topicChar125DotmdRoute: GuideChar123topicChar125DotmdRoute,
+  ApiFolderSplatRoute: ApiFolderSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

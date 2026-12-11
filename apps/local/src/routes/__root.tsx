@@ -13,10 +13,12 @@ import {
 import {preload} from 'react-dom';
 
 import {LateCodeNotice} from '#/LateCodeNotice.tsx';
+import type {LocalStores} from '#/lib/localHost.ts';
 import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
 import {ShellPageError} from '#/PageError.tsx';
 import {PageNotFound} from '#/PageNotFound.tsx';
 import {readRequestKeyboardPlatform} from '#/server/keyboardPlatform.ts';
+import {readRequestFolderMount} from '#/server/notebookFolderMount.ts';
 
 import stylesheet from '#/index.css?url';
 
@@ -24,9 +26,17 @@ import stylesheet from '#/index.css?url';
  * Components.
  */
 
-export const Route = createRootRouteWithContext<{queryClient: QueryClient; host: EditorHost}>()({
+export const Route = createRootRouteWithContext<{
+  queryClient: QueryClient;
+  host: EditorHost;
+  stores: LocalStores;
+}>()({
   loader: async () => {
-    return {keyboardPlatform: await readRequestKeyboardPlatform()};
+    const [keyboardPlatform, folder] = await Promise.all([
+      readRequestKeyboardPlatform(),
+      readRequestFolderMount()
+    ]);
+    return {keyboardPlatform, folder};
   },
   staleTime: Infinity,
   head: () => ({

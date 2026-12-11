@@ -1,7 +1,7 @@
 import {execFile, spawn} from 'node:child_process';
 import type {ChildProcess} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -93,6 +93,9 @@ const UNREACHABLE_PROBE = 'https://example.com/';
 
 const START_MS = 30_000;
 
+/** A listing or a save reaches the page or the disk well within this, or it never will. */
+const FOLDER_MS = 10_000;
+
 const RUN_MS = 60_000;
 
 /*
@@ -166,6 +169,43 @@ describe.runIf(IS_PACKED_RUN)('the packed package', () => {
     );
     console.log(`Network blocked, cache warm: ${describeRun(offline)}`);
   }, 600_000);
+
+  it('keeps a folder’s notebooks as its files: lists one written to disk without a reload, and saves edits to it', async () => {
+    const port = await findFreePorts();
+    const folder = join(INSTALL, 'notebooks');
+    mkdirSync(join(folder, 'drafts'), {recursive: true});
+    writeFileSync(join(folder, 'drafts', 'broken.typerion.md'), 'Not a notebook.');
+    const server = await startServer([process.execPath, CLI, folder], port);
+    const page = await browser.current!.newPage();
+    try {
+      await page.goto(`http://127.0.0.1:${port}/`);
+      const sidebar = page.getByRole('navigation').first();
+      await sidebar.getByRole('link', {name: 'broken'}).waitFor({timeout: FOLDER_MS});
+      writeFileSync(join(folder, 'stars.typerion.md'), NOTEBOOK_TEXT);
+      await sidebar.getByRole('link', {name: 'Packed'}).click({timeout: FOLDER_MS});
+      await page.waitForURL(`http://127.0.0.1:${port}/files/stars.typerion.md`);
+      const title = page.getByRole('textbox', {name: 'Title', exact: true});
+      await title.fill('Folder stars');
+      await title.press('Tab');
+      await expect
+        .poll(() => readFileSync(join(folder, 'stars.typerion.md'), 'utf8'), {timeout: FOLDER_MS})
+        .toContain('title: "Folder stars"');
+      await sidebar.getByRole('link', {name: 'Folder stars'}).waitFor({timeout: FOLDER_MS});
+      // With nothing unsaved, a change made on disk shows in the open notebook without a reload.
+      writeFileSync(join(folder, 'stars.typerion.md'), NOTEBOOK_TEXT.replace('Packed', 'Changed on disk'));
+      await expect.poll(() => title.inputValue(), {timeout: FOLDER_MS}).toBe('Changed on disk');
+      expect(readdirSync(folder).toSorted()).toEqual(['drafts', 'stars.typerion.md']);
+
+      await sidebar.getByRole('link', {name: 'broken'}).click();
+      await page
+        .getByRole('alert')
+        .getByText("drafts/broken.typerion.md can't be read")
+        .waitFor({timeout: FOLDER_MS});
+    } finally {
+      await page.close();
+      expect(await stopServer(server)).toBe(0);
+    }
+  }, 120_000);
 });
 
 /*

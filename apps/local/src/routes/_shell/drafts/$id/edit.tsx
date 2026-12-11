@@ -17,5 +17,6 @@ export const Route = createFileRoute('/_shell/drafts/$id/edit')({
 
 function EditDraft() {
   const {id} = Route.useParams();
-  return <DraftPage id={id} editorPlaceKey={`${EDITOR_PLACE_PREFIX}${id}`} />;
+  const {stores} = Route.useRouteContext();
+  return <DraftPage id={id} store={stores.browser} editorPlaceKey={`${EDITOR_PLACE_PREFIX}${id}`} />;
 }

@@ -5,9 +5,10 @@ import {followLeavingPage} from '@typerionlabs/editor/leaving-page';
 import {createScrollRestoration} from '@typerionlabs/editor/scroll-restoration';
 import {NAVIGATION_PENDING_DELAY_MS, NAVIGATION_PENDING_MINIMUM_MS} from '@typerionlabs/ui';
 
-import {createLocalHost} from '#/lib/localHost.ts';
+import {createLocalHost, createLocalStores} from '#/lib/localHost.ts';
 import {PageError} from '#/PageError.tsx';
 import {routeTree} from '#/routeTree.gen.ts';
+import type {NotebookFolderMount} from '#/server/folderRequests.ts';
 
 /*
  * Helpers.
@@ -20,12 +21,16 @@ export function getRouter() {
     followLeavingPage();
   }
   const queryClient = new QueryClient();
-  const host = createLocalHost((href, options) =>
-    router.navigate({
-      href,
-      replace: options?.replace,
-      resetScroll: options?.scroll === 'preserve' ? false : undefined
-    })
+  const stores = createLocalStores();
+  const host = createLocalHost(
+    (href, options) =>
+      router.navigate({
+        href,
+        replace: options?.replace,
+        resetScroll: options?.scroll === 'preserve' ? false : undefined
+      }),
+    stores,
+    () => readFolderMount(router.state.matches[0]?.loaderData)
   );
   // Every route's error page, since a route without its own takes no parent's.
   const router = createRouter({
@@ -35,7 +40,12 @@ export function getRouter() {
     defaultPendingMs: NAVIGATION_PENDING_DELAY_MS,
     defaultPendingMinMs: NAVIGATION_PENDING_MINIMUM_MS,
     defaultErrorComponent: PageError,
-    context: {queryClient, host}
+    context: {queryClient, host, stores}
   });
   return router;
+}
+
+/** The folder the root loader found, which stays for the page's life, since the command serves one folder. */
+function readFolderMount(rootData: unknown): NotebookFolderMount | undefined {
+  return (rootData as {readonly folder?: NotebookFolderMount} | undefined)?.folder;
 }

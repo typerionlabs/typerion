@@ -1,13 +1,22 @@
 import {ScriptOnce, useRouterState} from '@tanstack/react-router';
 import {createBrowserStore} from '@typerionlabs/editor/app';
-import type {EditorHost} from '@typerionlabs/editor/app';
+import type {EditorHost, NotebookGroup, NotebookStore} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {createLibraryResolver, LIBRARY_NODES, searchLibraryNodes} from '@typerionlabs/library';
 import {parsePackageStores} from '@typerionlabs/runtime/package-stores';
-import {windowGlyph} from '@typerionlabs/ui';
+import {laptopGlyph, windowGlyph} from '@typerionlabs/ui';
 import * as v from 'valibot';
 
+import {computeFolderSandboxLabel, createFolderStore} from '#/lib/folderStore.ts';
 import {APP_HOSTNAME, computeRuntimeFilesOrigin, computeSandboxOrigin, readPort} from '#/lib/origins.ts';
+import type {NotebookFolderMount} from '#/server/folderRequests.ts';
+
+/*
+ * Types.
+ */
+
+/** The app's two stores: drafts in this browser, and the folder the command serves, when it has one. */
+export type LocalStores = {readonly browser: NotebookStore; readonly folder: NotebookStore};
 
 /*
  * Constants.
@@ -15,6 +24,13 @@ import {APP_HOSTNAME, computeRuntimeFilesOrigin, computeSandboxOrigin, readPort}
 
 /** Names the runtime files origin the app's own server runs beside it, found from the app's port. */
 const BESIDE_APP = 'beside-app';
+
+const DRAFTS_PATH = '/drafts/';
+
+const FILES_PATH = '/files/';
+
+/** A file deleted from the folder goes to the system's trash, where it can be put back. */
+const FOLDER_DELETION_CONSEQUENCE = 'Its file moves to the trash.';
 
 /*
  * Schemas.
@@ -48,26 +64,52 @@ function useHash(): string {
 
 /**
  * The editor's host on this machine: drafts in this browser's storage, and each notebook's sandbox
- * beside the app. Nothing here touches the browser until a call, so it's made while a page
- * server-renders.
+ * beside the app. With a folder, its notebooks are listed after the browser's drafts, and new notebooks
+ * are made in it, as an account's are where one is signed in. Nothing here touches the browser until a
+ * call, so it's made while a page server-renders.
  */
-export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
-  const store = createBrowserStore();
-  const edit = (id: string) => `/drafts/${id}/edit`;
+export function createLocalHost(
+  navigate: EditorHost['navigate'],
+  stores: LocalStores = createLocalStores(),
+  readFolder: () => NotebookFolderMount | undefined = () => undefined
+): EditorHost {
+  const browserGroup: NotebookGroup = {
+    key: 'browser',
+    label: 'Browser',
+    glyph: windowGlyph,
+    store: stores.browser,
+    edit: computeDraftPath,
+    ownerKey: undefined,
+    hideWhenEmpty: true
+  };
   return {
-    store,
-    notebookGroups: [
-      {
-        key: 'browser',
-        label: 'Browser',
-        glyph: windowGlyph,
-        store,
-        edit,
-        ownerKey: undefined,
-        hideWhenEmpty: true
+    get store() {
+      return readFolder() === undefined ? stores.browser : stores.folder;
+    },
+    get notebookGroups() {
+      const folder = readFolder();
+      if (folder === undefined) {
+        return [browserGroup];
       }
-    ],
-    paths: {home: '/', about: '/about', edit, node: readLibraryPath},
+      return [
+        browserGroup,
+        {
+          key: 'folder',
+          label: folder.name,
+          glyph: laptopGlyph,
+          store: stores.folder,
+          edit: computeFilePath,
+          ownerKey: undefined,
+          initialNotebooks: folder.notebooks
+        }
+      ];
+    },
+    paths: {
+      home: '/',
+      about: '/about',
+      edit: id => (readFolder() === undefined ? computeDraftPath(id) : computeFilePath(id)),
+      node: readLibraryPath
+    },
     navigate,
     usePathname,
     useHash,
@@ -77,13 +119,35 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
       document.title = computePageTitle(title);
     },
     Script: ScriptOnce,
-    sandboxOrigin: notebookId => computeSandboxOrigin(notebookId, new URL(window.location.href)),
+    slots: {
+      notebookDeletionConsequence: (_notebook, store) =>
+        store === stores.folder ? FOLDER_DELETION_CONSEQUENCE : undefined
+    },
+    sandboxOrigin: (notebookId, store) =>
+      computeSandboxOrigin(
+        store === stores.folder ? computeFolderSandboxLabel(notebookId) : notebookId,
+        new URL(window.location.href)
+      ),
     sandboxSeparation: readSandboxSeparation(),
     packageStores: readPackageStores(),
     runtimeFilesOrigin: readRuntimeFilesOrigin(),
     resolve: createLibraryResolver(),
     searchImportableNodes: async query => searchLibraryNodes(LIBRARY_NODES, query)
   };
+}
+
+/** Both stores, neither touching anything until a call. */
+export function createLocalStores(): LocalStores {
+  return {browser: createBrowserStore(), folder: createFolderStore()};
+}
+
+/** A folder notebook's page, at its file's path, each part as its own address segment. */
+function computeFilePath(id: string): string {
+  return `${FILES_PATH}${id.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+function computeDraftPath(id: string): string {
+  return `${DRAFTS_PATH}${id}/edit`;
 }
 
 /** @throws When `VITE_SANDBOX_SEPARATION` names an unsupported isolation mode. */

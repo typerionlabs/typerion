@@ -5,7 +5,13 @@ import * as v from 'valibot';
  */
 
 export type Options =
-  | {readonly kind: 'serve'; readonly port: number; readonly browser: 'open' | 'leave'}
+  | {
+      readonly kind: 'serve';
+      readonly port: number;
+      readonly browser: 'open' | 'leave';
+      /** The folder whose notebook files the app keeps, as given, or `undefined` for the browser's own. */
+      readonly folder: string | undefined;
+    }
   | {readonly kind: 'help'}
   | {readonly kind: 'version'}
   | {readonly kind: 'invalid'; readonly reason: string};
@@ -24,8 +30,11 @@ const PORT_FLAG = '--port';
 
 const NO_OPEN_FLAG = '--no-open';
 
+const FLAG_PREFIX = '--';
+
 export const USAGE =
-  'Usage: npx @typerionlabs/typerion [--port <port>] [--no-open]\n' +
+  'Usage: npx @typerionlabs/typerion [folder] [--port <port>] [--no-open]\n' +
+  'folder         Keep notebooks as files in this folder, such as . for the current one.\n' +
   `--port <port>  The app's port, ${DEFAULT_PORT} by default. Its sandboxes and runtime files take the next two.\n` +
   "--no-open      Don't open a browser.\n" +
   '--version      Print the version.';
@@ -56,12 +65,16 @@ export function parseOptions(args: readonly string[]): Options {
   }
   const portIndex = args.indexOf(PORT_FLAG);
   const port = portIndex < 0 ? String(DEFAULT_PORT) : args[portIndex + 1];
-  const unknown = args.find(
-    (arg, index) =>
-      arg !== NO_OPEN_FLAG && (portIndex < 0 || (index !== portIndex && index !== portIndex + 1))
+  const rest = args.filter(
+    (_arg, index) => portIndex < 0 || (index !== portIndex && index !== portIndex + 1)
   );
+  const unknown = rest.find(arg => arg !== NO_OPEN_FLAG && arg.startsWith(FLAG_PREFIX));
   if (unknown !== undefined) {
     return {kind: 'invalid', reason: `Unknown argument: ${unknown}.`};
+  }
+  const [folder, extra] = rest.filter(arg => !arg.startsWith(FLAG_PREFIX));
+  if (extra !== undefined) {
+    return {kind: 'invalid', reason: `Unknown argument: ${extra}.`};
   }
   if (port === undefined) {
     return {kind: 'invalid', reason: `${PORT_FLAG} needs a port.`};
@@ -70,5 +83,10 @@ export function parseOptions(args: readonly string[]): Options {
   if (!parsed.success) {
     return {kind: 'invalid', reason: `${PORT_FLAG} ${port} can't be used: ${parsed.issues[0].message}`};
   }
-  return {kind: 'serve', port: parsed.output, browser: args.includes(NO_OPEN_FLAG) ? 'leave' : 'open'};
+  return {
+    kind: 'serve',
+    port: parsed.output,
+    browser: args.includes(NO_OPEN_FLAG) ? 'leave' : 'open',
+    folder
+  };
 }

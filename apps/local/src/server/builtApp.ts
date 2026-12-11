@@ -28,6 +28,12 @@ import {startSandboxServer} from '#/server/sandboxServer.ts';
  * Types.
  */
 
+/** A folder whose notebook files the app keeps, and where it keeps their versions. */
+export type NotebookFolderDirs = {
+  readonly root: string;
+  readonly historyRoot: string;
+};
+
 /** Where a built app's parts sit on disk. */
 export type BuiltAppDirs = {
   /** The app build's `client` folder, served as files. */
@@ -56,6 +62,11 @@ type AppContent = {
 
 /** Tells the app's server where the sandbox pages sit, since its bundle can't find their package. */
 const SANDBOX_DIR_VARIABLE = 'TYPERION_SANDBOX_DIR';
+
+/** Tell the app's server which folder of notebooks it keeps, where their history goes, and its origin. */
+const FOLDER_VARIABLE = 'TYPERION_NOTEBOOK_FOLDER';
+const HISTORY_VARIABLE = 'TYPERION_NOTEBOOK_HISTORY';
+const ORIGIN_VARIABLE = 'TYPERION_APP_ORIGIN';
 
 /** The build names every file under it by its content's hash, so its bytes never change. */
 const HASHED_PREFIX = '/assets/';
@@ -92,16 +103,22 @@ const UNKNOWN_CONTENT_TYPE = 'application/octet-stream';
 /**
  * Serves the built app at `appPort`, with its sandboxes and runtime files origin beside it. Each
  * companion starts before the app listens, so a taken port fails the start before the app's address is
- * given. A start that fails closes what it had started.
- * @sideEffect Sets `TYPERION_SANDBOX_DIR`, loads the server entry, and listens on three ports.
+ * given. A start that fails closes what it had started. With `folder`, the app keeps its notebooks there.
+ * @sideEffect Sets the server's variables, loads the server entry, and listens on three ports.
  * @throws When a port is taken, or a part of the build is missing.
  */
 export async function startBuiltApp(
   appPort: number,
   dirs: BuiltAppDirs,
-  runtimeFiles: RuntimeFileStore
+  runtimeFiles: RuntimeFileStore,
+  folder?: NotebookFolderDirs
 ): Promise<{readonly url: string; readonly servers: readonly Server[]}> {
   process.env[SANDBOX_DIR_VARIABLE] = dirs.sandbox;
+  if (folder !== undefined) {
+    process.env[FOLDER_VARIABLE] = folder.root;
+    process.env[HISTORY_VARIABLE] = folder.historyRoot;
+    process.env[ORIGIN_VARIABLE] = computeAppOrigin(appPort);
+  }
   const render = await loadRender(dirs.serverEntry);
   const clientFiles = listClientFiles(dirs.client);
   const started: Server[] = [];
