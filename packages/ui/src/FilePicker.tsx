@@ -71,6 +71,9 @@ export function FilePicker({
           width: 'fill',
           height: 'fill',
           opacity: 'nativeInput',
+          // The label opens the picker, so the pointer never reaches the input, and no browser shows
+          // the input's own "No file selected." tooltip over a button that opens straight into a choice.
+          pointerEvents: 'none',
           cursor: 'inherit'
         })}
         id={inputId}

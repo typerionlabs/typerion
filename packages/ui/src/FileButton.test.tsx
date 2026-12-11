@@ -64,6 +64,19 @@ test('its button alone says why a file it doesn’t take is refused, on a line o
   expect(onChange).not.toHaveBeenCalled();
 });
 
+test('its button alone is hit by the pointer at its label, never its input, which would show a native tooltip, and a click on it still opens the picker', async () => {
+  const screen = await render(<ButtonRow />);
+  const input = screen.getByRole('button', {name: 'Open…', exact: true}).element() as HTMLInputElement;
+  const label = input.closest('label');
+  const box = (label as HTMLElement).getBoundingClientRect();
+  const opened = vi.fn((event: Event) => event.preventDefault());
+  input.addEventListener('click', opened);
+
+  expect(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)).toBe(label);
+  await userEvent.click(screen.getByText('Open…', {exact: true}));
+  expect(opened).toHaveBeenCalledOnce();
+});
+
 test.each(['disabled', 'unavailable'] as const)(
   'a pick opened before the button becomes %s needs a fresh dialog',
   async availability => {
