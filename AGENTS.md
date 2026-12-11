@@ -9,14 +9,13 @@ This is Typerion's open core: the notebook format, its checkers, the runtime, th
 editor, and a local app that creates, saves and runs notebooks in the browser. It also publishes
 `@typerionlabs/check` and `@typerionlabs/typerion`.
 
-Typerion's hosted service builds on this repo: it includes it as a git submodule and extends it, and
-every rule here applies there too.
+An app can build on this repo, for example by including it as a git submodule, and extend it. Every
+rule here applies in that app too.
 
 - **Core never knows who extends it.** No cloud imports, no `isHosted` checks. An extension plugs in
-  through the extension points core defines: the store interface, the route, panel and menu slots, and the
-  MCP tool list.
-- **Nothing operational enters core:** moderation rules, providers, internal hosts, costs or abuse
-  handling.
+  through the extension points core defines: the store interface and the route, panel and menu slots.
+- **Nothing operational enters core:** service providers, internal hosts, costs or content policies.
+  Those belong to the app that extends it.
 - **Plans and decisions live in Notion,** not in this repo. Code and its comments carry their own why.
 - **Nothing about a maintainer's own setup:** no real machine or tailnet names, addresses, usernames
   or home paths in code, tests, docs or fixtures. Use generic ones, such as `mac.tail1234.ts.net`, and
@@ -52,9 +51,9 @@ every rule here applies there too.
     3. The test files you added or edited, and the existing files that directly exercise the same
        component. One browser, unless the change is about another.
     4. `bun run fallow:audit`, with zero findings.
-  - **The full run belongs to CI.** Every package's tests, its consumers, both apps' end-to-end suites
-    and every browser run when a change reaches `main`. Do not run them in a session. A failure there
-    gets a fix of its own.
+  - **The full run belongs to CI,** which maintainers start by hand: every package's tests, its
+    consumers, the local app's end-to-end suites and every browser. Do not run them in a session. A
+    failure there gets a fix of its own.
   - **Run wider yourself only** when changing dependencies, the lockfile, root config or shared
     tooling: then `bun run test`.
 - How to run the whole set by hand, and what each suite covers, is in `docs/development.md`.
@@ -140,7 +139,7 @@ so a block never touches code.
 - **Describe a thing by what it is,** never by what uses it today.
 - **JSDoc** on exports and non-trivial helpers when the contract isn't obvious. One crisp line is often
   enough. No JSDoc on module-private types.
-- **`@sideEffect`** flags every non-pure function in a short clause ("Writes D1.", "Mutates `cell`.").
+- **`@sideEffect`** flags every non-pure function in a short clause ("Writes the store.", "Mutates `cell`.").
   Pure functions get none.
 - Backtick identifiers in comments. Short sentences; avoid semicolons and em dashes.
 - `comment-fmt` enforces the formatting.
@@ -245,7 +244,7 @@ Panda's docs; don't invent a pattern.
   - A schema with one consumer lives in that module's **Schemas.** section, with its inferred type
     under **Inferred types.** directly below.
   - Schemas shared within a workspace live in its `src/schemas/`.
-  - A schema shared across workspaces lives in the package that owns the data it describes, exported through that package's `./schemas` subpath: notebook-shaped data in `format`, runtime messages in `runtime`, tool inputs in `agent`. No grab-bag schemas package.
+  - A schema shared across workspaces lives in the package that owns the data it describes, exported through that package's `./schemas` subpath: notebook-shaped data in `format`, runtime messages in `runtime`. No grab-bag schemas package.
   - Schemas are strict: `v.optional` only where the data really omits the field.
 
 ## Configuration
@@ -255,10 +254,9 @@ Panda's docs; don't invent a pattern.
   environment-name checks. Name the behavior instead, such as a mail transport (`capture` or a
   provider) or a sandbox origin template. Dev tooling may detect the machine, such as a running
   Tailscale, and turns what it finds into config.
-- **The environments:** pure localhost, the tailnet (dev on this machine, reached from another device),
-  staging and production. Localhost and the tailnet share one dev config: `bun run dev` serves
-  localhost, and `bun run dev:tailscale` (or `--tailscale`) also serves the tailnet, deriving its
-  origins from Tailscale.
+- **The environments:** pure localhost and the tailnet (dev on this machine, reached from another
+  device). They share one dev config: `bun run dev` serves localhost, and `bun run dev:tailscale` (or
+  `--tailscale`) also serves the tailnet, deriving its origins from Tailscale.
 - **Use the runtime's own loading, never a hand-written parser.** Bun loads `.env`, `.env.<NODE_ENV>`
   and `.env.local` by itself; a file elsewhere, such as one every worktree shares, is passed with
   `bun --env-file=<path>`. A value already in the shell wins over the file.
