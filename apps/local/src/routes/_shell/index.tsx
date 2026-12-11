@@ -1,13 +1,15 @@
-import {createFileRoute, ScriptOnce} from '@tanstack/react-router';
+import {createFileRoute, getRouteApi, ScriptOnce} from '@tanstack/react-router';
 import {LibraryIndex, OpenNotebookRow, PageFrame, PageHeading} from '@typerionlabs/editor/app';
 import {computeIndexSections, LIBRARY_NODES, LIBRARY_SECTIONS} from '@typerionlabs/library';
 import {Wordmark} from '@typerionlabs/ui';
 
-import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
+import {computeHomeLede} from '#/lib/homeLede.ts';
 
 /*
  * Components.
  */
+
+const rootRoute = getRouteApi('__root__');
 
 export const Route = createFileRoute('/_shell/')({
   component: Home
@@ -15,6 +17,7 @@ export const Route = createFileRoute('/_shell/')({
 
 function Home() {
   const {host} = Route.useRouteContext();
+  const {folder} = rootRoute.useLoaderData();
   return (
     <PageFrame
       title="Typerion"
@@ -23,7 +26,7 @@ function Home() {
         <>
           <PageHeading
             title={<Wordmark size="title" />}
-            lede={`${SITE_DESCRIPTION} Drafts stay in this browser.`}
+            lede={computeHomeLede(folder === undefined ? 'browser' : 'folder')}
             ledeWidth="full"
             layout="listing"
           />
