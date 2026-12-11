@@ -370,7 +370,7 @@ function checkIsMonotonic(values: readonly number[]): boolean {
 }
 
 /**
- * Largest single-channel difference, preserving the PoC's text-antialiasing allowance.
+ * Largest single-channel difference, so text antialiasing allows a small difference.
  * @sideEffect Decodes screenshots through browser canvas.
  */
 async function compareImages(page: Page, first: Buffer, second: Buffer): Promise<number> {

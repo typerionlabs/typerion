@@ -28,7 +28,7 @@ const MAX_LAYOUT_DRIFT_PX = 1;
 const FRAME_VIEW_HEIGHT_PX = 120;
 /** A cold notebook's runtime must load before its controls can be used. */
 const READY_MS = 90_000;
-/** Past the view's first height report, as in the PoC's settled-box observation. */
+/** Past the view's first height report. */
 const SETTLED_MS = 500;
 const AFTER = 'More of the notebook, under the slider.\n\n'.repeat(40);
 const WORDS = computeWordsNotebook(MIN_WORDS, '');
@@ -250,7 +250,7 @@ async function readBox(locator: Locator): Promise<Box> {
   return box;
 }
 
-/** @sideEffect Reads geometry until it agrees across the PoC's settling interval. */
+/** @sideEffect Reads geometry until it agrees across a settling interval. */
 async function readSettledBox(locator: Locator): Promise<Box> {
   let previous: Box | undefined;
   let latest: Box | undefined;

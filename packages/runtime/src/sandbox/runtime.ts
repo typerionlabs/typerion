@@ -3382,7 +3382,7 @@ function describeNativeFileState(cellRun: CellRun, files: readonly NativeFileCon
   return {controls, controlState};
 }
 
-/** An empty chooser anywhere in the actual dependency graph keeps the PoC's waiting presentation. */
+/** An empty chooser anywhere in the actual dependency graph keeps its waiting presentation. */
 function readWaitingFile(cellName: string): string | undefined {
   const steps = indexNotebookSteps(notebook.steps);
   const pending = [cellName];

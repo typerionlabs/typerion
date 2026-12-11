@@ -66,7 +66,7 @@ test("each library node is a card at its own address, under its section's headin
   ]);
 });
 
-test("an import being typed lists the library by the PoC's rule, so scattered letters still find a node", () => {
+test('an import being typed lists the library by prefix or by `typerion`, so scattered letters still find a node', () => {
   const nodes = LIBRARY_NODES.filter(
     node => (node.workspace === 'examples' && node.name === 'stars') || node.name === 'physics'
   );

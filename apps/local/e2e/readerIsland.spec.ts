@@ -54,7 +54,7 @@ const DEV_SERVER_NOISE = /\[vite\]|WebSocket|Vite server/;
 /** A shift any larger is a move a person would see. */
 const MAX_LAYOUT_SHIFT = 0.01;
 
-/** The spike's slow phone: a 150 ms round trip at 1.6 Mbps down, and a CPU four times slower. */
+/** A slow phone: a 150 ms round trip at 1.6 Mbps down, and a CPU four times slower. */
 const PHONE = {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true} as const;
 const SLOW_NETWORK = {latency: 150, downloadThroughput: 200_000, uploadThroughput: 93_750, offline: false};
 const SLOW_CPU_RATE = 4;

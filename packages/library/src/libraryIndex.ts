@@ -118,7 +118,7 @@ export function computeNodeSpecifier(workspace: string, name: string): string {
 }
 
 /**
- * The library's nodes an import being typed could name, by the PoC's rule: those the text begins, or all
+ * The library's nodes an import being typed could name, by this rule: those the text begins, or all
  * of them once it begins `typerion`, for the editor's list to narrow as more is typed.
  */
 export function searchLibraryNodes(

@@ -4,9 +4,9 @@
  * only when its type is certainly a function or a class, as the check's `$IsCode` refusal decides. Any
  * other type with no clean Python form is `Any`, never a guess.
  *
- * The PoC also counted a union with any function in it, a promise, a weak map or set, an element, a
- * symbol, and a map or set Python can't hold as code. Here those are data the run judges, so each is
- * `Any`, and the stub never leaves out a name the check lets Python import.
+ * A union with any function in it, a promise, a weak map or set, an element, a symbol, and a map or set
+ * Python can't hold are data the run judges, not code, so each is `Any`, and the stub never leaves out a
+ * name the check lets Python import.
  */
 
 import type {TypeScriptStub} from '#/types/python.ts';

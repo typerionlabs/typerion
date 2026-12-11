@@ -201,7 +201,7 @@ test(
 
 // Main-thread task duration measures visible freezes, independently of the amount of completed work.
 test(
-  'maximum-count: PoC 500 mixed cells retain keys within main-thread task budgets',
+  'maximum-count: 500 mixed cells retain keys within main-thread task budgets',
   {tag: '@timing'},
   async ({page}, testInfo) => {
     test.setTimeout(TEST_READY_MS);
@@ -249,7 +249,7 @@ test(
   }
 );
 
-test('maximum-count: PoC 500 TypeScript cells scroll without filtered layout shifts', async ({
+test('maximum-count: 500 TypeScript cells scroll without filtered layout shifts', async ({
   page
 }, testInfo) => {
   test.setTimeout(SCROLL_TEST_MS);
@@ -578,7 +578,7 @@ function measurementConditions(page: Page): Record<string, string | number> {
   }
   return {
     cells: CELL_COUNT,
-    workload: 'PoC publication-limit workload, not a new core authoring limit',
+    workload: 'the publication-limit workload, not a core authoring limit',
     engine: browser.browserType().name(),
     engineVersion: browser.version(),
     app: 'production build through Vite preview',

@@ -5451,7 +5451,7 @@ __all__ = ['answer']`
   );
 
   test(
-    'keeps the PoC face after caught table errors and refuses another table or chart',
+    'keeps the waiting face after caught table errors and refuses another table or chart',
     async () => {
       const runtime = startRuntime();
       const rejectedCalls = [

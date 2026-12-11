@@ -918,19 +918,19 @@ fixtures, since a Markdown formatter rewrites what they test.
 
 ## Compatibility with files Typerion already wrote
 
-This version reads every file the PoC (proof of concept) wrote as the PoC did, apart from these:
+This version reads every file an earlier version wrote as that version did, apart from these:
 
-- **A lone CR now ends a line.** The PoC kept a lone CR (`\r`) as text, so a cell source that held one
+- **A lone CR now ends a line.** An earlier version kept a lone CR (`\r`) as text, so a cell source that held one
   now reads with an LF in its place.
-- **A byte-order mark is dropped,** where the PoC refused the file as having no front matter.
-- **Errors give the line they're about,** where the PoC gave line 2 for any front matter error and the
+- **A byte-order mark is dropped,** where an earlier version refused the file as having no front matter.
+- **Errors give the line they're about,** where an earlier version gave line 2 for any front matter error and the
   fence's line for a TOML error.
 - **A front matter key or lock package named `__proto__`, `constructor` or `prototype` is refused,**
-  where the PoC dropped it silently.
-- **Prose with no marker skips names given later in the file,** where the PoC refused the later name
-  as a duplicate. A file the PoC read names its prose the same way.
-- **Lock entries sort by code point, lowercase first,** where the PoC sorted by the runtime's locale.
-  Every lock the PoC wrote keeps its order.
+  where an earlier version dropped it silently.
+- **Prose with no marker skips names given later in the file,** where an earlier version refused the later name
+  as a duplicate. A file an earlier version read names its prose the same way.
+- **Lock entries sort by code point, lowercase first,** where an earlier version sorted by the runtime's locale.
+  Every lock an earlier version wrote keeps its order.
 - **Metadata names use the common percent encoding and `%` empty-name token.** A literal `%20`
   name writes as `%2520`. There is no legacy decoding fallback. Empty raw list entries and ignored
   type suffixes, such as `set="a  b"` and `types="b:date:x"`, are errors rather than alternate spellings.

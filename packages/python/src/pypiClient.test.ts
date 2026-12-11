@@ -170,7 +170,7 @@ describe('finding the project an import names', () => {
       'network',
       `PyPI could not be reached for \`${NAME}\`.`
     ]
-  ])('refuses %s in the words the prototype used', async (_case, answer, code, message) => {
+  ])("refuses %s in the registry's own words", async (_case, answer, code, message) => {
     const find = createPythonProjectFinder((async () => answer()) as unknown as typeof fetch);
 
     await expect(find(NAME)).rejects.toEqual(expect.objectContaining({code, message}));

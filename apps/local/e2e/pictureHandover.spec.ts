@@ -48,13 +48,13 @@ const STILL_SHOTS_MS = [500, 1000];
 /** How long a figure's live drawing may take, its language's runtime loading included. */
 const LIVE_MS = 120_000;
 
-/** The Charts example's figures with a saved picture, which the owner saw change size as the page opened. */
+/** The Charts example's figures with a saved picture, which changed size as the page opened. */
 const CHARTS_PICTURED = ['series-plotly', 'months'] as const;
 
 /** Long enough for a figure's live drawing to take over from its picture once the page has opened. */
 const OPENING_MS = 20_000;
 
-/** A phone's window and a wide one, where the owner opened the Charts example. */
+/** A phone's window and a wide one. */
 const OPENING_WIDTHS = [390, 1440] as const;
 
 /** The ray tracer's views, painted from pixels a Lua cell computes, which runs only once a reader acts. */

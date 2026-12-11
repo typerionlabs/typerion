@@ -340,7 +340,7 @@ function collectErrors(page: Page): ReadonlySet<string> {
   return errors;
 }
 
-/** Keeps a failing sequence reproducible, with the PoC's seed and three draws per move. */
+/** Keeps a failing sequence reproducible, from a seed and three draws per move. */
 function createMoves(seed: number, sliderCount: number): readonly Move[] {
   return Array.from({length: STRESS_MOVES}).reduce<{readonly seed: number; readonly moves: readonly Move[]}>(
     previous => {

@@ -1,7 +1,6 @@
 /*
  * Seattle daily weather for 2025, from Open-Meteo, Historical Weather API (2026),
  * https://open-meteo.com/en/docs/historical-weather-api, CC BY 4.0.
- * Copied from the PoC src/nodes/library/seattleDays.ts.
  */
 
 export const SEATTLE_DAYS = `day,high,rain,kind

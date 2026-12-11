@@ -1,7 +1,7 @@
 EmmyLua checker WebAssembly source and provenance
 
-The adapter in packages/compiler/scripts/emmylua/src/lib.rs is based on the
-lua-spike checker probe. Its Cargo.lock pins the complete Rust dependency graph.
+The adapter in packages/compiler/scripts/emmylua/src/lib.rs is Typerion's own
+code. Its Cargo.lock pins the complete Rust dependency graph.
 The analyzer and parser come from crates.io: emmylua_code_analysis 0.25.1
 (source revision 6f8b4246634aa24c140bd7abb78f0a3083d67e73) and
 emmylua_parser 0.29.1. The recipe also patches emmy_lsp_types 0.1.0. Their

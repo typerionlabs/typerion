@@ -520,7 +520,7 @@ describe('native Python diagnostics', () => {
     ]);
   });
 
-  it("types every typerion.input control as the PoC's examples call it, and flags a wrong option", async () => {
+  it('types every typerion.input control as the examples call it, and flags a wrong option', async () => {
     const checker = await readChecker();
     const source = [
       'import typerion.input as ui',

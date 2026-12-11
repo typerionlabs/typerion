@@ -55,11 +55,10 @@ Two independent clean builds in different absolute directories produced the
 same Wasm SHA-256. The generated SDK, declarations, LICENSE and COMMIT are
 byte-identical to the original vendored files. No binary patch was used.
 
-Size: 19,946,985 bytes (original: 19,952,579 bytes)
+Size: 19,946,985 bytes
 SHA-256: f0a9bef33452f4d9fc0c0e1d4ea09f27ecedfe9620070231f06f5810f3e8d5dd
-Home-path occurrences: 0 (original: 253)
+Home-path occurrences: 0
 
-The original artifact was imported unchanged from the earlier product.
-Its optimizer version was not recorded. This rebuild retains its source,
-Rust and binding-generator versions and pins the optimizer explicitly.
+The build retains the source, Rust and binding-generator versions of the
+vendored artifact and pins the optimizer explicitly.
 The package's packed-file and vendored-binary guard also rejects home paths.

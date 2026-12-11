@@ -147,7 +147,7 @@ export default defineConfig({
       // box.
       //
       // A page bar's end, its mode switch, actions and theme, folds into its ⋮ below `pageEnd`, as
-      // the PoC's phone bar did, and below `pageEndWide` for an end of four or more actions, as a
+      // a phone bar does, and below `pageEndWide` for an end of four or more actions, as a
       // host's is. A failed save folds it sooner, below `pageEndFailed` and `pageEndFailedWide`, which
       // add the folded failure's room, `saveStatusShort` and a gap. CSS can't fold by the room the end
       // actually takes without a hidden copy of it, so these are fixed. They measure the bar inside its
@@ -224,7 +224,7 @@ export default defineConfig({
             block: {value: '{spacing.1.2}'},
             inline: {value: '{spacing.3}'},
             mark: {value: '{spacing.1}'},
-            // Between a header's name and its column's options, the PoC's 0.15rem to the nearest step.
+            // Between a header's name and its column's options, 0.15rem rounded to the nearest step.
             options: {value: '{spacing.0.5}'}
           },
           legend: {

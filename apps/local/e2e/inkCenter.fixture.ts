@@ -22,7 +22,7 @@ export const INK_DEVICE_SCALE = 4;
 const RESOLUTION_PX = 1 / INK_DEVICE_SCALE;
 /** A baseline rounds to a pixel, and the screenshot resolves a quarter pixel. */
 const CENTRE_TOLERANCE_PX = 0.5 + RESOLUTION_PX;
-/** The PoC's 0.62 rem capitals, independent of a font's invisible line box. */
+/** The 0.62 rem capitals, independent of a font's invisible line box. */
 export const CELL_HEADER_CAP_PX = 9.92;
 const INK_SHARE = 0.5;
 

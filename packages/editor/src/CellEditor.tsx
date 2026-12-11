@@ -45,7 +45,7 @@ type StandInArrival = {
 
 const STANDARD_BINDINGS: EditorBindings = {bindings: [], problem: undefined};
 
-/** Most notebooks keep eager editors. Longer ones preserve the PoC's demand-driven opening. */
+/** Most notebooks keep eager editors. Longer ones open on demand. */
 const EAGER_EDITOR_CELL_LIMIT = 40;
 
 /*

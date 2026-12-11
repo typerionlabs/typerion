@@ -13,7 +13,7 @@ import {expect, test} from './test.fixture.ts';
 /** Two device pixels to a CSS pixel, as on a laptop's dense screen, which Firefox takes from this setting. */
 test.use({launchOptions: {firefoxUserPrefs: {'layout.css.devPixelsPerPx': '2'}}});
 
-/** A phone's, a tablet's and a laptop's window, the owner's among them. */
+/** A phone's, a tablet's and a laptop's window. */
 const WINDOW_WIDTHS = [390, 768, 1440, 1709] as const;
 
 const WINDOW_HEIGHT = 1000;

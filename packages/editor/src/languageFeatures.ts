@@ -150,7 +150,7 @@ const NODE_QUERY_PAUSE_MS = 150;
 /** The most notebooks a list shows from the host, so a host that sends its whole catalogue can't flood it. */
 const MAX_HOST_SUGGESTIONS = 50;
 
-/** An import specifier's list in the PoC's order: the cells above, then notebooks, then built-ins. */
+/** An import specifier's list in this order: the cells above, then notebooks, then built-ins. */
 const CELL_SPECIFIER_BOOST = 2;
 const NODE_SPECIFIER_BOOST = 1;
 const BUILT_IN_SPECIFIER_BOOST = 0;

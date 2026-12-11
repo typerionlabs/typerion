@@ -235,7 +235,7 @@ export const tokens = defineTokens({
     px12: {value: '12px'},
     px20: {value: '20px'},
     ch400: {value: '4ch'},
-    // The PoC's measure for a page's lede, about twelve words a line.
+    // The measure for a page's lede, about twelve words a line.
     ch720: {value: '72ch'},
     dvh100: {value: '100dvh'},
     pct40: {value: '40%'},

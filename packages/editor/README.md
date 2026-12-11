@@ -78,9 +78,7 @@ Properties: drained queues leave no running cells, outdated marks match captured
 checked plain-text edits and moves preserve readiness, and Run all matches independent evaluation of
 valid final programs with no held cells. Blocked/held final programs are counted as inapplicable for
 that last property, not as convergence passes. Source identity matters even when values are equal.
-Settling edits alone does not promise fresh outputs. The spike's input-ownership property was dropped:
-it modeled failed-input gating and live controls incorrectly, with no demonstrated engine fault.
-
+Settling edits alone does not promise fresh outputs.
 `bun run --cwd packages/editor campaign --seed 40402026 --runs 5000` is manual only, never CI.
 Each fresh Node worker replays at most 500 sequences from the same stream. On failure it shrinks and
 prints the sequence and exact `--path` replay command. Keep the thin transport stand-in aligned with

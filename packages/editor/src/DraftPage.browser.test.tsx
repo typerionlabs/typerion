@@ -95,7 +95,7 @@ const EDGE_SLOP_PX = 0.5;
 const WIDE_VIEWPORT = {width: 1440, height: 800};
 const PANEL_BAR_VIEWPORT = {width: 1700, height: 900};
 
-/** The PoC's readable column left visible beside a covering panel. */
+/** The readable column left visible beside a covering panel. */
 const PAGE_BESIDE_PANEL_MIN_PX = 256;
 
 /** How far under the breakpoint the panel must already be a sheet. */

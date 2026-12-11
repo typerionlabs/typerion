@@ -19,8 +19,7 @@ export type NotebookSummary = {
   readonly title: string;
   readonly editedAt: number;
   /**
-   * The row's established visual meaning. `poc/src/shell/AppShell.css.ts` uses `accent` at line 372,
-   * `warning` at line 373, and `muted` at lines 374 to 375.
+   * The row's visual meaning.
    */
   readonly status?: {readonly label: string; readonly tone: 'accent' | 'warning' | 'muted'};
   /** Extra row context, announced with its link. */
