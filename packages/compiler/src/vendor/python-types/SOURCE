@@ -1,6 +1,6 @@
 pandas and NumPy checker types
 
-The CLI, the hosted compiler and the browser editor's checker load this pack.
+The CLI and the browser editor's checker load this pack.
 The files are type-checker inputs only. They are never imported into a Python runtime.
 
 NumPy 2.4.6, BSD-3-Clause with the accompanying permissive component notices:

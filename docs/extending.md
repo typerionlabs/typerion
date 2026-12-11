@@ -49,7 +49,7 @@ the page error visible. Loads cancelled while leaving never pull the reader back
 Creation and navigation failures use the existing copy error.
 
 `LibraryPage.path` accepts the host's header crumb. `PagePath`, exported by both `app` and `reader`,
-draws its optional parent link and title in the same form as an account notebook. The title uses the
+draws its optional parent link and title in the same form as a host's notebook page. The title uses the
 room left by the bar's controls at every width and ellipsizes only when it cannot fit. A long parent
 yields after the title reaches its minimum. Omitting both `href` and `label` draws the title alone.
 The local app links to its home page's Articles and Constants sections.
@@ -80,7 +80,7 @@ use `useIntentPreparation` from `ui` for the same scheduling on their own contro
 `EditorHost.paths.about` adds **About** to `CornerMenuItems`, using the shared info glyph.
 Hosts without that path show no About item. The local app serves `/about` as a prose-only notebook
 in `PageFrame`, without notebook actions. Its Privacy and Terms headings expose stable fragments.
-Hosted service policies belong to the extending app, never to this local notebook.
+An extending app's own policies belong to that app, never to this local notebook.
 
 The About notebook and its checked reader build live together in `apps/local/src/about/`.
 After changing or formatting its text, regenerate the build with `readNotebookFile`, `buildNotebook`,
@@ -109,7 +109,7 @@ Each section shows cached or default values while refreshing inside its final la
 reconcile field-level edits against the fresh answer or disable an unconfirmed destructive control.
 Ordinary page destinations continue to use TanStack Router's `preloadRoute`, not the dialog loader.
 
-Notebook menu slots can read state outside React, such as a publication ledger. Notify the notebook's
+Notebook menu slots can read state outside React, such as a host's publishing state. Notify the notebook's
 store subscribers when that state changes. Core refreshes the menu's actions, note and deletion text
 from those notifications, even when its notebook props stay the same. Opening a menu also reads the
 latest state, including changes made while it was closed.
@@ -133,7 +133,7 @@ Editor-only cell renames, deletions and their pending-run cleanup live in `runCe
 outside the reader's shared run store. Result captions remain synchronous in both views.
 
 App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
-local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
+local lists show the empty state at once. An uncached remote list uses delayed skeleton rows.
 Opening a draft keeps its listed title in the page bar and heading. Known cells paint from this tab's
 snapshot while fresh data opens. Unknown bodies show placeholder blocks until their cells mount.
 
@@ -155,7 +155,7 @@ switching modes never moves it. Edit mode keeps its split source and output layo
 `PageHeading` caps reader descriptions at the font-independent `readableColumn` measure, aligned
 with the prose. Descriptions wrap naturally, filling each line before breaking. Draft descriptions
 use the full page width in Edit, Preview and their pending form, so switching modes or hydrating
-does not move the heading. Home and profile listings also use `ledeWidth="full"` to fill their card column.
+does not move the heading. Listing pages also use `ledeWidth="full"` to fill their card column.
 Leading menu glyphs, including brand glyphs, keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
 More contrast and forced colors keep the row's ink at rest too. Sidebar collapse and row-menu controls
 follow the same muted-at-rest rule without changing their visibility or touch targets. The sidebar
@@ -209,7 +209,7 @@ control's own fill at 7%, 12%, 18% and 24%. Filled controls use the same progres
 so every step preserves label contrast. Colored plain labels use full text ink on stronger layers.
 Forced colors use system colors and dotted, dashed or solid contours. Keyboard focus keeps its solid outer ring.
 Right-side panel toggles use `aria-pressed`. Host panel triggers use `aria-expanded` and the shared
-selected treatment, so Publish's panel state cannot sound like a publishing state.
+selected treatment, so a host panel's open state cannot sound like a toggled setting.
 The left sidebar uses `aria-expanded` without a persistent active look. Its tooltip says
 Show sidebar or Hide sidebar and includes Mod+B.
 Both the early markup and hydrated controls keep the visible action's name.

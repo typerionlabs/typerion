@@ -54,7 +54,7 @@ Lua has no speculative preloader.
 
 The runtime imports data-file pin validation through `@typerionlabs/format/data-pins`.
 Notebook, front-matter and package-lock authoring schemas stay outside the reader's load graph.
-Core and hosted bundle-boundary guards enforce that separation.
+Bundle-boundary guards enforce that separation.
 
 Grammar identifiers keep CodeMirror behind the editor's existing on-demand import. Source grammar
 loaders stay lazy, and Python and Markdown use original patterns to retain their closing-delimiter
@@ -209,7 +209,7 @@ Source-location buttons include their visible line and column in their accessibl
 Missing HTML views use the same remedy during checking and running.
 
 `runProblems.ts` in the compiler owns which problems stop a run and which stop a publish, so the
-editor's run gate, its publish pre-check and the hosted publish build read one rule. A type finding
+editor's run gate, its publish pre-check and a host's publish build read one rule. A type finding
 never stops a run, in any language. A syntax error, an import the runtime can't wire and a notebook
 problem do. Every error stops a publish except a Python or Lua type finding. A TypeScript type error
 still does, since it often means a result that's wrong without failing.
@@ -313,7 +313,7 @@ Hover and keyboard focus belong to each control: the logo link underlines its wo
 and keeps its link focus ring. Neither state brightens the neighbouring sidebar toggle.
 The toggle keeps its own button feedback and a separate 44 px touch target.
 Standalone page bars use the same `SidebarBrand` link, including its underline, focus ring and touch
-target. Their caller supplies the destination, so an agent site's logo can stay on that site.
+target. Their caller supplies the destination, so a host's own site can keep its logo link.
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.
@@ -528,7 +528,7 @@ the opening delimiter. The precompiled versions lose that match. Other languages
 patterns, including TypeScript's larger grammar. Grammar loading stays behind the code boundary.
 
 Mod+Shift+Enter runs every cell from notebook controls,
-including Publish, before a focused button can treat Enter as a press. Ordinary text fields keep
+including a host's primary action, before a focused button can treat Enter as a press. Ordinary text fields keep
 their own keys.
 
 Source edits check once typing pauses, even while cells are still running. Recorded R types and SQL
@@ -764,7 +764,7 @@ show the time of day because their heading already gives the date. `createHistor
 reader's locale and calendar day, including across midnight and daylight-saving changes.
 `capitalizeHistoryLabel` keeps headings and row labels in sentence case.
 The first line holds that one time label and the optional status dot, with tabular numerals.
-The second holds the optional account cloud and actor columns. Both lines keep `control.gap` (6 px).
+The second holds the optional host marker and actor columns. Both lines keep `control.gap` (6 px).
 The `<time>` retains its machine-readable instant, exact-date tooltip and accessible name.
 Row descriptions retain the exact timestamp and any host hint. Source previews use
 `ReadCodeBlock`, with horizontal scrolling inside each block and truncated notebook titles and cell names.

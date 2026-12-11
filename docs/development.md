@@ -80,7 +80,7 @@ before checking a tooltip reached with Tab. A flush bounding box can precede the
 scroll event, which dismisses the tooltip.
 
 The dependency graph explains the wider coverage: `runtime` consumes `ui` and `compiler`.
-`editor` and both apps consume `runtime`'s built pages, so those consumers belong in CI's full run,
+`editor` and the local app consume `runtime`'s built pages, so those consumers belong in CI's full run,
 even when a local change needs only a component's tests.
 
 ## Full-run reference
@@ -98,17 +98,13 @@ session validation. Run each command to completion before starting the next.
 | `bun run test:timing`                        | Wall-clock budgets, run serially and excluded from functional suites.                                                          |
 | `bun run fallow:audit`                       | Dead code, duplicates and complexity, with zero findings.                                                                      |
 
-The hosted app has its own unit, browser, boundary and end-to-end commands. Run those from its
-checkout using its development reference. Core's `bun run test` and `bun run e2e` do not run hosted
-app suites. Together, the two repositories' CI runs cover both apps and their configured browsers.
-
 Browser suites need Playwright's installed browsers and the dependency cache described below.
 See the [script reference](scripts.md) for individual commands and the sections below for browser
 coverage, ports and cache setup.
 
 ## Continuous integration
 
-Sessions run static checks and the tests that exercise their change, then land on `main`.
+Each change passes static checks and the tests that exercise it before it lands on `main`.
 CI never deploys.
 
 `.github/workflows/continuous-integration.yaml` runs when dispatched by hand on Ubicloud runners.
@@ -331,8 +327,7 @@ frames. If a test fails or times out after `net::ERR_NETWORK_CHANGED`, its repor
 > the host's network changed during this test: environment fault, rerun is legitimate
 
 The fixture never retries, skips or changes a test's status. Passing tests and other request errors
-are not labeled. Both apps already import this core export. Hosted picks up the diagnostic when
-its core submodule advances.
+are not labeled.
 
 Loopback immunity is unproven: no host network settings were changed to test it.
 Chromium's [socket-pool IP-change handler](https://github.com/chromium/chromium/blob/main/net/socket/transport_client_socket_pool.cc)

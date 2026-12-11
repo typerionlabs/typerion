@@ -87,7 +87,7 @@ that promise pending.
 ## Scientific package types
 
 `loadCompileTools({pythonPackageTypes: 'scientific'})` from `@typerionlabs/compiler/node` adds the
-vendored pandas and NumPy type pack after package validation. The CLI and the hosted compiler opt in.
+vendored pandas and NumPy type pack after package validation. The CLI opts in, as should any server-side build that enforces publishing.
 The browser editor's checker always does, so the editor shows the same pandas and NumPy findings a
 publish enforces.
 Use `copyNativeCompilers({pythonPackageTypes: 'scientific'})` from

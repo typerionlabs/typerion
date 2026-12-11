@@ -5,7 +5,7 @@ A notebook is a `.typerion.md` file with code, text and data cells whose values 
 interactive controls and charts.
 
 This repository contains the notebook format, checkers, runtime, design system, editor and local app.
-The hosted service lives in a separate repository and builds on these packages.
+Other apps can build on these packages through the extension points core defines.
 
 ## Quick start
 
@@ -158,5 +158,5 @@ The standalone checker checks files without running cells.
 Checking cannot establish that a notebook executes successfully. Run it and try its controls too.
 
 Account storage and publishing are supplied by a host, not by the local app.
-Core exposes store and UI extension points without importing the hosted service.
+Core exposes store and UI extension points without importing any app that extends it.
 Plans, business decisions and operations are kept outside this repository.
