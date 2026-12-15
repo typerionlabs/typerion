@@ -1,6 +1,6 @@
 # Development and testing
 
-Local servers, test ports and dependency caches. Start with the [quick start](../README.md#quick-start) for installation and the local app.
+Local servers, test ports and dependency caches. Start with the [README](../README.md#develop) for installation and the dev server.
 
 ## Parallel work and evidence
 
