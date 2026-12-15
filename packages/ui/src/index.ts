@@ -92,12 +92,12 @@ export {
   copyGlyph,
   deleteGlyph,
   exportGlyph,
+  folderGlyph,
   gaugeGlyph,
   hiddenGlyph,
   infoFilledGlyph,
   infoGlyph,
   keyboardGlyph,
-  laptopGlyph,
   linkGlyph,
   moreHorizontalGlyph,
   newTabGlyph,
@@ -116,6 +116,7 @@ export {
 } from '#/deferredGlyphs.tsx';
 export {blueskyGlyph, hackerNewsGlyph, redditGlyph, xLogoGlyph} from '#/socialGlyphs.tsx';
 export {HYDRATING_ATTRIBUTE} from '#/hydratingMark.ts';
+export {HoverDescription} from '#/HoverDescription.tsx';
 export {Icon} from '#/Icon.tsx';
 export {InlineCode} from '#/InlineCode.tsx';
 export {InlineSeparator} from '#/InlineSeparator.tsx';

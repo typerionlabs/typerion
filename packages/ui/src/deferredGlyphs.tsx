@@ -288,26 +288,16 @@ export const infoFilledGlyph: Glyph = (
   />
 );
 
-/** Nucleo Sharp's `laptop`. */
-export const laptopGlyph: Glyph = (
-  <>
-    <path
-      d="M21 13L21 3L3 3L3 13"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeMiterlimit="10"
-      strokeLinecap="square"
-      fill="none"
-    />
-    <path
-      d="M23 21L23 17L17 17L16.2929 17.7071C16.1054 17.8946 15.851 18 15.5858 18L8.41421 18C8.149 18 7.89464 17.8946 7.70711 17.7071L7 17L1 17L1 21L23 21Z"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeMiterlimit="10"
-      strokeLinecap="square"
-      fill="none"
-    />
-  </>
+/** Nucleo core's `folder`. */
+export const folderGlyph: Glyph = (
+  <path
+    d="M2 5V18C2 19.1046 2.89543 20 4 20H20C21.1046 20 22 19.1046 22 18V8C22 6.89543 21.1046 6 20 6H13L10 3H4C2.89543 3 2 3.89543 2 5Z"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeMiterlimit="10"
+    strokeLinecap="square"
+    fill="none"
+  />
 );
 
 /** Nucleo Sharp's `link`. */
