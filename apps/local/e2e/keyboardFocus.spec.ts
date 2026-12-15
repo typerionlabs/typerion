@@ -238,7 +238,7 @@ test('Tab enters long read-only source in both directions without moving the rea
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
   await page.keyboard.up('ArrowDown');
   await page.keyboard.press(tab);
-  await expect(page.getByRole('link', {name: 'After code', exact: true})).toBeFocused();
+  await expect(page.getByRole('link', {name: 'After code (opens in a new tab)', exact: true})).toBeFocused();
   const after = await page.evaluate(() => scrollY);
   await page.keyboard.press(`Shift+${tab}`);
   await expect(block).toBeFocused();

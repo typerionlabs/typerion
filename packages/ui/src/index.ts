@@ -134,6 +134,7 @@ export {LOCALE_PENDING_SCRIPT} from '#/localeMark.ts';
 export {Link} from '#/Link.tsx';
 export type {LinkProps} from '#/Link.tsx';
 export {LinkProvider} from '#/LinkProvider.tsx';
+export {checkIsOtherOrigin, PageOriginProvider, usePageOrigin} from '#/newTab.tsx';
 export type {LinkProviderProps} from '#/LinkProvider.tsx';
 export {NewTabLink} from '#/NewTabLink.tsx';
 export type {NewTabLinkProps} from '#/NewTabLink.tsx';

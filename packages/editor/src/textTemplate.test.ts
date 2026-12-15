@@ -4,11 +4,46 @@ import {hoverMouse} from '@typerionlabs/ui/testing/pointer';
 import {expect, it} from 'vitest';
 
 import {renderTextTemplate} from '#/textRendering.ts';
-import {fillTextTemplate} from '#/textTemplate.ts';
+import {fillTextTemplate, openOtherOriginLinks} from '#/textTemplate.ts';
+
+/*
+ * Constants.
+ */
+
+const PAGE_ORIGIN = 'https://app.example';
 
 /*
  * Tests.
  */
+
+it('opens only links to another origin in a new tab, drawn and spoken as a new-tab link', async () => {
+  const template = await renderTextTemplate(
+    [
+      '[Guide](https://other.example/guide?a=1&b=2), [About](https://app.example/about),',
+      '[Licenses](/licenses), [Mail](mailto:milo@example.com) and [Top](#top).'
+    ].join(' ')
+  );
+  const root = document.createElement('div');
+  root.innerHTML = openOtherOriginLinks(fillTextTemplate(template), PAGE_ORIGIN);
+  const links = [...root.querySelectorAll('a')];
+  const [guide, ...others] = links;
+  expect(guide?.getAttribute('href')).toBe('https://other.example/guide?a=1&b=2');
+  expect(guide?.getAttribute('target')).toBe('_blank');
+  expect(guide?.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(guide?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  expect(guide?.textContent).toBe('Guide\u00a0 (opens in a new tab)');
+  const shown = others.map(link => [
+    link.textContent,
+    link.hasAttribute('target'),
+    link.querySelector('svg')
+  ]);
+  expect(shown).toEqual([
+    ['About', false, null],
+    ['Licenses', false, null],
+    ['Mail', false, null],
+    ['Top', false, null]
+  ]);
+});
 
 it("thickens a prose link's underline under a hovering mouse", async () => {
   const template = await renderTextTemplate('[Guide](https://other.example/guide)');

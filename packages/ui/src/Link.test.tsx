@@ -6,6 +6,7 @@ import {userEvent} from 'vitest/browser';
 import {ButtonLink} from '#/ButtonLink.tsx';
 import {Link} from '#/Link.tsx';
 import {HOVER_INTENT_MS, LinkProvider} from '#/LinkProvider.tsx';
+import {PageOriginProvider} from '#/newTab.tsx';
 import {NewTabLink} from '#/NewTabLink.tsx';
 import {
   computePointAlong,
@@ -135,7 +136,7 @@ test('a disabled link, or one that leaves the app, readies nothing', async () =>
       <ButtonLink href="//example.com/notes">Elsewhere too</ButtonLink>
     </LinkProvider>
   );
-  for (const name of ['Your notebooks', 'Elsewhere', 'Elsewhere too']) {
+  for (const name of ['Your notebooks', 'Elsewhere (opens in a new tab)', 'Elsewhere too']) {
     const link = screen.getByRole('link', {name});
     await hoverMouse(link.element());
     vi.advanceTimersByTime(HOVER_INTENT_MS);
@@ -163,22 +164,28 @@ test('on a fine pointer a standalone link draws as an inline one does', async ()
   expect(getComputedStyle(standalone!).display).toBe('inline');
 });
 
-test('the provider chooses new tabs by destination with the existing accessible hint', async () => {
+test('a link to another origin opens in a new tab with its hint, and others stay in this tab', async () => {
   const screen = await render(
-    <LinkProvider navigate={vi.fn()} shouldOpenInNewTab={href => href.startsWith('https://guide.example/')}>
-      <Link href="https://guide.example/connect" aria-label="Setup">
-        Guide
-      </Link>
-      <Link href="/notebooks">Notebooks</Link>
-      <NewTabLink href="https://other.example/">Elsewhere</NewTabLink>
-    </LinkProvider>
+    <PageOriginProvider origin="https://app.example">
+      <LinkProvider navigate={vi.fn()}>
+        <Link href="https://guide.example/connect" aria-label="Setup">
+          Guide
+        </Link>
+        <Link href="/notebooks">Notebooks</Link>
+        <Link href="https://app.example/about">About</Link>
+        <Link href="mailto:milo@example.com">Write</Link>
+        <NewTabLink href="https://other.example/">Elsewhere</NewTabLink>
+      </LinkProvider>
+    </PageOriginProvider>
   );
   const guide = screen.getByRole('link', {name: 'Setup (opens in a new tab)'});
   await expect.element(guide).toHaveAttribute('target', '_blank');
   await expect.element(guide).toHaveAttribute('rel', 'noopener');
-  await expect
-    .element(screen.getByRole('link', {name: 'Notebooks', exact: true}))
-    .not.toHaveAttribute('target');
+  for (const name of ['Notebooks', 'About', 'Write']) {
+    const link = screen.getByRole('link', {name, exact: true});
+    await expect.element(link).not.toHaveAttribute('target');
+    expect(link.element().querySelector('svg')).toBeNull();
+  }
   await expect
     .element(screen.getByRole('link', {name: 'Elsewhere (opens in a new tab)'}))
     .toHaveAttribute('target', '_blank');
@@ -195,7 +202,7 @@ test('disabled links and secondary-button clicks never prepare a destination', a
     </LinkProvider>
   );
   screen
-    .getByRole('link', {name: 'Disabled'})
+    .getByRole('link', {name: 'Disabled (opens in a new tab)'})
     .element()
     .dispatchEvent(new MouseEvent('click', {bubbles: true}));
   screen

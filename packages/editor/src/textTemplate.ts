@@ -3,6 +3,7 @@ import {escapeHtml} from '@typerionlabs/format/text-html';
 import type {MathDrawing, TextValueKey} from '@typerionlabs/format/text-preparation';
 import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import {writeModifierKeyHtml} from '@typerionlabs/ui/keyboard-platform';
+import {checkIsOtherOrigin, NEW_TAB_HINT_HTML} from '@typerionlabs/ui/new-tab';
 
 import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 import {projectTextValues} from '#/textValues.ts';
@@ -47,6 +48,8 @@ export type TextTemplateParts = 'all' | 'notes';
  */
 
 const SLOT_PATTERN = /<!--typerion-slot:(\d+)-->/g;
+const LINK_PATTERN = /<a\s([^>]*)>([\s\S]*?)<\/a>/g;
+const HREF_PATTERN = /(?:^|\s)href="([^"]*)"/;
 const MODIFIER_KEY_HTML = `<kbd>${writeModifierKeyHtml()}</kbd>`;
 const PENDING = '…';
 const NO_MARKS: TextMarks = {citations: new Map(), notes: new Map()};
@@ -127,6 +130,21 @@ export function fillTextTemplate(
     .map(problem => `<p class="text-problem" role="status">${escapeHtml(problem)}</p>`)
     .join('');
   return (html + problemHtml).replaceAll('<kbd data-key="Mod">Mod</kbd>', MODIFIER_KEY_HTML);
+}
+
+/**
+ * Opens filled prose's links to another origin in a new tab, drawn and spoken as `NewTabLink` draws
+ * them. Same-page targets, paths and `mailto:` stay as they are.
+ */
+export function openOtherOriginLinks(html: string, pageOrigin: string | undefined): string {
+  return html.replace(LINK_PATTERN, (whole: string, attributes: string, content: string) => {
+    // Escaping changes only `&`, quotes and angle brackets, none of which can change an address's origin.
+    const href = HREF_PATTERN.exec(attributes)?.[1];
+    if (href === undefined || !checkIsOtherOrigin(href, pageOrigin)) {
+      return whole;
+    }
+    return `<a target="_blank" rel="noopener noreferrer" ${attributes}>${content}${NEW_TAB_HINT_HTML}</a>`;
+  });
 }
 
 /** Applies notebook-wide ids to trusted heading markup, also when preparing a parser-free reader. */

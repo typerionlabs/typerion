@@ -38,7 +38,7 @@ test.each([TextProse, ArticleProse])(
       0
     );
     await userEvent.tab();
-    await expect.element(screen.getByRole('link', {name: 'Continue'})).toHaveFocus();
+    await expect.element(screen.getByRole('link', {name: 'Continue (opens in a new tab)'})).toHaveFocus();
   }
 );
 
@@ -54,13 +54,13 @@ test('an encoded initial heading fragment waits for prose and does not steal foc
     </article>
   );
   await expect.element(screen.getByRole('heading', {name: 'Café'})).toHaveFocus();
-  screen.getByRole('link', {name: 'Continue'}).element().focus();
+  screen.getByRole('link', {name: 'Continue (opens in a new tab)'}).element().focus();
   await screen.rerender(
     <article>
       <TextProse source={source} prepared={prepared} marks={{notes: new Map(), citations: new Map()}} />
     </article>
   );
-  await expect.element(screen.getByRole('link', {name: 'Continue'})).toHaveFocus();
+  await expect.element(screen.getByRole('link', {name: 'Continue (opens in a new tab)'})).toHaveFocus();
 });
 
 test('renders every Markdown element with one heading scale, visible list markers and contained phone overflow', async () => {
@@ -104,7 +104,7 @@ test('renders every Markdown element with one heading scale, visible list marker
       expect(root.querySelector('pre code.language-typescript span')).not.toBeNull();
       await expect.element(screen.getByRole('img', {name: 'A small square'})).toBeVisible();
       await expect
-        .element(screen.getByRole('link', {name: 'Read the guide'}))
+        .element(screen.getByRole('link', {name: 'Read the guide (opens in a new tab)'}))
         .toHaveAttribute('href', 'https://example.test/guide');
       await expect.element(screen.getByRole('link', {name: 'Note 1', exact: true})).toBeVisible();
       await expect.element(screen.getByRole('link', {name: 'Source 1, p. 2'})).toBeVisible();
@@ -140,7 +140,7 @@ test('task checkboxes stay named, immutable and aligned with the first line in e
       <Prose source={source} prepared={prepared} output={captureTextOutput(source, ['42'])} />
     );
     const unchecked = screen.getByRole('checkbox', {name: /^Review 42 observations/});
-    const checked = screen.getByRole('checkbox', {name: 'Read the guide'});
+    const checked = screen.getByRole('checkbox', {name: 'Read the guide (opens in a new tab)'});
     await expect.element(unchecked).not.toBeChecked();
     await expect.element(checked).toBeChecked();
     await expect.element(unchecked).toBeDisabled();
@@ -164,7 +164,7 @@ test('task checkboxes stay named, immutable and aligned with the first line in e
     await userEvent.click(screen.getByText('Review', {exact: true}), {force: true});
     await expect.element(unchecked).not.toBeChecked();
     await userEvent.tab();
-    await expect.element(screen.getByRole('link', {name: 'guide'})).toHaveFocus();
+    await expect.element(screen.getByRole('link', {name: 'guide (opens in a new tab)'})).toHaveFocus();
     expect((await axe.run(screen.container)).violations).toEqual([]);
     await screen.unmount();
   }

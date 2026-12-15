@@ -12,6 +12,7 @@
     "./history-glyph": "./src/historyGlyph.tsx",
     "./keyboard-platform": "./src/keyboardPlatform.ts",
     "./late-code": "./src/lateCode.ts",
+    "./new-tab": "./src/newTab.tsx",
     "./inline-code": "./src/inlineCode.ts",
     "./palette": "./src/palette.ts",
     "./breakpoints": "./src/breakpoints.ts",

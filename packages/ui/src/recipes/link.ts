@@ -8,6 +8,9 @@ export const linkRecipe = defineRecipe({
     font: 'inherit',
     borderRadius: 'row',
     outline: 'none',
+    // A new-tab link's spoken hint is placed out of sight. Placing it against the link keeps it inside
+    // any scrolling box the link sits in, such as a wide table on a phone.
+    position: 'relative',
     '& svg': {display: 'inline'},
     // The browser's visited purple sits outside the palette.
     _visited: {color: 'accent'},

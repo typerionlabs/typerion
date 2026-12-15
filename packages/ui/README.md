@@ -233,10 +233,14 @@ The caller owns live announcements, so progress is spoken once rather than by tw
 
 ## Links
 
-`NewTabLink` contains the shared link face, an external-link glyph and a spoken “opens in a new tab”
+`NewTabLink` contains the shared link face, an up-right arrow and a spoken “opens in a new tab”
 suffix. It fixes `target="_blank"` and always appends `noopener` to any relationship metadata.
-`Link` exposes ordinary navigation. `LinkProvider.shouldOpenInNewTab(href)` selects `NewTabLink`
-by destination without caller flags. Both components share the same look and placement options.
+`Link` stays in the tab for a path, a same-origin address, `mailto:` and `tel:`, and becomes a
+`NewTabLink` for any other origin, with no caller flags. Both share the same look and placement options.
+`PageOriginProvider` names the page's own origin, so the server and the browser render the same links.
+Without it, `Link` uses `location.origin`, and on a server every absolute web address counts as another.
+`checkIsOtherOrigin(href, pageOrigin)` is that rule, and `NEW_TAB_HINT_HTML` from `./new-tab` draws the
+arrow and hint for a link written as HTML.
 `LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link`,
 `NewTabLink` and `ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
 addresses stay unchanged. Return the original address for links that need no preparation.

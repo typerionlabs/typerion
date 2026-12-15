@@ -1,13 +1,13 @@
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {MathDrawing, PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
-import {readMediaQuery, useShownTheme} from '@typerionlabs/ui';
+import {readMediaQuery, usePageOrigin, useShownTheme} from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
 
 import {drawDiagram} from '#/diagramRendering.ts';
 import {createDiagramScheduler} from '#/diagramScheduler.ts';
 import {MathStyles} from '#/MathStyles.tsx';
 import {followTextAnchor, restoreHeadingFragment} from '#/textAnchors.ts';
-import {fillTextTemplate, listTemplateDiagrams} from '#/textTemplate.ts';
+import {fillTextTemplate, listTemplateDiagrams, openOtherOriginLinks} from '#/textTemplate.ts';
 import type {ShownDiagram, ShownTemplate, TextRunOutput, TextTemplateParts} from '#/textTemplate.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 
@@ -77,11 +77,15 @@ export function ProseSurface({
   const prefix = anchorPrefix ?? namespace;
   const displayedParts = mode === 'article' || parts === 'notes' ? parts : undefined;
   const diagrams = useTextDiagrams(template, output, marks, prefix, displayedParts);
+  const pageOrigin = usePageOrigin();
   if (problem !== undefined || template === undefined) {
     return <TextProseFallback source={source} problem={problem} parts={parts} />;
   }
   const shownDiagrams = computeShownDiagrams(diagrams, mode);
-  const html = fillTextTemplate(template, output, marks, shownDiagrams, prefix, displayedParts);
+  const html = openOtherOriginLinks(
+    fillTextTemplate(template, output, marks, shownDiagrams, prefix, displayedParts),
+    pageOrigin
+  );
   const hasMath = template.slots.some(slot => 'formula' in slot);
   // This HTML comes only from our html:false Markdown renderer, fixed wrappers and sanitized SVG images.
   return (

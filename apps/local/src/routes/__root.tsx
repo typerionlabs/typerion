@@ -8,6 +8,7 @@ import {
   LinkProvider,
   KeyboardPlatformProvider,
   LOCALE_PENDING_SCRIPT,
+  PageOriginProvider,
   THEME_SCRIPT
 } from '@typerionlabs/ui';
 import {preload} from 'react-dom';
@@ -19,6 +20,7 @@ import {ShellPageError} from '#/PageError.tsx';
 import {PageNotFound} from '#/PageNotFound.tsx';
 import {readRequestKeyboardPlatform} from '#/server/keyboardPlatform.ts';
 import {readRequestFolderMount} from '#/server/notebookFolderMount.ts';
+import {readRequestPageOrigin} from '#/server/pageOrigin.ts';
 
 import stylesheet from '#/index.css?url';
 
@@ -32,11 +34,12 @@ export const Route = createRootRouteWithContext<{
   stores: LocalStores;
 }>()({
   loader: async () => {
-    const [keyboardPlatform, folder] = await Promise.all([
+    const [keyboardPlatform, folder, pageOrigin] = await Promise.all([
       readRequestKeyboardPlatform(),
-      readRequestFolderMount()
+      readRequestFolderMount(),
+      readRequestPageOrigin()
     ]);
-    return {keyboardPlatform, folder};
+    return {keyboardPlatform, folder, pageOrigin};
   },
   staleTime: Infinity,
   head: () => ({
@@ -67,7 +70,7 @@ export const Route = createRootRouteWithContext<{
 function RootDocument() {
   const router = useRouter();
   const {queryClient, host} = Route.useRouteContext();
-  const {keyboardPlatform} = Route.useLoaderData();
+  const {keyboardPlatform, pageOrigin} = Route.useLoaderData();
   // React retains these resources through hydration rather than revalidating a face already in use.
   for (const href of FONT_PRELOADS) {
     preload(href, {as: 'font', type: 'font/woff2', crossOrigin: 'anonymous'});
@@ -80,14 +83,16 @@ function RootDocument() {
       </head>
       <body>
         <KeyboardPlatformProvider platform={keyboardPlatform}>
-          <LinkProvider
-            navigate={href => void router.navigate({href})}
-            preload={href => void router.preloadRoute<string, string>({to: href})}
-          >
-            <AppProvider host={host} queryClient={queryClient}>
-              <Outlet />
-            </AppProvider>
-          </LinkProvider>
+          <PageOriginProvider origin={pageOrigin}>
+            <LinkProvider
+              navigate={href => void router.navigate({href})}
+              preload={href => void router.preloadRoute<string, string>({to: href})}
+            >
+              <AppProvider host={host} queryClient={queryClient}>
+                <Outlet />
+              </AppProvider>
+            </LinkProvider>
+          </PageOriginProvider>
         </KeyboardPlatformProvider>
         <LateCodeNotice />
         <Scripts />

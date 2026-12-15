@@ -87,9 +87,10 @@ leading pencil as the article header.
 An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
 The `Labeled` story captions that accessible name outside the icon so the distinction can be seen.
 
-`ButtonLink` keeps the button family's default cursor and its native anchor semantics. For a visibly named outbound destination,
-add a trailing decorative `<Icon glyph={externalLinkGlyph} size="text" />`. This reuses `NewTabLink`'s
-glyph without changing how the link opens.
+`ButtonLink` keeps the button family's default cursor and its native anchor semantics. For a destination on
+another origin, add a trailing decorative `<Icon glyph={externalLinkGlyph} size="text" />` together with
+`target="_blank"`, `rel="noopener"` and the spoken “(opens in a new tab)” in its name. The arrow and the new
+tab always go together, as they do in `NewTabLink`.
 
 Social-media marks live in `socialGlyphs.tsx`, apart from control glyphs. This keeps a deferred
 sharing menu's drawings out of pages that load a control glyph first.
