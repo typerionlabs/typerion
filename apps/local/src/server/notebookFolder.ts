@@ -9,7 +9,7 @@
 import {createHash} from 'node:crypto';
 import {watch} from 'node:fs';
 import type {FSWatcher} from 'node:fs';
-import {lstat, open, readdir, readFile, realpath, stat, writeFile} from 'node:fs/promises';
+import {link, lstat, open, readdir, readFile, realpath, stat, unlink, writeFile} from 'node:fs/promises';
 import {basename, dirname, join, sep} from 'node:path';
 
 import type {NotebookVersionCapture} from '@typerionlabs/editor/versions';
@@ -132,7 +132,9 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
   }
   const index = new Map<string, IndexEntry>();
   const listeners = new Set<(ids: readonly string[]) => void>();
-  const locks = new Map<string, Promise<unknown>>();
+  const queue: {tail: Promise<unknown>} = {tail: Promise.resolve()};
+  /** Where a notebook the app renamed went, so a page that still names its old path reaches it. */
+  const moved = new Map<string, string>();
 
   const emit = (ids: readonly string[]): void => {
     if (ids.length === 0) {
@@ -143,17 +145,13 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
     }
   };
   const history = (id: string): FileHistory => openFileHistory(places.historyRoot, root, id);
-  /** One operation on a notebook at a time, so a save, a capture and a watched change never interleave. */
-  const withLock = <Result>(id: string, work: () => Promise<Result>): Promise<Result> => {
-    const previous = locks.get(id) ?? Promise.resolve();
-    const next = previous.then(work, work);
-    const settled = next.catch(() => undefined);
-    locks.set(id, settled);
-    void settled.then(() => {
-      if (locks.get(id) === settled) {
-        locks.delete(id);
-      }
-    });
+  /**
+   * One operation at a time, so a save, a capture, a rename and a watched change never interleave, even
+   * when two pages name one notebook by its old and new paths.
+   */
+  const serialize = <Result>(work: () => Promise<Result>): Promise<Result> => {
+    const next = queue.tail.then(work, work);
+    queue.tail = next.catch(() => undefined);
     return next;
   };
   /** Re-reads one notebook's row, and says whether it changed. */
@@ -180,7 +178,7 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
     }
     for (const id of changed) {
       if (index.has(id)) {
-        await withLock(id, () => noticeOnDisk(root, id, history(id))).catch((error: unknown) => {
+        await serialize(() => noticeOnDisk(root, id, history(id))).catch((error: unknown) => {
           console.warn(`Typerion couldn't keep the version ${id} had before it changed on disk:`, error);
         });
       }
@@ -198,12 +196,40 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
   // Built once the watcher listens, so a change made while it's built is still heard.
   await scanInto(root, '', index);
 
+  /** The notebook at `id`, or where the app moved it when its file is gone. */
   const readExisting = async (
     id: string
-  ): Promise<{readonly path: string; readonly file: FileText} | undefined> => {
+  ): Promise<{readonly id: string; readonly path: string; readonly file: FileText} | undefined> => {
     const path = await resolveNotebookPath(root, id);
     const file = await readFileText(path);
-    return file === undefined ? undefined : {path, file};
+    if (file !== undefined) {
+      return {id, path, file};
+    }
+    const next = moved.get(id);
+    return next === undefined ? undefined : readExisting(next);
+  };
+  /**
+   * Renames the file after a write whose title changed, when the app picked its name, and updates the
+   * index. Returns where the notebook is now. A rename that fails leaves the file where it was.
+   * @sideEffect Renames the file and moves its history.
+   */
+  const settleWrite = async (id: string, before: string, after: string): Promise<string> => {
+    const names = listRetitledNames(id, readFrontMatterTitle(before), readFrontMatterTitle(after));
+    const to = await moveNotebookFile(root, id, names, history).catch((error: unknown) => {
+      console.warn(`Typerion couldn't rename ${id} after its title:`, error);
+      return undefined;
+    });
+    await refreshEntry(id);
+    if (to === undefined) {
+      emit([id]);
+      return id;
+    }
+    moved.set(id, to);
+    // The new path is a file again, so it never leads on to an older notebook.
+    moved.delete(to);
+    await refreshEntry(to);
+    emit([id, to]);
+    return to;
   };
 
   return {
@@ -215,29 +241,29 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
         .toSorted((first, second) => second.editedAt - first.editedAt);
     },
     read: id =>
-      withLock(id, async () => {
+      serialize(async () => {
         const found = await readExisting(id);
         if (found === undefined) {
           return undefined;
         }
-        const known = await noticeOnDisk(root, id, history(id), found.file);
+        const known = await noticeOnDisk(root, found.id, history(found.id), found.file);
         if (known === undefined) {
-          await history(id).writeKnown({...found.file, isOwnWork: false});
+          await history(found.id).writeKnown({...found.file, isOwnWork: false});
         }
         return found.file;
       }),
     save: (id, text, over, capture = {reason: 'automatic'}) =>
-      withLock(id, async () => {
+      serialize(async () => {
         const found = await readExisting(id);
         if (found === undefined) {
           return {kind: 'refused', message: NOTEBOOK_GONE};
         }
-        const {file, path} = found;
-        const notebookHistory = history(id);
-        const known = await noticeOnDisk(root, id, notebookHistory, file);
+        const {file, path, id: at} = found;
+        const notebookHistory = history(at);
+        const known = await noticeOnDisk(root, at, notebookHistory, file);
         // The very text on disk is no conflict, so two editors saving the same text converge.
         if (file.text === text) {
-          return {kind: 'saved', version: file.version};
+          return {kind: 'saved', version: file.version, id: computeMovedId(id, at)};
         }
         if (file.version !== over) {
           return {kind: 'conflict', current: file.version};
@@ -250,11 +276,8 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
         );
         const version = await writeNotebook(path, text);
         await notebookHistory.writeKnown({version, text, isOwnWork: capture.reason !== 'other-writer'});
-        await refreshEntry(id);
-        emit([id]);
-        return captureError === undefined
-          ? {kind: 'saved', version}
-          : {kind: 'saved', version, versionCaptureError: captureError};
+        const now = await settleWrite(at, file.text, text);
+        return {kind: 'saved', version, id: computeMovedId(id, now), versionCaptureError: captureError};
       }),
     create: async (text, id) => {
       const created = await createNotebookFile(root, text, id);
@@ -264,12 +287,12 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
       return created;
     },
     remove: (id, fence) =>
-      withLock(id, async () => {
+      serialize(async () => {
         const found = await readExisting(id);
         if (found === undefined) {
           return {kind: 'removed'};
         }
-        const notebookHistory = history(id);
+        const notebookHistory = history(found.id);
         if (fence.over !== undefined && fence.over !== found.file.version) {
           return {kind: 'changed', version: found.file.version};
         }
@@ -278,27 +301,27 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
         }
         await moveToTrash(found.path, places.trash);
         await notebookHistory.remove();
-        index.delete(id);
-        emit([id]);
+        index.delete(found.id);
+        emit([found.id]);
         return {kind: 'removed'};
       }),
     versions: {
       list: async id => {
-        assertNotebookPath(id);
-        return {kind: 'ok', value: [...(await history(id).list())]};
+        const at = (await readExisting(id))?.id ?? id;
+        return {kind: 'ok', value: [...(await history(at).list())]};
       },
       read: async (id, versionId) => {
-        assertNotebookPath(id);
-        return {kind: 'ok', value: await history(id).readText(versionId)};
+        const at = (await readExisting(id))?.id ?? id;
+        return {kind: 'ok', value: await history(at).readText(versionId)};
       },
       capture: (id, text, over, capture) =>
-        withLock(id, async () => {
+        serialize(async () => {
           const found = await readExisting(id);
           if (found === undefined) {
             return {kind: 'refused', message: NOTEBOOK_GONE};
           }
-          const notebookHistory = history(id);
-          await noticeOnDisk(root, id, notebookHistory, found.file);
+          const notebookHistory = history(found.id);
+          await noticeOnDisk(root, found.id, notebookHistory, found.file);
           if (found.file.version !== over) {
             return {kind: 'conflict', current: found.file.version};
           }
@@ -306,13 +329,13 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
           return {kind: 'captured'};
         }),
       revert: (id, versionId, over) =>
-        withLock(id, async () => {
+        serialize(async () => {
           const found = await readExisting(id);
           if (found === undefined) {
             return {kind: 'refused', message: NOTEBOOK_GONE};
           }
-          const notebookHistory = history(id);
-          const known = await noticeOnDisk(root, id, notebookHistory, found.file);
+          const notebookHistory = history(found.id);
+          const known = await noticeOnDisk(root, found.id, notebookHistory, found.file);
           if (found.file.version !== over) {
             return {kind: 'conflict', current: found.file.version};
           }
@@ -327,9 +350,8 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
           await notebookHistory.capture({text: source, isOwnWork: false}, {reason: 'revert'}, versionId);
           const version = await writeNotebook(found.path, source);
           await notebookHistory.writeKnown({version, text: source, isOwnWork: false});
-          await refreshEntry(id);
-          emit([id]);
-          return {kind: 'saved', version};
+          const now = await settleWrite(found.id, found.file.text, source);
+          return {kind: 'saved', version, id: computeMovedId(id, now)};
         })
     },
     subscribe: listener => {
@@ -357,6 +379,30 @@ export function readFrontMatterTitle(head: string): string | undefined {
   }
   const title = readYamlScalar(line.slice('title:'.length).trim());
   return title === undefined || title.trim() === '' ? undefined : title;
+}
+
+/**
+ * The paths a notebook's file at `id` takes when its title changes from `before` to `after`, first free
+ * first, beside it in its folder. None when the title is the same, when the person named the file, or when
+ * its name already suits the new title. A name the app picks is `untitled`, or the previous title's, each
+ * with or without a number.
+ */
+export function listRetitledNames(
+  id: string,
+  before: string | undefined,
+  after: string | undefined
+): readonly string[] {
+  if (before === after) {
+    return [];
+  }
+  const stem = basename(id).slice(0, -NOTEBOOK_FILE_SUFFIX.length);
+  const isPicked =
+    checkIsPickedStem(stem, computeTitleStem(before)) || checkIsPickedStem(stem, UNTITLED_NAME);
+  if (!isPicked || checkIsPickedStem(stem, computeTitleStem(after))) {
+    return [];
+  }
+  const folder = id.slice(0, id.length - basename(id).length);
+  return listNewNames(after).map(name => `${folder}${name}`);
 }
 
 /**
@@ -617,13 +663,86 @@ async function createNotebookFile(
   throw new FolderRefusal(`${candidates[0] ?? UNTITLED_NAME} already exists.`);
 }
 
+/**
+ * Moves the notebook at `id` to the first of `names` that's free, with its history, never over another
+ * file. Returns its new path, or `undefined` when `names` is empty or every one is taken.
+ * @sideEffect Renames the file and moves its history.
+ */
+async function moveNotebookFile(
+  root: string,
+  id: string,
+  names: readonly string[],
+  history: (id: string) => FileHistory
+): Promise<string | undefined> {
+  const from = await resolveNotebookPath(root, id);
+  for (const name of names) {
+    const to = await resolveNotebookPath(root, name);
+    // A link fails when its name is taken, where a rename would replace the file there.
+    const isLinked = await link(from, to).then(
+      () => true,
+      (error: unknown) => {
+        if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+          return false;
+        }
+        throw error;
+      }
+    );
+    if (isLinked) {
+      await finishMove({id, name, from, to}, history);
+      return name;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Moves the history to the new path, then drops the old name, undoing both when either fails.
+ * @sideEffect Moves the history and unlinks a name.
+ */
+async function finishMove(
+  move: {readonly id: string; readonly name: string; readonly from: string; readonly to: string},
+  history: (id: string) => FileHistory
+): Promise<void> {
+  try {
+    await history(move.id).moveTo(move.name);
+  } catch (error) {
+    await unlink(move.to);
+    throw error;
+  }
+  try {
+    await unlink(move.from);
+  } catch (error) {
+    await history(move.name).moveTo(move.id);
+    await unlink(move.to);
+    throw error;
+  }
+}
+
+/** The id a page asked for, when the notebook is elsewhere now, or `undefined` when it's still there. */
+function computeMovedId(asked: string, at: string): string | undefined {
+  return asked === at ? undefined : at;
+}
+
+/** `stem`, or `stem` with a number of 2 or more, as `listNewNames` gives them. */
+function checkIsPickedStem(stem: string, base: string): boolean {
+  if (stem === base) {
+    return true;
+  }
+  const number = stem.startsWith(`${base}-`) ? stem.slice(base.length + 1) : '';
+  return /^[1-9]\d*$/.test(number) && Number(number) >= 2;
+}
+
 /** `stars.typerion.md`, then `stars-2.typerion.md` and on, from a title of "Stars". */
 function listNewNames(title: string | undefined): readonly string[] {
-  const stem = computeFileStem(title ?? '') || UNTITLED_NAME;
+  const stem = computeTitleStem(title);
   return Array.from(
     {length: MAX_NAME_ATTEMPTS},
     (_, index) => `${index === 0 ? stem : `${stem}-${index + 1}`}${NOTEBOOK_FILE_SUFFIX}`
   );
+}
+
+function computeTitleStem(title: string | undefined): string {
+  return computeFileStem(title ?? '') || UNTITLED_NAME;
 }
 
 function computeFileStem(title: string): string {

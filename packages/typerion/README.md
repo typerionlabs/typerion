@@ -46,7 +46,9 @@ npx @typerionlabs/typerion ~/notebooks
   any drafts in the browser. It skips `node_modules` and folders whose names start with a dot. A row
   shows the file's front matter `title`, or its file name.
 - **New notebooks** are new files at the top of the folder, named from their title, such as
-  `bright-stars.typerion.md`. Renaming a notebook changes its title, not its file name.
+  `bright-stars.typerion.md`, or `untitled.typerion.md` until they have one. Changing a notebook's
+  title renames its file to match, while the file has a name the app gave it. A file you named
+  yourself keeps its name.
 - **Live.** Adding, removing or renaming a file outside the app, in an editor, Finder or git, updates
   the sidebar. An open notebook with nothing unsaved shows a change made on disk. One with unsaved edits
   says the notebook changed, and lets you keep your version, download it, or take the one on disk.

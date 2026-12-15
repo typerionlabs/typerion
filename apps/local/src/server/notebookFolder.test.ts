@@ -13,7 +13,12 @@ import {join} from 'node:path';
 
 import {afterEach, beforeEach, expect, test} from 'vitest';
 
-import {FolderRefusal, openNotebookFolder, readFrontMatterTitle} from '#/server/notebookFolder.ts';
+import {
+  FolderRefusal,
+  listRetitledNames,
+  openNotebookFolder,
+  readFrontMatterTitle
+} from '#/server/notebookFolder.ts';
 import type {NotebookFolder} from '#/server/notebookFolder.ts';
 
 /*
@@ -29,6 +34,11 @@ type Places = {readonly base: string; readonly root: string; readonly home: stri
 const STARS = "---\ntyperion: 1\ntitle: 'Stars'\n---\n\n```ts {#answer}\nexport const answer = 42;\n```\n";
 
 const BRIGHT_STARS = STARS.replace("'Stars'", "'Bright stars'");
+
+/** The same title as `STARS`, with another answer. */
+const STARS_EDITED = STARS.replace('42', '43');
+
+const UNTITLED = STARS.replace("title: 'Stars'\n", '');
 
 /*
  * Tests.
@@ -133,10 +143,10 @@ test('saves whole, over the version it read, leaving no temporary file and keepi
   const folder = await open();
   const read = await folder.read('stars.typerion.md');
 
-  const saved = await folder.save('stars.typerion.md', BRIGHT_STARS, read!.version);
+  const saved = await folder.save('stars.typerion.md', STARS_EDITED, read!.version);
 
   expect(saved).toMatchObject({kind: 'saved'});
-  expect(readFileSync(join(root, 'stars.typerion.md'), 'utf8')).toBe(BRIGHT_STARS);
+  expect(readFileSync(join(root, 'stars.typerion.md'), 'utf8')).toBe(STARS_EDITED);
   expect(readdirSync(root)).toEqual(['stars.typerion.md']);
   expect((await folder.read('stars.typerion.md'))?.version).toBe(saved.kind === 'saved' ? saved.version : '');
   const versions = await folder.versions.list('stars.typerion.md');
@@ -164,10 +174,10 @@ test('keeps the text a change on disk replaced as a version from another writer'
   writeFileSync(join(root, 'stars.typerion.md'), STARS);
   const folder = await open();
   const read = await folder.read('stars.typerion.md');
-  await folder.save('stars.typerion.md', BRIGHT_STARS, read!.version);
+  await folder.save('stars.typerion.md', STARS_EDITED, read!.version);
 
   const changed = hearAll(folder, ['stars.typerion.md']);
-  writeFileSync(join(root, 'stars.typerion.md'), STARS.replace('42', '43'));
+  writeFileSync(join(root, 'stars.typerion.md'), STARS.replace('42', '44'));
   await changed;
 
   const versions = await folder.versions.list('stars.typerion.md');
@@ -176,7 +186,7 @@ test('keeps the text a change on disk replaced as a version from another writer'
     isOwnWork: true
   });
   const last = versions.kind === 'ok' ? versions.value.at(-1)!.id : '';
-  expect(await folder.versions.read('stars.typerion.md', last)).toEqual({kind: 'ok', value: BRIGHT_STARS});
+  expect(await folder.versions.read('stars.typerion.md', last)).toEqual({kind: 'ok', value: STARS_EDITED});
 });
 
 test('names a new notebook from its title, never over another file', async () => {
@@ -189,6 +199,98 @@ test('names a new notebook from its title, never over another file', async () =>
   expect(created.id).toBe('bright-stars-2.typerion.md');
   expect(readFileSync(join(root, 'bright-stars.typerion.md'), 'utf8')).toBe('kept');
   await expect(folder.create(STARS, 'bright-stars.typerion.md')).rejects.toThrow('already exists');
+});
+
+test.each([
+  {case: 'untitled to titled', id: 'untitled.typerion.md', before: undefined, after: 'Stars', first: 'stars'},
+  {
+    case: 'a numbered untitled',
+    id: 'untitled-4.typerion.md',
+    before: undefined,
+    after: 'Stars',
+    first: 'stars'
+  },
+  {
+    case: 'titled to retitled',
+    id: 'stars-3.typerion.md',
+    before: 'Stars',
+    after: 'Bright stars',
+    first: 'bright-stars'
+  },
+  {case: 'retitled to none', id: 'stars.typerion.md', before: 'Stars', after: undefined, first: 'untitled'},
+  {
+    case: 'kept in its subfolder',
+    id: 'notes/sky/stars.typerion.md',
+    before: 'Stars',
+    after: 'Moon',
+    first: 'notes/sky/moon'
+  }
+])('renames a file the app named when its title changes: $case', ({id, before, after, first}) => {
+  const names = listRetitledNames(id, before, after);
+  expect(names[0]).toBe(`${first}.typerion.md`);
+  expect(names[1]).toBe(`${first}-2.typerion.md`);
+});
+
+test.each([
+  {case: 'the title is the same', id: 'stars-3.typerion.md', before: 'Stars', after: 'Stars'},
+  {case: 'the person named the file', id: 'my-notes.typerion.md', before: 'Stars', after: 'Moon'},
+  {case: 'a number the app never gives', id: 'stars-1.typerion.md', before: 'Stars', after: 'Moon'},
+  {case: 'the name already suits the title', id: 'stars-2.typerion.md', before: 'Stars!', after: 'Stars'}
+])('keeps the file’s name when $case', ({id, before, after}) => {
+  expect(listRetitledNames(id, before, after)).toEqual([]);
+});
+
+test('renames the file when a save changes its title, to the next free name, with its history', async () => {
+  const {root} = opened.places!;
+  writeFileSync(join(root, 'untitled.typerion.md'), UNTITLED);
+  writeFileSync(join(root, 'stars.typerion.md'), 'taken');
+  const folder = await open();
+  const read = await folder.read('untitled.typerion.md');
+  const heard = hearAll(folder, ['untitled.typerion.md', 'stars-2.typerion.md']);
+
+  const saved = await folder.save('untitled.typerion.md', STARS, read!.version, {reason: 'conflict'});
+
+  expect(saved).toMatchObject({kind: 'saved', id: 'stars-2.typerion.md'});
+  await heard;
+  expect(readdirSync(root).toSorted()).toEqual(['stars-2.typerion.md', 'stars.typerion.md']);
+  expect(readFileSync(join(root, 'stars.typerion.md'), 'utf8')).toBe('taken');
+  expect(readFileSync(join(root, 'stars-2.typerion.md'), 'utf8')).toBe(STARS);
+  expect((await folder.list()).map(({id}) => id).toSorted()).toEqual([
+    'stars-2.typerion.md',
+    'stars.typerion.md'
+  ]);
+  expect(await folder.versions.read('stars-2.typerion.md', '1')).toEqual({kind: 'ok', value: UNTITLED});
+});
+
+test('keeps a numbered name on a save that leaves the title as it was', async () => {
+  const {root} = opened.places!;
+  writeFileSync(join(root, 'stars-3.typerion.md'), STARS);
+  const folder = await open();
+  const read = await folder.read('stars-3.typerion.md');
+
+  const saved = await folder.save('stars-3.typerion.md', STARS_EDITED, read!.version);
+
+  expect(saved).toEqual({kind: 'saved', version: expect.any(String)});
+  expect(readdirSync(root)).toEqual(['stars-3.typerion.md']);
+});
+
+test('reaches a renamed notebook by its old path, where a save keeps the conflict rules', async () => {
+  const {root} = opened.places!;
+  writeFileSync(join(root, 'untitled.typerion.md'), UNTITLED);
+  const folder = await open();
+  const read = await folder.read('untitled.typerion.md');
+  const saved = await folder.save('untitled.typerion.md', STARS, read!.version);
+  const version = saved.kind === 'saved' ? saved.version : '';
+
+  expect(await folder.read('untitled.typerion.md')).toEqual({text: STARS, version});
+  expect(await folder.save('untitled.typerion.md', STARS_EDITED, read!.version)).toMatchObject({
+    kind: 'conflict'
+  });
+  expect(await folder.save('untitled.typerion.md', STARS_EDITED, version)).toMatchObject({
+    kind: 'saved',
+    id: 'stars.typerion.md'
+  });
+  expect(readFileSync(join(root, 'stars.typerion.md'), 'utf8')).toBe(STARS_EDITED);
 });
 
 test('removes a notebook to the trash, unless it changed since the version the removal names', async () => {

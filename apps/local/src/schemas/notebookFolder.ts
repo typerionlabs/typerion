@@ -52,6 +52,8 @@ export const saveAnswerSchema = v.variant('kind', [
   v.strictObject({
     kind: v.literal('saved'),
     version: v.string(),
+    /** Where the notebook is now, when that isn't the path the save named. */
+    id: v.optional(notebookPathSchema),
     versionCaptureError: v.optional(v.string())
   }),
   v.strictObject({kind: v.literal('conflict'), current: v.string()}),

@@ -50,3 +50,21 @@ test('keeps each folder’s files apart, and forgets a notebook’s history whol
   expect(await here.list()).toEqual([]);
   expect(await here.readKnown()).toBeUndefined();
 });
+
+test('moves a notebook’s history to its new path, over one that path had left behind', async () => {
+  const before = openFileHistory(ROOT, '/notebooks', 'untitled.typerion.md');
+  const left = openFileHistory(ROOT, '/notebooks', 'stars.typerion.md');
+  await before.writeKnown({version: 'v1', text: 'mine', isOwnWork: true});
+  await left.writeKnown({version: 'old', text: 'left behind', isOwnWork: false});
+
+  await before.moveTo('stars.typerion.md');
+
+  expect(await left.readKnown()).toEqual({version: 'v1', text: 'mine', isOwnWork: true});
+  expect(await before.readKnown()).toBeUndefined();
+});
+
+test('moves a notebook with no history yet without failing', async () => {
+  await expect(
+    openFileHistory(ROOT, '/notebooks', 'moon.typerion.md').moveTo('sun.typerion.md')
+  ).resolves.toBeUndefined();
+});

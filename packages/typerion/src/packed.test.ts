@@ -170,7 +170,7 @@ describe.runIf(IS_PACKED_RUN)('the packed package', () => {
     console.log(`Network blocked, cache warm: ${describeRun(offline)}`);
   }, 600_000);
 
-  it('keeps a folder’s notebooks as its files: lists one written to disk or made in the page without a reload, and saves edits to it', async () => {
+  it('keeps a folder’s notebooks as its files: lists one written to disk or made in the page without a reload, saves edits to it, and names its file after its title', async () => {
     const port = await findFreePorts();
     const folder = join(INSTALL, 'notebooks');
     mkdirSync(join(folder, 'drafts'), {recursive: true});
@@ -200,6 +200,25 @@ describe.runIf(IS_PACKED_RUN)('the packed package', () => {
       await page.waitForURL(`http://127.0.0.1:${port}/files/untitled.typerion.md`);
       await sidebar.getByRole('link', {name: 'untitled'}).waitFor({timeout: FOLDER_MS});
       expect(readdirSync(folder).toSorted()).toEqual(['drafts', 'stars.typerion.md', 'untitled.typerion.md']);
+
+      // A new notebook's file takes its title's name, and the address and sidebar follow it.
+      const field = page.getByRole('textbox', {name: 'Title', exact: true});
+      await field.evaluate(element => Object.assign(element, {isKeptOpen: true}));
+      await nameNotebook(page, 'Moon');
+      await page.waitForURL(`http://127.0.0.1:${port}/files/moon.typerion.md`, {timeout: FOLDER_MS});
+      const moon = sidebar.getByRole('link', {name: 'Moon', exact: true});
+      await expect.poll(() => moon.getAttribute('aria-current'), {timeout: FOLDER_MS}).toBe('page');
+      expect(readdirSync(folder).toSorted()).toEqual(['drafts', 'moon.typerion.md', 'stars.typerion.md']);
+      // The editor stays open as the file moves, the same field and not a new one, and a second title
+      // moves the file on.
+      expect(await field.evaluate(element => 'isKeptOpen' in element)).toBe(true);
+      await nameNotebook(page, 'Moon light');
+      await page.waitForURL(`http://127.0.0.1:${port}/files/moon-light.typerion.md`, {timeout: FOLDER_MS});
+      expect(readdirSync(folder).toSorted()).toEqual([
+        'drafts',
+        'moon-light.typerion.md',
+        'stars.typerion.md'
+      ]);
 
       await sidebar.getByRole('link', {name: 'broken'}).click();
       await page
@@ -236,6 +255,13 @@ async function stopServer(server: ChildProcess): Promise<number | null> {
   server.kill('SIGINT');
   const [code] = (await exiting) as [number | null];
   return code;
+}
+
+/** @sideEffect Types `title` as the open notebook's title, and leaves the field so it saves. */
+async function nameNotebook(page: Page, title: string): Promise<void> {
+  const field = page.getByRole('textbox', {name: 'Title', exact: true});
+  await field.fill(title);
+  await field.press('Tab');
 }
 
 /** @sideEffect Opens `text` as a new draft from the start page's Open…. */

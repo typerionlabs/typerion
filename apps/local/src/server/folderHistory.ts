@@ -6,8 +6,8 @@
  */
 
 import {createHash} from 'node:crypto';
-import {mkdir, readFile, rm, unlink} from 'node:fs/promises';
-import {join} from 'node:path';
+import {mkdir, readFile, rename, rm, unlink} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
 
 import type {NotebookVersion, NotebookVersionCapture} from '@typerionlabs/editor/versions';
 import {
@@ -48,6 +48,8 @@ export type FileHistory = {
   /** Changes whenever a version is kept or thinned, so a removal can be fenced on the history it saw. */
   readonly readToken: () => Promise<string>;
   readonly remove: () => Promise<void>;
+  /** Makes this history the one of the notebook at `path`, replacing any that path had left behind. */
+  readonly moveTo: (path: string) => Promise<void>;
 };
 
 /*
@@ -83,11 +85,7 @@ const knownSchema = v.strictObject({version: v.string(), isOwnWork: v.boolean()}
 
 /** The history of the notebook at `path` inside the folder at `folder`, kept under `historyRoot`. */
 export function openFileHistory(historyRoot: string, folder: string, path: string): FileHistory {
-  const dir = join(
-    historyRoot,
-    hashKey(folder).slice(0, FOLDER_KEY_LENGTH),
-    hashKey(path).slice(0, FILE_KEY_LENGTH)
-  );
+  const dir = computeHistoryDir(historyRoot, folder, path);
   const sourcePath = (versionId: string) => join(dir, SOURCES_DIR, `${versionId}.txt`);
   const list = async (): Promise<readonly NotebookVersion[]> => {
     const text = await readOptional(join(dir, VERSIONS_FILE));
@@ -154,8 +152,27 @@ export function openFileHistory(historyRoot: string, folder: string, path: strin
       );
     },
     readToken: async () => JSON.stringify(await list()),
-    remove: () => rm(dir, {recursive: true, force: true})
+    remove: () => rm(dir, {recursive: true, force: true}),
+    moveTo: async to => {
+      const target = computeHistoryDir(historyRoot, folder, to);
+      await rm(target, {recursive: true, force: true});
+      await mkdir(dirname(target), {recursive: true});
+      await rename(dir, target).catch((error: unknown) => {
+        // A notebook with no history yet has nothing to move.
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+          throw error;
+        }
+      });
+    }
   };
+}
+
+function computeHistoryDir(historyRoot: string, folder: string, path: string): string {
+  return join(
+    historyRoot,
+    hashKey(folder).slice(0, FOLDER_KEY_LENGTH),
+    hashKey(path).slice(0, FILE_KEY_LENGTH)
+  );
 }
 
 async function readPredecessor(

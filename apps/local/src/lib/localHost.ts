@@ -8,6 +8,7 @@ import {folderGlyph, windowGlyph} from '@typerionlabs/ui';
 import * as v from 'valibot';
 
 import {computeFolderSandboxLabel, createFolderStore} from '#/lib/folderStore.ts';
+import type {FolderStore} from '#/lib/folderStore.ts';
 import {APP_HOSTNAME, computeRuntimeFilesOrigin, computeSandboxOrigin, readPort} from '#/lib/origins.ts';
 import type {NotebookFolderMount} from '#/server/folderRequests.ts';
 
@@ -16,7 +17,7 @@ import type {NotebookFolderMount} from '#/server/folderRequests.ts';
  */
 
 /** The app's two stores: drafts in this browser, and the folder the command serves, when it has one. */
-export type LocalStores = {readonly browser: NotebookStore; readonly folder: NotebookStore};
+export type LocalStores = {readonly browser: NotebookStore; readonly folder: FolderStore};
 
 /*
  * Constants.

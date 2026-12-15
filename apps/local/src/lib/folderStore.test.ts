@@ -8,16 +8,30 @@ import {computeFolderSandboxLabel, createFolderStore} from '#/lib/folderStore.ts
 
 type Answers = Readonly<Record<string, unknown>>;
 
+type Asked = {
+  readonly operation: string;
+  readonly options?: {readonly json?: {readonly id?: string}; readonly searchParams?: {readonly id?: string}};
+};
+
 /*
  * Constants.
  */
 
-const answers = vi.hoisted(() => ({current: {} as Answers}));
+const answers = vi.hoisted(() => ({current: {} as Answers, asked: [] as Asked[]}));
 
 vi.mock('#/lib/folderClient.ts', () => ({
   FOLDER_API_PATH: '/api/folder/',
-  askFolder: (_schema: unknown, operation: string) => Promise.resolve(answers.current[operation])
+  askFolder: (_schema: unknown, operation: string, options?: Asked['options']) => {
+    answers.asked.push({operation, options});
+    return Promise.resolve(answers.current[operation]);
+  }
 }));
+
+const UNTITLED = 'untitled.typerion.md';
+
+const STARS = 'stars.typerion.md';
+
+const MOVED_SAVE = {save: {kind: 'saved', version: 'v2', id: STARS}};
 
 /** Every stream the store opened, newest last. */
 const streams: FakeEventSource[] = [];
@@ -28,6 +42,7 @@ const streams: FakeEventSource[] = [];
 
 beforeEach(() => {
   streams.length = 0;
+  answers.asked.length = 0;
   vi.stubGlobal('EventSource', FakeEventSource);
 });
 
@@ -87,9 +102,77 @@ test('a stream closed when every listener left refreshes the list when it opens 
   unsubscribe();
 });
 
+test('a save that moves the file sends the editor’s later requests to its new path, and the address follows', async () => {
+  answers.current = MOVED_SAVE;
+  const store = createFolderStore();
+  const onMove = vi.fn();
+  store.subscribeMoves(onMove);
+  const session = store.readSession(UNTITLED);
+
+  expect(await store.save(UNTITLED, 'titled', 'v1')).toEqual({kind: 'saved', version: 'v2'});
+
+  expect(onMove).toHaveBeenCalledOnce();
+  expect(store.readCurrentId(UNTITLED)).toBe(STARS);
+  expect(store.readSession(STARS)).toEqual(session);
+  answers.current = {save: {kind: 'saved', version: 'v3'}, versions: {kind: 'ok', value: []}};
+  await store.save(UNTITLED, 'edited', 'v2');
+  await store.versions?.list(UNTITLED);
+  expect(answers.asked.slice(-2).map(readAskedId)).toEqual([STARS, STARS]);
+});
+
+test('a change heard at the new path reaches the editor that opened the old one', async () => {
+  answers.current = MOVED_SAVE;
+  const store = createFolderStore();
+  const onChange = vi.fn();
+  store.subscribe(onChange);
+  await store.save(UNTITLED, 'titled', 'v1');
+
+  streams[0]!.fire('message', JSON.stringify({ids: [STARS]}));
+
+  expect(onChange).toHaveBeenCalledWith({notebookId: UNTITLED, isMissed: true});
+  expect(onChange).toHaveBeenCalledWith({notebookId: STARS, isMissed: true});
+});
+
+test('a new notebook at the old path takes it back, while a write over the moved one’s version still reaches it', async () => {
+  answers.current = MOVED_SAVE;
+  const store = createFolderStore();
+  await store.save(UNTITLED, 'titled', 'v1');
+  const moved = store.readSession(STARS);
+  answers.current = {create: {id: UNTITLED, version: 'n1'}, save: {kind: 'saved', version: 'v3'}};
+
+  await store.create();
+
+  expect(store.readCurrentId(UNTITLED)).toBe(UNTITLED);
+  expect(store.readSession(STARS).id).toBe(STARS);
+  expect(store.readSession(UNTITLED).key).not.toBe(moved.key);
+  await store.save(UNTITLED, 'last edit', 'v2');
+  await store.save(UNTITLED, 'new notebook', 'n1');
+  expect(answers.asked.slice(-2).map(readAskedId)).toEqual([STARS, UNTITLED]);
+});
+
+test('only a list asked for after a move takes the old path back when it shows a notebook there', async () => {
+  const early = Promise.withResolvers<unknown>();
+  answers.current = {...MOVED_SAVE, notebooks: early.promise};
+  const store = createFolderStore();
+  const listed = store.list();
+  await store.save(UNTITLED, 'titled', 'v1');
+  early.resolve({notebooks: [{id: UNTITLED, title: 'untitled', editedAt: 1}]});
+  await listed;
+  expect(store.readCurrentId(UNTITLED)).toBe(STARS);
+
+  answers.current = {notebooks: {notebooks: [{id: UNTITLED, title: 'untitled', editedAt: 2}]}};
+  await store.list();
+
+  expect(store.readCurrentId(UNTITLED)).toBe(UNTITLED);
+});
+
 /*
  * Helpers.
  */
+
+function readAskedId(asked: Asked): string | undefined {
+  return asked.options?.json?.id ?? asked.options?.searchParams?.id;
+}
 
 /** Stands in for the browser's `EventSource`, opened only when a test says so. */
 class FakeEventSource {
@@ -110,9 +193,9 @@ class FakeEventSource {
   }
 
   /** @sideEffect Calls the listeners for `type`. */
-  fire(type: string): void {
+  fire(type: string, data?: string): void {
     for (const listener of this.#listeners.get(type) ?? []) {
-      listener({});
+      listener({data});
     }
   }
 }
