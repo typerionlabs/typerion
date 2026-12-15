@@ -144,10 +144,11 @@ export async function startBuiltApp(
 }
 
 /**
- * Answers one request to the app, or a server error when that fails.
+ * Answers one request to the app, or a server error when that fails. A client that leaves mid-answer,
+ * as the page's event stream does on every reload, is not a failure and is not logged.
  * @sideEffect Answers `response`.
  */
-async function serveAppRequest(
+export async function serveAppRequest(
   request: IncomingMessage,
   response: ServerResponse,
   app: AppContent
@@ -155,6 +156,9 @@ async function serveAppRequest(
   try {
     await answerAppRequest(request, response, app);
   } catch (error) {
+    if (checkIsClientGone(error, response)) {
+      return;
+    }
     console.error(`Typerion couldn't answer ${request.method} ${request.url}:`, error);
     if (response.headersSent) {
       response.destroy();
@@ -265,4 +269,13 @@ async function sendRendered(response: ServerResponse, rendered: Response): Promi
   }
   // The DOM's and Node's stream types describe the same stream apart.
   await pipeline(Readable.fromWeb(rendered.body as unknown as NodeReadableStream<Uint8Array>), response);
+}
+
+/** A stream that closed early because the client's connection ended, which leaves nothing to answer. */
+function checkIsClientGone(error: unknown, response: ServerResponse): boolean {
+  return (
+    error instanceof Error &&
+    (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE' &&
+    response.destroyed
+  );
 }
