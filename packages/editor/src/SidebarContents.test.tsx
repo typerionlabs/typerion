@@ -32,7 +32,7 @@ const TITLE_FIELD = 'textarea[aria-label="Title"]';
 const EDITOR_READY_MS = 10_000;
 const DOUBLE_CLICK_GAP_MS = 150;
 /** Past a tooltip's hover delay. */
-const TOOLTIP_SETTLE_MS = 500;
+const TOOLTIP_WAIT_MS = 400;
 
 /*
  * Tests.
@@ -376,12 +376,24 @@ test('a group label with a description is described by it and shows it on hover,
   };
   const screen = await render(<Route host={host} />);
   const described = screen.getByRole('heading', {name: 'notebooks'});
+  const plain = screen.getByRole('heading', {name: 'Plain'});
   await expect.element(described).toHaveAccessibleDescription('~/notes/notebooks');
-  await expect.element(screen.getByRole('heading', {name: 'Plain'})).toHaveAccessibleDescription('');
-  await moveMouse(computePointAlong(screen.getByRole('heading', {name: 'Plain'}).element(), 1 / 2));
-  await new Promise(resolve => setTimeout(resolve, TOOLTIP_SETTLE_MS));
-  expect(screen.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
+  await expect.element(plain).toHaveAccessibleDescription('');
+  // Each group's rows push the next group down as they load, so the pointer aims only once both are listed.
+  for (const group of ['notebooks', 'Plain']) {
+    await expect
+      .element(screen.getByRole('region', {name: group}).getByRole('link', {name: SAMPLE_ID, exact: true}))
+      .toBeVisible();
+  }
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  await moveMouse(computePointAlong(plain.element(), 1 / 2));
+  vi.advanceTimersByTime(TOOLTIP_WAIT_MS);
+  await expect.poll(() => screen.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
   await moveMouse(computePointAlong(described.element(), 1 / 2));
+  vi.advanceTimersByTime(TOOLTIP_WAIT_MS);
   await expect
     .element(screen.getByRole('tooltip', {includeHidden: true}))
     .toHaveTextContent('~/notes/notebooks');
