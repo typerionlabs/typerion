@@ -20,6 +20,7 @@ import {
   saveRequestSchema
 } from '#/schemas/notebookFolder.ts';
 import type {NotebookFolderSummary} from '#/schemas/notebookFolder.ts';
+import {computeHomePath} from '#/server/homePath.ts';
 import {FolderRefusal, openNotebookFolder} from '#/server/notebookFolder.ts';
 import type {NotebookFolder} from '#/server/notebookFolder.ts';
 
@@ -27,9 +28,11 @@ import type {NotebookFolder} from '#/server/notebookFolder.ts';
  * Types.
  */
 
-/** What the page needs to show the folder before it asks for anything: its name and notebooks. */
+/** What the page needs to show the folder before it asks for anything: its name, place and notebooks. */
 export type NotebookFolderMount = {
   readonly name: string;
+  /** Where the folder is, with the home folder written as `~`. */
+  readonly path: string;
   readonly notebooks: readonly NotebookFolderSummary[];
 };
 
@@ -135,15 +138,19 @@ const opened: {folder: Promise<NotebookFolder> | undefined} = {folder: undefined
  */
 
 /**
- * The folder's name and notebooks for the page being rendered, or `undefined` when the app has no folder
- * or the page was asked for under another name.
+ * The folder's name, place and notebooks for the page being rendered, or `undefined` when the app has no
+ * folder or the page was asked for under another name.
  */
 export async function readFolderMount(request: Request): Promise<NotebookFolderMount | undefined> {
   const folder = await readFolder();
   if (folder === undefined || findRefusal(request, 'page') !== undefined) {
     return undefined;
   }
-  return {name: folder.name, notebooks: await folder.list()};
+  return {
+    name: folder.name,
+    path: computeHomePath(folder.path, homedir(), process.platform),
+    notebooks: await folder.list()
+  };
 }
 
 /**

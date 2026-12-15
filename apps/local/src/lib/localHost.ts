@@ -4,7 +4,7 @@ import type {EditorHost, NotebookGroup, NotebookStore} from '@typerionlabs/edito
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {createLibraryResolver, LIBRARY_NODES, searchLibraryNodes} from '@typerionlabs/library';
 import {parsePackageStores} from '@typerionlabs/runtime/package-stores';
-import {laptopGlyph, windowGlyph} from '@typerionlabs/ui';
+import {folderGlyph, windowGlyph} from '@typerionlabs/ui';
 import * as v from 'valibot';
 
 import {computeFolderSandboxLabel, createFolderStore} from '#/lib/folderStore.ts';
@@ -96,7 +96,8 @@ export function createLocalHost(
         {
           key: 'folder',
           label: folder.name,
-          glyph: laptopGlyph,
+          labelDescription: folder.path,
+          glyph: folderGlyph,
           store: stores.folder,
           edit: computeFilePath,
           ownerKey: undefined,

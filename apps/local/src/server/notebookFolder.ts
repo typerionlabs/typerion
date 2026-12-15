@@ -47,6 +47,8 @@ export type SaveCapture = NotebookVersionCapture & {
 export type NotebookFolder = {
   /** The folder's own name, which the page shows above its notebooks. */
   readonly name: string;
+  /** The folder's absolute path. */
+  readonly path: string;
   /** Newest edit first. */
   readonly list: () => Promise<readonly NotebookFolderSummary[]>;
   /** The file's text and version, or `undefined` when there's no such file. */
@@ -206,6 +208,7 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
 
   return {
     name: basename(root),
+    path: root,
     list: async () => {
       return [...index.values()]
         .map(({id, title, editedAt}) => ({id, title, editedAt}))

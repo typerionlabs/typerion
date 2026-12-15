@@ -264,6 +264,8 @@ export type NotebookGroup = {
   readonly key: string;
   readonly label: string;
   readonly glyph?: Glyph;
+  /** Says more about the label, shown on hover and read as its description, such as where a group lives. */
+  readonly labelDescription?: string;
   readonly info?: string;
   /** Replaces an inline list error with a quiet heading glyph and its hover, focus and press tip. */
   readonly listFailure?: (error: Error) => NotebookListFailure;

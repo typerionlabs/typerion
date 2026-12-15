@@ -32,3 +32,17 @@ test('beside-app finds the runtime files origin from the page’s own port, on t
   vi.stubGlobal('window', {location: {href: 'https://mac.tail1234.ts.net:6000/'}});
   expect(createLocalHost(() => undefined).runtimeFilesOrigin).toBeUndefined();
 });
+
+test("the folder's section keeps the folder's name and carries its path as the name's description", () => {
+  const host = createLocalHost(
+    () => undefined,
+    undefined,
+    () => ({name: 'notebooks', path: '~/notes/notebooks', notebooks: []})
+  );
+
+  expect(host.notebookGroups?.[1]).toMatchObject({
+    key: 'folder',
+    label: 'notebooks',
+    labelDescription: '~/notes/notebooks'
+  });
+});

@@ -31,6 +31,8 @@ const FIRST_EDITOR = '.cm-content[aria-label="Source of cell cell-1"]';
 const TITLE_FIELD = 'textarea[aria-label="Title"]';
 const EDITOR_READY_MS = 10_000;
 const DOUBLE_CLICK_GAP_MS = 150;
+/** Past a tooltip's hover delay. */
+const TOOLTIP_SETTLE_MS = 500;
 
 /*
  * Tests.
@@ -353,6 +355,36 @@ test('a group marks failed reads in its heading without moving or losing cached 
   await expect.element(status).not.toBeInTheDocument();
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   expect(link.element().getBoundingClientRect().toJSON()).toEqual(before);
+});
+
+test('a group label with a description is described by it and shows it on hover, and one without shows nothing', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'folder',
+        label: 'notebooks',
+        labelDescription: '~/notes/notebooks',
+        ownerKey: undefined,
+        edit: base.paths.edit,
+        store: base.store
+      },
+      {key: 'plain', label: 'Plain', ownerKey: undefined, edit: base.paths.edit, store: base.store}
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  const described = screen.getByRole('heading', {name: 'notebooks'});
+  await expect.element(described).toHaveAccessibleDescription('~/notes/notebooks');
+  await expect.element(screen.getByRole('heading', {name: 'Plain'})).toHaveAccessibleDescription('');
+  await moveMouse(computePointAlong(screen.getByRole('heading', {name: 'Plain'}).element(), 1 / 2));
+  await new Promise(resolve => setTimeout(resolve, TOOLTIP_SETTLE_MS));
+  expect(screen.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
+  await moveMouse(computePointAlong(described.element(), 1 / 2));
+  await expect
+    .element(screen.getByRole('tooltip', {includeHidden: true}))
+    .toHaveTextContent('~/notes/notebooks');
 });
 
 test('an unknown account list reserves rows until its answer arrives', async () => {

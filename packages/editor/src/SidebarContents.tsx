@@ -1,6 +1,7 @@
 import type {UseQueryResult} from '@tanstack/react-query';
 import {
   Button,
+  HoverDescription,
   Icon,
   IconButtonStandIn,
   InfoTip,
@@ -406,11 +407,36 @@ function NotebookGroupHeading({
   return (
     <div className={groupHeading}>
       <NotebookGroupGlyph glyph={group.glyph} failure={failure} />
+      <GroupLabel group={group} headingId={headingId} isHidden={isHidden} />
+      {group.info !== undefined && <InfoTip label={`About ${group.label}`} tip={group.info} size="sm" />}
+    </div>
+  );
+}
+
+function GroupLabel({
+  group,
+  headingId,
+  isHidden
+}: {
+  group: NotebookGroup;
+  headingId: string;
+  isHidden: boolean;
+}) {
+  if (group.labelDescription === undefined) {
+    return (
       <h2 id={headingId} hidden={isHidden}>
         {group.label}
       </h2>
-      {group.info !== undefined && <InfoTip label={`About ${group.label}`} tip={group.info} size="sm" />}
-    </div>
+    );
+  }
+  return (
+    <HoverDescription description={group.labelDescription}>
+      {describedBy => (
+        <h2 id={headingId} hidden={isHidden} aria-describedby={describedBy}>
+          {group.label}
+        </h2>
+      )}
+    </HoverDescription>
   );
 }
 

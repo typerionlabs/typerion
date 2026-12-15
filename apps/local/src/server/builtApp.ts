@@ -151,7 +151,7 @@ export async function startBuiltApp(
 export async function serveAppRequest(
   request: IncomingMessage,
   response: ServerResponse,
-  app: AppContent
+  app: Parameters<typeof answerAppRequest>[2]
 ): Promise<void> {
   try {
     await answerAppRequest(request, response, app);
