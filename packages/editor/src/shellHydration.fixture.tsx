@@ -56,6 +56,9 @@ export async function renderEarlyShell(
   onTestFinished(async () => {
     await runAct(async () => root?.unmount());
     container.remove();
+    // A page bar that unmounts holding focus hands it to a shown bar a frame later. Waiting out that
+    // frame lets the handoff find no bar, rather than the next test's shell.
+    await new Promise(resolve => requestAnimationFrame(resolve));
     serverQuery.clear();
     clientQuery.clear();
     if (previousChoice === null) {
