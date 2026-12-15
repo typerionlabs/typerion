@@ -190,7 +190,15 @@ const groupFailureTrigger = css({
   width: 'icon',
   height: 'icon',
   color: 'text.muted',
-  _pointerCoarse: {minWidth: 'touchTarget', width: 'touchTarget', height: 'touchTarget'}
+  // The touch target overflows the icon's box around its centre and takes no baseline of its own, so the
+  // heading's height and its label stay where they are when the icon becomes a failure button.
+  _pointerCoarse: {
+    alignSelf: 'center',
+    margin: 'calc((token(sizes.icon) - token(sizes.touchTarget)) / 2)',
+    minWidth: 'touchTarget',
+    width: 'touchTarget',
+    height: 'touchTarget'
+  }
 });
 const groupRow = css({
   position: 'relative',
