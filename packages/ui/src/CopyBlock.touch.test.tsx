@@ -27,7 +27,10 @@ test('the linked address and its copy action have separate finger targets', asyn
   await page.viewport(320, 640);
   const url = 'https://example.com/@milo/notebook-with-a-long-address';
   const screen = await render(<CopyLinkBlock url={url} />);
-  const link = screen.getByRole('link', {name: url}).element().getBoundingClientRect();
+  const link = screen
+    .getByRole('link', {name: `${url} (opens in a new tab)`})
+    .element()
+    .getBoundingClientRect();
   const copy = screen.getByRole('button', {name: 'Copy', exact: true}).element().getBoundingClientRect();
   expect(link.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   expect(copy.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);

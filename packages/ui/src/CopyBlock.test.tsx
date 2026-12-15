@@ -125,7 +125,7 @@ test('a long linked address wraps fully beside its top-aligned copy control', as
     await page.viewport(1280, 900);
   });
   const screen = await render(<CopyLinkBlock url={url} />);
-  const link = screen.getByRole('link', {name: url});
+  const link = screen.getByRole('link', {name: `${url} (opens in a new tab)`});
   await expect.element(link).toHaveAttribute('href', url);
   await expect.element(link).toHaveAttribute('target', '_blank');
   const range = document.createRange();

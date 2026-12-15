@@ -42,7 +42,7 @@ test('keeps supplied numbering and focus targets, and its Back control does not 
   target.focus();
   expect(document.activeElement).toBe(target);
   await expect
-    .element(screen.getByRole('link', {name: 'A measured result.'}))
+    .element(screen.getByRole('link', {name: 'A measured result. (opens in a new tab)'}))
     .toHaveAttribute('href', 'https://doi.org/10.1000/example');
   expect(target.textContent).toContain('Milo Example');
   expect(target.textContent).toContain('CC BY 4.0');
