@@ -23,6 +23,9 @@ import {css} from '#styled-system/css/index.js';
 
 type Side = SheetProps['side'];
 
+/** When a router puts a closing sheet's track back at rest. */
+type PutBackMoment = 'first step' | 'start';
+
 /*
  * Constants.
  */
@@ -289,6 +292,29 @@ test('a slide the browser stops short, sending no scrollend, carries on to the e
   expect(checkIsFlush(sheetContent, 'end')).toBe(true);
 });
 
+// A router that restores scroll offsets carries the track's open offset to the page a sheet's link leads
+// to, and writes it back as the sheet slides off.
+for (const [side, when] of [
+  ['start', 'first step'],
+  ['end', 'first step'],
+  ['start', 'start']
+] as const) {
+  test(`a closing ${side} sheet put back at rest at its slide's ${when} still leaves`, async () => {
+    const onExited = vi.fn();
+    const screen = await render(<DrawerDemo side={side} onEntered={undefined} onExited={onExited} />);
+    await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
+    const dialog = screen.getByRole('dialog', {name: 'Your notebooks'});
+    const sheetContent = dialog.element();
+    await vi.waitFor(() => expect(checkIsFlush(sheetContent, side)).toBe(true));
+    putBackAtRest(sheetContent, when);
+
+    await userEvent.keyboard('{Escape}');
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(onExited).toHaveBeenCalledOnce();
+  });
+}
+
 test('an ordinary opening slides the sheet in over several frames, not at once', async () => {
   const screen = await render(<DrawerDemo onEntered={undefined} />);
   await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
@@ -488,6 +514,35 @@ function StopSlideShort() {
     return () => window.removeEventListener('scrollend', dropShortEnd, {capture: true});
   }, []);
   return <span ref={ref} />;
+}
+
+/**
+ * Writes the track's current offset back as a router restoring it does: on the slide's first step, as
+ * Chromium can, or at its start before any step, as WebKit can, so the track never sends a `scroll`.
+ * @sideEffect Listens on or wraps the sheet's track until then.
+ */
+function putBackAtRest(sheetContent: Element, when: PutBackMoment): void {
+  const track = sheetContent.closest<HTMLElement>('[data-sheet-scroll]');
+  if (track === null) {
+    throw new Error('A sheet slides on its own scrolling track.');
+  }
+  const rest = track.scrollLeft;
+  if (when === 'first step') {
+    track.addEventListener(
+      'scroll',
+      () => {
+        track.scrollLeft = rest;
+      },
+      {once: true}
+    );
+    return;
+  }
+  const scrollTo = track.scrollTo.bind(track);
+  track.scrollTo = (...args: [ScrollToOptions?] | [number, number]) => {
+    track.scrollTo = scrollTo;
+    Reflect.apply(scrollTo, track, args);
+    track.scrollLeft = rest;
+  };
 }
 
 /**

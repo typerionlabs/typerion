@@ -116,6 +116,12 @@ export function Sheet({
     }
     return keepTapsWhileEntering(() => overlayRef.current, side);
   }, [isOpen, side]);
+  useEffect(() => {
+    if (isOpen) {
+      return undefined;
+    }
+    return finishExit(() => overlayRef.current, side);
+  }, [isOpen, side]);
   return (
     <SheetOverlay
       ref={overlayRef}
@@ -457,6 +463,57 @@ function slideIn(track: HTMLElement, overlay: HTMLElement | null, side: SheetPro
   }
   const isLeft = (side === 'start') === (getComputedStyle(overlay).direction === 'ltr');
   track.scrollTo({left: isLeft ? 0 : window.innerWidth, behavior: 'instant'});
+}
+
+/**
+ * Carries a closing sheet off screen when something other than its slide moves the track back, as a
+ * router restoring the track's last offset after a link in the sheet changes the page does. React Aria
+ * removes the sheet only once none of it is on screen, so a slide cut short would leave it painted over
+ * the page, out of reach, for good. Once the track has stayed still with some of the sheet showing, it
+ * moves at once to where the sheet leaves. A closing sheet takes no pointer, so no reader moves it.
+ * @sideEffect Listens on the track until the returned stop, and scrolls it.
+ */
+function finishExit(readOverlay: () => HTMLElement | null, side: SheetProps['side']): () => void {
+  const track = readOverlay()?.querySelector<HTMLElement>('[data-sheet-scroll]') ?? undefined;
+  if (track === undefined) {
+    return () => undefined;
+  }
+  const watch = {isWatching: false, stop: (): void => undefined};
+  const watchTrack = (): void => {
+    if (watch.isWatching) {
+      return;
+    }
+    watch.isWatching = true;
+    watch.stop = whenStill(
+      track,
+      () => {
+        watch.isWatching = false;
+        const overlay = readOverlay();
+        if (overlay?.matches('[data-exiting]') === true && checkIsPartlyOnScreen(overlay)) {
+          slideOff(track, overlay, side);
+        }
+      },
+      'restart'
+    );
+  };
+  // WebKit sends no `scroll` when the track is put back before the slide's first step, so the watch
+  // starts with the close too.
+  watchTrack();
+  track.addEventListener('scroll', watchTrack, {passive: true});
+  return () => {
+    watch.stop();
+    track.removeEventListener('scroll', watchTrack);
+  };
+}
+
+/**
+ * Moves `track` at once to where React Aria takes the sheet as it leaves, the other end of its span from
+ * where `slideIn` rests it.
+ * @sideEffect Scrolls the track.
+ */
+function slideOff(track: HTMLElement, overlay: HTMLElement, side: SheetProps['side']): void {
+  const isLeft = (side === 'start') === (getComputedStyle(overlay).direction === 'ltr');
+  track.scrollTo({left: isLeft ? window.innerWidth : 0, behavior: 'instant'});
 }
 
 /**
