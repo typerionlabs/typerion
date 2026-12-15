@@ -144,7 +144,8 @@ const citation = css({
   color: 'accent',
   // Underlined as every link in an article's prose is, so it never reads as a link by its color alone.
   textDecoration: 'underline',
-  textUnderlineOffset: 'underlineOffset'
+  textUnderlineOffset: 'underlineOffset',
+  _nativeHover: {textDecorationThickness: '{borderWidths.underline}'}
 });
 
 const sourcesStyle = css({

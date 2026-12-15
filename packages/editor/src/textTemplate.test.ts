@@ -1,5 +1,6 @@
 import '#/index.css';
 import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
+import {hoverMouse} from '@typerionlabs/ui/testing/pointer';
 import {expect, it} from 'vitest';
 
 import {renderTextTemplate} from '#/textRendering.ts';
@@ -8,6 +9,19 @@ import {fillTextTemplate} from '#/textTemplate.ts';
 /*
  * Tests.
  */
+
+it("thickens a prose link's underline under a hovering mouse", async () => {
+  const template = await renderTextTemplate('[Guide](https://other.example/guide)');
+  const root = document.createElement('div');
+  root.dataset.textProse = '';
+  root.innerHTML = fillTextTemplate(template);
+  document.body.append(root);
+  const link = root.querySelector('a')!;
+  expect(getComputedStyle(link).textDecorationThickness).not.toBe('2px');
+  await hoverMouse(link);
+  expect(getComputedStyle(link).textDecorationThickness).toBe('2px');
+  root.remove();
+});
 
 it('shows pending, first failure and stale failure as readable output with escaped diagnostics', async () => {
   const template = await renderTextTemplate('```dot\ndigraph { a -> b }\n```');

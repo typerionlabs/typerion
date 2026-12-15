@@ -84,7 +84,13 @@ export default defineConfig({
       '& .task-list-mark': {visibility: 'hidden'},
       '& .task-list-label[data-selected] .task-list-mark': {visibility: 'visible'},
       '& hr': {borderTopColor: 'border', borderTopWidth: 'control', borderTopStyle: 'solid'},
-      '& a': {color: 'accent', textDecoration: 'underline', textUnderlineOffset: 'underlineOffset'},
+      // Markdown's links are plain anchors with no React Aria hover state, so they take the native one.
+      '& a': {
+        color: 'accent',
+        textDecoration: 'underline',
+        textUnderlineOffset: 'underlineOffset',
+        _nativeHover: {textDecorationThickness: '{borderWidths.underline}'}
+      },
       '& :is(.citation, .note-reference, ol.notes > li)': {scrollMarginTop: '{sizes.cellScrollClearance}'},
       '& :is(a, pre, table, [data-heading]):focus-visible': {
         outlineColor: 'focusRing',
