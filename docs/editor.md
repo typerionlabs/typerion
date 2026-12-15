@@ -100,7 +100,7 @@ action keep their own surfaces.
 
 ## Opening and diagnostics
 
-Use the [session validation rules](../AGENTS.md#toolchain) for editor changes.
+Validate editor changes as described in [development and testing](development.md#validation-scope).
 The [development reference](development.md) lists the full suites reserved for CI.
 
 `OpenNotebookRow.action` adds an alternate action beside New notebook and Open…, replacing the static

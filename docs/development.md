@@ -5,7 +5,7 @@ Local servers, test ports and dependency caches. Start with the [quick start](..
 ## Parallel work and evidence
 
 Use a separate Git worktree for each concurrent change and install dependencies there. Do not switch
-its branch while a build or test is queued or running. Leave other sessions' work alone. Git stashes
+its branch while a build or test is queued or running. Git stashes
 are shared by worktrees; keep unfinished work on its branch instead. Do not remove a dirty worktree
 or bypass hooks.
 
@@ -30,10 +30,10 @@ Treat signed-in traces as sensitive: they can contain credentials entered in for
 
 ## Validation scope
 
-In a session, run the static checks and only the test files you added or edited, plus existing files
+Before a change lands, run the static checks and only the test files you added or edited, plus existing files
 that directly exercise the same component. Use one browser unless the change concerns another.
 CI owns the full run, which maintainers start by hand. A CI failure gets a separate fix.
-Run wider in a session only for dependencies, the lockfile, root config or shared tooling, with
+Run wider only for dependencies, the lockfile, root config or shared tooling, with
 `bun run test`.
 
 Responsive end-to-end flows use the visible page controls: a phone reaches Edit a copy through
@@ -86,7 +86,7 @@ even when a local change needs only a component's tests.
 ## Full-run reference
 
 These commands describe the whole set for CI or a deliberate full-run operation, not routine
-session validation. Run each command to completion before starting the next.
+validation of one change. Run each command to completion before starting the next.
 
 | Command                                      | Coverage                                                                                                                       |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -231,8 +231,8 @@ There is no local browser-install script; see the browser preparation in
 [the CI dependency action](../.github/actions/test-dependencies/action.yaml) for the pinned setup.
 
 Fill the shared dependency cache with `bun run test-assets` before a strict offline run. Cold
-installs and new package cases can need network access. Core development needs no application
-secrets or staging account.
+installs and new package cases can need network access. Core development needs no secrets or
+accounts.
 
 ## Test servers
 
@@ -486,7 +486,7 @@ computation, not the live feed's availability.
 
 The default directory is `~/Library/Caches/typerion-test-assets` on macOS, or
 `${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets` elsewhere. `TYPERION_TEST_ASSETS` overrides it
-with an absolute path, including an image directory such as `/opt/typerion-test-assets` on Fly.
+with an absolute path, including an image directory such as `/opt/typerion-test-assets` in a container image.
 Fill that directory when building the image and mount or copy the same directory for the tests.
 Nothing from it belongs in Git or a product bundle.
 

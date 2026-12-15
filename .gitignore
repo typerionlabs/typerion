@@ -10,7 +10,7 @@ dist
 # Local overrides
 *.local
 
-# Environment files and Worker secrets; the committed examples list names only
+# Environment files; the committed examples list names only
 .env
 .env.*
 !.env.example
