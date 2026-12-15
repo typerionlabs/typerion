@@ -29,6 +29,8 @@ export function HoverDescription({description, children}: HoverDescriptionProps)
   const descriptionId = useId();
   const {Popup, startLoad} = useTooltipPopup();
   const anchor = useRef<HTMLSpanElement>(null);
+  // The anchor has no box of its own, so the tooltip sits by the text it holds.
+  const text = useRef<Element | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -41,6 +43,7 @@ export function HoverDescription({description, children}: HoverDescriptionProps)
           return;
         }
         startLoad();
+        text.current = anchor.current?.firstElementChild ?? null;
         timer.current = setTimeout(() => setIsOpen(true), TOOLTIP_DELAY_MS);
       }}
       onPointerLeave={() => {
@@ -55,7 +58,7 @@ export function HoverDescription({description, children}: HoverDescriptionProps)
       <TooltipTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
         <TooltipEscape />
         {Popup !== undefined && (
-          <Popup label={description} kind="name" triggerRef={anchor} placement="bottom start" />
+          <Popup label={description} kind="name" triggerRef={text} placement="bottom start" />
         )}
       </TooltipTrigger>
     </span>
