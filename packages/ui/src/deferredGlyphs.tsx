@@ -335,28 +335,6 @@ export const moreHorizontalGlyph: Glyph = (
   </>
 );
 
-/** Nucleo Sharp's `arrow-up-right`. */
-export const newTabGlyph: Glyph = (
-  <>
-    <path
-      d="M4 20L20 4L19.801 4.19902"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeMiterlimit="10"
-      strokeLinecap="square"
-      fill="none"
-    />
-    <path
-      d="M13 4H20V11"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeMiterlimit="10"
-      strokeLinecap="square"
-      fill="none"
-    />
-  </>
-);
-
 /** Nucleo Sharp's `window`. */
 export const outputGlyph: Glyph = (
   <>

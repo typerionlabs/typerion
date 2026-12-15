@@ -4,7 +4,8 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
-import {newTabGlyph, settingsGlyph} from '#/deferredGlyphs.tsx';
+import {settingsGlyph} from '#/deferredGlyphs.tsx';
+import {externalLinkGlyph} from '#/glyphs.tsx';
 import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
 
@@ -20,10 +21,10 @@ test.each(READER_MODES)('trailing ink follows the row on hover and focus in %s',
       <Button>Actions</Button>
       <Menu>
         <MenuItem>Copy link</MenuItem>
-        <MenuItem icon={settingsGlyph} iconEnd={newTabGlyph}>
+        <MenuItem icon={settingsGlyph} iconEnd={externalLinkGlyph}>
           Settings elsewhere
         </MenuItem>
-        <MenuItem tone="danger" iconEnd={newTabGlyph}>
+        <MenuItem tone="danger" iconEnd={externalLinkGlyph}>
           Delete elsewhere
         </MenuItem>
       </Menu>

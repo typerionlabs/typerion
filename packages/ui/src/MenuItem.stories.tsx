@@ -2,8 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {userEvent, within} from 'storybook/test';
 
 import {Button} from '#/Button.tsx';
-import {newTabGlyph} from '#/deferredGlyphs.tsx';
-import {fileOtherGlyph} from '#/glyphs.tsx';
+import {externalLinkGlyph, fileOtherGlyph} from '#/glyphs.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
 import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
 
@@ -16,7 +15,12 @@ const LONG_LABEL = 'milo-whose-handle-runs-on-without-a-single-space-to-break-at
 const meta = {
   title: 'UI/MenuItem',
   component: MenuItem,
-  args: {children: 'Open in a new tab', icon: fileOtherGlyph, iconEnd: newTabGlyph, labelOverflow: 'wraps'},
+  args: {
+    children: 'Open in a new tab',
+    icon: fileOtherGlyph,
+    iconEnd: externalLinkGlyph,
+    labelOverflow: 'wraps'
+  },
   argTypes: {
     isDisabled: {control: 'boolean'},
     labelOverflow: {control: 'inline-radio', options: ['wraps', 'truncates']}

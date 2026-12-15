@@ -100,7 +100,6 @@ export {
   keyboardGlyph,
   linkGlyph,
   moreHorizontalGlyph,
-  newTabGlyph,
   outputGlyph,
   packageGlyph,
   pinnedGlyph,

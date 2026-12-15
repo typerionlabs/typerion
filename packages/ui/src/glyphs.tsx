@@ -32,18 +32,25 @@ export const addGlyph: Glyph = (
   </>
 );
 
-/** Nucleo Sharp's `external-link`. */
+/** Nucleo Sharp's `arrow-up-right`, at the stroke of regular text when drawn at `size="text"`. */
 export const externalLinkGlyph: Glyph = (
   <>
     <path
-      d="M4.99991 21L14.9999 11L14.5 11.5"
+      d="M4 20L20 4L19.801 4.19902"
       stroke="currentColor"
       strokeWidth="2"
+      strokeMiterlimit="10"
       strokeLinecap="square"
       fill="none"
     />
-    <path d="M9 11H15V17" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
-    <path d="M21 23H7.24414L9.24414 21H19V3H5V16.7598L3 18.7598V1H21V23Z" fill="currentColor" />
+    <path
+      d="M13 4H20V11"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
   </>
 );
 
