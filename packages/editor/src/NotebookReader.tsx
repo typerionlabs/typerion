@@ -393,7 +393,8 @@ function ReaderHeading({
   readonly level: 1 | 2 | 3 | 4 | 5 | 6 | undefined;
 }) {
   return (
-    <div className={pageBody({region: 'heading'})}>
+    // A stable hook for a page that heads the notebook itself and hides this region.
+    <div className={pageBody({region: 'heading'})} data-reader-heading="">
       <ArticleHeading
         title={page.title}
         lede={page.summary}
