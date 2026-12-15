@@ -220,6 +220,15 @@ describe.runIf(IS_PACKED_RUN)('the packed package', () => {
         'stars.typerion.md'
       ]);
 
+      // Two notebooks of one title show their files' paths to tell them apart.
+      await page.getByRole('button', {name: 'New notebook'}).first().click();
+      await page.waitForURL(`http://127.0.0.1:${port}/files/untitled.typerion.md`);
+      await nameNotebook(page, 'Moon light');
+      await page.waitForURL(`http://127.0.0.1:${port}/files/moon-light-2.typerion.md`, {timeout: FOLDER_MS});
+      for (const path of ['moon-light.typerion.md', 'moon-light-2.typerion.md']) {
+        await sidebar.getByRole('link', {name: `Moon light ${path}`}).waitFor({timeout: FOLDER_MS});
+      }
+
       await sidebar.getByRole('link', {name: 'broken'}).click();
       await page
         .getByRole('alert')

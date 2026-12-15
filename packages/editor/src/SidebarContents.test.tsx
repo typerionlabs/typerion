@@ -1007,6 +1007,30 @@ test('groups keep colliding notebook ids, selection, status and removal in their
   await expect.element(screen.getByRole('heading', {name: `/drafts/${SAMPLE_ID}/edit`})).toBeVisible();
 });
 
+test('a row with a detail shows it on a muted line under its title, as part of the link’s name', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const store = {
+    ...base.store,
+    list: async () =>
+      (await base.store.list()).map(item =>
+        item.id === SAMPLE_ID ? {...item, detail: 'notes/sample.md'} : item
+      )
+  };
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [{key: 'folder', label: 'Folder', store, edit: id => `/files/${id}`, ownerKey: undefined}]
+  };
+  const screen = await render(<Route host={host} />);
+  const group = screen.getByRole('region', {name: 'Folder'});
+  const link = group.getByRole('link', {name: `${SAMPLE_ID} notes/sample.md`});
+  await expect.element(link).toBeVisible();
+  const [title, detail] = [...link.element().children];
+  expect(detail!.getBoundingClientRect().top).toBeGreaterThanOrEqual(title!.getBoundingClientRect().bottom);
+  expect(getComputedStyle(detail!).color).not.toBe(getComputedStyle(title!).color);
+  expect(group.getByRole('link', {name: OTHER_ID, exact: true}).element().children).toHaveLength(0);
+});
+
 test('an empty hidden group stays hidden after its live list loads', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});

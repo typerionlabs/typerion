@@ -44,7 +44,8 @@ npx @typerionlabs/typerion ~/notebooks
 
 - **Listing.** The sidebar lists every `*.typerion.md` file in the folder and its subfolders, after
   any drafts in the browser. It skips `node_modules` and folders whose names start with a dot. A row
-  shows the file's front matter `title`, or its file name.
+  shows the file's front matter `title`, or its file name. Notebooks that share a title also show
+  their file's path.
 - **New notebooks** are new files at the top of the folder, named from their title, such as
   `bright-stars.typerion.md`, or `untitled.typerion.md` until they have one. Changing a notebook's
   title renames its file to match, while the file has a name the app gave it. A file you named

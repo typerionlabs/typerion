@@ -126,6 +126,21 @@ test('a matching owner paints escaped row titles, descriptions and edit paths', 
   expect(section.querySelector('[data-tone="warning"]')).not.toBeNull();
 });
 
+test('a cached row with a detail paints it under its title, keeping its description apart', () => {
+  const entry = {...OWNED_ENTRY, detail: 'notes/<b>stars</b>.typerion.md'};
+  const {section, paint} = renderOwnedGroup({ownerKey: 'owner-a', entries: [entry]});
+  paint();
+  const link = section.querySelector('a');
+  if (link === null) {
+    throw new Error('The matching owner needs its cached notebook link.');
+  }
+  expect([...link.children].map(line => line.textContent)).toEqual([LITERAL_TITLE, entry.detail]);
+  const descriptionId = link.getAttribute('aria-describedby');
+  expect(document.getElementById(descriptionId!)?.textContent).toBe(
+    '<b>Pending</b> <img src=x> expires soon'
+  );
+});
+
 test.each(['visible cache', 'native fallback'] as const)(
   'an unowned group paints only admitted rows from its %s',
   source => {

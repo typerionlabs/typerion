@@ -301,7 +301,7 @@ function NotebookRows({
                 data-notebook-id={summary.id}
                 aria-current={summary.id === currentId ? 'page' : undefined}
               >
-                {describeNotebookTitle(summary.title)}
+                <NotebookRowName summary={summary} />
               </Link>
               <NotebookRowMenu
                 notebook={summary}
@@ -597,7 +597,7 @@ function GroupedNotebookRow({
         aria-current={summary.id === selectedId ? 'page' : undefined}
         aria-describedby={description === '' ? undefined : descriptionId}
       >
-        {describeNotebookTitle(summary.title)}
+        <NotebookRowName summary={summary} />
       </Link>
       {summary.status !== undefined && (
         <span
@@ -622,6 +622,19 @@ function GroupedNotebookRow({
         earlyAction={entry.group.edit(summary.id)}
       />
     </li>
+  );
+}
+
+/** A row's title, with its detail on a line of its own when it has one. */
+function NotebookRowName({summary}: {summary: NotebookSummary}) {
+  if (summary.detail === undefined) {
+    return describeNotebookTitle(summary.title);
+  }
+  return (
+    <>
+      <span>{describeNotebookTitle(summary.title)}</span>
+      <span>{summary.detail}</span>
+    </>
   );
 }
 
@@ -820,7 +833,24 @@ function computeSnapshotRowsScript(config: SnapshotConfig): string {
     .replaceAll('<', '\\u003c')
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
-  return `(${drawSnapshotRows.toString()})(${serialized}, ${describeNotebookTitle.toString()}, ${readSnapshotRows.toString()}, ${checkIsSnapshotSummary.toString()});`;
+  return `(${drawSnapshotRows.toString()})(${serialized}, ${describeNotebookTitle.toString()}, ${readSnapshotRows.toString()}, ${checkIsSnapshotSummary.toString()}, ${paintSnapshotRowName.toString()});`;
+}
+
+/** @sideEffect Writes a painted row's title, and its detail on a line of its own when it has one. */
+function paintSnapshotRowName(
+  link: HTMLAnchorElement,
+  summary: NotebookSummary,
+  describeTitle: typeof describeNotebookTitle
+): void {
+  link.textContent = describeTitle(summary.title);
+  if (typeof summary.detail !== 'string') {
+    return;
+  }
+  const title = document.createElement('span');
+  const detail = document.createElement('span');
+  title.textContent = link.textContent;
+  detail.textContent = summary.detail;
+  link.replaceChildren(title, detail);
 }
 
 /** @sideEffect Reads the optional first-paint summary cache. */
@@ -853,7 +883,8 @@ function drawSnapshotRows(
   config: SnapshotConfig,
   describeTitle: typeof describeNotebookTitle,
   readRows: typeof readSnapshotRows,
-  checkSummary: typeof checkIsSnapshotSummary
+  checkSummary: typeof checkIsSnapshotSummary,
+  paintName: typeof paintSnapshotRowName
 ): void {
   const list = document.getElementById(config.listId);
   const template = document.getElementById(config.templateId);
@@ -884,7 +915,7 @@ function drawSnapshotRows(
     menu?.setAttribute('aria-label', `More for ${describeTitle(summary.title)}`);
     menu?.setAttribute('data-early-action', editHref);
     link.href = editHref;
-    link.textContent = describeTitle(summary.title);
+    paintName(link, summary, describeTitle);
     if (summary.id === config.currentId) {
       link.setAttribute('aria-current', 'page');
     }
@@ -897,7 +928,7 @@ function computeGroupSnapshotScript(config: GroupSnapshotConfig, admissionScript
     .replaceAll('<', '\\u003c')
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
-  return `(${drawGroupSnapshotRows.toString()})(${serialized}, ${drawSnapshotRows.toString()}, ${describeNotebookTitle.toString()}, ${checkIsSnapshotSummary.toString()}, ${readGroupSnapshotRows.toString()}, ${isOwnedNotebookListCache.toString()}, ${decorateGroupSnapshotRow.toString()}, ${checkIsSnapshotStatus.toString()}, ${watchSnapshotAccess.toString()}, ${admissionScript ?? 'undefined'});`;
+  return `(${drawGroupSnapshotRows.toString()})(${serialized}, ${drawSnapshotRows.toString()}, ${describeNotebookTitle.toString()}, ${checkIsSnapshotSummary.toString()}, ${readGroupSnapshotRows.toString()}, ${isOwnedNotebookListCache.toString()}, ${decorateGroupSnapshotRow.toString()}, ${checkIsSnapshotStatus.toString()}, ${watchSnapshotAccess.toString()}, ${paintSnapshotRowName.toString()}, ${admissionScript ?? 'undefined'});`;
 }
 
 /** @sideEffect Paints only the cache belonging to this group. */
@@ -911,6 +942,7 @@ function drawGroupSnapshotRows(
   decorateRow: typeof decorateGroupSnapshotRow,
   checkStatus: typeof checkIsSnapshotStatus,
   watchAccess: typeof watchSnapshotAccess,
+  paintName: typeof paintSnapshotRowName,
   admit: (id?: string) => boolean = () => true
 ): void {
   const summaries = readRows(config, checkCache)?.filter(
@@ -919,7 +951,7 @@ function drawGroupSnapshotRows(
   if (summaries === undefined) {
     return;
   }
-  drawRows(config, describeTitle, () => summaries, checkSummary);
+  drawRows(config, describeTitle, () => summaries, checkSummary, paintName);
   const list = document.getElementById(config.listId);
   const section = document.getElementById(config.sectionId);
   if (list === null || section === null) {
@@ -979,8 +1011,8 @@ function decorateGroupSnapshotRow(
     throw new Error('Saved sidebar rows need their rendered row.');
   }
   const link = entry.querySelector('a');
-  const dot = entry.querySelector<HTMLElement>('[aria-hidden="true"]');
-  const description = entry.querySelector<HTMLElement>('span:not([aria-hidden])');
+  const dot = entry.querySelector<HTMLElement>(':scope > [aria-hidden="true"]');
+  const description = entry.querySelector<HTMLElement>(':scope > span:not([aria-hidden])');
   if (link === null || dot === null || description === null) {
     throw new Error('Saved sidebar rows need their status and description.');
   }

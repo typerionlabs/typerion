@@ -24,6 +24,8 @@ export type NotebookSummary = {
   readonly status?: {readonly label: string; readonly tone: 'accent' | 'warning' | 'muted'};
   /** Extra row context, announced with its link. */
   readonly description?: string;
+  /** A muted second line under the title, part of the row's name, such as what tells two rows apart. */
+  readonly detail?: string;
 };
 
 /** An operation whose `danger` tone marks a destructive consequence. */

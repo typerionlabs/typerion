@@ -247,6 +247,8 @@ existing store rather than creating another store.
 Omitting the groups or passing an empty list keeps the single **Notebooks** list unchanged.
 `host.store` still receives New and Open. A row's optional `status` supplies an accessible dot using
 `accent`, `warning` or `muted`. `description` supplies extra context announced with the row.
+`detail` adds a muted second line under the title, part of the link's name, such as a file path
+that tells apart two rows with one title. A saved first paint draws it too.
 
 A group's optional `initialNotebooks` is a serializable list of `NotebookSummary` rows already loaded
 by the host. It seeds that group's query on the server and during hydration, without a mount refetch.

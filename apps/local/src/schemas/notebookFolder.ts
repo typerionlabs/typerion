@@ -39,7 +39,8 @@ export const notebookPathSchema = v.pipe(
 const notebookSummarySchema = v.strictObject({
   id: notebookPathSchema,
   title: v.string(),
-  editedAt: v.number()
+  editedAt: v.number(),
+  detail: v.optional(v.string())
 });
 
 export const notebookListSchema = v.strictObject({notebooks: v.array(notebookSummarySchema)});

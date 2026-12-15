@@ -236,9 +236,10 @@ export async function openNotebookFolder(places: NotebookFolderPlaces): Promise<
     name: basename(root),
     path: root,
     list: async () => {
-      return [...index.values()]
+      const rows = [...index.values()]
         .map(({id, title, editedAt}) => ({id, title, editedAt}))
         .toSorted((first, second) => second.editedAt - first.editedAt);
+      return markRepeatedTitles(rows);
     },
     read: id =>
       serialize(async () => {
@@ -403,6 +404,15 @@ export function listRetitledNames(
   }
   const folder = id.slice(0, id.length - basename(id).length);
   return listNewNames(after).map(name => `${folder}${name}`);
+}
+
+/** Rows that share a title carry their file's path, so the person can tell them apart. */
+export function markRepeatedTitles(rows: readonly NotebookFolderSummary[]): readonly NotebookFolderSummary[] {
+  const titles = rows.map(row => row.title.trim());
+  return rows.map((row, index) => {
+    const isRepeated = titles.indexOf(titles[index]!) !== titles.lastIndexOf(titles[index]!);
+    return isRepeated ? {...row, detail: row.id} : row;
+  });
 }
 
 /**

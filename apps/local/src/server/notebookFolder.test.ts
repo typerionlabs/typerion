@@ -16,6 +16,7 @@ import {afterEach, beforeEach, expect, test} from 'vitest';
 import {
   FolderRefusal,
   listRetitledNames,
+  markRepeatedTitles,
   openNotebookFolder,
   readFrontMatterTitle
 } from '#/server/notebookFolder.ts';
@@ -291,6 +292,20 @@ test('reaches a renamed notebook by its old path, where a save keeps the conflic
     id: 'stars.typerion.md'
   });
   expect(readFileSync(join(root, 'stars.typerion.md'), 'utf8')).toBe(STARS_EDITED);
+});
+
+test('marks only rows whose titles repeat with their paths', () => {
+  const rows = [
+    {id: 'stars.typerion.md', title: 'Stars', editedAt: 3},
+    {id: 'moon.typerion.md', title: 'Moon', editedAt: 2},
+    {id: 'notes/stars.typerion.md', title: 'Stars ', editedAt: 1}
+  ];
+
+  expect(markRepeatedTitles(rows)).toEqual([
+    {...rows[0], detail: 'stars.typerion.md'},
+    rows[1],
+    {...rows[2], detail: 'notes/stars.typerion.md'}
+  ]);
 });
 
 test('removes a notebook to the trash, unless it changed since the version the removal names', async () => {
