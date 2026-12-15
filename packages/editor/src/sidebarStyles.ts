@@ -163,10 +163,7 @@ const row = css({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    _pointerCoarse: {alignContent: 'center', minHeight: 'touchTarget'},
-    // A row with a detail names it on a second, muted line, each line cut short on its own.
-    '& > span': {display: 'block', overflow: 'hidden', textOverflow: 'ellipsis'},
-    '& > span + span': {fontSize: 'hint', color: 'text.muted', _highContrast: {color: 'text'}}
+    _pointerCoarse: {alignContent: 'center', minHeight: 'touchTarget'}
   }
 });
 const groupHeading = css({

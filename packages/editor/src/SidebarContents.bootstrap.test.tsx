@@ -135,6 +135,8 @@ test('a cached row with a detail paints it under its title, keeping its descript
     throw new Error('The matching owner needs its cached notebook link.');
   }
   expect([...link.children].map(line => line.textContent)).toEqual([LITERAL_TITLE, entry.detail]);
+  expect(link.children[1]!.className).toContain(link.children[0]!.className);
+  expect(link.children[1]!.className).not.toBe(link.children[0]!.className);
   const descriptionId = link.getAttribute('aria-describedby');
   expect(document.getElementById(descriptionId!)?.textContent).toBe(
     '<b>Pending</b> <img src=x> expires soon'

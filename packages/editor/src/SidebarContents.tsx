@@ -57,7 +57,7 @@ import type {
   NotebookSummary
 } from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
-import {cx} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -70,6 +70,7 @@ type SnapshotConfig = {
   readonly currentId: string | undefined;
   readonly editPath: string;
   readonly marker: string;
+  readonly lineClasses: {readonly title: string; readonly detail: string};
 };
 
 type GroupSnapshotConfig = SnapshotConfig & {
@@ -286,7 +287,8 @@ function NotebookRows({
                   templateId,
                   currentId,
                   editPath,
-                  marker: PATH_ID_MARKER
+                  marker: PATH_ID_MARKER,
+                  lineClasses: LINE_CLASSES
                 })}
               </Script>
             </>
@@ -555,6 +557,7 @@ function PendingGroupRows({
                 currentId: selectedId,
                 editPath,
                 marker: PATH_ID_MARKER,
+                lineClasses: LINE_CLASSES,
                 ownerKey: group.ownerKey,
                 hideWhenEmpty: group.hideWhenEmpty === true,
                 statusClasses: {
@@ -632,8 +635,8 @@ function NotebookRowName({summary}: {summary: NotebookSummary}) {
   }
   return (
     <>
-      <span>{describeNotebookTitle(summary.title)}</span>
-      <span>{summary.detail}</span>
+      <span className={LINE_CLASSES.title}>{describeNotebookTitle(summary.title)}</span>
+      <span className={LINE_CLASSES.detail}>{summary.detail}</span>
     </>
   );
 }
@@ -684,6 +687,18 @@ function NotebookRowMenuStandIn({
     />
   );
 }
+
+/*
+ * Styles.
+ */
+
+/**
+ * A row with a detail names it on a second, muted line, each line cut short on its own. Kept beside the
+ * rows that use it, so pages without the sidebar never load it.
+ */
+const rowLine = css({display: 'block', overflow: 'hidden', textOverflow: 'ellipsis'});
+const rowDetail = css({fontSize: 'hint', color: 'text.muted', _highContrast: {color: 'text'}});
+const LINE_CLASSES = {title: rowLine, detail: cx(rowLine, rowDetail)};
 
 /*
  * Hooks.
@@ -840,7 +855,8 @@ function computeSnapshotRowsScript(config: SnapshotConfig): string {
 function paintSnapshotRowName(
   link: HTMLAnchorElement,
   summary: NotebookSummary,
-  describeTitle: typeof describeNotebookTitle
+  describeTitle: typeof describeNotebookTitle,
+  lineClasses: SnapshotConfig['lineClasses']
 ): void {
   link.textContent = describeTitle(summary.title);
   if (typeof summary.detail !== 'string') {
@@ -849,7 +865,9 @@ function paintSnapshotRowName(
   const title = document.createElement('span');
   const detail = document.createElement('span');
   title.textContent = link.textContent;
+  title.className = lineClasses.title;
   detail.textContent = summary.detail;
+  detail.className = lineClasses.detail;
   link.replaceChildren(title, detail);
 }
 
@@ -915,7 +933,7 @@ function drawSnapshotRows(
     menu?.setAttribute('aria-label', `More for ${describeTitle(summary.title)}`);
     menu?.setAttribute('data-early-action', editHref);
     link.href = editHref;
-    paintName(link, summary, describeTitle);
+    paintName(link, summary, describeTitle, config.lineClasses);
     if (summary.id === config.currentId) {
       link.setAttribute('aria-current', 'page');
     }
