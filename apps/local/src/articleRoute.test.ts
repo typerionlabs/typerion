@@ -41,12 +41,12 @@ const ARTICLE_PATH_ROUTES = computeRouteFiles(ARTICLE_ROUTE);
 const ROUTE_PART = '?tsr-split=';
 
 /**
- * Preparation stays on the server. The pure diagnostic classifier and the transformed keyboard and
- * folder RPC stubs carry no preparation code.
+ * Preparation stays on the server. The pure diagnostic classifier and the transformed keyboard, folder
+ * and page origin RPC stubs carry no preparation code.
  */
 const SERVER_ONLY_MODULES: readonly RegExp[] = [
   /\/packages\/compiler\/(?!src\/runProblems\.ts$)/,
-  /\/apps\/local\/src\/server\/(?!(keyboardPlatform|notebookFolderMount)\.ts$)/,
+  /\/apps\/local\/src\/server\/(?!(keyboardPlatform|notebookFolderMount|pageOrigin)\.ts$)/,
   /\/packages\/library\/src\/articles\.ts$/,
   /\/packages\/library\/src\/builds\//
 ];
