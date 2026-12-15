@@ -170,7 +170,7 @@ describe.runIf(IS_PACKED_RUN)('the packed package', () => {
     console.log(`Network blocked, cache warm: ${describeRun(offline)}`);
   }, 600_000);
 
-  it('keeps a folder’s notebooks as its files: lists one written to disk without a reload, and saves edits to it', async () => {
+  it('keeps a folder’s notebooks as its files: lists one written to disk or made in the page without a reload, and saves edits to it', async () => {
     const port = await findFreePorts();
     const folder = join(INSTALL, 'notebooks');
     mkdirSync(join(folder, 'drafts'), {recursive: true});
@@ -195,6 +195,11 @@ describe.runIf(IS_PACKED_RUN)('the packed package', () => {
       writeFileSync(join(folder, 'stars.typerion.md'), NOTEBOOK_TEXT.replace('Packed', 'Changed on disk'));
       await expect.poll(() => title.inputValue(), {timeout: FOLDER_MS}).toBe('Changed on disk');
       expect(readdirSync(folder).toSorted()).toEqual(['drafts', 'stars.typerion.md']);
+
+      await page.getByRole('button', {name: 'New notebook'}).first().click();
+      await page.waitForURL(`http://127.0.0.1:${port}/files/untitled.typerion.md`);
+      await sidebar.getByRole('link', {name: 'untitled'}).waitFor({timeout: FOLDER_MS});
+      expect(readdirSync(folder).toSorted()).toEqual(['drafts', 'stars.typerion.md', 'untitled.typerion.md']);
 
       await sidebar.getByRole('link', {name: 'broken'}).click();
       await page

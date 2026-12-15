@@ -63,6 +63,12 @@ export function createFolderStore(): NotebookStore {
       }
     }
   };
+  /** The page's own writes show at once, since a stream that's closed or reconnecting carries none. */
+  const tellWritten = (): void => {
+    for (const listener of listeners) {
+      listener();
+    }
+  };
   const listen = (): void => {
     if (events.source !== undefined) {
       return;
@@ -74,7 +80,8 @@ export function createFolderStore(): NotebookStore {
         tell(parsed.output.ids);
       }
     });
-    // A stream that opens again may have missed changes, so every open notebook reads its file again.
+    // A stream that opens again, after an outage or after every listener left, may have missed changes, so
+    // lists refresh and every open notebook reads its file again.
     source.addEventListener('open', () => {
       if (events.hasOpened) {
         tell([...opened]);
@@ -103,7 +110,6 @@ export function createFolderStore(): NotebookStore {
         if (listeners.size === 0) {
           events.source?.close();
           events.source = undefined;
-          events.hasOpened = false;
         }
       };
     },
@@ -114,6 +120,7 @@ export function createFolderStore(): NotebookStore {
       if (created === undefined) {
         throw new StoreRefusal('This app has no folder of notebooks.');
       }
+      tellWritten();
       return created;
     },
     open: async id => {
@@ -131,6 +138,9 @@ export function createFolderStore(): NotebookStore {
     },
     save: async (id, text, over, capture) => {
       const answer = await askFolder(saveAnswerSchema, 'save', {json: {id, text, over, capture}});
+      if (answer?.kind === 'saved') {
+        tellWritten();
+      }
       return answer ?? {kind: 'refused', message: 'The saved notebook is no longer available.'};
     },
     versions: {
@@ -157,6 +167,9 @@ export function createFolderStore(): NotebookStore {
       revert: (id, versionId, over) =>
         answerRefusals(async () => {
           const answer = await askFolder(saveAnswerSchema, 'revert', {json: {id, versionId, over}});
+          if (answer?.kind === 'saved') {
+            tellWritten();
+          }
           return answer ?? {kind: 'refused', message: 'The saved notebook is no longer available.'};
         })
     },
@@ -172,6 +185,9 @@ export function createFolderStore(): NotebookStore {
         json: {id, over: options?.over, historyOver: options?.historyOver}
       });
       opened.delete(id);
+      if (answer?.kind !== 'changed') {
+        tellWritten();
+      }
       return answer ?? {kind: 'removed'};
     },
     readFile: () => Promise.resolve({kind: 'refused', message: BROWSER_HOLDS_NO_FILES})
