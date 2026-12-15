@@ -387,6 +387,23 @@ test('a group label with a description is described by it and shows it on hover,
     .toHaveTextContent('~/notes/notebooks');
 });
 
+test("the Settings gear sits at the sidebar's start, and an app's own corner at its end", async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const gear = await render(<Route host={base} />);
+  const settings = gear.getByRole('button', {name: 'Settings'}).element();
+  const sidebar = settings.closest('nav') ?? settings.parentElement!.parentElement!;
+  const middle = sidebar.getBoundingClientRect().left + sidebar.getBoundingClientRect().width / 2;
+  expect(settings.getBoundingClientRect().right).toBeLessThan(middle);
+  await gear.unmount();
+
+  const own = await render(
+    <Route host={{...base, slots: {corner: <button type="button">Account</button>}}} />
+  );
+  const account = own.getByRole('button', {name: 'Account'}).element();
+  expect(account.getBoundingClientRect().left).toBeGreaterThan(middle);
+});
+
 test('an unknown account list reserves rows until its answer arrives', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});

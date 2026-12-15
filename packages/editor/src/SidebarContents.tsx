@@ -31,7 +31,9 @@ import {
   actions,
   routes,
   routeLink,
+  appCorner,
   corner,
+  settingsCorner,
   notebooksSection,
   listHeading,
   rows,
@@ -204,7 +206,13 @@ export function SidebarContents({
           ))}
         </div>
       )}
-      <div className={corner}>{host.slots?.corner ?? <SettingsCorner />}</div>
+      {host.slots?.corner === undefined ? (
+        <div className={cx(corner, settingsCorner)}>
+          <SettingsCorner />
+        </div>
+      ) : (
+        <div className={cx(corner, appCorner)}>{host.slots.corner}</div>
+      )}
     </>
   );
 }

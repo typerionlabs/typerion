@@ -93,10 +93,13 @@ const routeLink = css({
 const corner = css({
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'flex-end',
   gap: 'sidebar.gap',
   marginTop: 'auto'
 });
+/** An app's own corner content sits at the end. */
+const appCorner = css({justifyContent: 'flex-end'});
+/** The Settings gear sits at the start, where an editor's gear does. */
+const settingsCorner = css({justifyContent: 'flex-start'});
 const notebooksSection = css({minHeight: 'none', flex: '1', overflowY: 'auto'});
 /** An optional info control sets the heading row's height before its group is known. */
 const headingLayout = {
@@ -242,6 +245,8 @@ export {
   routes,
   routeLink,
   corner,
+  appCorner,
+  settingsCorner,
   notebooksSection,
   listHeading,
   rows,
