@@ -4,6 +4,10 @@
  * turns `css()` objects into class names, and every page loads all three. The copies differ only in
  * the condition names each knows, and an app's set holds every name its design systems define, so its
  * runtime names every class the others would.
+ *
+ * That runtime also ships smaller. Panda spells out every container name with every container size, a
+ * set that grows as their product and that every page loads. The bundle keeps the two lists instead,
+ * which answer each lookup exactly as the full set would.
  */
 
 import {readFileSync} from 'node:fs';
@@ -24,6 +28,15 @@ const RUNTIME_IMPORT = /(?:helpers|css|conditions)(?:\.js)?$/;
 
 /** The condition names a generated `conditions.js` knows, in its one set. */
 const CONDITION_SET = /new Set\(\/\* @__PURE__ \*\/ "([^"]*)"/;
+
+/** A generated `conditions.js`'s whole set expression, its names in the one group. */
+const CONDITION_SET_EXPRESSION = /new Set\(\/\* @__PURE__ \*\/ "([^"]*)"\.split\(','\)\)/;
+
+/** An app's generated `conditions.js`, which every package's runtime resolves to. */
+const APP_CONDITIONS_FILE = /\/styled-system\/css\/conditions\.js$/;
+
+/** A container query condition, such as `@/split` or `@article/split`: its container, then its size. */
+const CONTAINER_CONDITION = /^(@[^/]*)\/(.+)$/;
 
 /** Where a generated runtime file imports its helpers, the one line that differs between copies. */
 const HELPERS_IMPORT = /^import \{[^}]*\} from '[^']*helpers';?$/m;
@@ -53,6 +66,12 @@ export function shareAppPandaRuntime(styledSystemDir: string): Plugin {
         checked.add(resolved.id);
       }
       return appFile;
+    },
+    transform(code, id) {
+      if (!APP_CONDITIONS_FILE.test(id.split('?')[0] ?? id)) {
+        return undefined;
+      }
+      return compactContainerConditions(code, id);
     }
   };
 }
@@ -60,6 +79,53 @@ export function shareAppPandaRuntime(styledSystemDir: string): Plugin {
 /*
  * Helpers.
  */
+
+/**
+ * `source`, a generated `conditions.js`, with its container conditions kept as their containers and
+ * sizes rather than every pairing. Lookups answer as before. Returns `source` when it has none.
+ * @throws When the container conditions aren't every container with every size, so two lists can't
+ * stand for them.
+ */
+function compactContainerConditions(source: string, file: string): string {
+  const names = CONDITION_SET_EXPRESSION.exec(source)?.[1]?.split(',');
+  if (names === undefined) {
+    throw new Error(`${file} has no condition set, so it isn't Panda's generated runtime.`);
+  }
+  const otherNames: string[] = [];
+  const containers = new Set<string>();
+  const sizes = new Set<string>();
+  const pairs = new Set<string>();
+  for (const name of names) {
+    const [, container, size] = CONTAINER_CONDITION.exec(name) ?? [];
+    if (container === undefined || size === undefined) {
+      otherNames.push(name);
+      continue;
+    }
+    containers.add(container);
+    sizes.add(size);
+    pairs.add(name);
+  }
+  if (pairs.size === 0) {
+    return source;
+  }
+  if (pairs.size !== containers.size * sizes.size) {
+    throw new Error(
+      `${file}'s container conditions aren't every container with every size, so its set can't be kept as the two lists.`
+    );
+  }
+  const lookup = `/* @__PURE__ */ (() => {
+  const names = new Set(${JSON.stringify(otherNames)})
+  const containers = new Set(${JSON.stringify([...containers])})
+  const sizes = new Set(${JSON.stringify([...sizes])})
+  return {
+    has(name) {
+      const slash = name.indexOf('/')
+      return names.has(name) || (slash !== -1 && containers.has(name.slice(0, slash)) && sizes.has(name.slice(slash + 1)))
+    }
+  }
+})()`;
+  return source.replace(CONDITION_SET_EXPRESSION, () => lookup);
+}
 
 function checkAppRuntimeCovers(packageFile: string, appFile: string, file: string): void {
   const packageSource = readFileSync(packageFile, 'utf8');
