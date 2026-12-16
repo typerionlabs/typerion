@@ -241,6 +241,7 @@ suffix. It fixes `target="_blank"` and always appends `noopener` to any relation
 Without it, `Link` uses `location.origin`, and on a server every absolute web address counts as another.
 `checkIsOtherOrigin(href, pageOrigin)` is that rule, and `NEW_TAB_HINT_HTML` from `./new-tab` draws the
 arrow and hint for a link written as HTML.
+`ButtonLink` follows the same rule, and also opens a new tab when given `target="_blank"`.
 `LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link`,
 `NewTabLink` and `ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
 addresses stay unchanged. Return the original address for links that need no preparation.

@@ -141,7 +141,7 @@ test('keeps an imported notebook’s title, cell links and destination, and expl
     .element(stars.getByRole('link', {name: 'star-colors', exact: true}))
     .toHaveAttribute('href', '#cell-star-colors');
   await expect
-    .element(stars.getByRole('link', {name: 'Open examples/stars'}))
+    .element(stars.getByRole('link', {name: 'Open examples/stars (opens in a new tab)'}))
     .toHaveAttribute('href', '/examples/stars');
 
   const missing = notebooks.getByRole('listitem').filter({hasText: /^examples\/no-such-notebook/});
@@ -241,7 +241,7 @@ test.each([1700, 390])(
       }
       const name = node.specifier.slice('typerion:'.length);
       const row = notebooks.getByRole('listitem').filter({hasText: name});
-      const open = row.getByRole('link', {name: `Open ${name}`, exact: true});
+      const open = row.getByRole('link', {name: `Open ${name} (opens in a new tab)`, exact: true});
       const packageBox = packageRow.getBoundingClientRect();
       const versionBox = version.getBoundingClientRect();
       const rowBox = row.element().getBoundingClientRect();

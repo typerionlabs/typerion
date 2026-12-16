@@ -136,7 +136,11 @@ test('a disabled link, or one that leaves the app, readies nothing', async () =>
       <ButtonLink href="//example.com/notes">Elsewhere too</ButtonLink>
     </LinkProvider>
   );
-  for (const name of ['Your notebooks', 'Elsewhere (opens in a new tab)', 'Elsewhere too']) {
+  for (const name of [
+    'Your notebooks',
+    'Elsewhere (opens in a new tab)',
+    'Elsewhere too (opens in a new tab)'
+  ]) {
     const link = screen.getByRole('link', {name});
     await hoverMouse(link.element());
     vi.advanceTimersByTime(HOVER_INTENT_MS);
@@ -191,6 +195,29 @@ test('a link to another origin opens in a new tab with its hint, and others stay
     .toHaveAttribute('target', '_blank');
 });
 
+test('a button link follows the same new tab rule, and a set target gets the arrow and hint too', async () => {
+  const screen = await render(
+    <PageOriginProvider origin="https://app.example">
+      <LinkProvider navigate={vi.fn()}>
+        <ButtonLink href="https://guide.example/connect">Settings</ButtonLink>
+        <ButtonLink href="/notebooks">Notebooks</ButtonLink>
+        <ButtonLink href="/deps/a" target="_blank" aria-label="Open a">
+          Open
+        </ButtonLink>
+      </LinkProvider>
+    </PageOriginProvider>
+  );
+  const settings = screen.getByRole('link', {name: 'Settings (opens in a new tab)'});
+  await expect.element(settings).toHaveAttribute('target', '_blank');
+  await expect.element(settings).toHaveAttribute('rel', 'noopener');
+  expect(settings.element().querySelector('svg')).not.toBeNull();
+  const notebooks = screen.getByRole('link', {name: 'Notebooks', exact: true});
+  await expect.element(notebooks).not.toHaveAttribute('target');
+  expect(notebooks.element().querySelector('svg')).toBeNull();
+  const open = screen.getByRole('link', {name: 'Open a (opens in a new tab)'});
+  expect(open.element().querySelector('svg')).not.toBeNull();
+});
+
 test('disabled links and secondary-button clicks never prepare a destination', async () => {
   const prepareHref = vi.fn(href => href);
   const screen = await render(
@@ -206,7 +233,7 @@ test('disabled links and secondary-button clicks never prepare a destination', a
     .element()
     .dispatchEvent(new MouseEvent('click', {bubbles: true}));
   screen
-    .getByRole('link', {name: 'Guide'})
+    .getByRole('link', {name: 'Guide (opens in a new tab)'})
     .element()
     .dispatchEvent(new MouseEvent('auxclick', {button: 2, bubbles: true}));
   expect(prepareHref).not.toHaveBeenCalled();

@@ -106,7 +106,7 @@ test.each([1700, 390].flatMap(width => ['light', 'dark'].map(theme => ({width, t
       expect(packages.element().getBoundingClientRect().right).toBeLessThanOrEqual(width)
     );
     const version = page.getByRole('button', {name: 'three, pinned to 0.186.1. Change version'}).element();
-    const open = page.getByRole('link', {name: 'Open constants/math'}).element();
+    const open = page.getByRole('link', {name: 'Open constants/math (opens in a new tab)'}).element();
     const notebooks = page.getByRole('list', {name: 'Notebooks and constants'});
     const cell = notebooks.getByRole('link', {name: 'answer', exact: true}).element();
     const versionBox = version.getBoundingClientRect();

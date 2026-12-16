@@ -5,7 +5,7 @@ import {copyGlyph} from '#/deferredGlyphs.tsx';
 import {COPY_CONFIRMATION_MS} from '#/feedback.ts';
 import {checkGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
-import {Link} from '#/Link.tsx';
+import {NewTabLink} from '#/NewTabLink.tsx';
 import {Tooltip} from '#/Tooltip.tsx';
 import {css} from '#styled-system/css/index.js';
 import {copyBlock} from '#styled-system/recipes/index.js';
@@ -46,9 +46,9 @@ export function CopyLinkBlock({url, label = 'Copy'}: {url: string; label?: strin
     <CopySurface text={url} label={label}>
       <div className={copyBlock().text}>
         <span className={address} title={url}>
-          <Link href={url} target="_blank" aria-label={url}>
+          <NewTabLink href={url} aria-label={url}>
             {url.replace(/^https?:\/\//, '')}
-          </Link>
+          </NewTabLink>
         </span>
       </div>
     </CopySurface>
