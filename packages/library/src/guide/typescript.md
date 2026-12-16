@@ -1,20 +1,21 @@
 # TypeScript
 
-A TypeScript cell is an ES module. It imports Typerion's modules, other cells as `cell:<name>`, and a
-browser-compatible npm package by name, from esm.sh, pinned in the lock: write `'d3@7'` to choose a version.
-A cell may `await` at its top level, and may use JSX.
+A TypeScript cell is an ES module. It imports Typerion's modules, other cells as `cell:<name>`, and
+browser-compatible npm packages by name. Packages come from esm.sh, pinned in the lock. To choose a
+version, write it in the import, as `'d3@7'`. A cell may `await` at its top level and may use JSX.
 
 ## The modules
 
 - `typerion:input`: the controls, `slider`, `number`, `text`, `date`, `datetime`, `color`, `file`,
   `play`, `choice`, `multiselect`, `toggle` and `button`. Each takes one object of options, as
-  `slider({min: 0, max: 10, value: 5})`, and returns a signal. Code may set most with `.set()`, as a
-  reader does, and only reads `button` and `file`. `play` is a clock with `pause()` and `stop()`. See `inputs`.
+  `slider({min: 0, max: 10, value: 5})`, and returns a signal. Code can `.set()` most of them, as a
+  reader does. `button` and `file` are read-only. `play` is a clock with `pause()` and `stop()`. See
+  `inputs`.
 - `typerion:signal`: `signal`, `computed`, `effect` and `untrack`, for values that change. An `effect`
   may return a cleanup, which runs before its next run, and every effect stops when its cell runs
   again.
 - `typerion:view`: what a cell shows. A cell shows one face: a second `chart`, `svg`, `table`,
-  `canvas` or React view in the same cell is an error, so give each its own cell.
+  `canvas` or React view in the same cell is an error. Give each its own cell.
   - `chart(spec, {pick})` draws a Vega-Lite spec, or an Observable Plot figure from `Plot.plot`. See
     `charts`.
   - `table(rows, {select, key})` shows rows, and with `select`, `'one'` or `'many'`, returns the
@@ -23,13 +24,13 @@ A cell may `await` at its top level, and may use JSX.
   - `canvas(draw)` draws on the shell's `<canvas data-view>`, again whenever a signal it read changes.
     It returns `locate`, which turns a pointer event into drawing units.
   - `view` is the cell's `data-view` element, for anything the DOM can do.
-  - `view`, `size`, `legend`, `canvas`, `caption`, `readout` and React's `mount` all need a view shell
-    in the same cell: an ` ```html {for=<name>} ` fence after the cell, holding a `data-view` element,
-    such as `<canvas data-view>` for `canvas` or `<div data-view>` for `mount`.
-  - `caption(text)` puts a caption under the view, and `readout(text)` the view's live words, what the
-    picture says right now. Each takes a signal to stay current.
-    Neither works on a `table`, `chart` or `svg` output without a shell. To show plain text beside
-    those outputs, export a string and insert it in a text cell as `${cell.comparison.summary}`.
+  - `caption(text)` puts a caption under the view. `readout(text)` sets the view's live words: what
+    the picture says right now. Each takes a signal to stay current.
+  - `view`, `size`, `legend`, `canvas`, `caption`, `readout` and React's `mount` need a view shell: an
+    ` ```html {for=<name>} ` fence after the cell, holding a `data-view` element, such as
+    `<canvas data-view>` for `canvas` or `<div data-view>` for `mount`. For text beside a `table`,
+    `chart` or `svg` without a shell, export a string and insert it in a text cell as
+    `${cell.<name>.<export>}`.
   - `legend` labels a figure. `INKS` are the theme's colors, which any element takes as `data-ink`.
   - `theme` and `reducedMotion` are the reader's settings. `visible` says whether this cell is on
     screen, and `size` is its view's box.
@@ -41,12 +42,12 @@ A cell may `await` at its top level, and may use JSX.
 
 ## Showing a package element
 
-Exporting a DOM element shares it with other cells. It does not draw it. Import `view` from
-`typerion:view` and append the element to it. If the cell has no **HTML** tab, choose **Add HTML view**
-in its diagnostics, then run the cell. That action adds `<div data-view></div>` in the new tab.
-When copying a cell from **JavaScript packages**, copy its HTML and CSS along with its TypeScript.
+Exporting a DOM element shares it with other cells but doesn't draw it. To draw it, import `view`
+from `typerion:view` and append the element to it. If the cell has no **HTML** tab, choose
+**Add HTML view** in its diagnostics, which adds `<div data-view></div>` in a new tab, then run the
+cell. When copying a cell from the **JavaScript packages** notebook, copy its HTML and CSS too.
 
-In a notebook file, the same working form is:
+In a notebook file:
 
 ````markdown
 ---
