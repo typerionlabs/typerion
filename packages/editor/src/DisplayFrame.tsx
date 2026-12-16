@@ -506,12 +506,20 @@ const figure = css({
   '&[data-pending="true"]': {minHeight: 'var(--reserved-frame-height, 0px)'}
 });
 
+/**
+ * A frame with no height yet keeps the least height a browser won't throttle it for, which a matching
+ * negative margin takes back out of the box. A throttled frame can hold back the very drawing that
+ * would give it a height. Its viewport stays that short, so a drawing that fills its viewport measures
+ * what it would with none.
+ */
 const frameBox = css({
   display: 'block',
   gridArea: '1 / 1',
   justifySelf: 'stretch',
   minWidth: 0,
-  height: 'var(--frame-height, var(--reserved-frame-height, 0px))',
+  height: 'max({sizes.pendingFrame}, var(--frame-height, var(--reserved-frame-height, 0px)))',
+  marginBlockEnd:
+    'calc(min({sizes.pendingFrame}, var(--frame-height, var(--reserved-frame-height, 0px))) - {sizes.pendingFrame})',
   '&[data-covered]': {opacity: 0},
   borderWidth: 'none'
 });
