@@ -8,7 +8,8 @@ connect your agent to. Its own instructions say how.
 
     npx --yes @typerionlabs/check@latest notebook.typerion.md --json
 
-It type-checks the file with the editor's checkers, and runs no cell. See `checking-and-publishing`.
+It type-checks the file with the editor's checkers without running any cell. See
+`checking-and-publishing`.
 
 ## Open it in Typerion
 
