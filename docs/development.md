@@ -2,31 +2,12 @@
 
 Local servers, test ports and dependency caches. Start with the [README](../README.md#develop) for installation and the dev server.
 
-## Parallel work and evidence
+## Parallel work
 
-Use a separate Git worktree for each concurrent change and install dependencies there. Do not switch
-its branch while a build or test is queued or running. Git stashes
-are shared by worktrees; keep unfinished work on its branch instead. Do not remove a dirty worktree
-or bypass hooks.
-
-Use the test-port settings below when servers would conflict. Coordinate heavy jobs on a shared
-machine and stop the servers and browser processes you start. Keep generated build output matched
-to its source commit. If sandbox output looks stale after moving commits, rebuild through the owning
-package's script before using it as evidence.
-
-Before reversing behavior, read the change that introduced it and find its guards. Inspect callers
-and user-visible consumers, including accessible names and end-to-end locators for copy changes and
-exact-key assertions for new fields. For retained content, check owner boundaries and late results
-as well as the initial state.
-
-Distinguish a product fault, an expectation made stale by an intentional change and an execution
-environment failure. Fix product faults at their cause. A pass on rerun does not establish that a
-suite-only failure is fixed. Preserve the tested commit and original failure evidence.
-
-Report each suite's exit status and test counts, including unhandled errors and rejections. A
-successful launcher or log filter does not prove its child suite passed. Preserve pipeline failures.
-Save a failed browser run's log and configured output directory before another run replaces it.
-Treat signed-in traces as sensitive: they can contain credentials entered in forms.
+Use a separate Git worktree for each concurrent change and install dependencies there. Use the
+test-port settings below when servers would conflict. Save a failed browser run's log and configured
+output directory before another run replaces it. Treat signed-in traces as sensitive: they can contain
+credentials entered in forms.
 
 ## Validation scope
 
@@ -107,11 +88,8 @@ coverage, ports and cache setup.
 Each change passes static checks and the tests that exercise it before it lands on `main`.
 CI never deploys.
 
-`.github/workflows/continuous-integration.yaml` runs when dispatched by hand on Ubicloud runners.
-The `verified` branch moves only by fast-forward to a commit whose full run passed. Diagnose a
-failed test and prove its correction before a full run on the final commit. Do not repeat a full
-run merely to turn it green. A runner or network failure is a different failure class.
-The **Scripts reference** workflow checks changes to the scripts table on push.
+`.github/workflows/continuous-integration.yaml` runs the full set when a maintainer dispatches it by
+hand. The **Scripts reference** workflow checks changes to the scripts table on push.
 One run finishes while at most one newer run waits. Another queued run replaces the waiting run,
 not the active run.
 
@@ -132,66 +110,21 @@ Shards continue independently after another shard fails. Each test command stops
 Each local e2e shard uses one worker, so two interpreter-heavy files never compete on one runner.
 Playwright stops a shard after 30 minutes, leaving five minutes for setup and failure reporting
 within the 35-minute job limit. Unit and browser jobs also have a 35-minute limit. These are
-failure bounds, not performance budgets. The first cold Linux run exceeded the original bounds.
-A static failure requests ordinary run cancellation with `gh run cancel`. Only the static job has
-`actions: write`. Test failures never cancel sibling shards.
+failure bounds, not performance budgets.
 
-The following commands document a deliberate full run. They are not the validation loop for an
-individual change:
-
-```sh
-bun run check
-bun run comment-fmt:check
-bun run fallow:audit
-bun run test
-bun run e2e
-```
-
-The final **ci** job and its reporting step use `always()`. They fail when any required job fails,
-is canceled or is skipped. A static-triggered cancellation can label the run **Cancelled**:
-inspect the failing static step and the failed **ci** check, not that run label alone.
-Force-cancel bypasses `always()` and is not used. Open the run's summary for failed Playwright
+The final **ci** job fails when any required job fails, is canceled or is skipped. A static failure
+cancels the rest of the run, which can label it **Cancelled**: inspect the failing static step and
+the failed **ci** check, not that run label alone. Open the run's summary for failed Playwright
 specs by project, then inspect the failed step:
 
 ```sh
-gh workflow run continuous-integration.yaml --ref main
 gh run list --workflow continuous-integration.yaml
 gh run view <run-id> --log-failed
-gh run rerun <run-id> --failed
 ```
-
-Do not make this job a required pre-merge check: it runs only when dispatched.
-`gh run rerun --failed` is for a job whose runner or network failed, never for a failed test.
 
 Failure artifacts retain Playwright traces and HTML reports, plus Vitest browser failure screenshots,
 for three days. Linux jobs cache Bun packages, version-keyed Playwright browsers,
-`~/.cache/typerion-test-assets` and browser system-package archives. The preparation step fills
-and verifies the asset cache, including IPython's pinned dependency closure. Shards use `fill`
-mode so new allowlisted requests can fill missing entries without weakening content-pin checks.
-
-Preparation contacts apt mirrors only on a system-package cache miss. It runs Playwright's own
-dependency command in apt's download-only mode, with the same `--no-install-recommends` package set
-as an install. It installs neither system packages nor browsers. The cache key includes the
-Playwright version, runner OS and architecture, image OS and version, and a sorted installed-package
-fingerprint. Image identity changes invalidate the cache even when package versions stay the same.
-An image without missing packages still saves a manifest, so later jobs can distinguish an empty
-archive set from a missing cache.
-
-The [apt-get options](https://manpages.ubuntu.com/manpages/noble/en/man8/apt-get.8.html)
-make every index-refresh error fatal and keep preparation download-only.
-[Acquire options](https://manpages.ubuntu.com/manpages/noble/en/man5/apt.conf.5.html)
-retry each failed fetch three times and force IPv4 because the failed runner connections used IPv6.
-An unsuccessful refresh fails preparation before installation can use a stale index.
-On an exact cache hit, test jobs verify every archive's checksum, copy the archives into apt's store
-and install the local files with `--no-download --no-install-recommends --no-remove`.
-Apt resolves dependencies among those files and installed packages. A missing dependency or corrupt
-archive fails instead of reaching a mirror. On a cache miss, a test job emits a warning naming the
-missing key, then installs from the mirrors with preparation's fatal index refresh, three fetch
-retries and IPv4 policy. This fallback keeps a cache-visibility failure from blocking every shard.
-Playwright's `install-deps --dry-run` verifies the installed set on either path.
-Browser binaries install separately, without `--with-deps`. Both system-package preparation and
-binary installation include Chromium, Firefox and WebKit. Changing that browser set invalidates
-the system-package cache, even when the Playwright version stays the same.
+`~/.cache/typerion-test-assets` and browser system-package archives.
 
 Chromium uses a certificate-pinned local proxy to preserve browser caching. Firefox and WebKit use
 context routing instead: Chromium's per-launch certificate pin does not apply to them, and Linux
@@ -200,11 +133,6 @@ Linux WebKit's emulated user agent matches its native Linux platform, keeping ap
 Playwright's `ControlOrMeta` modifier consistent.
 The drawer appearance spec disables Chromium's LCD text rendering so a layer handoff compares
 the same grayscale antialiasing without raising its pixel-difference threshold.
-
-The static job prints `bun run gate -- <base-ref> --plan` in the summary, using the previous
-successful `main` push run's commit. It reports a missing baseline on the first run. This is
-shadow selection only: no job is skipped. A shadow failure is reported without blocking the full
-matrix.
 
 After changing a workflow or composite action, update and verify its dependencies:
 
@@ -439,7 +367,7 @@ composed Storybook's tailnet origin fetch from them. Plain `storybook` keeps Sto
 
 ## Test dependency cache
 
-`bun run test-assets` fills one cache shared by every worktree and both repositories. It warms
+`bun run test-assets` fills one cache shared by every worktree and repository. It warms
 the pinned Pyodide loader and wheel dependency closure, webR's core and lazy files, and the upstream
 requests in `tools/repo/src/testAssetUrls.fixture.ts`. That request list comes from the library's
 notebooks, recorded readers and native package fixtures, including DuckDB's engine and JSON extension,
