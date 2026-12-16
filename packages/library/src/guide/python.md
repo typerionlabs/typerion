@@ -6,12 +6,12 @@ cell's log. See `cells-and-values`.
 
 ## The modules
 
-- `typerion.input`, imported as `ui` so `ui.date` never meets `datetime.date`: `slider`, `number`,
+- `typerion.input`, imported as `ui` to keep `ui.date` apart from `datetime.date`: `slider`, `number`,
   `text`, `date`, `datetime`, `color`, `file`, `play`, `choice`, `multiselect`, `toggle` and `button`.
-  Each takes keyword options and returns its value, and the cell runs again when the reader moves the
-  control. See `inputs`.
-- `typerion.view`: what a cell shows. A cell shows one face: a second `table`, `chart` or `svg` in the
-  same cell is an error, so give each its own cell.
+  Each takes keyword options and returns its value. Moving the control runs the cell again. See
+  `inputs`.
+- `typerion.view`: what a cell shows. A second `table`, `chart` or `svg` in the same cell is an error,
+  so give each its own cell.
   - `chart(figure, alt=…, zoom=…, pick=…, label=…)` draws a Matplotlib, Altair or Plotly chart in the
     page's theme. `alt` names it for a screen reader, or its titles do. `pick` makes the chart an input,
     and `zoom=True` lets a reader zoom and pan a Matplotlib figure. See `charts`.
@@ -22,11 +22,11 @@ cell's log. See `cells-and-values`.
   `typerion.constants.math`.
 
 A cell reads the web as plain Python does: `pandas.read_csv(url)`, `requests`, `urllib`, or
-`await pyfetch(url)` from `pyodide.http`, since a cell may `await` at its top level. The server must let
+`await pyfetch(url)` from `pyodide.http`. A cell may `await` at its top level. The server must let
 other sites read it. See `files-and-data`.
 
-A Python cell redraws by running again, so a clock or a slider suits steps a reader can follow. Smooth
-motion belongs in a TypeScript view, which reads Python's values as data.
+A Python cell redraws by running again, which suits steps a reader can follow. For smooth motion, draw
+in a TypeScript view, which reads Python's values as data.
 
 ## A chart
 
@@ -47,19 +47,14 @@ ax.set_title('A sine wave')
 chart(fig, alt='A sine wave at the chosen frequency')
 ```
 
-`chart(fig, alt=…)` is the recommended form because it gives the figure an accessible name and enables
-Typerion's chart controls. Ordinary Matplotlib output also works: `plt.show()`, `fig.show()`, a figure
-as the cell's last expression, a function returning a figure, and `display(fig)`. You do not need to
-select a backend. New pyplot figures are shown when the cell finishes. They close automatically so
-they do not leak into another cell. Several ordinary figures in one cell are stacked together. Use
-separate cells with `chart(…)` when each needs its own data table, zoom or pick.
+Prefer `chart(fig, alt=…)`: it gives the figure an accessible name and Typerion's chart controls.
 
-Once a figure nears the screen, each attempt to load and draw it has 30 seconds to finish. A chart
-library that fails to load gets one fresh attempt. A recording keeps a per-cell drawing error rather
-than treating successful Python execution as proof that its figure drew.
+Ordinary Matplotlib output works too, with no backend to select: `plt.show()`, `fig.show()`,
+`display(fig)`, a figure as the cell's last expression, or a function returning a figure.
 
-A recording also keeps a picture of the figure. It shows before Python and the chart library load.
-The saved picture stays visible until the live figure is ready, including an early control change.
+- New pyplot figures show when the cell finishes, then close, so none carries into another cell.
+- Several ordinary figures in one cell show stacked together.
+- Give each figure its own cell and `chart(…)` when it needs its own data table, zoom or pick.
 
 ## A table a reader picks from
 
