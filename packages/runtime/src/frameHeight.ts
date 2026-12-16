@@ -47,6 +47,12 @@ const MAX_REPORTS_PER_SECOND = 250;
 
 const SECOND_MS = 1000;
 
+/**
+ * A frame's viewport snaps to whole device pixels, which can move it by up to one device pixel, and its
+ * `innerWidth` then rounds to a whole CSS pixel.
+ */
+const INNER_WIDTH_ROUNDING_PX = 0.5;
+
 const FRESH_GUARD: GrowthGuard = {
   height: undefined,
   step: undefined,
@@ -82,7 +88,7 @@ export function listenForFrameHeight(
       return;
     }
     const parsed = v.safeParse(viewSizeMessageSchema, event.data);
-    if (!parsed.success || parsed.output.width !== frame.clientWidth) {
+    if (!parsed.success || !checkIsFrameWidth(parsed.output.width, frame)) {
       return;
     }
     state.guard = computeGrowthGuard(
@@ -129,4 +135,15 @@ export function computeGrowthGuard(
   }
   const ceiling = Math.max(screenHeight, guard.height ?? 0);
   return {height: Math.min(height, ceiling), step, streak, reportedAt: at, ceiling};
+}
+
+/**
+ * Whether a frame's reported viewport width is the width it has now, within the browser's rounding, so
+ * a height measured at an earlier width is never taken. A frame 465.4 px wide at a device pixel ratio
+ * of 2 reports 466, while its `clientWidth` is 465.
+ */
+function checkIsFrameWidth(reported: number, frame: HTMLIFrameElement): boolean {
+  const width = Number.parseFloat(getComputedStyle(frame).width);
+  const tolerance = INNER_WIDTH_ROUNDING_PX + 1 / window.devicePixelRatio;
+  return Math.abs(reported - width) <= tolerance;
 }
