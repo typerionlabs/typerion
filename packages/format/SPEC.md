@@ -469,8 +469,8 @@ bun run check
 ```
 ````
 
-When such a fence's tag is a cell language (`ts`, `typescript`, `python`, `py`, `r`, `sql` or
-`csv`), it is most likely a cell its author forgot to name. A reader still reads it as prose, and
+When such a fence's tag is a cell language (`ts`, `typescript`, `python`, `py`, `r`, `lua`, `sql`
+or `csv`), it is most likely a cell its author forgot to name. A reader still reads it as prose, and
 reports the warning `unnamed-cell-fence` on its opening line:
 
 ````text
@@ -835,7 +835,7 @@ otherwise.
 | Key          | Type             | Meaning                                                        |
 | ------------ | ---------------- | -------------------------------------------------------------- |
 | `name`       | string           | The cell's name.                                               |
-| `language`   | string           | `ts`, `py`, `r`, `sql`, `data` or `md`.                        |
+| `language`   | string           | `ts`, `py`, `r`, `lua`, `sql`, `data` or `md`.                 |
 | `source`     | string           | The cell's source.                                             |
 | `read`       | array or `null`  | The `read` parts, or `null` with no `read` attribute.          |
 | `classes`    | array            | The classes in the cell's braces, in order.                    |
@@ -920,7 +920,7 @@ fixtures, since a Markdown formatter rewrites what they test.
 
 This version reads every file an earlier version wrote as that version did, apart from these:
 
-- **A lone CR now ends a line.** An earlier version kept a lone CR (`\r`) as text, so a cell source that held one
+- **A lone CR ends a line.** An earlier version kept a lone CR (`\r`) as text, so a cell source that held one
   now reads with an LF in its place.
 - **A byte-order mark is dropped,** where an earlier version refused the file as having no front matter.
 - **Errors give the line they're about,** where an earlier version gave line 2 for any front matter error and the
@@ -934,11 +934,3 @@ This version reads every file an earlier version wrote as that version did, apar
 - **Metadata names use the common percent encoding and `%` empty-name token.** A literal `%20`
   name writes as `%2520`. There is no legacy decoding fallback. Empty raw list entries and ignored
   type suffixes, such as `set="a  b"` and `types="b:date:x"`, are errors rather than alternate spellings.
-
-## Open question
-
-The lock drops what it doesn't read in some places. Extra keys in an entry, such as
-`module = "yaml"`, a table under `[resolved]` that isn't an ecosystem, and a `resolved` that isn't
-a table are all lost on write, while other unknown tables are kept. The fixtures don't pin this
-behavior, and a reader keeps it as it is. Preserving these values needs a place in the lock model
-for each, and a writer for any TOML value inside an inline table.
