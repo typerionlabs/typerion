@@ -12,23 +12,18 @@ app that runs on your own machine.
 
 ## Run it on your machine
 
-You need [Bun](https://bun.sh/) 1.4.0, the version pinned in `package.json`, and Node 22 or later.
+With Node 22 or later:
 
 ```sh
-git clone https://github.com/typerionlabs/typerion.git
-cd typerion
-bun install
-bun run --cwd packages/typerion build
 mkdir -p ~/notebooks
-node packages/typerion/dist/cli.js ~/notebooks
+npx @typerionlabs/typerion ~/notebooks
 ```
 
 The command opens the app at <http://127.0.0.1:5280> and keeps your notebooks as files in the folder
 you name. Leave the folder out to keep notebooks in the browser instead. Press Ctrl+C to stop it.
 
 The [`typerion` command's README](packages/typerion/README.md) covers its options, the folder of
-notebooks and network use. Once the package is published, `npx @typerionlabs/typerion` will do the
-same without a clone.
+notebooks and network use.
 
 ## Write a notebook
 
@@ -39,11 +34,12 @@ saved file.
 
 ## Check a notebook file
 
-The standalone checker checks a file without running any cell. Build it from a clone:
+The standalone checker checks a file without running any cell. Build it from a clone, as in
+[Develop](#develop):
 
 ```sh
 bun run --cwd packages/check build
-node packages/check/dist/cli.js notebook.typerion.md --json
+bun packages/check/dist/cli.js notebook.typerion.md --json
 ```
 
 A clean check prints `[]`. See the [checker README](packages/check/README.md) for its output, exit
@@ -51,8 +47,21 @@ codes and network use.
 
 ## Develop
 
+You need [Bun](https://bun.sh/) 1.4.0, the version pinned in `package.json`. To run the app from a
+clone:
+
 ```sh
+git clone https://github.com/typerionlabs/typerion.git
+cd typerion
 bun install
+bun run --cwd packages/typerion build
+mkdir -p ~/notebooks
+bun packages/typerion/dist/cli.js ~/notebooks
+```
+
+To work on it, start the dev server:
+
+```sh
 bun run dev
 ```
 
