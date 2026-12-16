@@ -8,7 +8,7 @@ import {PALETTE} from '@typerionlabs/ui/palette';
 import * as v from 'valibot';
 
 import {checkHasChartRedrawMap} from '#/lib/chartRedrawMap.ts';
-import {loadChartFont} from '#/sandbox/display/chartFont.ts';
+import {loadChartFont, waitForChartFont} from '#/sandbox/display/chartFont.ts';
 import {checkIsLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {showPlotly, type PlotlyDrawing} from '#/sandbox/display/plotlyDisplay.ts';
 import {showSvg} from '#/sandbox/display/svgDisplay.ts';
@@ -511,7 +511,10 @@ async function drawFigure(
   // A figure drawn again keeps the reader's focus on it.
   const focus = document.activeElement === root ? 'restore' : 'preserve';
   releaseFigure();
-  await chartFont;
+  // Said before any wait, so the frame's own bounds cover the time until drawing starts: the font's
+  // wait, then the library's stall watch.
+  postProgress('loading');
+  await waitForChartFont(chartFont);
   if (!readIsCurrent()) {
     return;
   }
@@ -559,7 +562,6 @@ async function drawKind(
     postProgress('drawing');
     return drawSvg(display, picking, createFigureZooming(readIsCurrent), readIsCurrent);
   }
-  postProgress('loading');
   const interactions: FigureInteractions = {
     picking,
     zoom: createFigureZooming(readIsCurrent),
