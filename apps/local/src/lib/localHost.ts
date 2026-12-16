@@ -30,6 +30,9 @@ const DRAFTS_PATH = '/drafts/';
 
 const FILES_PATH = '/files/';
 
+/** Fills an empty folder's group, so it reads as empty instead of as a heading with nothing under it. */
+const EMPTY_FOLDER_LIST = 'No notebooks.';
+
 /** A file deleted from the folder goes to the system's trash, where it can be put back. */
 const FOLDER_DELETION_CONSEQUENCE = 'Its file moves to the trash.';
 
@@ -102,7 +105,8 @@ export function createLocalHost(
           store: stores.folder,
           edit: computeFilePath,
           ownerKey: undefined,
-          initialNotebooks: folder.notebooks
+          initialNotebooks: folder.notebooks,
+          emptyMessage: EMPTY_FOLDER_LIST
         }
       ];
     },
