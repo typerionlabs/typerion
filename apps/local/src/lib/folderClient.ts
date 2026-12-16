@@ -5,7 +5,6 @@
  */
 
 import {StoreRefusal} from '@typerionlabs/editor/app';
-import ky from 'ky';
 import * as v from 'valibot';
 
 import {refusalSchema} from '#/schemas/notebookFolder.ts';
@@ -24,13 +23,6 @@ const NOT_FOUND = 404;
 /** The statuses whose body is the server's own words for why it refused. */
 const REFUSAL_STATUSES: readonly number[] = [400, 403, 422];
 
-const client = ky.create({
-  baseUrl: FOLDER_API_PATH,
-  retry: 0,
-  timeout: REQUEST_TIMEOUT_MS,
-  throwHttpErrors: false
-});
-
 /*
  * Helpers.
  */
@@ -45,7 +37,13 @@ export async function askFolder<Schema extends v.GenericSchema>(
   operation: string,
   options: {readonly searchParams?: Record<string, string>; readonly json?: unknown} = {}
 ): Promise<v.InferOutput<Schema> | undefined> {
-  const response = await client(operation, {
+  // `ky` is the heaviest module the page's entry would otherwise carry, so it loads on the first ask.
+  const {default: ky} = await import('ky');
+  const response = await ky(operation, {
+    baseUrl: FOLDER_API_PATH,
+    retry: 0,
+    timeout: REQUEST_TIMEOUT_MS,
+    throwHttpErrors: false,
     method: options.json === undefined ? 'get' : 'post',
     searchParams: options.searchParams,
     json: options.json
