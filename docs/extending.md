@@ -61,8 +61,8 @@ Hosts can use `barTitle="brand"` with `PageHeading titleVisibility="sidebar"` to
 lockup into the bar below the sidebar breakpoint, where the sidebar becomes a drawer. There the bar's
 lockup sits exactly where the drawer's does, and the heading stays accessible without taking layout
 space. At and above the breakpoint the heading shows the lockup and the bar shows none, whether the
-sidebar is open or closed. The early drawer's root attribute and hydrated shell's `isDrawerOpen` hide
-the bar's lockup while a drawer covers it. `barTitle="hidden"` omits the bar title at every width.
+sidebar is open or closed. The bar's lockup stays painted while a drawer slides over it, so it never
+blinks as the drawer opens or closes. `barTitle="hidden"` omits the bar title at every width.
 Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
 bar narrows. Draft titles keep their start, take the room their text needs up to what the row leaves,
 and truncate their end, with the full title on hover.

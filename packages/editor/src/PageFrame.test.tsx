@@ -282,7 +282,6 @@ test('the home bar brand follows the drawer breakpoint, not the desktop sidebar 
       </ShellLayout>
     </ShellContext>
   );
-  const sidebar = findElement(screen.container, '#notebooks-sidebar');
   const brand = findElement(screen.container, '[data-page-bar] a');
   for (const width of [
     360,
@@ -300,23 +299,38 @@ test('the home bar brand follows the drawer breakpoint, not the desktop sidebar 
       expect(brand.checkVisibility(), `${width}px, sidebar ${state}`).toBe(width < SIDEBAR_BREAKPOINT_PX);
     }
   }
+});
+
+test('the home bar brand stays painted while a phone drawer opens, stands open and closes', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  const root = document.documentElement;
+  onTestFinished(async () => {
+    root.removeAttribute('data-sidebar-drawer');
+    await page.viewport(previous.width, previous.height);
+  });
   await page.viewport(390, PHONE.height);
-  root.dataset.sidebarDrawer = '';
-  expect(sidebar.checkVisibility()).toBe(true);
-  expect(brand.checkVisibility({visibilityProperty: true})).toBe(false);
+  const screen = await render(
+    <ShellContext value={SHUT_SHELL}>
+      <ShellLayout sidebar={<SidebarBrand home="/" />}>
+        <Frame width={PHONE.width} title="Typerion" barTitle="brand" />
+      </ShellLayout>
+    </ShellContext>
+  );
+  const brand = findElement(screen.container, '[data-page-bar] a');
+  const isPainted = (): boolean => brand.checkVisibility({visibilityProperty: true, opacityProperty: true});
+  for (const state of ['early', 'closing']) {
+    root.dataset.sidebarDrawer = state;
+    expect(isPainted(), `early drawer ${state}`).toBe(true);
+  }
   root.removeAttribute('data-sidebar-drawer');
   await screen.rerender(
     <ShellContext value={{...SHUT_SHELL, mode: 'drawer', isDrawerOpen: true, isSidebarShown: true}}>
-      <Frame width={PHONE.width} title="Typerion" barTitle="brand" />
+      <ShellLayout sidebar={<SidebarBrand home="/" />}>
+        <Frame width={PHONE.width} title="Typerion" barTitle="brand" />
+      </ShellLayout>
     </ShellContext>
   );
-  await expect.element(screen.getByRole('link', {name: 'Typerion', includeHidden: true})).not.toBeVisible();
-  await screen.rerender(
-    <ShellContext value={SHUT_SHELL}>
-      <Frame width={PHONE.width} title="Typerion" barTitle="brand" />
-    </ShellContext>
-  );
-  await expect.element(screen.getByRole('link', {name: 'Typerion'})).toBeVisible();
+  expect(isPainted(), 'native drawer open').toBe(true);
 });
 
 test('home keeps its large heading only above the drawer breakpoint', async () => {

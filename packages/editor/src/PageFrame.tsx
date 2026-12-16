@@ -221,10 +221,9 @@ function BarTitle({
   titleVisibility: PageFrameProps['barTitle'];
   homeHref: string;
 }) {
-  const chrome = useContext(ShellContext);
   if (titleVisibility === 'brand') {
     return (
-      <span className={barBrand} data-drawer-open={chrome?.isDrawerOpen || undefined}>
+      <span className={barBrand}>
         <SidebarBrand home={homeHref} lockup={lockup} />
       </span>
     );
@@ -627,13 +626,8 @@ const barName = css({
   '&:has([data-has-result]:not([data-copy-confirmed])) > [data-save-state]': {visibility: 'hidden'}
 });
 const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text'});
-const barBrand = css({
-  display: 'flex',
-  flex: 'none',
-  '&[data-drawer-open]': {visibility: 'hidden'},
-  sidebar: {display: 'none'},
-  ':root[data-sidebar-drawer] &': {visibility: 'hidden'}
-});
+// It stays painted under an open drawer, whose opaque panel covers it as it slides, so it never blinks.
+const barBrand = css({display: 'flex', flex: 'none', sidebar: {display: 'none'}});
 /** A bar whose save failed, whose end folds sooner so the failure's short form keeps its room. */
 const FAILED_BAR = '[data-page-bar]:has([data-save-state="failed"]) &';
 
