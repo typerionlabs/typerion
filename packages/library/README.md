@@ -5,7 +5,7 @@ import from it by address, such as `typerion:constants/physics` or `typerion:exa
 local app and both CLIs resolve those addresses with `createLibraryResolver()`.
 
 See [compiler contracts](../../docs/compiler.md) for import resolution and
-[runtime recording](../../docs/runtime.md#recorded-first-terminal-views) for saved output.
+[runtime recording](../../docs/runtime.md#recording) for saved output.
 
 ## Constants
 
