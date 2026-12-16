@@ -9,7 +9,6 @@ is sent to a Typerion service.
 With Node 22 or later:
 
 ```sh
-mkdir -p ~/notebooks
 npx @typerionlabs/typerion ~/notebooks
 ```
 
