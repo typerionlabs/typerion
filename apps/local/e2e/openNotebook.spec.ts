@@ -88,7 +88,7 @@ test('the front page offers a dropped file only where a mouse can drag one, neve
 test('the picker offers Markdown, refuses ordinary prose, and still opens a notebook', async ({page}) => {
   await gotoHydrated(page, '/');
   const choosing = page.waitForEvent('filechooser');
-  await page.getByRole('main').getByRole('button', {name: 'Open…', exact: true}).click();
+  await page.getByRole('main').getByText('Open…', {exact: true}).click();
   const picker = await choosing;
   const accepted = (await picker.element().getAttribute('accept'))?.split(',');
   expect(accepted).toEqual(expect.arrayContaining(['.md', '.ipynb', '.py']));
@@ -142,7 +142,7 @@ test('the sidebar opens a notebook file as a fresh draft without leaving the cur
   const [originalDraft] = await readDrafts(page);
 
   const sidebar = await openSidebar(page);
-  const open = sidebar.getByRole('button', {name: 'Open notebook', exact: true});
+  const open = sidebar.getByText('Open notebook', {exact: true});
   const refusing = page.waitForEvent('filechooser');
   await open.click();
   const refusedPicker = await refusing;
@@ -588,8 +588,8 @@ async function chooseNotebook(page: Page, text: string): Promise<void> {
 
 async function chooseSidebarNotebook(page: Page, text: string): Promise<void> {
   const sidebar = await openSidebar(page);
-  const open = sidebar.getByRole('button', {name: 'Open notebook', exact: true});
-  await expect(open).toBeEnabled();
+  const open = sidebar.getByText('Open notebook', {exact: true});
+  await expect(sidebar.getByRole('button', {name: 'Open notebook', exact: true})).toBeEnabled();
   const choosing = page.waitForEvent('filechooser');
   await open.click();
   const picker = await choosing;

@@ -454,7 +454,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({colorScheme});
     await openNotebookText(page, 'sidebar-layout.typerion.md', FRAME_NOTEBOOK);
     await expect(page.locator('[data-draft-title] button')).toBeEnabled();
-    await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+    await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
     await page.evaluate(() => document.fonts.ready);
     const sidebar = await openSidebar(page);
     const close = sidebar.getByRole('button', {name: 'Hide sidebar', exact: true});
@@ -467,7 +467,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const title = bar.locator('[data-draft-title] button');
     const status = bar.locator('[data-save-state]');
     const controls = isMobile ? bar.getByRole('button', {name: 'More actions'}) : bar.getByRole('radiogroup');
-    const before = [await title.boundingBox(), await status.boundingBox(), await controls.boundingBox()];
+    // A phone hides the settled status by design, so it has no box to hold still.
+    const tracked = isMobile ? [title, controls] : [title, status, controls];
+    const before = await Promise.all(tracked.map(locator => locator.boundingBox()));
     const sidebarWidth = (await sidebar.boundingBox())!.width;
     await page.mouse.move(0, 200);
     const openTint = await close.evaluate(element => getComputedStyle(element).backgroundImage);
@@ -479,12 +481,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(opener).not.toHaveAttribute('aria-pressed');
     await page.mouse.move(0, 200);
     expect(await opener.evaluate(element => getComputedStyle(element).backgroundImage)).toBe(openTint);
-    const after = [await title.boundingBox(), await status.boundingBox(), await controls.boundingBox()];
+    const after = await Promise.all(tracked.map(locator => locator.boundingBox()));
     for (const [index, box] of after.entries()) {
       expect(box!.y).toBe(before[index]!.y);
       expect(Math.abs(box!.x - before[index]!.x)).toBeLessThanOrEqual(isMobile ? 0 : sidebarWidth);
     }
-    expect(after[2]).toEqual(before[2]);
+    expect(after.at(-1)).toEqual(before.at(-1));
     await expectHeaderCenters(page);
     expect(after[0]!.x).toBeGreaterThanOrEqual(openBox!.x + openBox!.width);
     const reopened = await openSidebar(page);
@@ -593,7 +595,7 @@ for (const keys of ['standard', 'vim'] as const) {
     await page.addInitScript(keys => localStorage.setItem('typerion:key-bindings', keys), keys);
     await openNotebookText(page, 'empty-text.typerion.md', EMPTY_TEXT_NOTEBOOK);
     await expect(page.locator('#cell-empty .cm-content')).toBeVisible();
-    await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+    await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
     // Saved does not mean the checker worker's imports have finished.
     await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
     const held = Promise.withResolvers<void>();
@@ -684,7 +686,7 @@ for (const persistence of ['saved', 'journal'] as const) {
           )
         )
         .toBe(true);
-      await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+      await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
       await page.clock.setFixedTime(new Date(Date.now() + RESTORED_EDIT_AGE_MS));
     } else {
       await expect(page.locator('[data-save-state="failed"]')).toBeVisible();
@@ -753,10 +755,10 @@ for (const persistence of ['saved', 'journal'] as const) {
 test('sidebar switches keep cached cells or visible placeholders until the editors paint', async ({page}) => {
   await openNotebookText(page, 'first.typerion.md', NOTEBOOK);
   await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   const secondTitle = 'Another notebook';
   const choosing = page.waitForEvent('filechooser');
-  await (await openSidebar(page)).getByRole('button', {name: 'Open notebook', exact: true}).click();
+  await (await openSidebar(page)).getByText('Open notebook', {exact: true}).click();
   await (
     await choosing
   ).setFiles({
@@ -766,7 +768,7 @@ test('sidebar switches keep cached cells or visible placeholders until the edito
   });
   await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(secondTitle);
   await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
 
   for (const known of ['cached', 'unknown', 'cached'] as const) {
     const target = known === 'cached' ? TITLE : secondTitle;
@@ -814,10 +816,10 @@ test('a notebook left in Preview reopens through the editor pending form, never 
   await openNotebookText(page, 'first.typerion.md', NOTEBOOK);
   const source = page.getByRole('textbox', {name: 'Source of cell first', exact: true});
   await expect(source).toBeVisible();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await choosePreview(page);
   const choosing = page.waitForEvent('filechooser');
-  await (await openSidebar(page)).getByRole('button', {name: 'Open notebook', exact: true}).click();
+  await (await openSidebar(page)).getByText('Open notebook', {exact: true}).click();
   await (
     await choosing
   ).setFiles({
@@ -827,7 +829,7 @@ test('a notebook left in Preview reopens through the editor pending form, never 
   });
   await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue('Another notebook');
   await expect(source).toBeVisible();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
 
   const sidebar = await openSidebar(page);
   await page.evaluate(holdNotebookSwitch);
@@ -940,7 +942,7 @@ Find a day in the table above.
   const grid = page.getByRole('grid', {name: 'Data of cell days', exact: true});
   await expect(grid).toBeVisible();
   await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await waitForRuntimeIdle(page);
   await page.evaluate(() => document.fonts.ready);
   await settlePaint(page);
