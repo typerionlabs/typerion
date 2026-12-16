@@ -132,7 +132,9 @@ test.each([1700, 390].flatMap(width => ['light', 'dark'].map(theme => ({width, t
     await expect.element(list).toBeVisible();
     const panel = list.element().closest('section[aria-labelledby], [role="dialog"]')!;
     expect((await axe.run(panel)).violations).toEqual([]);
-    cell.scrollIntoView({block: 'center'});
+    // The link sits at the sheet's end, where centering it would scroll the page the sheet locks, which
+    // no reader can do.
+    cell.scrollIntoView({block: 'nearest'});
     await tapFinger(cell);
     await expect.element(notebooks).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#cell-answer');
