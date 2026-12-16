@@ -7,24 +7,27 @@ assigned to in Python and R. Give a Lua control its `label` explicitly.
 
 ## The controls
 
-The same calls in TypeScript, Python and R, from `typerion:input`, `typerion.input`, which Python
-imports as `ui` to avoid a name conflict with `datetime.date`, and `typerion::`. Each takes named options:
-one object in TypeScript, as `slider({min: 0, max: 10, value: 5})`, keywords in Python, as
-`ui.slider(min=0, max=10, value=5)`, and arguments in R, as `typerion::slider(min = 0, max = 10, value = 5)`.
-In R, `datetime`'s zone is `tz`, as in Python. A `unit` shows beside the value as written, such as `'m/s'`.
+Every language has the same calls, each taking named options:
 
-Lua reads controls from `require("typerion.input")` and takes options in a table:
-`ui.slider({min=0, max=10, value=5, label="Amount"})`. See `lua`.
+- **TypeScript:** from `typerion:input`, in one object, as `slider({min: 0, max: 10, value: 5})`.
+- **Python:** from `typerion.input`, imported as `ui` to keep clear of `datetime.date`, as keywords:
+  `ui.slider(min=0, max=10, value=5)`.
+- **R:** from `typerion::`, as arguments: `typerion::slider(min = 0, max = 10, value = 5)`.
+- **Lua:** from `require("typerion.input")`, in a table:
+  `ui.slider({min=0, max=10, value=5, label="Amount"})`. See `lua`.
+
+A `unit` shows beside the value as written, such as `'m/s'`.
 
 - `slider(min, max, value, step, unit)`: a number. Give `step`, or a drag hands out long floats. A pair
   for `value` draws two thumbs and always reads low then high. `scale: 'log'` spreads orders of
-  magnitude evenly. `reverse: true` puts `max` at the left, so it follows a chart axis that runs high to low, such as temperature on a star chart.
+  magnitude evenly. `reverse: true` puts `max` at the left, to match an axis that runs high to low,
+  such as temperature on a star chart.
 - `number(value, min, max, step, unit)`: a typed number, for one with no sensible range.
 - `text(value, placeholder, lines)`: text. More than one line is a box.
 - `date(value, min, max)`: a day, at midnight UTC in TypeScript, as a data cell's dates are. A pair
   picks a range.
-- `datetime(value)`: a date and time on the reader's own clock, or on one zone's: `timeZone` in
-  TypeScript, `tz` in Python, such as `'Europe/London'`.
+- `datetime(value)`: a date and time on the reader's own clock, or in one zone: `timeZone` in
+  TypeScript, `tz` in Python and R, such as `'Europe/London'`.
 - `color(value)`: a hex color.
 - `choice(options, value)`: one of several. An option may be `{value, label}`, to show words other
   than its value.
@@ -33,13 +36,14 @@ Lua reads controls from `require("typerion.input")` and takes options in a table
 - `button(label)`: counts presses from 0. Code that reads it runs at 0, so an action waits for 1.
 - `play(duration, loop, autoplay)`: seconds elapsed, with play and restart buttons. `autoplay` starts
   it on its own, unless the reader asked for less motion.
-- `file(accept)`: a reader's own file. In TypeScript it is a `File`,
-  and `isEmpty` says whether there is one. In Python it is a `File` with `path`, `name`, `size` and
-  `type`, which opens as a path, as `pd.read_csv(chosen)` does, or `None` until there is one.
-  `multiple` takes several, as a list, empty until the reader chooses.
+- `file(accept)`: a reader's own file. `multiple` takes several, as a list, empty until the reader
+  chooses.
+  - TypeScript: a `File`, and `isEmpty` says whether there is one.
+  - Python: a `File` with `path`, `name`, `size` and `type`, which opens as a path, as
+    `pd.read_csv(chosen)` does, or `None` until there is one.
+  - R: a path, or `NULL` until there is one.
 
-In R, `file` is a path, or `NULL` until the reader chooses one. What each other control gives an R cell
-is in `r`.
+See `r` for what each control gives an R cell.
 
 ````markdown
 ---
@@ -65,8 +69,8 @@ __all__ = ['amount', 'when']
 ```
 ````
 
-A cell may hold only controls. A reader sees a cell's controls as part of its output, so they show
-with no `read=`, and `read=""` hides them along with everything else.
+Controls are part of a cell's output: they show without `read=`, and `read=""` hides them with the
+rest. A cell may hold only controls.
 
 ## Picks are inputs too
 
