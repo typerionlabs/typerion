@@ -100,14 +100,21 @@ Run a package's tests with its own script, such as `bun run --cwd packages/forma
 Other apps can build on these packages through the store, route, panel and menu extension points in
 [Extending the app](docs/extending.md).
 
-## Documentation
+## Contributor reference
 
-- [Authoring](docs/authoring.md) and [charts](docs/charts.md): controls, data, text, tables and figures.
+These docs explain how core works, for contributors changing it. To write notebooks, read the
+[author guide](packages/library/src/guide/start.md) instead.
+
+- [Development and testing](docs/development.md): setup, servers, test ports, caches and CI. Start here.
+- [Authoring](docs/authoring.md) and [charts](docs/charts.md): how cells, controls, data, tables and
+  figures behave.
 - [Languages and packages](docs/languages.md): Python, R, Lua, SQL, shared types and pins.
 - [Editor](docs/editor.md) and [presentation](docs/presentation.md): editing, runs, layouts and readers.
-- [Compiler](docs/compiler.md) and [runtime](docs/runtime.md): imports, execution, failures and recording.
-- [Extending the app](docs/extending.md): stores, routes, slots and shared runtime files.
-- [Development and testing](docs/development.md): local servers, Storybook, test ports and caches.
+- [Notebook versions](docs/versions.md): the whole-notebook versions behind History.
+- [Compiler](docs/compiler.md) and [runtime](docs/runtime.md): checking, imports, execution and
+  recording.
+- [Extending the app](docs/extending.md): stores, slots and page frames, for building your own app on
+  core.
 - [Scripts](docs/scripts.md): every root script and what it does.
 
 ## Contributing
