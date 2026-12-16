@@ -6,10 +6,10 @@ scales and the order.
 
 ## What draws in each language
 
-- **TypeScript: Vega-Lite.** `chart(spec, {pick})` from `typerion:view`. A spec fills the page's width,
-  so give it a height and no width. Put its rows in `data.values`, which a mark pick needs: fetch a
-  larger table in a TypeScript cell first. Name it for a screen reader with the spec's `description`,
-  or its title names it.
+- **TypeScript: Vega-Lite.** `chart(spec, {pick})` from `typerion:view`. A spec fills the page's
+  width, so give it a height and no width. Put its rows in `data.values`, which a mark pick needs:
+  fetch remote data in a TypeScript cell first. The spec's `description`, or else its title, names it
+  for a screen reader.
 - **TypeScript: Observable Plot.** Import `@observablehq/plot` and pass its figure to
   `chart(Plot.plot(…), {pick})`. The page adds its colors, hover and tap details, keyboard navigation
   and **Show data**.
@@ -22,23 +22,14 @@ scales and the order.
   Write the spec as a Lua table, with rows in `data.values` and a `description` for its accessible name.
   Picks take `x`, `y`, `xy` or `color`. See `lua`.
 
-A cell shows one face, so a second chart, table or figure in the same cell is an error: put each in its
+A cell shows one face: a second chart, table or figure in the same cell is an error. Put each in its
 own cell.
-
-## The recommended library
-
-- **TypeScript: Vega-Lite.** `chart(spec, {pick})` from `typerion:view`.
-- **Python: Altair.** `chart(altair_chart, pick=…)` from `typerion.view`.
-- **R: ggplot2.** A visible `ggplot(…) + geom_…()` draws directly. Use
-  `typerion::chart(ggplot(…), pick = …)` to feed a pick to another cell.
-- **Lua: Vega-Lite.**
-
-The others draw through `chart` too, for an author who knows them.
 
 ## Which library draws what
 
-The recommended three draw lines, areas, histograms, box plots, scatters, bars, small multiples and
-maps. Reach for another library only for what it alone does:
+Prefer Vega-Lite in TypeScript and Lua, Altair in Python and ggplot2 in R. These draw lines, areas,
+histograms, box plots, scatters, bars, small multiples and maps. Reach for another library only for
+what it alone does:
 
 - **3D charts:** Plotly, in Python or R.
 - **Treemaps, sunbursts and Sankeys:** Plotly. Vega-Lite draws none of them.
@@ -113,8 +104,3 @@ export const picked = days.get().categories ?? [];
 
 A chart zooms when its author asks, in the library's own way: Vega-Lite's `bind: 'scales'` on an
 interval selection, or `zoom=True` for a Matplotlib figure. Zooming never changes the data or a pick.
-
-## Diagrams
-
-Mermaid for sequences, flowcharts and most kinds, Graphviz for big, tangled graphs. Both are fences in
-a text cell. See `text`.
