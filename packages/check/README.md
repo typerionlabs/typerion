@@ -14,10 +14,8 @@ With Node 22 or later:
 npx --yes @typerionlabs/check@latest notebook.typerion.md --json
 ```
 
-A clean check prints `[]`. Leave out `--json` for text output. `--help` prints usage, and `--version`
-prints the package version.
-
-A clean check doesn't prove the notebook runs. Open it in the editor and run its cells too.
+A clean check prints `[]`. Leave out `--json` for text output. A clean check doesn't prove the
+notebook runs.
 
 ## Read the output
 
@@ -45,26 +43,16 @@ The JSON output is:
 ]
 ```
 
-The same problem without `--json` reads:
+Without `--json`:
 
 ```text
 count:1:14 error Type 'string' is not assignable to type 'number'.
 1 problem in notebook.typerion.md.
 ```
 
-Each problem has these fields:
-
-| Field      | Value                                                                            |
-| ---------- | -------------------------------------------------------------------------------- |
-| `cell`     | The cell's name, or `null` for a problem with the file or the whole notebook.    |
-| `line`     | From 1 within the cell, or within the file when `cell` is `null`. May be `null`. |
-| `column`   | From 1, in UTF-16 code units: an emoji takes two. May be `null`.                 |
-| `severity` | `error`, `warning` or `info`.                                                    |
-| `message`  | What's wrong, in words.                                                          |
-| `language` | `ts`, `py`, `lua`, `data`, `sql`, `r`, `md` or `null`.                           |
-| `code`     | The kind of problem. Codes are stable: match on `code`, not on the message.      |
-
-A problem with a whole cell has no line or column, and one with the whole notebook has no line.
+Each problem has `cell`, `line`, `column`, `severity` (`error`, `warning` or `info`), `message`,
+`language` and `code`. Lines and columns count from 1 within the cell, and columns count UTF-16 code units. `cell` is `null` for a problem
+with the file or the whole notebook. Match on `code`, which is stable, not on the message.
 
 A checker's own problem keeps the checker's name for it:
 
@@ -90,8 +78,6 @@ Every other code is one of these:
 | SQL                | `sql-capability`, `sql-table`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | The check itself   | `check-failed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-Text output indents continuation lines under the problem they belong to.
-
 Read stderr too. It names any check that was skipped, even when stdout is `[]`.
 
 ## Exit codes
@@ -104,33 +90,20 @@ Read stderr too. It names any check that was skipped, even when stdout is `[]`.
 
 ## What it checks
 
-The command runs no cell and sends nothing to Typerion. It can't catch a runtime exception or tell
-whether a chart draws correctly.
+The command runs no cell and sends nothing to Typerion.
 
-- **TypeScript** cells are type-checked, including imported npm packages' declarations.
-- **Python** cells are checked with ty. Declarations for pandas (pandas-stubs `3.0.5.260914`) and NumPy
-  `2.4.6` catch API mistakes and wrong dtype arguments, the same as in the editor. They don't know a
-  DataFrame's columns or an array's shape, and some invalid keyword arguments get through. A PyPI
-  package outside Pyodide's catalog needs its exact pin and resolved wheel metadata in the notebook's
-  lock. The command doesn't resolve a new lock.
-- **Lua** cells are type-checked with EmmyLua's analyzer.
-- **R** cells are checked for syntax, not types. If the parser can't download, R stays unchecked and
-  stderr says why, such as `R syntax not checked: offline.`
-- **SQL** cells are checked for cell references, exported values and table types, not query syntax or
-  DuckDB binding. Extension commands, Parquet scans and extension functions the bundled DuckDB engine
-  lacks are flagged. The engine probes the catalog with constants only, never with the notebook's
-  expressions or file readers. JSON and CSV reading stay available, including the notebook's own files.
-- **Imports** of bundled constants and library notebooks are checked. Other notebook imports print a
-  notice such as `Not checked: imports typerion:examples/missing.` and their values stay untyped.
-- **Links** in text cells to a `#fragment` warn when no heading or anchor in the notebook matches, with a
-  suggestion when one target differs only by case, punctuation or a repeat suffix. The editor doesn't
-  show these warnings. Heading ids come from authored expressions and TeX, not live values, and live
-  link destinations aren't checked.
-- **Diagrams** in Mermaid and Graphviz aren't checked. A notebook with one prints `Not checked: diagrams.`
+- **TypeScript, Python and Lua** cells are type-checked, Python with ty and declarations for pandas
+  and NumPy. A PyPI package outside Pyodide's catalog must already be locked in the notebook.
+- **R** cells are checked for syntax only. Offline, R stays unchecked and stderr says why.
+- **SQL** cells are checked for cell references and table types, and for extensions the bundled DuckDB
+  lacks, not for query syntax.
+- **Library imports** are checked. Other notebook imports, and Mermaid and Graphviz diagrams, print a
+  `Not checked:` notice on stderr.
 
 ## Network and cache
 
-The cache folder depends on the operating system:
+The command downloads imported npm packages' declarations from esm.sh, and webR (about 21 MB) once to
+parse R cells. It caches both, checked against SHA-256 hashes, and works offline once they're cached.
 
 | System  | Cache folder                                |
 | ------- | ------------------------------------------- |
@@ -138,29 +111,12 @@ The cache folder depends on the operating system:
 | Windows | `<home>\AppData\Local\typerion-check\Cache` |
 | Other   | `~/.cache/typerion-check`                   |
 
-`--cache-dir <path>` sets another, relative to the working directory. If the folder can't be created or
-written, the command exits with code `2` and names it. No environment variable changes the cache.
-
-**npm declarations** come from esm.sh and are cached under `npm-types/`, keyed by request method and URL.
-Each response and redirect keeps its own `Cache-Control` lifetime, less its age. A range or unpinned
-import doesn't inherit the resolved version's lifetime: esm.sh's range redirects expire after 600
-seconds, while pinned declarations can stay fresh for a year. Entries are written atomically and
-checked against a SHA-256 hash before use, and a corrupt entry is fetched again. Each run first removes
-entries unread for 90 days. A repeat check works offline while its entries are fresh. If a declaration
-can't be fetched, its imports stay untyped and the check warns. A package missing from npm is an error.
-
-**webR**, which parses R cells, downloads once from jsDelivr into `webr-<version>/`, about 21 MB. It
-isn't bundled in this package. The command checks its pinned SHA-256 hashes on every load and removes
-any other `webr-*` folder. On a hash mismatch it exits with code `2` and names the folder to delete.
-
-**Python declarations** for pandas and NumPy ship in this package. Their sources, hashes, extraction
-rules and licenses are in `dist/vendor/python-types/`.
+`--cache-dir <path>` sets another folder.
 
 ## Report a problem
 
-[Open an issue](https://github.com/typerionlabs/typerion/issues) with the command, package version,
-Node version, stdout, stderr and a small `.typerion.md` example that reproduces the problem.
-Remove private data before sharing the file.
+[Open an issue](https://github.com/typerionlabs/typerion/issues) with the command, package and Node
+versions, stdout, stderr and a small `.typerion.md` file that shows the problem.
 
 ## License
 
