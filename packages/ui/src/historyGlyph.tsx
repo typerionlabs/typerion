@@ -1,3 +1,7 @@
+/*
+ * Nucleo drawings © Nucleo (nucleoapp.com), used under the Nucleo license, not Apache 2.0. See NOTICE.
+ */
+
 import type {Glyph} from '#/Icon.tsx';
 
 /** Nucleo Sharp's `clock-rotate-anticlockwise`. */

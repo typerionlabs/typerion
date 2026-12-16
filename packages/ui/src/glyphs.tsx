@@ -1,7 +1,7 @@
 /*
- * Control glyphs are the inner markup of 24 by 24 drawings in `currentColor`. The drawings are Nucleo's,
- * licensed to Greg Linscheid for this repository. They come from Nucleo Sharp, whose outlines suit the
- * type, and from Nucleo core where a face must be filled.
+ * Control glyphs are the inner markup of 24 by 24 drawings in `currentColor`. They come from Nucleo
+ * Sharp, whose outlines suit the type, and from Nucleo core where a face must be filled.
+ * Nucleo drawings © Nucleo (nucleoapp.com), used under the Nucleo license, not Apache 2.0. See NOTICE.
  */
 
 import type {Glyph} from '#/Icon.tsx';

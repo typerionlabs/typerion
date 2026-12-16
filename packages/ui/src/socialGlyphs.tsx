@@ -1,6 +1,6 @@
 /*
  * Social-media marks stay apart from control glyphs so a menu's logos load with that menu.
- * Nucleo drawings are licensed to Greg Linscheid for this repository.
+ * Nucleo drawings © Nucleo (nucleoapp.com), used under the Nucleo license, not Apache 2.0. See NOTICE.
  */
 
 import type {Glyph} from '#/Icon.tsx';

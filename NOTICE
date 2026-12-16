@@ -5,3 +5,8 @@ This product is licensed under the Apache License, Version 2.0. See LICENSE.
 
 Bundled third-party components retain their own licenses and notices. The
 standalone checker lists them in packages/check/NOTICE.
+
+Icons © Nucleo (nucleoapp.com), used under the Nucleo license. The Nucleo
+drawings in packages/ui/src/glyphs.tsx, deferredGlyphs.tsx, socialGlyphs.tsx
+and historyGlyph.tsx are Nucleo's, licensed separately and not under the
+Apache License. You may not redistribute those icons outside this project.

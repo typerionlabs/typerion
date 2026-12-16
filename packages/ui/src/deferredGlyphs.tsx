@@ -1,6 +1,6 @@
 /*
  * These drawings stay behind deferred surfaces rather than sharing native controls' first load.
- * Nucleo drawings are licensed to Greg Linscheid for this repository.
+ * Nucleo drawings © Nucleo (nucleoapp.com), used under the Nucleo license, not Apache 2.0. See NOTICE.
  */
 
 import type {Glyph} from '#/Icon.tsx';
