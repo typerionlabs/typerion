@@ -1,8 +1,7 @@
 {
   "name": "@typerionlabs/typerion",
   "version": "0.1.0",
-  "private": true,
-  "description": "Run Typerion's notebook editor on your own machine: notebooks stay in your browser, and cells run in sandboxes on localhost.",
+  "description": "Run Typerion's notebook editor on your own machine: notebooks are files in a folder you name, and cells run in sandboxes on localhost.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -21,6 +20,9 @@
   "type": "module",
   "imports": {
     "#/*": "./src/*"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "bun run --cwd ../runtime build && VITE_RUNTIME_FILES_ORIGIN=beside-app VITE_R_PACKAGE_STORE= VITE_SANDBOX_SEPARATION= bun run --cwd ../../apps/local build --outDir ../../packages/typerion/dist/app --emptyOutDir && vp build",
