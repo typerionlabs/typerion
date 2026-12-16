@@ -1,9 +1,8 @@
 # Lua
 
-A Lua cell runs Lua 5.4 in the browser. A Lua cell returns a table to share its fields with later cells.
-Use `require("cell.<name>")` to read the table returned by another cell.
-Use `require("typerion.constants.math")` to read the math constants notebook.
-`print` writes to the cell's log. See `cells-and-values`.
+A Lua cell runs Lua 5.4 in the browser. It shares values by returning a table, whose fields later
+cells read with `require("cell.<name>")`. `require("typerion.constants.math")` reads the math
+constants notebook. `print` writes to the cell's log. See `cells-and-values`.
 
 ## The modules
 
@@ -17,9 +16,8 @@ Use `require("typerion.constants.math")` to read the math constants notebook.
 - `typerion.value`: helpers for dates, bytes, column schemas and missing array slots.
   Ordinary rows, numbers, strings and tables need no value helper.
 
-Missing fields in rows are plain `nil`. An array uses a null value to keep a missing slot:
-`require("typerion.value").null`. The array null value is truthy, so compare it with `null` instead of
-using an `if` test.
+A missing field in a row is plain `nil`. A missing slot in an array is
+`require("typerion.value").null`, which is truthy: compare with it rather than test it with `if`.
 
 Import a pinned Lua package by the module it provides. Use **Dependencies** to pin a pure-Lua rock
 from LuaRocks before requiring it, such as `require("lunajson")`. See `packages`.
