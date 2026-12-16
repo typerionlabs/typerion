@@ -565,8 +565,6 @@ export const semanticTokens = defineSemanticTokens({
   },
   sizes: {
     fill: {value: '{sizes.pct100}'},
-    // The least a frame still drawing keeps, since browsers throttle a cross-origin frame with no area.
-    pendingFrame: {value: '{sizes.px1}'},
     // A busy sweep's line at each strength, and the share of the line its highlight covers.
     sweep: {
       faint: {value: '{sizes.px1}'},

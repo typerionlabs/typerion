@@ -1022,30 +1022,6 @@ test('a silent frame ends its placeholder within thirty seconds', async () => {
   await expect.element(screen.getByRole('figure')).toHaveAttribute('data-display-state', 'ready');
 });
 
-test('a pending frame keeps an area without growing its box, since a frame with none is throttled', async () => {
-  const screen = await render(
-    <DisplayFrame
-      cellName="pending"
-      sandboxOrigin={window.location.origin}
-      display={LIVE_FIGURE}
-      picking={undefined}
-      renderFoot={() => undefined}
-    />
-  );
-  const frame = screen.getByTitle('Figure of cell pending');
-  await expect.element(frame).toBeInTheDocument();
-  const placeholder = screen.getByRole('button', {name: 'Drawing figure…'}).element().parentElement;
-  if (placeholder === null) {
-    throw new Error('The pending figure has no placeholder.');
-  }
-  const frameBox = frame.element().getBoundingClientRect();
-  expect(frameBox.width).toBeGreaterThan(0);
-  expect(frameBox.height).toBeGreaterThan(0);
-  expect(screen.getByRole('figure').element().getBoundingClientRect().height).toBe(
-    placeholder.getBoundingClientRect().height
-  );
-});
-
 test('a slow native drawing replaces its timeout notice when it actually finishes', async () => {
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   onTestFinished(() => {
