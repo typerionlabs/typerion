@@ -15,34 +15,30 @@ app that runs on your own machine.
 With Node 22 or later:
 
 ```sh
+mkdir -p ~/notebooks
 npx @typerionlabs/typerion ~/notebooks
 ```
 
-The command opens the app at <http://127.0.0.1:5280> and keeps your notebooks as files in the folder
-you name. Leave the folder out to keep notebooks in the browser instead. Press Ctrl+C to stop it.
-
-The [`typerion` command's README](packages/typerion/README.md) covers its options, the folder of
-notebooks and network use.
+The command opens the app at <http://127.0.0.1:5280> and keeps your notebooks as files in that folder.
+Leave the folder out to keep notebooks in the browser instead. Press Ctrl+C to stop it. The
+[`typerion` README](packages/typerion/README.md) covers its options and network use.
 
 ## Write a notebook
 
 Start with the [author guide](packages/library/src/guide/start.md). It covers the file format,
-sharing values between cells, controls, charts and package pins. For an example, open the app's
-library and choose **Edit a copy**. The [format specification](packages/format/SPEC.md) defines the
-saved file.
+sharing values between cells, controls, charts and package pins. To start from an example, open one
+in the app's library and choose **Edit a copy**. The [format specification](packages/format/SPEC.md)
+defines the saved file.
 
 ## Check a notebook file
 
-The standalone checker checks a file without running any cell. Build it from a clone, as in
-[Develop](#develop):
+The checker reports type errors and file problems without running any cell:
 
 ```sh
-bun run --cwd packages/check build
-bun packages/check/dist/cli.js notebook.typerion.md --json
+npx --yes @typerionlabs/check@latest notebook.typerion.md
 ```
 
-A clean check prints `[]`. See the [checker README](packages/check/README.md) for its output, exit
-codes and network use.
+The [checker README](packages/check/README.md) covers its JSON output, exit codes and network use.
 
 ## Develop
 
