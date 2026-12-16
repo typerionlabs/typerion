@@ -108,8 +108,10 @@ export {
   robotGlyph,
   settingsGlyph,
   shieldGlyph,
+  signInGlyph,
   signOutGlyph,
   unpublishGlyph,
+  userAddGlyph,
   userGlyph,
   windowGlyph
 } from '#/deferredGlyphs.tsx';

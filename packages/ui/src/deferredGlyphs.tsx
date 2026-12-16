@@ -528,6 +528,21 @@ export const shieldGlyph: Glyph = (
   />
 );
 
+/** Nucleo Sharp's `rect-login`. */
+export const signInGlyph: Glyph = (
+  <>
+    <path d="M3 12H14.5H14" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path
+      d="M10.5 16L14.5 12L10.5 8"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path d="M5 17V22H19V2H5V7" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+  </>
+);
+
 /** Nucleo Sharp's `open-rect-arrow-out`. */
 export const signOutGlyph: Glyph = (
   <>
@@ -555,6 +570,24 @@ export const userGlyph: Glyph = (
       strokeWidth="2"
       strokeLinecap="square"
       fill="none"
+    />
+  </>
+);
+
+/** Nucleo Sharp's `user-plus`. */
+export const userAddGlyph: Glyph = (
+  <>
+    <path
+      d="M16 6C16 8.20914 14.2091 10 12 10C9.79086 10 8 8.20914 8 6C8 3.79086 9.79086 2 12 2C14.2091 2 16 3.79086 16 6Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      fill="none"
+    />
+    <path d="M14 18H22" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M18 14V22" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path
+      d="M11 15.0059C8.59169 15.1433 6.20555 15.7779 4 16.9092V20H11V22H2V15.7217L2.51465 15.4355C5.16314 13.9642 8.06861 13.1551 11 13.0049V15.0059Z"
+      fill="currentColor"
     />
   </>
 );
