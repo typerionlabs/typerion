@@ -106,8 +106,7 @@ These docs explain how core works, for contributors changing it. To write notebo
 
 ## Contributing
 
-Issues and discussions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull
-request.
+Issues and discussions are welcome. To propose a change, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
 
