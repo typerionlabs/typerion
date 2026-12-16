@@ -1,7 +1,8 @@
 # Start here
 
-Typerion notebooks are interactive articles. A notebook is an ordered list of cells, in TypeScript,
-Python, R, Lua, SQL, data (CSV) and text (Markdown), checked as one program and run in the reader's browser.
+Typerion notebooks are interactive articles. A notebook is an ordered list of cells in TypeScript,
+Python, R, Lua, SQL, data (CSV) and text (Markdown), checked as one program and run in the reader's
+browser.
 
 ## The file
 
@@ -17,18 +18,17 @@ The `format` topic gives the whole file.
 4. Open it in Typerion, run its cells and try its controls. Without a shell, ask the author to open it
    and fix the problems the editor reports. See `connect` and `checking-and-publishing`.
 
-A host may offer more, such as an MCP server that saves and publishes notebooks. Follow its instructions,
-and publish only when the author asks.
+A host may offer more, such as an MCP server that saves and publishes notebooks. Follow its
+instructions, and publish only when the author asks.
 
 ## What to know first
 
 - A cell shares values only by exporting them, and a later cell imports them. See `cells-and-values`
-  for How cells run, including code edits and controls.
-  A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
-  TypeScript freezes shared plain objects and arrays.
-  Python importing cells receive private, writable copies of supported native data.
-  R's ordinary vectors, lists and data frames use copy-on-modify.
-  See `cells-and-values` for supported types, stateful exceptions and limits.
+  for how cells run, which types they share, and the exceptions.
+- A shared value belongs to the cell that made it, and an importing cell can't change it:
+  - TypeScript freezes shared plain objects and arrays.
+  - Python gives each importing cell its own writable copy.
+  - R's vectors, lists and data frames copy on modify.
 - A control is a value. `slider(…)` is a signal in TypeScript, and the number itself in Python, R and Lua.
 - A chart can be an input: a reader's pick flows to the cells that read it.
 - Python and R run in the browser, through Pyodide and webR, so only packages built for it load.
