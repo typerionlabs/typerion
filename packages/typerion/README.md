@@ -8,7 +8,6 @@ each one's cells run in a sandbox on `localhost`. Nothing is sent to a Typerion 
 With Node 22 or later:
 
 ```sh
-mkdir -p ~/notebooks
 npx @typerionlabs/typerion ~/notebooks
 ```
 

@@ -128,6 +128,7 @@ test('a long linked address wraps fully beside its top-aligned copy control', as
   const link = screen.getByRole('link', {name: `${url} (opens in a new tab)`});
   await expect.element(link).toHaveAttribute('href', url);
   await expect.element(link).toHaveAttribute('target', '_blank');
+  expect(link.element().querySelector('svg')).toBeNull();
   const range = document.createRange();
   range.selectNodeContents(link.element());
   expect(range.getClientRects().length).toBeGreaterThan(1);

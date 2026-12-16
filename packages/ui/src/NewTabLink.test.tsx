@@ -27,6 +27,17 @@ test('new-tab links announce the new context and isolate it from the opener', as
   expect(glyph.left).toBeGreaterThan(bounds.left);
 });
 
+test('a hidden arrow keeps the new tab and the spoken hint', async () => {
+  const screen = await render(
+    <NewTabLink href="https://example.com" arrow="hidden">
+      example.com
+    </NewTabLink>
+  );
+  const anchor = screen.getByRole('link', {name: 'example.com (opens in a new tab)'});
+  await expect.element(anchor).toHaveAttribute('target', '_blank');
+  expect(anchor.element().querySelector('svg')).toBeNull();
+});
+
 test.each(['label', 'labelledby'] as const)('new-tab hints preserve custom names from %s', async naming => {
   const screen = await render(
     <>

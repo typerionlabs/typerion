@@ -9,7 +9,7 @@
  */
 
 import {spawn} from 'node:child_process';
-import {readFile, stat} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -17,6 +17,7 @@ import {fileURLToPath} from 'node:url';
 import {close, startBuiltApp} from '@typerionlabs/local/built-app';
 import type {BuiltAppDirs, NotebookFolderDirs} from '@typerionlabs/local/built-app';
 
+import {checkIsFolder, computeMissingFolderMessage} from '#/folder.ts';
 import {parseOptions, USAGE} from '#/options.ts';
 import {computeCacheRoot, createRuntimeFileCache} from '#/runtimeFileCache.ts';
 
@@ -85,7 +86,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 
 /**
  * The folder the arguments name, from the current one, with where its versions go, or `undefined` for
- * none. One that isn't a folder stops the command, saying so.
+ * none. One that isn't there, or isn't a folder, stops the command, saying so. The command never creates it.
  * @sideEffect Exits when it isn't a folder.
  */
 async function readFolderDirs(
@@ -96,10 +97,9 @@ async function readFolderDirs(
     return undefined;
   }
   const root = resolve(folder);
-  const found = await stat(root).catch(() => undefined);
-  if (found?.isDirectory() !== true) {
-    console.error(`${folder} isn't a folder.\n${USAGE}`);
-    process.exit(EXIT_USAGE);
+  if (!(await checkIsFolder(root))) {
+    console.error(computeMissingFolderMessage(root));
+    process.exit(EXIT_UNSTARTED);
   }
   return {root, historyRoot: join(cacheRoot, HISTORY_DIR)};
 }

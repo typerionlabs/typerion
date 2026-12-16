@@ -40,13 +40,16 @@ export function CopyBlock({text, label = 'Copy'}: CopyBlockProps) {
   );
 }
 
-/** A linked address with the same clipboard feedback and inset control as a prompt. */
+/**
+ * A linked address with the same clipboard feedback and inset control as a prompt. It shows no new-tab
+ * arrow: an address on its own line reads as a link, and the copy icon beside it would crowd a second glyph.
+ */
 export function CopyLinkBlock({url, label = 'Copy'}: {url: string; label?: string}) {
   return (
     <CopySurface text={url} label={label}>
       <div className={copyBlock().text}>
         <span className={address} title={url}>
-          <NewTabLink href={url} aria-label={url}>
+          <NewTabLink href={url} aria-label={url} arrow="hidden">
             {url.replace(/^https?:\/\//, '')}
           </NewTabLink>
         </span>

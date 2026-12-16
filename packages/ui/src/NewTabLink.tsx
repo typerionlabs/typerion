@@ -11,29 +11,39 @@ import {NEW_TAB_HINT, NEW_TAB_HINT_CLASS} from '#/newTab.tsx';
  * Types.
  */
 
-export type NewTabLinkProps = Omit<LinkFaceProps, 'target'>;
+export type NewTabLinkProps = Omit<LinkFaceProps, 'target'> & {
+  /**
+   * Whether the trailing arrow shows. Hide it only where the link is an address on its own line, which
+   * reads as a link without one. The new tab and the spoken hint stay either way.
+   */
+  arrow?: 'visible' | 'hidden';
+};
 
 /*
  * Components.
  */
 
 /** Opens a separate tab with an isolated opener and visible and spoken context hints. */
-export function NewTabLink({children, ...props}: NewTabLinkProps) {
+export function NewTabLink({children, arrow = 'visible', ...props}: NewTabLinkProps) {
   const hintId = useId();
   return (
     <LinkFace {...props} {...readNewTabProps(props, hintId)}>
       {children}
-      <NewTabTail hintId={hintId} />
+      <NewTabTail hintId={hintId} arrow={arrow} />
     </LinkFace>
   );
 }
 
 /** The joined space, arrow and spoken hint that end the face of anything that opens a new tab. */
-export function NewTabTail({hintId}: {hintId: string}) {
+export function NewTabTail({hintId, arrow = 'visible'}: {hintId: string; arrow?: 'visible' | 'hidden'}) {
   return (
     <>
-      {'\u00a0'}
-      <Icon glyph={externalLinkGlyph} size="text" />
+      {arrow === 'visible' && (
+        <>
+          {'\u00a0'}
+          <Icon glyph={externalLinkGlyph} size="text" />
+        </>
+      )}
       <span id={hintId} className={NEW_TAB_HINT_CLASS}>
         {' '}
         {NEW_TAB_HINT}

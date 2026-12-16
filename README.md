@@ -15,7 +15,6 @@ app that runs on your own machine.
 With Node 22 or later:
 
 ```sh
-mkdir -p ~/notebooks
 npx @typerionlabs/typerion ~/notebooks
 ```
 

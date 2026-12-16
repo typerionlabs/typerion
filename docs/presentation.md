@@ -89,7 +89,9 @@ The `Labeled` story captions that accessible name outside the icon so the distin
 
 `ButtonLink` keeps the button family's default cursor and its native anchor semantics. Like `Link`, it opens
 a destination on another origin, or one given `target="_blank"`, in a new tab with the trailing arrow and the
-spoken “(opens in a new tab)”, so a caller adds none of them by hand.
+spoken “(opens in a new tab)”, so a caller adds none of them by hand. `NewTabLink` takes `arrow="hidden"` for an
+address on its own line, such as `CopyLinkBlock`'s: it reads as a link without the arrow, and the copy icon sits
+beside it. The new tab and the spoken hint stay.
 
 Social-media marks live in `socialGlyphs.tsx`, apart from control glyphs. This keeps a deferred
 sharing menu's drawings out of pages that load a control glyph first.
