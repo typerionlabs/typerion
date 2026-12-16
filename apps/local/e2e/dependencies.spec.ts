@@ -318,11 +318,12 @@ test('a cold press paints the pinned menu and loading in its first frame, then k
   });
   await trigger.focus();
   expect(requests.count).toBe(0);
+  // A tap opens the menu on its `click`, which can land a frame after its `pointerup`.
   await page.evaluate(() => {
     const firstFrame = Promise.withResolvers();
     Reflect.set(window, 'versionFirstFrame', firstFrame.promise);
     document.addEventListener(
-      'pointerup',
+      'click',
       () => {
         requestAnimationFrame(() => {
           const menu = document.querySelector('[role="menu"]');
@@ -571,13 +572,18 @@ test('another row can check independently and cannot overwrite a version that la
  * Helpers.
  */
 
-/** @sideEffect Samples the paint immediately following the version choice. */
+/**
+ * Samples the paint immediately following the version choice. A menu item takes its choice on
+ * `click`, and a tap's `click` can land a frame after its `pointerup`.
+ *
+ * @sideEffect Listens on the page for the next click.
+ */
 async function sampleChoiceFrame(page: Page): Promise<void> {
   await page.evaluate(() => {
     const frame = Promise.withResolvers();
     Reflect.set(window, 'choiceFirstFrame', frame.promise);
     document.addEventListener(
-      'pointerup',
+      'click',
       () => {
         requestAnimationFrame(() => {
           const button = document.querySelector('button[aria-label*="Change version"]');
