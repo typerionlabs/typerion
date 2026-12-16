@@ -15,35 +15,32 @@ app that runs on your own machine.
 With Node 22 or later:
 
 ```sh
-mkdir -p ~/notebooks
 npx @typerionlabs/typerion ~/notebooks
 ```
 
-The command opens the app at <http://127.0.0.1:5280> and keeps your notebooks as files in that folder.
-Leave the folder out to keep notebooks in the browser instead. Press Ctrl+C to stop it. The
-[`typerion` README](packages/typerion/README.md) covers its options and network use.
+The app opens at <http://127.0.0.1:5280> and keeps your notebooks as files in that folder. Leave the
+folder out to keep them in the browser. See the [`typerion` README](packages/typerion/README.md) for
+options.
 
 ## Write a notebook
 
-Start with the [author guide](packages/library/src/guide/start.md). It covers the file format,
-sharing values between cells, controls, charts and package pins. To start from an example, open one
-in the app's library and choose **Edit a copy**. The [format specification](packages/format/SPEC.md)
-defines the saved file.
+Start with the [author guide](packages/library/src/guide/start.md), or open an example in the app's
+library and choose **Edit a copy**. The [format specification](packages/format/SPEC.md) defines the
+file.
 
 ## Check a notebook file
 
-The checker reports type errors and file problems without running any cell:
+Find type errors and file problems without running any cell:
 
 ```sh
 npx --yes @typerionlabs/check@latest notebook.typerion.md
 ```
 
-The [checker README](packages/check/README.md) covers its JSON output, exit codes and network use.
+See the [checker README](packages/check/README.md) for its output and exit codes.
 
 ## Develop
 
-You need [Bun](https://bun.sh/) 1.4.0, the version pinned in `package.json`. To run the app from a
-clone:
+You need [Bun](https://bun.sh/) 1.4.0. To run the app from a clone:
 
 ```sh
 git clone https://github.com/typerionlabs/typerion.git
@@ -54,13 +51,7 @@ mkdir -p ~/notebooks
 bun packages/typerion/dist/cli.js ~/notebooks
 ```
 
-To work on it, start the dev server:
-
-```sh
-bun run dev
-```
-
-The dev server serves the app at <http://127.0.0.1:5380>. Before you send a change, run:
+To work on it, `bun run dev` serves the app at <http://127.0.0.1:5380>. Before you send a change, run:
 
 ```sh
 bun run check
@@ -69,31 +60,31 @@ bun run fallow:audit
 ```
 
 Run a package's tests with its own script, such as `bun run --cwd packages/format test`.
-[Development and testing](docs/development.md) covers servers, ports, browsers and the full suites.
-[`AGENTS.md`](AGENTS.md) holds the code conventions and package boundaries.
+[Development and testing](docs/development.md) covers the rest, and [`AGENTS.md`](AGENTS.md) holds
+the code conventions.
 
 ## Packages
 
-| Path                                               | Responsibility                                                                   |
-| -------------------------------------------------- | -------------------------------------------------------------------------------- |
-| [`packages/format`](packages/format/)              | Notebook file format, parsing, schemas and shared value formatting.              |
-| [`packages/python`](packages/python/)              | Pinned Python loader, package resolution and wheel contract.                     |
-| [`packages/lua`](packages/lua/)                    | LuaRocks resolution, source-rock verification and module contract.               |
-| [`packages/compiler`](packages/compiler/)          | Notebook checking, compilation and dependency resolution.                        |
-| [`packages/runtime`](packages/runtime/)            | Browser execution, language workers, signals and sandboxed output.               |
-| [`packages/library`](packages/library/README.md)   | Built-in notebooks, constants and the author guide.                              |
-| [`packages/ui`](packages/ui/README.md)             | Design-system components, tokens, fonts and recipes.                             |
-| [`packages/editor`](packages/editor/)              | Notebook editing, reader pages and app extension points.                         |
-| [`packages/check`](packages/check/README.md)       | Standalone `@typerionlabs/check` command for checking notebook files.            |
-| [`packages/typerion`](packages/typerion/README.md) | The `typerion` command that serves the local app.                                |
-| [`packages/run`](packages/run/README.md)           | Private command for running notebooks in headless Chromium and recording output. |
-| [`apps/local`](apps/local/)                        | Browser-local app for creating, saving and running notebooks.                    |
-| [`tools/config`](tools/config/)                    | Shared build, lint and test configuration.                                       |
-| [`tools/repo`](tools/repo/)                        | Development servers, test assets and repository checks.                          |
-| [`tools/library-builds`](tools/library-builds/)    | Generates library reader builds, recordings and preview cards.                   |
-| [`tools/storybook`](tools/storybook/)              | Composes the UI and editor Storybooks.                                           |
+| Path                                               | What it is                                          |
+| -------------------------------------------------- | --------------------------------------------------- |
+| [`packages/format`](packages/format/)              | The notebook file format and its parser.            |
+| [`packages/python`](packages/python/)              | Python loading and package resolution.              |
+| [`packages/lua`](packages/lua/README.md)           | LuaRocks package resolution.                        |
+| [`packages/compiler`](packages/compiler/)          | Checking and compiling notebooks.                   |
+| [`packages/runtime`](packages/runtime/)            | Running cells in the browser.                       |
+| [`packages/library`](packages/library/README.md)   | Built-in notebooks, constants and the author guide. |
+| [`packages/ui`](packages/ui/README.md)             | The design system.                                  |
+| [`packages/editor`](packages/editor/README.md)     | The editor, reader pages and app shell.             |
+| [`packages/check`](packages/check/README.md)       | The `@typerionlabs/check` command.                  |
+| [`packages/typerion`](packages/typerion/README.md) | The `typerion` command that serves the local app.   |
+| [`packages/run`](packages/run/README.md)           | Runs notebooks in headless Chromium. Private.       |
+| [`apps/local`](apps/local/)                        | The local app.                                      |
+| [`tools/config`](tools/config/)                    | Shared build, lint and test configuration.          |
+| [`tools/repo`](tools/repo/)                        | Dev servers, test assets and repository checks.     |
+| [`tools/library-builds`](tools/library-builds/)    | Builds library readers, recordings and cards.       |
+| [`tools/storybook`](tools/storybook/)              | Composes the UI and editor Storybooks.              |
 
-Other apps can build on these packages through the store, route, panel and menu extension points in
+Another app can build on these packages through the extension points in
 [Extending the app](docs/extending.md).
 
 ## Contributor reference
