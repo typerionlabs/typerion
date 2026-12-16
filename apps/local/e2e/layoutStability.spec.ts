@@ -1473,7 +1473,7 @@ function startMeasurement({
         return {x, y, width, height};
       });
       state.hasAnchors = true;
-      if (!checkCanCaptureBoxes()) {
+      if (!checkCanCaptureBoxes(elements as Element[])) {
         pending.frame = requestAnimationFrame(sample);
         return;
       }
@@ -1527,8 +1527,12 @@ function startMeasurement({
   observer?.observe({type: 'layout-shift'});
   pending.frame = requestAnimationFrame(sample);
 
-  function checkCanCaptureBoxes(): boolean {
-    return state.first !== undefined || baseline === 'first-frame' || document.fonts.status === 'loaded';
+  /** A frame the page keeps hidden, such as one painted before its restore script runs, is never seen. */
+  function checkCanCaptureBoxes(elements: readonly Element[]): boolean {
+    const isShown = elements.every(element => getComputedStyle(element).visibility !== 'hidden');
+    const isBaselineReady =
+      state.first !== undefined || baseline === 'first-frame' || document.fonts.status === 'loaded';
+    return isShown && isBaselineReady;
   }
 
   function checkHasOrphanChevron(): boolean {
