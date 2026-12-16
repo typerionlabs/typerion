@@ -1,87 +1,90 @@
 # Cells and values
 
 A cell is a module with a unique name. It shares values only by exporting them, and a later cell
-imports them by the cell's name. Values cross languages as data: numbers, strings, booleans, dates,
-lists, records and tables. A function or a model stays in its own language. A cell imports only
-from cells above it.
+imports them by the cell's name. A cell imports only from cells above it. Values cross languages as
+data: numbers, strings, booleans, dates, lists, records and tables. A function or a model stays in its
+own language.
 
-A present but missing value is `null` in TypeScript: a data-cell blank, SQL `NULL`, Python `None`
-or R `NA`. Nullable columns are `T | null`. `undefined` means an absent optional value.
-Use `??` for a default that handles either. An empty checkbox is unchecked (`false`).
-
-A calendar day stays Python `datetime.date`, R `Date` and SQL `DATE`. In TypeScript it is a `Date`
-at UTC midnight with a calendar-day marker. Typerion formats that day in UTC. For your own
-formatting, use UTC accessors or `toISOString().slice(0, 10)`, not local `Date` getters.
-A plain TypeScript `new Date(...)` is a timestamp, even at midnight.
-
-Timestamps without a zone cross as UTC. Zoned timestamps retain their instant, normalized to UTC,
-not their original zone name. JavaScript's millisecond precision bounds crossings.
-SQL `TIME` and Python `datetime.time` cross as a TypeScript `{__typerionTime: "HH:MM:SS"}` value,
-with fractional seconds when present. R has no base time-of-day type and receives that clock as text.
+- **Missing values.** A present but missing value is `null` in TypeScript: a blank in a data cell,
+  SQL `NULL`, Python `None` or R `NA`. Nullable columns are `T | null`. `undefined` means an absent
+  optional value. Use `??` for a default that handles either. An empty checkbox is `false`.
+- **Calendar days.** A day stays Python `datetime.date`, R `Date` and SQL `DATE`. In TypeScript it is
+  a `Date` at UTC midnight with a calendar-day marker, and Typerion formats it in UTC. To format one
+  yourself, use UTC accessors or `toISOString().slice(0, 10)`, not local `Date` getters. A plain
+  `new Date(...)` is a timestamp, even at midnight.
+- **Timestamps.** One without a zone crosses as UTC. A zoned one keeps its instant, in UTC, but not
+  its zone name. Precision stops at JavaScript's milliseconds.
+- **Times of day.** SQL `TIME` and Python `datetime.time` reach TypeScript as
+  `{__typerionTime: "HH:MM:SS"}`, with fractional seconds when present. R has no base time-of-day
+  type and gets the time as text.
 
 ## How cells run
 
-Opening a notebook starts a run, and an article may wait to run cells farther down until you reach them.
-In Edit, Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
-The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
-language and focuses it. Leaving that cell empty adds nothing to the reader's page.
-Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
-Run all or ⌘/Ctrl+Shift+Enter runs all cells.
-A code edit waits for a run and marks its output “Code changed”. Opening Preview also runs pending edits.
-Data-grid edits run automatically.
+Opening a notebook starts a run. An article may wait to run cells farther down until you reach them.
 
-Running a cell also reruns the cells that import from it, directly or through other cells, in dependency
-order. Changed or unrun inputs run first, while unchanged inputs and unrelated cells keep their results.
-A cell imports only from cells above it, so the dependency graph has no cycles.
+In Edit:
 
-Changing a control reruns cells that read its signal at the top level, followed by the cells that import
-from them. In TypeScript, a read inside an effect or drawing reruns only that part.
-Python, R and Lua controls rerun their own cell, and imported signals arrive as current values in Python,
-R, Lua and SQL.
+- Run or ⌘/Ctrl+Enter runs this cell.
+- Shift+Enter runs a code cell and moves to the next cell, opening a text cell for editing. In the
+  last cell, it adds an empty code cell in the same language and focuses it. Left empty, that cell
+  adds nothing to the reader's page. In a text cell, Shift+Enter inserts a newline.
+- Run all or ⌘/Ctrl+Shift+Enter runs every cell.
+- On a phone, these shortcuts need a hardware keyboard.
 
-Control changes let a running cell finish, then rerun it with the latest inputs, skipping intermediate values.
+A code edit waits for a run and marks its output “Code changed”. Opening Preview also runs pending
+edits. Data-grid edits run automatically.
 
-When a cell cannot run, its previous result stays visible, marked “Output · Previous result”. Its status
-says why. A reader page keeps the previous result while it updates, with a quiet sweep for a longer wait.
-In Edit, a changed input is named above the result, such as “Output · days changed”.
+Running a cell also reruns, in dependency order, every cell that imports from it, directly or through
+other cells. Inputs that changed or never ran run first. Unchanged inputs and unrelated cells keep
+their results.
 
-A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
-TypeScript freezes shared plain objects and arrays. This includes data-cell and SQL rows and the
-JavaScript data converted from Python, R and Lua. Imported data is deeply read-only.
-You can build and change your own data while your cell runs.
+Changing a control reruns the cells that read its signal at the top level, then the cells that import
+from them. In TypeScript, a read inside an effect or drawing reruns only that part. A Python, R or Lua
+control reruns its own cell. Imported signals arrive in Python, R, Lua and SQL as current values. If
+a cell is still running when a control changes, it finishes, then reruns once with the latest inputs.
 
-Controls and signals stay live through their methods. Their plain-data contents are protected too:
-replace a value with `.set()` rather than changing what `.get()` returns.
+When a cell can't run, its previous result stays visible, marked “Output · Previous result”, and its
+status says why. A reader page keeps the previous result while it updates, with a quiet sweep for a
+longer wait. In Edit, a changed input is named above the result, such as “Output · days changed”.
 
-Python importing cells receive private, writable copies of supported native data.
-Supported types are built-in dicts, lists, sets, tuples, frozensets and bytearrays, NumPy element data,
-pandas DataFrame and Series data, and dataclasses with ordinary fields. Nested supported data is copied
-too, including pandas object-column contents, ordinary axes and attributes.
-Repeated references stay aliases within one reader's run. Distinct NumPy views
-become independent arrays, so changing one does not change another view or the producer.
+## Imported values
 
-R's ordinary vectors, lists and data frames use copy-on-modify. SQL inputs are private materialized
-tables. R environments, R6 objects, data.table reference writes and external pointers, and SQL session
-state are not isolated.
+A shared value belongs to the cell that made it, and an importing cell can't change it:
 
-This protects data, not every kind of state. TypeScript typed arrays, Map, Set, Date, class instances,
-functions, page elements, File, Blob and objects with getters or setters are not frozen.
-Python functions and their closures, general classes and models, container subclasses, modules,
-generators, open files, Polars objects and other library types and native resources are not copied.
-Custom pandas extension dtypes, extension-array internals such as categorical labels and sparse
-indices, and NumPy dtype metadata are outside protection. Changing these can still change the
-producer, even through a copied frame or container. Objects that reject inspection or freezing are
-outside the JavaScript guarantee too. Controls and chart picks retain their managed live behavior.
+- **TypeScript** deeply freezes shared plain objects and arrays, including data-cell and SQL rows and
+  data converted from Python, R and Lua. Controls and signals stay live through their methods: replace
+  a value with `.set()` rather than changing what `.get()` returns. Data your cell builds stays
+  writable while it runs.
+- **Python** gives each importing cell private, writable copies of built-in dicts, lists, sets,
+  tuples, frozensets and bytearrays, NumPy element data, pandas DataFrame and Series data, and
+  dataclasses with ordinary fields. Nested data is copied too, including pandas object-column
+  contents, ordinary axes and attributes. Repeated references stay aliases within one cell's run.
+  Distinct NumPy views become independent arrays.
+- **R**'s ordinary vectors, lists and data frames copy on modify.
+- **SQL** inputs are private materialized tables.
 
-Protecting new data is limited to 100,000 plain objects and arrays with 500,000 own properties per
-publication. A larger result fails with a request to share less data. Already protected data can pass
-through without another walk. The rule applies when older published notebooks run too.
-Their recorded output needs no migration.
+This protects data, not every kind of state. These are not frozen or copied, so changing one can still
+change the producer, even through a copied frame or container:
 
-Python copying is limited per reader run to 100,000 containers, 500,000 visited items and 128 MiB
-of copied native buffers. Numeric arrays and frames copy their buffers without visiting each scalar.
-Deeply nested or larger imports fail with a request to share a smaller or shallower result.
-Separate readers pay for separate copies. No producer is silently rerun to repair a reader's write.
+- TypeScript typed arrays, `Map`, `Set`, `Date`, class instances, functions, page elements, `File`,
+  `Blob`, objects with getters or setters, and objects that reject inspection or freezing.
+- Python functions and their closures, general classes and models, container subclasses, modules,
+  generators, open files, Polars objects, other library types and native resources. Also custom
+  pandas extension dtypes, extension-array internals such as categorical labels and sparse indices,
+  and NumPy dtype metadata.
+- R environments, R6 objects, data.table reference writes and external pointers.
+- SQL session state.
+
+Controls and chart picks keep their live behavior.
+
+Large data has limits:
+
+- TypeScript protects at most 100,000 plain objects and arrays, with 500,000 own properties, in what
+  a cell shares in one run. A larger result fails and asks you to share less.
+- A Python cell copies at most 100,000 containers, 500,000 items and 128 MiB of native buffers in
+  one run. Numeric arrays and frames copy their buffers without visiting each scalar. A larger or
+  deeply nested import fails and asks for a smaller or shallower result. Each importing cell makes
+  its own copies.
 
 ## TypeScript
 
@@ -114,14 +117,14 @@ export const doubled = computed(() => amount.get() * 2);
 A cell shares what its `__all__` lists. Another imports it as `from cell.<name> import x`, with the
 cell's dashes as underscores. TypeScript reads the value typed as Python's checker infers it: text,
 numbers, booleans, and lists and dicts of them. A class the notebook defines, such as a `TypedDict`,
-reaches TypeScript as `unknown`. Another Python cell keeps native types.
-Python importing cells receive private, writable copies of supported native data.
-Other languages get a data frame's rows.
-A TypeScript signal arrives as its current value, and the cell runs again when it moves.
+reaches TypeScript as `unknown`. Another Python cell keeps native types, and other languages get a
+data frame's rows. A TypeScript signal arrives as its current value, and the cell runs again when it
+changes.
 
-The checker reads literal lists or tuples in `__all__`, including multiline forms and statements
-separated by semicolons. It follows reassignment, literal concatenation, `+=`, `append` and `extend`.
-If code computes the names, the checker says it cannot determine the exports.
+Write `__all__` as a literal list or tuple, on one line or several, even beside other statements
+after a semicolon. The checker follows reassignment, literal concatenation, `+=`, `append` and
+`extend`. If code computes the names, the checker says it
+can't determine the exports.
 
 ````markdown
 ---
@@ -252,15 +255,17 @@ Plain data can cross languages. See `lua` for controls, charts and tables.
 
 ## Other notebooks
 
-Import another notebook’s last code cell by its path:
-`typerion:<workspace>/<notebook>` in TypeScript, `typerion.<workspace>.<notebook>` in Python or Lua, and
-`typerion.<workspace>.<notebook>::` in R, whatever language that cell is in. Python and R write a path's
-dashes as underscores, and a person's notebook `typerion:@milo/my-data` as
-`typerion.handle.milo.my_data`. The constants sets, such as `typerion:constants/math`, work the same
-way. The lock pins each imported notebook to the published version it was first checked
-against. A value from a notebook
-whose exports cell is TypeScript is untyped in a Python or R cell, and a TypeScript function stays with
-TypeScript cells.
+Import another notebook’s last code cell by its path, whatever language that cell is in:
+
+- TypeScript: `typerion:<workspace>/<notebook>`.
+- Python or Lua: `typerion.<workspace>.<notebook>`.
+- R: `typerion.<workspace>.<notebook>::`.
+
+Python and R write a path's dashes as underscores, and a person's notebook `typerion:@milo/my-data`
+as `typerion.handle.milo.my_data`. The constants sets, such as `typerion:constants/math`, work the
+same way. The lock pins each imported notebook to the published version it was first checked
+against. A value from a TypeScript exports cell is untyped in a Python or R cell, and a TypeScript
+function stays with TypeScript cells.
 
 ````markdown
 ---
@@ -288,5 +293,5 @@ rounded <- round(typerion.constants.math::GOLDEN_RATIO, 3)
 ```
 ````
 
-A published notebook can import at most 32 notebooks and 2 MB of their code. A notebook that was
-published and is gone reads `typerion:<workspace>/<notebook> is no longer available.` at its import.
+A published notebook can import at most 32 notebooks and 2 MB of their code. Importing a notebook
+that has been removed reports `typerion:<workspace>/<notebook> is no longer available.`
