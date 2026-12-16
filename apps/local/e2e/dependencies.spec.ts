@@ -50,7 +50,7 @@ test('pins an imported package, flags it once unused, and removes it only by han
   await openDependencies(page, 'Dependencies, 1 unused');
   await expect(row).toContainText('Not imported by any cell');
   await page.keyboard.press('Escape');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await page.reload();
   await expectDependenciesName(page, 'Dependencies, 1 unused');
   await openDependencies(page, 'Dependencies, 1 unused');
@@ -58,7 +58,7 @@ test('pins an imported package, flags it once unused, and removes it only by han
   await expect(row).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expectDependenciesName(page, 'Dependencies');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await page.reload();
   await openDependencies(page, 'Dependencies');
   await expect(panel.getByRole('listitem')).toHaveCount(0);
@@ -71,7 +71,7 @@ test.describe('pending notebook tools', () => {
       await page.setViewportSize({width, height: PHONE_HEIGHT_PX});
       await openNotebookText(page, 'pending-tools.typerion.md', NOTEBOOK);
       await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toBeVisible();
-      await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+      await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
       const held = Promise.withResolvers<void>();
       const requested = Promise.withResolvers<void>();
       await page.route(/\/DraftPage(?:\.tsx|-[^/]+\.js)(?:\?|$)/, async route => {
@@ -163,7 +163,7 @@ test('applies a selected version after checking it and preserves it on reload', 
     timeout: CHECK_MS
   });
   await page.keyboard.press('Escape');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await page.reload();
   await openDependencies(page, /^Dependencies/);
   await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
@@ -229,7 +229,7 @@ test('pins a TypeScript package before any import, and the later import keeps th
   await expect(row).toContainText('Used in forecast-client', {timeout: CHECK_MS});
   await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await page.reload();
   await openDependencies(page, 'Dependencies');
   await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
@@ -261,7 +261,7 @@ test('finds the webR build of an R package without starting R and refuses a buil
   await expect(row).toContainText('Not imported by any cell');
   await expect(add).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await page.reload();
   await openDependencies(page, 'Dependencies, 2 unused');
   await expect(row).toContainText('1.8.1');

@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {readSavedStatus, gotoHydrated} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -101,7 +101,12 @@ test('editing a copied cell marks its carried result, and a reload never shows i
   await source.press('ControlOrMeta+End');
   await source.pressSequentially('\nchanged = 1');
   await expect(output).toHaveAccessibleDescription('This cell’s code changed since this output was made.');
-  await expect(page.getByText('Saved', {exact: false}).first()).toBeVisible();
+  const saved = readSavedStatus(page, {isMobile});
+  if (isMobile) {
+    await expect(saved).toBeAttached();
+  } else {
+    await expect(saved).toBeVisible();
+  }
   await page.reload();
   await expect(source).toContainText('changed = 1');
   await expect(output).not.toContainText('plotly_series');

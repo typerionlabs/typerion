@@ -116,6 +116,17 @@ export async function openSidebar(page: Page): Promise<Locator> {
   return sidebar;
 }
 
+/**
+ * The notebook's settled save status: its words, or on a phone its state, since a phone hides the words
+ * by design.
+ */
+export function readSavedStatus(page: Page, screen: {readonly isMobile: boolean}): Locator {
+  if (screen.isMobile) {
+    return page.locator('[data-save-state="saved"]');
+  }
+  return page.getByText('Saved', {exact: true}).first();
+}
+
 /** @sideEffect Waits for rendering to deliver scroll events, then for the browser's `scrollend`. */
 export async function waitForStillPage(page: Page): Promise<void> {
   await page.evaluate(() => {

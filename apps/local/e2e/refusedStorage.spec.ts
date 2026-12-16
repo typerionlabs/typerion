@@ -79,7 +79,7 @@ test('a private context cannot read another profile’s draft, while its origina
 }) => {
   await openNotebookText(page, 'kept.typerion.md', NOTEBOOK_TEXT);
   const notice = page.getByRole('status').filter({hasText: 'In a private window'});
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await expect(notice).toHaveCount(0);
   const title = page.getByRole('textbox', {name: 'Title', exact: true});
   await title.fill('A profile-local calculation');
@@ -96,7 +96,7 @@ test('a private context cannot read another profile’s draft, while its origina
   }
   await page.reload();
   await expect(title).toHaveValue('A profile-local calculation');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await expect(notice).toHaveCount(0);
 });
 
@@ -134,7 +134,7 @@ test('a full store leaves edits on the page and in its journal until a reload ca
 
   await page.reload();
   await expect(title).toHaveValue('Recovered edits');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   expect((await readStoredDraft(page)).text).toContain('Recovered edits');
 });
 
@@ -157,7 +157,7 @@ test('corrupt journals leave the saved draft usable and are not overwritten by a
   await expect(title).toHaveValue('Kept nowhere');
   await title.fill('Still editable');
   await title.press('Tab');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeAttached();
   await expect.poll(async () => (await readStoredDraft(page)).text).toContain('Still editable');
   expect(
     await page.evaluate(

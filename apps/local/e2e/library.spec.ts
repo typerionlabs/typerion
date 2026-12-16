@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import type {Locator, Page, Route} from '@playwright/test';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {readSavedStatus, gotoHydrated} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -326,7 +326,12 @@ test('an edited copy keeps its edit through a reload, and the article and a seco
   const firstCopy = await editACopy();
   await expect(title).toHaveValue(`Copy of ${STARS_TITLE}`);
   await title.fill(EDITED_TITLE);
-  await expect(page.getByText('Saved', {exact: true})).toBeVisible();
+  const saved = readSavedStatus(page, {isMobile});
+  if (isMobile) {
+    await expect(saved).toBeAttached();
+  } else {
+    await expect(saved).toBeVisible();
+  }
   await page.reload();
   await expect(title).toHaveValue(EDITED_TITLE);
 

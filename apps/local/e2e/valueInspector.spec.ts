@@ -2,6 +2,7 @@ import type {Locator, Page} from '@playwright/test';
 
 import {
   choosePreview,
+  readSavedStatus,
   gotoHydrated,
   LANGUAGE_LOAD_MS,
   openNotebookText,
@@ -165,7 +166,10 @@ export const markup = "<svg>";
   );
 });
 
-test('following the page-element hint adds a working HTML view and survives reopening', async ({page}) => {
+test('following the page-element hint adds a working HTML view and survives reopening', async ({
+  page,
+  isMobile
+}) => {
   const source = [
     "import * as Plot from '@observablehq/plot';",
     "import * as Inputs from '@observablehq/inputs';",
@@ -200,7 +204,12 @@ test('following the page-element hint adds a working HTML view and survives reop
   await view.getByRole('spinbutton', {name: 'Multiplier', exact: true}).press('Tab');
   await expect(view.getByRole('slider')).toHaveValue('3');
   await expect(cell.getByRole('region', {name: 'Output of cell chart'})).toHaveAccessibleDescription('');
-  await expect(page.getByText('Saved', {exact: true})).toBeVisible();
+  const saved = readSavedStatus(page, {isMobile});
+  if (isMobile) {
+    await expect(saved).toBeAttached();
+  } else {
+    await expect(saved).toBeVisible();
+  }
   await page.reload();
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
   await expect(view.locator('svg')).toBeVisible();

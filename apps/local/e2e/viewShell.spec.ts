@@ -6,7 +6,7 @@ import type {Page} from '@playwright/test';
 import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {readSavedStatus, gotoHydrated} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -48,7 +48,12 @@ test("an author edits a view's CSS in its tab, the view redraws with it, and a r
   const editor = glow.getByRole('textbox', {name: 'CSS shell of cell glow', exact: true});
   await expect(editor).toBeVisible();
   await editor.fill(EDITED_CSS);
-  await expect(page.getByText('Saved', {exact: true})).toBeVisible();
+  const saved = readSavedStatus(page, {isMobile});
+  if (isMobile) {
+    await expect(saved).toBeAttached();
+  } else {
+    await expect(saved).toBeVisible();
+  }
   await glow.getByRole('button', {name: 'Run cell glow', exact: true}).click();
 
   await expect.poll(() => readWidth(page), {timeout: DRAW_MS}).toBeLessThanOrEqual(EDITED_WIDTH_PX);
