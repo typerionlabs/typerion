@@ -1,24 +1,23 @@
 # @typerionlabs/check
 
-Check a `.typerion.md` notebook file on your machine without running its cells.
-The command reports TypeScript, Python and Lua type errors, R syntax errors, invalid formulas and
-file problems with their cell and source location.
+Check a Typerion notebook file (`.typerion.md`) on your machine without running its cells. The command
+reports TypeScript, Python and Lua type errors, R syntax errors, invalid formulas and file problems,
+each with its cell and line.
 
-This is a beta release. The command and output may change before a stable release.
+This is a beta release. The command and its output may change before a stable release.
 
 ## Run it
 
-For an npm release, use Node 22 or later:
+With Node 22 or later:
 
 ```sh
 npx --yes @typerionlabs/check@latest notebook.typerion.md --json
 ```
 
-`npx` downloads the package without adding it to your project. Run the check after editing a notebook.
-A clean check prints `[]`. Fix errors before handing the file over, then open it in the editor and
-run its cells. A clean check cannot establish that the notebook runs correctly.
+A clean check prints `[]`. Leave out `--json` for text output. `--help` prints usage, and `--version`
+prints the package version.
 
-Omit `--json` for text output. `--help` prints usage. `--version` prints the package version.
+A clean check doesn't prove the notebook runs. Open it in the editor and run its cells too.
 
 ## Read the output
 
@@ -53,14 +52,19 @@ count:1:14 error Type 'string' is not assignable to type 'number'.
 1 problem in notebook.typerion.md.
 ```
 
-Locations start at 1 within the named cell, not within the notebook file. Columns count UTF-16 code
-units, so an emoji takes two. A cell-wide problem has no line or column.
-When `cell` is `null`, a line refers to the file itself. A notebook-wide problem has no line.
+Each problem has these fields:
 
-Each JSON object has `cell`, `line`, `column`, `severity`, `message`, `language` and `code`.
-Locations and language may be `null`. Severity is `error`, `warning` or `info`.
-Language is `ts`, `py`, `lua`, `data`, `sql`, `r`, `md` or `null`.
-`code` names the kind of problem. Codes are stable, so match on `code` rather than on the message.
+| Field      | Value                                                                            |
+| ---------- | -------------------------------------------------------------------------------- |
+| `cell`     | The cell's name, or `null` for a problem with the file or the whole notebook.    |
+| `line`     | From 1 within the cell, or within the file when `cell` is `null`. May be `null`. |
+| `column`   | From 1, in UTF-16 code units: an emoji takes two. May be `null`.                 |
+| `severity` | `error`, `warning` or `info`.                                                    |
+| `message`  | What's wrong, in words.                                                          |
+| `language` | `ts`, `py`, `lua`, `data`, `sql`, `r`, `md` or `null`.                           |
+| `code`     | The kind of problem. Codes are stable: match on `code`, not on the message.      |
+
+A problem with a whole cell has no line or column, and one with the whole notebook has no line.
 
 A checker's own problem keeps the checker's name for it:
 
@@ -72,22 +76,23 @@ A checker's own problem keeps the checker's name for it:
 
 Every other code is one of these:
 
-| Problems with                                                            | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The file                                                                 | `nul-byte`, `missing-front-matter`, `front-matter-not-yaml`, `front-matter-not-mapping`, `missing-version`, `newer-version`, `invalid-front-matter-field`, `reserved-front-matter-key`, `unknown-preview-cell`, `invalid-cell-name`, `duplicate-cell-name`, `unknown-cell-language`, `unclosed-fence`, `invalid-read-part`, `csv-unclosed-quote`, `csv-row-length`, `invalid-column-name`, `invalid-column-type`, `invalid-result-column`, `invalid-shared-name`, `companion-without-cell`, `lock-not-toml`, `invalid-lock-entry`, `unnamed-cell-fence`, `repeated-closing-block`, `unread-lock-fence` |
-| Cells and imports                                                        | `cell-import-invalid`, `generated-code-bug`, `import-from-below`, `invalid-shared-type`, `live-value-statement`, `missing-html-view`, `reserved-name`, `second-face`, `typescript-cell-code-import`, `typescript-code-import`, `unimportable-name`                                                                                                                                                                                                                                                                                                                                                     |
-| Text cells                                                               | `formula-unreadable`, `text-fragment-link`, `text-reference`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Data cells                                                               | `data-header`, `data-key`, `data-misfit`, `data-number-as-text`, `data-shape`, `data-temporal-kind`, `data-unknown-column`                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Imported notebooks                                                       | `dependency-failed`, `notebook-hash-mismatch`, `notebook-import-cycle`, `notebook-import-lock`, `notebook-import-missing`, `notebook-import-private`, `notebook-import-removed`, `notebook-import-unknown`, `notebook-import-unpinned`, `notebook-package-conflict`, `notebook-package-unpinned`, `notebook-snapshot-invalid`, `notebook-source-invalid`                                                                                                                                                                                                                                               |
-| npm packages                                                             | `package-missing`, `package-types-truncated`, `package-unreachable`, `package-untyped`, `unsupported-import`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Python                                                                   | `py-notebook-magic`, `py-unshared`, `pypi-network`, `pypi-missing-project`, `pypi-missing-release`, `pypi-unsupported-wheel`, `pypi-integrity`, `pypi-module-mismatch`, `pypi-invalid-wheel`, `pypi-invalid-metadata`, `pypi-unlocked`, `pypi-resolution`, `pypi-source-limit`, `pypi-version-conflict`, `pypi-invalid-pin`                                                                                                                                                                                                                                                                            |
-| LuaRocks packages                                                        | `luarocks-network`, `luarocks-package`, `luarocks-provider`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| R                                                                        | `r-syntax-error`, `r-unimported`, `r-unshared`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| SQL                                                                      | `sql-capability`, `sql-table`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| The check itself                                                         | `check-failed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Text output indents continuation lines under the problem they belong to. |
+| Problems with      | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The file           | `nul-byte`, `missing-front-matter`, `front-matter-not-yaml`, `front-matter-not-mapping`, `missing-version`, `newer-version`, `invalid-front-matter-field`, `reserved-front-matter-key`, `unknown-preview-cell`, `invalid-cell-name`, `duplicate-cell-name`, `unknown-cell-language`, `unclosed-fence`, `invalid-read-part`, `csv-unclosed-quote`, `csv-row-length`, `invalid-column-name`, `invalid-column-type`, `invalid-result-column`, `invalid-shared-name`, `companion-without-cell`, `lock-not-toml`, `invalid-lock-entry`, `unnamed-cell-fence`, `repeated-closing-block`, `unread-lock-fence` |
+| Cells and imports  | `cell-import-invalid`, `generated-code-bug`, `import-from-below`, `invalid-shared-type`, `live-value-statement`, `missing-html-view`, `reserved-name`, `second-face`, `typescript-cell-code-import`, `typescript-code-import`, `unimportable-name`                                                                                                                                                                                                                                                                                                                                                     |
+| Text cells         | `formula-unreadable`, `text-fragment-link`, `text-reference`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Data cells         | `data-header`, `data-key`, `data-misfit`, `data-number-as-text`, `data-shape`, `data-temporal-kind`, `data-unknown-column`                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Imported notebooks | `dependency-failed`, `notebook-hash-mismatch`, `notebook-import-cycle`, `notebook-import-lock`, `notebook-import-missing`, `notebook-import-private`, `notebook-import-removed`, `notebook-import-unknown`, `notebook-import-unpinned`, `notebook-package-conflict`, `notebook-package-unpinned`, `notebook-snapshot-invalid`, `notebook-source-invalid`                                                                                                                                                                                                                                               |
+| npm packages       | `package-missing`, `package-types-truncated`, `package-unreachable`, `package-untyped`, `unsupported-import`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Python             | `py-notebook-magic`, `py-unshared`, `pypi-network`, `pypi-missing-project`, `pypi-missing-release`, `pypi-unsupported-wheel`, `pypi-integrity`, `pypi-module-mismatch`, `pypi-invalid-wheel`, `pypi-invalid-metadata`, `pypi-unlocked`, `pypi-resolution`, `pypi-source-limit`, `pypi-version-conflict`, `pypi-invalid-pin`                                                                                                                                                                                                                                                                            |
+| LuaRocks packages  | `luarocks-network`, `luarocks-package`, `luarocks-provider`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| R                  | `r-syntax-error`, `r-unimported`, `r-unshared`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| SQL                | `sql-capability`, `sql-table`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| The check itself   | `check-failed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-Read stderr too. It names checks that were skipped, even when stdout is `[]`.
+Text output indents continuation lines under the problem they belong to.
+
+Read stderr too. It names any check that was skipped, even when stdout is `[]`.
 
 ## Exit codes
 
@@ -97,71 +102,59 @@ Read stderr too. It names checks that were skipped, even when stdout is `[]`.
 | `1`  | One or more errors are listed in the output.                         |
 | `2`  | The file could not be read or checked, or the arguments are wrong.   |
 
-## Coverage and limits
+## What it checks
 
-The command runs no cell and sends nothing to Typerion. It cannot catch a runtime exception or prove
-that a chart draws correctly.
+The command runs no cell and sends nothing to Typerion. It can't catch a runtime exception or tell
+whether a chart draws correctly.
 
-SQL checks flag extension commands and Parquet scans before execution.
-The bundled DuckDB engine identifies unavailable extension functions using constant-only catalog
-probes, never authored expressions or file readers. JSON and CSV reading remain available, including
-registered notebook files. Other SQL syntax, binding and runtime errors still need the editor or a run.
-
-- Bundled constants and library notebook imports are checked. Imports outside the bundled library
-  print a notice such as `Not checked: imports typerion:examples/missing.` Their imported values
-  remain untyped.
-- Mermaid and Graphviz diagrams are not checked. A notebook containing them prints
-  `Not checked: diagrams.` Check them in the editor.
-- Fragment-only links in text cells warn when no heading or anchor matches in the notebook, with a
-  suggestion when exactly one target differs by case, punctuation or a repeat suffix.
-  These warnings do not appear in the editor.
-  Heading ids use authored expressions and TeX, not changing live values, and live link destinations
-  stay unchecked.
-- Python uses ty's diagnostics. A PyPI package outside Pyodide's catalog needs its exact pin and
-  resolved wheel metadata in the notebook lock. This command does not resolve a new PyPI lock.
-- Python checks use pandas-stubs `3.0.5.260914` and NumPy `2.4.6` declarations.
-  The pack checks for pandas API mistakes and NumPy dtype arguments without executing cells.
-  These cover public APIs, not actual DataFrame column names or array shapes.
-  Some invalid keyword arguments remain undetected.
-  The browser editor uses the same scientific type pack.
-- R is checked for syntax, not types. If its parser cannot download, R remains unchecked and stderr
-  explains why, such as `R syntax not checked: offline.`
-- SQL checks cell references, exported values and table types, not query syntax or DuckDB binding.
+- **TypeScript** cells are type-checked, including imported npm packages' declarations.
+- **Python** cells are checked with ty. Declarations for pandas (pandas-stubs `3.0.5.260914`) and NumPy
+  `2.4.6` catch API mistakes and wrong dtype arguments, the same as in the editor. They don't know a
+  DataFrame's columns or an array's shape, and some invalid keyword arguments get through. A PyPI
+  package outside Pyodide's catalog needs its exact pin and resolved wheel metadata in the notebook's
+  lock. The command doesn't resolve a new lock.
+- **Lua** cells are type-checked with EmmyLua's analyzer.
+- **R** cells are checked for syntax, not types. If the parser can't download, R stays unchecked and
+  stderr says why, such as `R syntax not checked: offline.`
+- **SQL** cells are checked for cell references, exported values and table types, not query syntax or
+  DuckDB binding. Extension commands, Parquet scans and extension functions the bundled DuckDB engine
+  lacks are flagged. The engine probes the catalog with constants only, never with the notebook's
+  expressions or file readers. JSON and CSV reading stay available, including the notebook's own files.
+- **Imports** of bundled constants and library notebooks are checked. Other notebook imports print a
+  notice such as `Not checked: imports typerion:examples/missing.` and their values stay untyped.
+- **Links** in text cells to a `#fragment` warn when no heading or anchor in the notebook matches, with a
+  suggestion when one target differs only by case, punctuation or a repeat suffix. The editor doesn't
+  show these warnings. Heading ids come from authored expressions and TeX, not live values, and live
+  link destinations aren't checked.
+- **Diagrams** in Mermaid and Graphviz aren't checked. A notebook with one prints `Not checked: diagrams.`
 
 ## Network and cache
 
-The cache root follows the operating system:
+The cache folder depends on the operating system:
 
-| System  | Cache root                                  |
+| System  | Cache folder                                |
 | ------- | ------------------------------------------- |
 | macOS   | `~/Library/Caches/typerion-check`           |
 | Windows | `<home>\AppData\Local\typerion-check\Cache` |
 | Other   | `~/.cache/typerion-check`                   |
 
-Use `--cache-dir <path>` to override it. Relative paths resolve against the working directory.
-A folder that cannot be created or written exits with code `2` and names the path.
-The checker does not read environment variables to choose its cache.
+`--cache-dir <path>` sets another, relative to the working directory. If the folder can't be created or
+written, the command exits with code `2` and names it. No environment variable changes the cache.
 
-Imported npm packages' declarations and resolution headers stay under `npm-types/`, keyed by
-request method and URL, including the package version and file. Each response and redirect keeps
-its own `Cache-Control` lifetime, reduced by its age. A ranged or unpinned import does not inherit
-the resolved version's immutable lifetime. For example, esm.sh's range redirects expire after
-600 seconds, while pinned declarations can remain fresh for a year.
+**npm declarations** come from esm.sh and are cached under `npm-types/`, keyed by request method and URL.
+Each response and redirect keeps its own `Cache-Control` lifetime, less its age. A range or unpinned
+import doesn't inherit the resolved version's lifetime: esm.sh's range redirects expire after 600
+seconds, while pinned declarations can stay fresh for a year. Entries are written atomically and
+checked against a SHA-256 hash before use, and a corrupt entry is fetched again. Each run first removes
+entries unread for 90 days. A repeat check works offline while its entries are fresh. If a declaration
+can't be fetched, its imports stay untyped and the check warns. A package missing from npm is an error.
 
-Entries are written atomically and checked against a SHA-256 hash before use. Corrupt entries are
-refetched. Entries not read for 90 days are removed once at startup. A repeated check needs no
-esm.sh requests and works offline while all its entries are fresh. If a declaration cannot be
-fetched, its imports remain untyped and the check reports a warning. A package missing from npm
-is an error.
+**webR**, which parses R cells, downloads once from jsDelivr into `webr-<version>/`, about 21 MB. It
+isn't bundled in this package. The command checks its pinned SHA-256 hashes on every load and removes
+any other `webr-*` folder. On a hash mismatch it exits with code `2` and names the folder to delete.
 
-For R cells, the checker downloads webR's Node build from jsDelivr once, about 21 MB, into
-`webr-<version>/` under the cache root. It verifies the pinned SHA-256 hashes on every load, then
-removes other `webr-*` directories there. Cleanup failures are ignored. A hash mismatch exits
-with code `2` and names the folder to delete before trying again. webR is downloaded separately,
-not bundled in this package.
-
-The scientific type pack ships in this package and is read only when a Python import needs it.
-Its source versions, hashes, extraction rules and licenses are in `dist/vendor/python-types/`.
+**Python declarations** for pandas and NumPy ship in this package. Their sources, hashes, extraction
+rules and licenses are in `dist/vendor/python-types/`.
 
 ## Report a problem
 
@@ -197,4 +190,4 @@ packages, checked against their manifests and shipped license texts:
 | 0BSD         | `tslib@2.9.1`                                                                                                                                                                                                                                                                                                                                                                |
 
 No GPL code is bundled. webR, which parses R cells, is GPL-3. It downloads separately into your
-cache, as described under Network and cache.
+cache, as [Network and cache](#network-and-cache) describes.
