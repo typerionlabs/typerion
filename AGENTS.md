@@ -20,7 +20,7 @@ rule here applies in that app too.
 - **Nothing about a maintainer's own setup:** no real machine or tailnet names, addresses, usernames
   or home paths in code, tests, docs or fixtures. Use generic ones, such as `mac.tail1234.ts.net`, and
   `milo` when a person's name is needed. A license's attribution is the exception.
-- **Typerion looks, feels and behaves as it does today.** This repo is a clean rebuild of a working product, not a new app: keep its design, interactions, shortcuts and hard-won fixes, and improve the architecture underneath.
+- **Keep how Typerion looks, feels and behaves.** Keep its design, interactions, shortcuts and hard-won fixes, and improve the architecture underneath.
 
 ## Product principles
 
@@ -33,7 +33,7 @@ rule here applies in that app too.
   dark, and short plain copy.
 - **Accessible and touch-first by default,** never an option.
 - **A clear error over a silent no-op.** An option that can't work says so and names what would.
-- **Performance is a feature.** Pages load fast and still, with no layout shift, and stay on par with today's Lighthouse scores. Run heavy measurements once things are steady, not after every change.
+- **Performance is a feature.** Pages load fast and still, with no layout shift, and never lose ground on their Lighthouse scores. Run heavy measurements once things are steady, not after every change.
 - **Prefer the non-regrettable step.** Choose what can be undone or extended, and say which choices
   can't be.
 
@@ -213,7 +213,7 @@ Panda's docs; don't invent a pattern.
   repeated on every item of a list; never for a mode, a primary or destructive action, or anything met
   for the first time. The one exception is the editor's Edit and Preview: a pencil and an eye, each
   named and with its tooltip. Sentence case everywhere.
-- **Shortcuts:** the same few, lasting shortcuts as today, through TanStack Hotkeys. Add one only
+- **Shortcuts:** a few lasting shortcuts, through TanStack Hotkeys. Add one only
   when it earns a permanent place.
 - **Copy:** one short, intent-level sentence. Check it at desktop and phone widths.
 
