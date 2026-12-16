@@ -1,6 +1,6 @@
 # Authoring behavior
 
-Contributor reference for how authoring works today. For notebook-writing instructions, start with
+Contributor reference for how authoring works. For notebook-writing instructions, start with
 the [author guide](../packages/library/src/guide/start.md).
 
 A notebook holds data cells, code cells and text cells. This page covers what an author edits and

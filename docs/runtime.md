@@ -1,6 +1,6 @@
 # Runtime execution and recording
 
-Contributor reference for how the runtime behaves today. To write notebooks, start with the
+Contributor reference for how the runtime behaves. To write notebooks, start with the
 [author guide](../packages/library/src/guide/start.md).
 
 The runtime, `@typerionlabs/runtime`, runs a built notebook in the browser. The page talks to it

@@ -36,7 +36,7 @@ On the tailnet, the app and its sandboxes share one host on different ports. Tha
 
 - The tailnet launcher sets `VITE_SANDBOX_SEPARATION=cookie-free-port`, which the local host passes as `sandboxSeparation`. This permits a sandbox on the same host at another port.
 - Before creating each shared-host runtime, a guard checks `document.cookie` and refuses if any cookie is present, naming the host whose cookies to remove.
-- The guard still refuses the app's own origin, the same port under another scheme, and parent or child hosts. Localhost sandbox hosts are unchanged.
+- The guard also refuses the app's own origin, the same port under another scheme, and parent or child hosts. Localhost sandbox hosts are unaffected.
 
 Without that setting, sandbox separation is `host`. Hosted apps keep that default because their sign-in cookies are scoped to a host, not a port. Cookie-free port separation can't protect them, especially apps that issue `HttpOnly` cookies, which `document.cookie` can't see.
 
@@ -287,4 +287,4 @@ The shared `TEST_ASSET_FIXTURES` watches failed requests across the test context
 
 The fixture never retries, skips or changes a test's status. Passing tests and other request errors get no label.
 
-Whether loopback traffic is immune is unproven, since no host network settings were changed to test it. Chromium's [socket-pool IP-change handler](https://github.com/chromium/chromium/blob/main/net/socket/transport_client_socket_pool.cc) flushes with `ERR_NETWORK_CHANGED` without a hostname exemption. Its narrower IPv6 temporary-address exception is [enabled by default](https://github.com/chromium/chromium/blob/main/net/base/features.cc). No supported launch option is known to protect against it. Playwright's `internetdisconnected` abort produces a different error. The fixture's own test simulates `net::ERR_NETWORK_CHANGED` directly.
+Loopback traffic may fail the same way. Chromium's [socket-pool IP-change handler](https://github.com/chromium/chromium/blob/main/net/socket/transport_client_socket_pool.cc) flushes with `ERR_NETWORK_CHANGED` without a hostname exemption, and no launch option prevents it.

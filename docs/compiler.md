@@ -1,6 +1,6 @@
 # Compiler contracts
 
-Contributor reference for how the compiler behaves today. To write notebooks, start with the
+Contributor reference for how the compiler behaves. To write notebooks, start with the
 [author guide](../packages/library/src/guide/start.md).
 
 The compiler, `@typerionlabs/compiler`, checks each cell in its own language and builds the notebook

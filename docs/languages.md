@@ -1,6 +1,6 @@
 # Languages and packages
 
-Contributor reference for how languages work today. For notebook-writing instructions, start with
+Contributor reference for how languages work. For notebook-writing instructions, start with
 the [author guide](../packages/library/src/guide/start.md).
 
 A notebook mixes code cells in TypeScript, Python, R, SQL and Lua. Each language runs in the browser

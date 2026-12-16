@@ -1,6 +1,6 @@
 # Notebook presentation and readers
 
-Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
+Contributor reference for how notebooks look and behave on a page. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
 ## Overview
 

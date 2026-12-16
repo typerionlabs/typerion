@@ -1,6 +1,6 @@
 # Charts
 
-Contributor reference for how charts work today. For notebook-writing instructions, start with the
+Contributor reference for how charts work. For notebook-writing instructions, start with the
 [author guide](../packages/library/src/guide/start.md).
 
 A cell draws a figure by passing a native chart object to `chart()`. Each library keeps its own
