@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {cpSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join, relative} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -11,6 +11,15 @@ import type {Plugin} from 'vite-plus';
  */
 
 const DIST_DIR = fileURLToPath(new URL('./dist/', import.meta.url));
+
+/** The checkout this build runs in, whose absolute path is the build machine's and never ships. */
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+
+/** TanStack Start's route manifest, which names each route's source file by its absolute path. */
+const START_MANIFEST = /^_tanstack-start-manifest.*\.js$/;
+
+/** Files the package ships as text, which could carry a path. */
+const TEXT_FILE = /\.(?:js|mjs|html|css|json|txt|md)$/;
 
 const CLIENT_ASSETS = join(DIST_DIR, 'app', 'client', 'assets');
 
@@ -46,7 +55,7 @@ export default defineConfig({
     rollupOptions: {output: {entryFileNames: 'cli.js', codeSplitting: false}}
   },
   ssr: {noExternal: true},
-  plugins: [copyRuntimePages(), shareRecordedText()],
+  plugins: [copyRuntimePages(), shareRecordedText(), dropCheckoutPath()],
   test: {include: ['src/**/*.test.ts'], environment: 'node'}
 });
 
@@ -94,6 +103,38 @@ function shareRecordedText(): Plugin {
       }
     }
   };
+}
+
+/**
+ * Rewrites the start manifest's source paths relative to the checkout, since the server never reads
+ * them, then fails the build if any other shipped text file still holds the checkout's path.
+ * @sideEffect Rewrites the manifest in `dist/app/server/assets`.
+ * @throws When another file holds the checkout's path.
+ */
+function dropCheckoutPath(): Plugin {
+  return {
+    name: 'drop-checkout-path',
+    apply: 'build',
+    enforce: 'post',
+    writeBundle() {
+      for (const name of readdirSync(SERVER_ASSETS).filter(file => START_MANIFEST.test(file))) {
+        const path = join(SERVER_ASSETS, name);
+        writeFileSync(path, readFileSync(path, 'utf8').replaceAll(REPO_ROOT, ''));
+      }
+      const leaking = listFiles(DIST_DIR).filter(
+        path => TEXT_FILE.test(path) && readFileSync(path, 'utf8').includes(REPO_ROOT)
+      );
+      if (leaking.length > 0) {
+        throw new Error(`These built files hold the checkout's path ${REPO_ROOT}: ${leaking.join(', ')}.`);
+      }
+    }
+  };
+}
+
+function listFiles(directory: string): readonly string[] {
+  return readdirSync(directory, {recursive: true, withFileTypes: true})
+    .filter(entry => entry.isFile())
+    .map(entry => join(entry.parentPath, entry.name));
 }
 
 function listRecordedChunks(directory: string): readonly string[] {
