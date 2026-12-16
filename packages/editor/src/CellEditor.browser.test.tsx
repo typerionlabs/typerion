@@ -5,7 +5,7 @@ import {useEffect} from 'react';
 import {Provider} from 'react-redux';
 import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {CellEditor} from '#/CellEditor.tsx';
@@ -25,6 +25,7 @@ import type {CellEditorLinks} from '#/types/source.ts';
 const SOURCE = 'const first = 1;\nexport const target = 2;';
 const LABEL = 'Source of cell deferred';
 const OFF_SCREEN_PX = 10_000;
+const DESKTOP_WIDTH = 1280;
 
 /*
  * Tests.
@@ -225,7 +226,7 @@ test('typing dismisses the offer permanently, even after deleting all content', 
   expect(screen.container.querySelector('[data-example-ghost]')).toBeNull();
 });
 
-test('Escape then Tab leaves the untouched offer for its keyboard-reachable action', async () => {
+test('Escape then Tab leaves the editor and keeps the untouched offer', async () => {
   const {screen, source} = await renderExample('ts');
   const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
   await expect.element(editor).toBeVisible();
@@ -235,25 +236,58 @@ test('Escape then Tab leaves the untouched offer for its keyboard-reachable acti
   await expect.element(editor).not.toHaveAccessibleDescription(/Tab indents/);
   await userEvent.click(editor);
   await userEvent.keyboard('{Escape}{Tab}');
-  const action = screen.getByRole('button', {name: 'Use this example'});
-  await expect.element(action).toHaveFocus();
+  await expect.element(screen.getByRole('textbox', {name: 'After editor'})).toHaveFocus();
   expect(source.current).toBe('');
-  await userEvent.keyboard('{Enter}');
-  expect(source.current).toBe(readFirstCellExample('ts'));
-  await expect.element(editor).toHaveFocus();
+  expect(screen.container.querySelector('[data-example-ghost]')).not.toBeNull();
 });
 
-test('the offer shows its action alone, and Tab still accepts it', async () => {
-  const {screen, source} = await renderExample('ts');
+test('a fine pointer offers Tab on the Vim mode line, with no button and no extra row', async () => {
+  // Wide enough that the example's longest line fits unwrapped, as the accepted code shows it.
+  const {innerWidth, innerHeight} = window;
+  await page.viewport(DESKTOP_WIDTH, innerHeight);
+  onTestFinished(() => page.viewport(innerWidth, innerHeight));
+  const {screen, source} = await renderExample('ts', 'vim');
   const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
-  await expect.element(screen.getByRole('button', {name: 'Use this example'})).toBeVisible();
-  expect(screen.getByRole('note').element().textContent).toBe(
-    'Optional slider example. Tab accepts it.Use this example'
-  );
+  await expect.element(editor).toBeVisible();
+  await expect.poll(() => screen.container.querySelector('[aria-busy="true"]')).toBeNull();
+  await expect
+    .element(screen.getByRole('button', {name: 'Use this example', includeHidden: true}))
+    .not.toBeVisible();
+  expect(screen.getByRole('note').element().getBoundingClientRect().height).toBe(0);
+  const hint = screen.container.querySelector<HTMLElement>('[data-example-key-hint]')!;
+  expect(hint.textContent).toBe('Tab to use');
+  expect(hint.closest('[aria-hidden="true"]')).not.toBeNull();
   await userEvent.click(editor);
+  const mode = screen.container.querySelector<HTMLElement>('[data-editor-vim-mode]')!;
+  await expect.poll(() => mode.textContent).toBe('--NORMAL--');
+  const hintBox = hint.getBoundingClientRect();
+  expect(hintBox.bottom).toBe(mode.getBoundingClientRect().bottom);
+  expect(hintBox.right).toBe(mode.parentElement!.getBoundingClientRect().right - readCodeInset(hint));
+  expect(getComputedStyle(hint).font).toBe(getComputedStyle(mode).font);
+  expect(getComputedStyle(hint).color).toBe(getComputedStyle(mode).color);
+  const host = editor.element().closest('[data-cell-editor]')!;
+  const before = host.getBoundingClientRect().toJSON();
   await userEvent.keyboard('{Tab}');
   expect(source.current).toBe(readFirstCellExample('ts'));
+  expect(hint.isConnected).toBe(false);
+  expect(host.getBoundingClientRect().toJSON()).toEqual(before);
 });
+
+test.each(['standard', 'vim'] as const)(
+  'with %s keys the status line keeps the code padding below the last line',
+  async keys => {
+    const {screen} = await renderExample('ts', keys);
+    const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+    await expect.element(editor).toBeVisible();
+    await userEvent.click(editor);
+    await userEvent.keyboard('{Tab}');
+    const content = editor.element() as HTMLElement;
+    const lines = content.querySelectorAll('.cm-line');
+    const lastLine = lines[lines.length - 1]!.getBoundingClientRect();
+    const status = screen.container.querySelector('[data-editor-status]')!.getBoundingClientRect();
+    expect(status.top - lastLine.bottom).toBe(Number.parseFloat(getComputedStyle(content).paddingTop));
+  }
+);
 
 test('every modifier advertised by the editor description runs without editing the source', async () => {
   const {screen, source, onRun} = await renderExample('ts');
@@ -297,11 +331,13 @@ test('typing keeps the focus description quiet and unchanged', async () => {
  */
 
 /** @sideEffect Renders an empty editor and follows its actual source changes. */
-async function renderExample(language: 'ts' | 'py' | 'r') {
+async function renderExample(language: 'ts' | 'py' | 'r', keys: 'standard' | 'vim' = 'standard') {
   const source = {current: ''};
   const onRun = vi.fn();
+  const store = createEditorStore();
+  store.dispatch(keyBindingsChanged(keys));
   const screen = await render(
-    <Provider store={createEditorStore()}>
+    <Provider store={store}>
       <EditorKeyboardHint />
       <CellEditor
         cell={{name: 'first', language, source: ''}}
@@ -318,9 +354,14 @@ async function renderExample(language: 'ts' | 'py' | 'r') {
           onViewChange: () => undefined
         }}
       />
+      <input aria-label="After editor" />
     </Provider>
   );
   return {screen, source, onRun};
+}
+
+function readCodeInset(element: Element): number {
+  return Number.parseFloat(getComputedStyle(element.parentElement!).paddingInlineEnd);
 }
 
 /** @sideEffect Mounts an off-screen editor backed by a notebook's actual cell count. */

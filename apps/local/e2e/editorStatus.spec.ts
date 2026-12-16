@@ -49,7 +49,7 @@ for (const {keys, scheme, width} of CASES) {
         await expect(mode).toHaveText('--INSERT--');
       }
       await waitForStillPage(page);
-      const before = await host.boundingBox();
+      const before = await readPagePlace(host);
       await page.keyboard.press('Escape');
       await page.keyboard.press('Tab');
       await expect(editor).not.toBeFocused();
@@ -58,7 +58,7 @@ for (const {keys, scheme, width} of CASES) {
       await tabBackTo(page, editor);
       await expect(hint).toBeVisible();
       await expect(hint).toHaveText(HINT);
-      expect(await host.boundingBox()).toEqual(before);
+      expect(await readPagePlace(host)).toEqual(before);
       await waitForStillPage(page);
       expect(await stopShifts(page)).toEqual([]);
       const geometry = await hint.evaluate(element => {
@@ -123,6 +123,14 @@ for (const {keys, scheme, width} of CASES) {
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-keyboard-hint]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+/** Where `host` sits on the page, so a keyboard focus that scrolls the page doesn't read as a shift. */
+async function readPagePlace(host: Locator): Promise<{x: number; y: number; width: number; height: number}> {
+  return host.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return {x: box.x + window.scrollX, y: box.y + window.scrollY, width: box.width, height: box.height};
   });
 }
 

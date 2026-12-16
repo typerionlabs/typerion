@@ -184,6 +184,9 @@ export default defineConfig({
             value: 'calc({sizes.lh100} + 2 * {spacing.hero.block} + 2 * {borderWidths.control})'
           }
         },
+        spacing: {
+          codeAndStatus: {value: 'calc({spacing.3} + {fontSizes.status} * {lineHeights.body})'}
+        },
         containerNames: {
           article: {value: 'article'},
           pageBar: {value: 'pageBar'},
@@ -248,7 +251,12 @@ export default defineConfig({
             badgeOverlap: {value: '{spacing.1}'}
           },
           badge: {block: {value: '{spacing.0.6}'}, inline: {value: '{spacing.1.2}'}},
-          code: {value: '{spacing.3}'},
+          code: {
+            DEFAULT: {value: '{spacing.3}'},
+            // Below the last line, the code's own padding and then the editor's status line, which
+            // overlays it so a Vim mode or hint never covers code.
+            end: {value: '{spacing.codeAndStatus}'}
+          },
           problems: {
             block: {value: '{spacing.2}'},
             gap: {value: '{spacing.1.5}'},

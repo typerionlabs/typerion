@@ -40,7 +40,7 @@ const chromeTheme = EditorView.theme({
     lineHeight: token.var('lineHeights.code')
   },
   '.cm-content': {
-    padding: `${token.var('spacing.code')} 0`,
+    padding: `${token.var('spacing.code')} 0 ${token.var('spacing.code.end')}`,
     caretColor: token.var('colors.accent')
   },
   '.cm-line': {

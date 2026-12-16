@@ -141,6 +141,11 @@ export function CellEditor({
               </div>
               <div className={editorStatus} aria-hidden="true" data-editor-status="">
                 {hint}
+                {suggestion !== undefined && (
+                  <span className={exampleKeyHint} data-example-key-hint="">
+                    Tab to use
+                  </span>
+                )}
                 <span className={editorMode} data-editor-vim-mode="" hidden />
               </div>
             </>
@@ -189,7 +194,7 @@ function ExampleEditor({
           <span id={hintId} className={exampleDescription}>
             Optional slider example. Tab accepts it.
           </span>
-          <Button variant="quiet" size="sm" onPress={onAccept}>
+          <Button variant="quiet" size="sm" className={exampleAction} onPress={onAccept}>
             Use this example
           </Button>
         </div>
@@ -273,7 +278,8 @@ const editorHost = css({
 
 const standIn = css({
   display: 'flex',
-  paddingBlock: 'code',
+  paddingBlockStart: 'code',
+  paddingBlockEnd: 'code.end',
   overflowX: 'auto',
   color: 'code.text',
   fontFamily: 'code',
@@ -322,7 +328,10 @@ const editorMount = css({
   '& > *': {flex: '1', minWidth: 'none'}
 });
 
-/** Parts that cannot fit wrap below the clipped line, as cell header statuses do. */
+/**
+ * Sits in the code's end padding, so it never covers code. Parts that cannot fit wrap below the clipped
+ * line, as cell header statuses do.
+ */
 const editorStatus = css({
   position: 'absolute',
   bottom: 'none',
@@ -349,10 +358,18 @@ const editorMode = css({
   '&[hidden]': {display: 'none'}
 });
 
+/** Touch has no Tab, so a coarse pointer gets the example's button instead. */
+const exampleKeyHint = css({
+  flexShrink: '0',
+  fontFamily: 'code',
+  _pointerCoarse: {display: 'none'}
+});
+
 const exampleGhost = css({
   position: 'relative',
   display: 'flex',
-  paddingBlock: 'code',
+  paddingBlockStart: 'code',
+  paddingBlockEnd: 'code.end',
   overflowX: 'hidden',
   pointerEvents: 'none',
   color: 'text.muted',
@@ -374,17 +391,15 @@ const exampleCode = css({
 
 const exampleDescription = css({srOnly: true});
 
+/** On a fine pointer only its hidden note remains, which takes no room, since Tab accepts the example. */
 const examplePrompt = css({
   display: 'flex',
   alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: 'control.gap',
   paddingInline: 'code',
-  paddingBlock: 'control.gap',
-  color: 'text.muted',
-  fontFamily: 'body',
-  fontSize: 'hint'
+  _pointerCoarse: {paddingBlock: 'control.gap'}
 });
+
+const exampleAction = css({display: 'none', _pointerCoarse: {display: 'inline-flex'}});
 
 /*
  * Hooks.

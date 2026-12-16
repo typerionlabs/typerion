@@ -77,7 +77,7 @@ const CONTROLS_MS = 30_000;
 for (const colorScheme of COLOR_SCHEMES) {
   test(`in ${colorScheme}, an optional new-notebook example passes axe before and after acceptance`, async ({
     page
-  }) => {
+  }, testInfo) => {
     await page.emulateMedia({colorScheme});
     await gotoHydrated(page, '/');
     await (await openSidebar(page)).getByRole('button', {name: 'New notebook', exact: true}).click();
@@ -87,7 +87,11 @@ for (const colorScheme of COLOR_SCHEMES) {
     // React Aria's temporary focus announcements can outlive the page labels they reference.
     await expect(page.locator('[role="log"] > [role="img"]')).toHaveCount(0);
     expect(await readViolations(page)).toEqual([]);
-    await page.getByRole('button', {name: 'Use this example', exact: true}).click();
+    if (testInfo.project.name === 'phone') {
+      await page.getByRole('button', {name: 'Use this example', exact: true}).click();
+    } else {
+      await source.press('Tab');
+    }
     await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
     await expect(source).toBeFocused();
     await expect(page.locator('[role="log"] > [role="img"]')).toHaveCount(0);
