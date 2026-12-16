@@ -1,10 +1,13 @@
 # R
 
-An R cell runs in webR, in the reader's browser. A cell shares each name marked `#' @export` above it,
-and another R cell reads it as `cell.<name>::<export>`, with a cell name's dashes as underscores:
-`cell.fetch_users::rows`. TypeScript and Python cells import it as data, and a data frame reaches them
-as rows. Printed text and data frames go to the log. Printed plots become figures. Leave out the
-fence's `shares=`, which Typerion writes after a run. See `cells-and-values`.
+An R cell runs in webR, in the reader's browser. See `cells-and-values`.
+
+- `#' @export` above a definition shares it. Another R cell reads it as `cell.<name>::<export>`, with
+  the cell name's dashes as underscores: `cell.fetch_users::rows`.
+- TypeScript and Python cells import it as data, and a data frame reaches them as rows. A function or
+  a model stays with R cells, and other languages get the data it computes.
+- Printed text and data frames go to the log. Printed plots become figures.
+- Leave out the fence's `shares=`, which Typerion writes after a run.
 
 ## Plain R plots
 
@@ -12,19 +15,19 @@ Draw with `plot()`, `hist()` or `barplot()` as in R. A ggplot2 or lattice object
 write `print(p)`, or leave a visible `p` as the last expression. Inside a loop or function, call
 `print(p)` explicitly. Assigning `p <- ggplot(...)` alone does not draw it.
 
-These figures use the same theme, chart reader, details and **Show data** as `typerion::chart()`,
-where the plot's geometry can be read. Use the helper when a reader's pick needs to feed another cell,
-for custom alternative text, or for Plotly. `dev.new(width = 7, height = 3)` sets a plain figure's size
-in inches before drawing.
+Where the plot's geometry can be read, these figures get the same theme, chart reader, details and
+**Show data** as `typerion::chart()`. Use `typerion::chart()` for Plotly, for your own alternative
+text, or to feed a reader's pick to another cell. `dev.new(width = 7, height = 3)` before drawing sets
+a plain figure's size in inches.
 
 ## The functions
 
 Typerion's functions are in the `typerion` namespace. Write `typerion::` every time: base R has a
 `text()`, a `date()` and a `table()` of its own.
 
-- The controls, `typerion::slider`, `number`, `text`, `date`, `datetime`, `color`, `file`, `play`,
-  `choice`, `multiselect`, `toggle` and `button`, each the value itself. Moving one runs the cell
-  again. Each gives:
+- The controls: `typerion::slider`, `number`, `text`, `date`, `datetime`, `color`, `file`, `play`,
+  `choice`, `multiselect`, `toggle` and `button`. Each is the value itself, and moving one runs the
+  cell again. Each gives:
   - `slider`, `number` and `play`: a `numeric`, and a slider with `value = c(low, high)` a numeric
     pair, low then high.
   - `text`, `color` and `choice`: a `character`. A color is lowercase hex, and a choice is its option's
@@ -52,8 +55,6 @@ Typerion's functions are in the `typerion` namespace. Write `typerion::` every t
 
 A cell reads a URL as R does anywhere, as `read.csv(url)`, from a server that lets other sites read
 it. See `files-and-data`.
-
-A function or a model stays with R cells, and other languages get the data it computes.
 
 ## Controls
 
