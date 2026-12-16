@@ -7,17 +7,17 @@ Typerion's domain terms. Use them in code, comments and commits.
 - **Notebook:** an ordered list of cells that reads as an article and runs as a program.
 - **Notebook file:** a notebook saved as Markdown, `<name>.typerion.md`, with `typerion: 1` in its front
   matter.
-- **Cell:** one unit of a notebook, either code (TypeScript, Python, R or SQL), text or data.
+- **Cell:** one unit of a notebook: code (TypeScript, Python, R, SQL or Lua), text or data.
 - **Cell name:** a cell's unique name, also its import specifier (`cell:<name>`). New cells count up
   from `cell-1`, and a deleted name is never reused.
 - **Text cell:** Markdown prose that can hold live values, formulas, citations and diagrams.
 - **Data cell:** a typed table edited in a grid and saved as CSV.
 - **Export:** a value a cell shares with the cells below it: `export` in TypeScript, `__all__` in Python,
-  `#' @export` in R.
+  `#' @export` in R, a field of the returned table in Lua.
 - **Import:** a cell's typed read of an earlier cell's exports, or of another notebook's.
-- **Cell ownership:** a value belongs to the cell that made it. Readers cannot change its supported
-  data: JavaScript plain data is frozen, Python imports get private copies, and ordinary R data uses
-  copy-on-modify. Stateful capabilities and SQL session state are outside the current guarantee.
+- **Cell ownership:** a value belongs to the cell that made it, and readers can't change it. JavaScript
+  plain data is frozen, Python imports get private copies, and ordinary R data copies on modify.
+  Stateful capabilities and SQL session state aren't covered.
 - **Exports cell:** the last code cell, whose exports are what the notebook shares with other notebooks.
 - **Value model:** the language-neutral shape values take when they cross between languages.
 - **Lock:** the closing block of a notebook file that pins each package to a version.
@@ -35,8 +35,7 @@ Typerion's domain terms. Use them in code, comments and commits.
 - **Control:** an input a cell declares, such as a slider, menu or date, whose value is a signal.
 - **Display:** what a cell shows: a table, chart, SVG or canvas.
 - **Pick:** a reader's selection in a chart or table, readable by other cells as typed rows.
-- **Checker:** the type-checker for a notebook's TypeScript, Python and R cells. It runs in the editor and
-  as `@typerionlabs/check`.
+- **Checker:** what type-checks a notebook's cells, in the editor and as `@typerionlabs/check`.
 
 ## Authoring and reading
 
