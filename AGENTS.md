@@ -16,7 +16,7 @@ rule here applies in that app too.
   through the extension points core defines: the store interface and the route, panel and menu slots.
 - **Nothing operational enters core:** service providers, internal hosts, costs or content policies.
   Those belong to the app that extends it.
-- **Plans and decisions live in Notion,** not in this repo. Code and its comments carry their own why.
+- **Plans and decisions live outside this repo.** Code and its comments carry their own why.
 - **Nothing about a maintainer's own setup:** no real machine or tailnet names, addresses, usernames
   or home paths in code, tests, docs or fixtures. Use generic ones, such as `mac.tail1234.ts.net`, and
   `milo` when a person's name is needed. A license's attribution is the exception.
@@ -44,7 +44,7 @@ rule here applies in that app too.
   installs (`bun install`). Prefer the Bun or `vp` equivalent of any `npm`/`npx` command in upstream docs.
 - **Latest stable versions** of every tool and library.
 - **Validation, in two layers.**
-  - **In your session, test what you changed.** After each meaningful chunk of work run, shortest
+  - **Before you commit, test what you changed.** After each meaningful chunk of work run, shortest
     first, stopping at the first failure:
     1. `bun run check`: format, lint, typecheck.
     2. `bun run comment-fmt:check`.
@@ -52,7 +52,7 @@ rule here applies in that app too.
        component. One browser, unless the change is about another.
     4. `bun run fallow:audit`, with zero findings.
   - **The full run belongs to CI,** which maintainers start by hand: every package's tests, its
-    consumers, the local app's end-to-end suites and every browser. Do not run them in a session. A
+    consumers, the local app's end-to-end suites and every browser. Do not run them locally. A
     failure there gets a fix of its own.
   - **Run wider yourself only** when changing dependencies, the lockfile, root config or shared
     tooling: then `bun run test`.
@@ -133,7 +133,7 @@ so a block never touches code.
 
 - **Why, not what.** Drop a comment that restates the code, the name, the type, or a convention that
   holds everywhere (sentence case, the design system's look).
-- **A comment carries its own why,** never a pointer to `AGENTS.md` or a Notion page.
+- **A comment carries its own why,** never a pointer to `AGENTS.md` or an outside planning page.
 - **State intent positively,** and layer once: put the shared why on the constant or type, not on
   every caller.
 - **Describe a thing by what it is,** never by what uses it today.
@@ -274,8 +274,7 @@ Panda's docs; don't invent a pattern.
   - Vitest for logic.
   - Vitest browser mode for `ui` components, so React Aria's focus and keyboard are real.
   - Playwright only for flows that need the whole app.
-- **A session proves its own change. CI proves the rest.** Wide local runs repeat work CI already does
-  and queue every other session behind one machine.
+- **Prove your own change locally. CI proves the rest.** Wide local runs repeat work CI already does.
 - **Tests read dependencies from one machine cache**, shared by repositories and worktrees.
   `bun run test-assets` fills and prunes it. `TYPERION_TEST_ASSETS` moves it. Warm tests need no network.
 - **Wait on a condition, never a sleep.** Use native events, state, or fake time for timer behavior.
