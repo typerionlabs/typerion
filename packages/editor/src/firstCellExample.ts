@@ -22,9 +22,3 @@ export function readFirstCellExample(language: CellEditorLanguage): string | und
       throw new Error(`Unknown first-cell example: ${String(example satisfies never)}`);
   }
 }
-
-/** Selects the slider's starting value so the next keystroke makes the example the author's own. */
-export function computeExampleSelection(source: string): {from: number; to: number} {
-  const from = source.indexOf('5');
-  return {from, to: from + 1};
-}

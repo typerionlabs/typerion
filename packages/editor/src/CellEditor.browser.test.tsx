@@ -207,7 +207,10 @@ test.each(['ts', 'py', 'r'] as const)(
     await userEvent.click(editor);
     await userEvent.keyboard('{Tab}');
     expect(source.current).toBe(readFirstCellExample(language));
-    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe('5');
+    const {anchor, head} = view.state.selection.main;
+    expect(anchor).toBe(view.state.doc.length);
+    expect(head).toBe(anchor);
+    await expect.element(editor).toHaveFocus();
     expect(onRun).not.toHaveBeenCalled();
     await expect.element(screen.getByRole('button', {name: 'Use this example'})).not.toBeInTheDocument();
   }
@@ -271,6 +274,9 @@ test('a fine pointer offers Tab on the Vim mode line, with no button and no extr
   expect(source.current).toBe(readFirstCellExample('ts'));
   expect(hint.isConnected).toBe(false);
   expect(host.getBoundingClientRect().toJSON()).toEqual(before);
+  const vimView = EditorView.findFromDOM(editor.element() as HTMLElement)!;
+  expect(vimView.state.selection.main.empty).toBe(true);
+  expect(vimView.state.selection.main.head).toBe(vimView.state.doc.length);
 });
 
 test.each(['standard', 'vim'] as const)(

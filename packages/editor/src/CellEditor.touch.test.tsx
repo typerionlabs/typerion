@@ -1,4 +1,5 @@
 import '#/index.css';
+import {EditorView} from '@codemirror/view';
 import {Provider} from 'react-redux';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -54,4 +55,9 @@ test('a touch screen offers the example by its button, not by Tab', async () => 
   }
   await userEvent.click(action);
   expect(source.current).toBe(readFirstCellExample('ts'));
+  const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+  await expect.element(editor).toHaveFocus();
+  const view = EditorView.findFromDOM(editor.element() as HTMLElement)!;
+  expect(view.state.selection.main.empty).toBe(true);
+  expect(view.state.selection.main.head).toBe(view.state.doc.length);
 });

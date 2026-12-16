@@ -8,7 +8,7 @@ import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {EDITOR_EXIT_HINT, EDITOR_EXIT_HINT_ID, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
-import {computeExampleSelection, readFirstCellExample} from '#/firstCellExample.ts';
+import {readFirstCellExample} from '#/firstCellExample.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
 import {trackCodeFocus} from '#/lib/codeFocus.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
@@ -36,7 +36,6 @@ type EditorKeyBindings = EditorBindings & {readonly mode: KeyBindings};
 type StandInArrival = {
   entry: VimEntry | undefined;
   typed: readonly string[];
-  selection?: {from: number; to: number};
 };
 
 /*
@@ -632,9 +631,8 @@ function useMountedCellEditor(
       }
       if (arrived.typed.length > 0) {
         mount.view.type(arrived.typed.join(''));
-        if (arrived.selection !== undefined) {
-          mount.view.reveal(arrived.selection, 'focus');
-        }
+        // Typed text leaves the cursor at its end, so an inserted example needs only focus.
+        mount.view.focus();
       }
       arrivals.current = {entry: undefined, typed: []};
       // A newer registry reveal wins over the stand-in arrival replayed above.
@@ -648,13 +646,12 @@ function useMountedCellEditor(
     };
   }, [isWanted]);
   const insertExample = (source: string): void => {
-    const selection = computeExampleSelection(source);
     if (view !== undefined) {
       view.type(source);
-      view.reveal(selection, 'focus');
+      view.focus();
       return;
     }
-    arrivals.current = {entry: undefined, typed: splitCharacters(source), selection};
+    arrivals.current = {entry: undefined, typed: splitCharacters(source)};
     setIsWanted(true);
   };
   return {hostRef, view, insertExample};
