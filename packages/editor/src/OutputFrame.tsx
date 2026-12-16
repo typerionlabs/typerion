@@ -83,7 +83,7 @@ export function OutputFrame(
   const state = hasOutput ? describeFrameOutput(props) : undefined;
   const description = useLoadingDescription(cellName, run, state?.description);
   const {flag, hasLabel, sweep} = computeOutputSigns(state, caption, language, hasOutput ? 'shown' : 'empty');
-  useSpokenFreshness(cellName, state?.freshness);
+  useSpokenFreshness(cellName, readSpokenFreshness(props, state));
   return (
     <section
       className={cx(result, className)}
@@ -273,6 +273,15 @@ function readSweep(
     return 'running';
   }
   return checkIsTextLanguage(language) ? 'none' : 'resting';
+}
+
+/**
+ * A queued or running cell's result is about to be replaced, so its freshness waits for that result. A
+ * settled caption still shows the old result's, which the reader has already heard.
+ */
+function readSpokenFreshness(props: OutputProps, state: OutputLabel | undefined): string | undefined {
+  const isRunUnderWay = props.run.status === 'running' || (props.turn ?? 'not queued') !== 'not queued';
+  return isRunUnderWay ? undefined : state?.freshness;
 }
 
 function describeFrameOutput(props: OutputProps): OutputLabel | undefined {
