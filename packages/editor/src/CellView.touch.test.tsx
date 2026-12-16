@@ -105,7 +105,7 @@ test('on a touch phone, Run is a finger wide and the header still fits beside a 
 
   const run = screen.getByRole('button', {name: `Run cell ${LONG_CELL_NAME}`}).element();
   expect(run.getBoundingClientRect().width).toBe(TOUCH_TARGET_PX);
-  await expect.element(screen.getByRole('button', {name: 'No exports'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Notebook exports'})).toBeVisible();
   expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
 });
 

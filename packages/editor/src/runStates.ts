@@ -54,6 +54,11 @@ export type CellRun = {
     | 'code'
     | readonly {readonly name: string; readonly kind: 'changed' | 'removed' | 'clock'}[]
     | undefined;
+  /**
+   * What the run under way will leave its result outdated by, as `outdated` reads a finished one. A rerun
+   * of code edited since it ran can't freshen its result.
+   */
+  readonly runningOutdated: CellRun['outdated'];
   readonly durationMs: number | undefined;
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];
   /** The global names the last run's body made, which the cell asks to share with `export` instead. */
@@ -194,6 +199,7 @@ export const IDLE_RUN: CellRun = {
   hasRecordedResult: false,
   resultInputs: undefined,
   outdated: undefined,
+  runningOutdated: undefined,
   durationMs: undefined,
   exports: [],
   leakedGlobals: [],
@@ -344,6 +350,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         startedAtMs: performance.now(),
         loadingRunId: message.runId,
         loading: undefined,
+        runningOutdated: readRunningOutdated(run, message.runId, message.name, cell),
         stop: 'none',
         waitingOn: undefined,
         textSource: readRequestTextSource(run, message, cell),
@@ -603,6 +610,17 @@ export function sendControlValue(
 }
 
 /** A successful body owns its captured inputs. A later edit remains out of date. */
+/** The run's own checked inputs, read against the current sources, as its completion will read them. */
+function readRunningOutdated(
+  run: NotebookRun,
+  runId: number,
+  name: string,
+  cell: CellRun
+): CellRun['outdated'] {
+  const inputs = run.resultInputsByRun.get(runId) ?? cell.resultInputs;
+  return inputs?.describeChanged(name, inputs, run.resultSources);
+}
+
 function completeResultInputs(run: NotebookRun, runId: number, name: string, cell: CellRun): CellRun {
   const resultInputs = run.resultInputsByRun.get(runId) ?? cell.resultInputs;
   if (resultInputs === undefined) {

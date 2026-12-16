@@ -188,6 +188,22 @@ test('counts changed inputs once in notebook order through shared and changed in
   ]);
 });
 
+test('a rerun of the code it last ran leaves its result outdated by an edit, and a run of the edit does not', async () => {
+  const first = finishAll(await prepare(CELLS, NO_RUN, 0), 0);
+  const edited = trackResultSources(first, [makeCell('a', 'export const a = 2;'), ...CELLS.slice(1)]);
+  const rerun = startCell(edited, 0, 'a');
+  expect(rerun.cells.get('a')?.runningOutdated).toBe('code');
+
+  const changed = [makeCell('a', 'export const a = 2;'), ...CELLS.slice(1)];
+  const fresh = startCell(await prepare(changed, edited, 1), 1, 'a');
+  expect(fresh.cells.get('a')?.runningOutdated).toBeUndefined();
+  const editedDuringRun = trackResultSources(fresh, [
+    makeCell('a', 'export const a = 3;'),
+    ...CELLS.slice(1)
+  ]);
+  expect(editedDuringRun.cells.get('a')?.runningOutdated).toBe('code');
+});
+
 /*
  * Helpers.
  */
@@ -219,4 +235,8 @@ function finishAll(run: NotebookRun, runId: number): NotebookRun {
       }),
     run
   );
+}
+
+function startCell(run: NotebookRun, runId: number, name: string): NotebookRun {
+  return applyRuntimeMessage(run, {channel: 'typerion-runtime', type: 'cell-started', runId, name});
 }

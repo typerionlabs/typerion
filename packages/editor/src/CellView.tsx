@@ -63,6 +63,14 @@ type EmptyOutput = 'shown' | 'hidden';
 
 type RunHintVisibility = 'shown' | 'hidden';
 
+/** The header's status as it shows, settled through quick reruns. */
+type ShownStatus = {
+  readonly status: CellStatus;
+  readonly isStoppable: boolean;
+  /** `held` while a quick rerun keeps the last settled status in place of its busy one. */
+  readonly busy: 'shown' | 'held';
+};
+
 /*
  * Constants.
  */
@@ -139,7 +147,15 @@ export function CellView(props: {
   if (isTextCell(props.cell)) {
     return <TextCellView {...props} anchor={anchor} />;
   }
+  return <CodeCellView {...props} anchor={anchor} />;
+}
+
+/** A code or data cell: its source, and beside a code cell's source, its output. */
+function CodeCellView(
+  props: CellViewProps & {readonly anchor: {id: string; ref: RefObject<HTMLElement | null>}}
+) {
   const {
+    anchor,
     cell: sourceCell,
     problems,
     renderSource,
@@ -161,15 +177,15 @@ export function CellView(props: {
     onInspectValue
   } = props;
   const status = computeCellStatus(problems, run, edits, sourceCell.language, props.turn);
+  const shown = useShownStatus(status, run, props.turn, sourceCell.language);
   return (
     <article {...anchor} className={cell} aria-label={`Cell ${sourceCell.name}`}>
       <CellHeader
         cellName={sourceCell.name}
         language={sourceCell.language}
         status={status}
+        shown={shown}
         onStatusPress={computeStatusPress(status, props)}
-        turn={props.turn}
-        run={run}
         authoring={authoring}
         changeMark={changeMark}
         notebookExports={notebookExports}
@@ -202,6 +218,7 @@ export function CellView(props: {
             run={run}
             reason={readCellResultReason(props)}
             turn={props.turn}
+            runCaption={readRunCaption(shown, run)}
             runBlock={runBlock}
             fileWait={fileWait}
             runHint={props.runHint ?? 'shown'}
@@ -226,6 +243,7 @@ function CellOutputArea({
   run,
   reason,
   turn,
+  runCaption,
   runBlock,
   fileWait,
   runHint,
@@ -238,6 +256,7 @@ function CellOutputArea({
   readonly cellName: string;
   readonly reason: string | undefined;
   readonly turn: CellTurn | undefined;
+  readonly runCaption: 'updating' | 'settled';
   readonly run: CellRun;
   readonly runBlock: string | undefined;
   readonly fileWait: string | undefined;
@@ -254,7 +273,15 @@ function CellOutputArea({
       <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
     );
   return (
-    <ResultOutput cellName={cellName} run={run} reason={reason} turn={turn} className={output}>
+    <ResultOutput
+      cellName={cellName}
+      run={run}
+      reason={reason}
+      turn={turn}
+      runCaption={runCaption}
+      captionWord={readCaptionWord(run, view, figure)}
+      className={output}
+    >
       {runBlock !== undefined && (
         <p className={outputNotice} role="note" aria-label={`Run stopped for cell ${cellName}`}>
           {runBlock}
@@ -331,15 +358,15 @@ function TextCellView(
   const prose = renderTextProse(props, isEditing ? 'editing' : 'article');
   const runOutput = renderTextRunOutput(props, controls);
   const textStatus = computeTextCellStatus(props);
+  const shownTextStatus = useShownStatus(textStatus, run, props.turn, 'md');
   return (
     <article {...props.anchor} className={cell} aria-label={`Cell ${cellName}`}>
       <CellHeader
         cellName={cellName}
         language="md"
         status={textStatus}
+        shown={shownTextStatus}
         onStatusPress={computeStatusPress(textStatus, props)}
-        run={run}
-        turn={props.turn}
         authoring={authoring}
         changeMark={props.changeMark}
         notebookExports={undefined}
@@ -476,10 +503,9 @@ function CellHeader({
   cellName,
   language,
   status,
+  shown,
   onStatusPress,
-  run,
   authoring,
-  turn,
   changeMark,
   notebookExports,
   dataActions,
@@ -490,10 +516,9 @@ function CellHeader({
   cellName: string;
   language: CellLanguage;
   status: CellStatus;
-  turn: CellTurn | undefined;
+  shown: ShownStatus;
   /** What a press of the status does, when it names something to fix. */
   onStatusPress: (() => void) | undefined;
-  run: CellRun;
   authoring: CellAuthoring;
   changeMark: ChangeMark | undefined;
   notebookExports: NotebookExports | undefined;
@@ -502,13 +527,11 @@ function CellHeader({
   onStop: () => void;
   textAction?: ReactNode;
 }) {
-  // A Stop ends the Worker a language runs in.
-  const isStoppable = useIsLongRunning(run) && LANGUAGES[language].kind === 'worker';
-  const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run, turn);
+  const {status: shownStatus, isStoppable} = shown;
   return (
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
-      {renderExportsMarker(notebookExports, run)}
+      {renderExportsMarker(notebookExports)}
       <HiddenInReadMark readParts={authoring.actions.readParts} />
       <ChangeMarkText mark={changeMark} />
       <StatusText status={shownStatus} press={{forText: status.text, onPress: onStatusPress}} />
@@ -878,17 +901,21 @@ function RunExports({
       </div>
     );
   }
-  if (emptyOutput === 'hidden') {
+  if (emptyOutput === 'hidden' || figure !== undefined) {
     return undefined;
   }
-  if (run.status === 'running' && figure === undefined) {
+  if (checkIsAwaitingResult(run)) {
     return <EmptyOutputHint text={run.loading?.visible} />;
   }
-  return run.status === 'finished' && figure === undefined ? (
+  // Only an output with nothing else to show says the run left nothing, and a rerun keeps saying it.
+  if (!checkHasFinishedResult(run) || checkHasOtherOutput(run)) {
+    return undefined;
+  }
+  return (
     <div role="group" aria-label="Exports">
       <EmptyOutputHint text="No exports." />
     </div>
-  ) : undefined;
+  );
 }
 
 /** Shows an empty result's current hint without changing its reserved space. */
@@ -988,9 +1015,6 @@ const cellStatus = cva({
  * changes width. On a phone it holds the status's room, which a change mark takes for its short while.
  * The cell's menu still says whether it is hidden.
  */
-/** Holds a badge's room in the header, out of sight, out of reach and unheard. */
-const unseenMarker = css({display: 'contents', '& > *': {visibility: 'hidden'}});
-
 const hiddenMarker = css({
   flex: 'none',
   display: 'inline-flex',
@@ -1196,6 +1220,21 @@ const outputError = css({
  * Hooks.
  */
 
+/** The header's status as it shows, with Stop's in place once a Worker's run goes on and on. */
+function useShownStatus(
+  status: CellStatus,
+  run: CellRun,
+  turn: CellTurn | undefined,
+  language: CellLanguage
+): ShownStatus {
+  // A Stop ends the Worker a language runs in.
+  const isStoppable = useIsLongRunning(run) && LANGUAGES[language].kind === 'worker';
+  const settling = isStoppable ? STILL_RUNNING_STATUS : status;
+  const shown = useSettledStatus(settling, run, turn);
+  const isHeld = settling.tone === 'busy' && shown.tone !== 'busy';
+  return {status: shown, isStoppable, busy: isHeld ? 'held' : 'shown'};
+}
+
 /** @sideEffect Settles fast reactive timings and cancels pending changes on unmount. */
 function useSettledStatus(status: CellStatus, run: CellRun, turn: CellTurn | undefined): CellStatus {
   const [shown, setShown] = useState(status);
@@ -1253,23 +1292,48 @@ function computeDataMenuActions(
 }
 
 /**
- * The badge on the cell whose exports are the notebook's, and nothing on any other. A cell not yet run
- * has shared nothing so far, so its badge holds its room unseen until it has, and the status beside it
- * never moves as the run starts.
+ * The badge on the cell whose exports are the notebook's, once it shares a name. An empty badge read as
+ * a warning on a working cell, so the cell's menu alone says the notebook exports nothing.
  */
-function renderExportsMarker(exports: NotebookExports | undefined, run: CellRun): ReactNode {
-  if (exports === undefined) {
+function renderExportsMarker(exports: NotebookExports | undefined): ReactNode {
+  if (exports === undefined || exports.names.length === 0) {
     return undefined;
   }
-  const badge = <NotebookExportsBadge names={exports.names} importText={exports.importText} />;
-  if (exports.names.length === 0 && run.status === 'idle') {
-    return (
-      <span className={unseenMarker} aria-hidden>
-        {badge}
-      </span>
-    );
+  return <NotebookExportsBadge names={exports.names} importText={exports.importText} />;
+}
+
+/** A quick rerun, or one of code edited since it ran, keeps the caption of the result it shows. */
+function readRunCaption(shown: ShownStatus, run: CellRun): 'updating' | 'settled' {
+  return shown.busy === 'held' || run.runningOutdated !== undefined ? 'settled' : 'updating';
+}
+
+/** Output that names its own parts, with no exports above it, needs no bare "Output" over it. */
+function readCaptionWord(run: CellRun, view: ReactNode, figure: ReactNode | undefined): 'shown' | 'unseen' {
+  const isBare = view === undefined && figure === undefined && run.exports.length === 0;
+  return isBare && checkHasOtherOutput(run) ? 'unseen' : 'shown';
+}
+
+/** Output besides exports that the last settled run left, which shows the run did something. */
+function checkHasOtherOutput(run: CellRun): boolean {
+  return (
+    run.logs.length > 0 || run.controls.length > 0 || run.leakedGlobals.length > 0 || run.error !== undefined
+  );
+}
+
+/** A run with no known result to keep, or one loading what it needs, shows its progress in place. */
+function checkIsAwaitingResult(run: CellRun): boolean {
+  if (run.status !== 'running') {
+    return false;
   }
-  return badge;
+  return (run.completedRevision === 0 && !run.hasRecordedResult) || run.loading?.visible !== undefined;
+}
+
+/** The last settled run finished, which a rerun keeps showing until its own end. */
+function checkHasFinishedResult(run: CellRun): boolean {
+  if (run.status === 'finished') {
+    return true;
+  }
+  return run.status === 'running' && run.error === undefined && run.blockedBy === undefined;
 }
 
 /** Stops and file waits already explain why the body did not finish. */
@@ -1290,7 +1354,8 @@ function computeStatusPhase(status: CellStatus, run: CellRun, turn: CellTurn | u
     }
     return 'busy';
   }
-  return run.status === 'finished' && status.shortKind === 'timing' ? 'finished' : 'other';
+  // A finished run's settled status, a notice count as much as a timing, holds through a quick rerun.
+  return run.status === 'finished' && status.tone !== 'error' ? 'finished' : 'other';
 }
 
 /** The status's press: to the cell's own first error, or to the first error of the cell it waits on. */

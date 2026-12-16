@@ -11,7 +11,8 @@ import {css} from '#styled-system/css/index.js';
 /**
  * Marks the cell whose exports are the notebook's, which another notebook gets by importing this one.
  * Its card lists the names and the import line to copy. A notebook with no address to import it by,
- * such as a draft, lists its names with no word of importing.
+ * such as a draft, lists its names with no word of importing. A notebook that exports nothing has no
+ * badge.
  */
 export function NotebookExportsBadge({
   names,
@@ -23,7 +24,7 @@ export function NotebookExportsBadge({
 }) {
   return (
     <PopoverTrigger>
-      <BadgeButton hasExports={names.length > 0} />
+      <BadgeButton />
       <Popover label="Notebook exports" placement="bottom start">
         <ExportsCard names={names} importText={importText} />
       </Popover>
@@ -31,14 +32,7 @@ export function NotebookExportsBadge({
   );
 }
 
-function BadgeButton({hasExports}: {hasExports: boolean}) {
-  if (!hasExports) {
-    return (
-      <Button size="sm" variant="chip" labelOverflow="truncates" className={badge}>
-        <span className={centeredCaps}>No exports</span>
-      </Button>
-    );
-  }
+function BadgeButton() {
   // One name at every width, which holds the shorter word a narrow header shows.
   return (
     <Button
@@ -108,8 +102,6 @@ const badge = css({
 const badgeFull = css({...CENTERED_CAPS, '@cellHeader/fullLabelsDown': {display: 'none'}});
 
 const badgeShort = css({...CENTERED_CAPS, display: 'none', '@cellHeader/fullLabelsDown': {display: 'block'}});
-
-const centeredCaps = css(CENTERED_CAPS);
 
 const cardText = css({fontSize: 'note'});
 

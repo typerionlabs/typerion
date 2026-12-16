@@ -22,6 +22,13 @@ export type OutputProps = {
   readonly prepared?: PreparedTemplate | undefined;
   readonly turn?: CellTurn;
   readonly runtimeLoad?: RuntimeLoad;
+  /**
+   * How a run under way shows in the caption: `settled` keeps the caption of the result it shows, for a
+   * quick rerun or one that can't freshen that result.
+   */
+  readonly runCaption?: 'updating' | 'settled';
+  /** `unseen` keeps the caption's line without a bare "Output" above output that names its own parts. */
+  readonly captionWord?: 'shown' | 'unseen';
   readonly className?: string;
   readonly children: ReactNode;
 };
@@ -55,31 +62,27 @@ const UPDATING_OUTPUT: OutputLabel = {
  * editor's `result` caption says a run in words. A reader's `state` caption leaves a run to a sweep
  * along the card's line above the output, and keeps words for a state that needs them.
  */
-export function OutputFrame({
-  cellName,
-  run,
-  reason,
-  language,
-  prepared,
-  turn = 'not queued',
-  runtimeLoad,
-  hasOutput = true,
-  caption,
-  captionClassName,
-  className,
-  children
-}: OutputProps & {
-  readonly hasOutput?: boolean;
-  readonly caption: 'result' | 'state';
-  readonly captionClassName?: string;
-}) {
+export function OutputFrame(
+  props: OutputProps & {
+    readonly hasOutput?: boolean;
+    readonly caption: 'result' | 'state';
+    readonly captionClassName?: string;
+  }
+) {
+  const {
+    cellName,
+    run,
+    language,
+    captionWord,
+    hasOutput = true,
+    caption,
+    captionClassName,
+    className
+  } = props;
   const descriptionId = useId();
-  const state = hasOutput
-    ? describeResultOutput(run, reason, turn, language, prepared, runtimeLoad)
-    : undefined;
+  const state = hasOutput ? describeFrameOutput(props) : undefined;
   const description = useLoadingDescription(cellName, run, state?.description);
-  const content = hasOutput ? 'shown' : 'empty';
-  const {flag, hasLabel, sweep} = computeOutputSigns(state, caption, language, content);
+  const {flag, hasLabel, sweep} = computeOutputSigns(state, caption, language, hasOutput ? 'shown' : 'empty');
   useSpokenFreshness(cellName, state?.freshness);
   return (
     <section
@@ -89,24 +92,50 @@ export function OutputFrame({
       {...HELD_OUTPUT}
     >
       {hasLabel && (
-        <span
-          className={cx(resultLabel, captionClassName)}
+        <OutputLabelText
+          flag={flag}
           title={state?.description}
-          aria-hidden="true"
-          data-output-label
-        >
-          <span className={outputWord} data-output-word>
-            Output
-          </span>
-          {flag !== undefined && <span className={outputFlag}> · {flag}</span>}
-        </span>
+          word={captionWord}
+          className={captionClassName}
+        />
       )}
       <OutputSweep sweep={sweep} />
       <span id={descriptionId} className={heardOnly}>
         {description}
       </span>
-      {children}
+      {props.children}
     </section>
+  );
+}
+
+/**
+ * The caption's words. A bare "Output" the caller leaves `unseen` keeps its line, so a flag never moves
+ * the output.
+ */
+function OutputLabelText({
+  flag,
+  title,
+  word,
+  className
+}: {
+  readonly flag: string | undefined;
+  readonly title: string | undefined;
+  readonly word: 'shown' | 'unseen' | undefined;
+  readonly className: string | undefined;
+}) {
+  const isUnseen = flag === undefined && word === 'unseen';
+  return (
+    <span
+      className={cx(resultLabel, className, isUnseen ? unseen : undefined)}
+      title={title}
+      aria-hidden="true"
+      data-output-label
+    >
+      <span className={outputWord} data-output-word>
+        Output
+      </span>
+      {flag !== undefined && <span className={outputFlag}> · {flag}</span>}
+    </span>
   );
 }
 
@@ -147,6 +176,8 @@ const outputFlag = css({
 });
 
 const heardOnly = css({srOnly: true});
+
+const unseen = css({visibility: 'hidden'});
 
 /** Over the line at the output's top edge, across the card's content. */
 const sweepPlace = css({insetBlockStart: 'none', insetInline: 'output', zIndex: 'lifted'});
@@ -244,18 +275,24 @@ function readSweep(
   return checkIsTextLanguage(language) ? 'none' : 'resting';
 }
 
+function describeFrameOutput(props: OutputProps): OutputLabel | undefined {
+  const {run, reason, turn = 'not queued', language, prepared, runtimeLoad, runCaption} = props;
+  return describeResultOutput(run, reason, turn, language, prepared, runtimeLoad, runCaption);
+}
+
 function describeResultOutput(
   run: CellRun,
   reason: string | undefined,
   turn: CellTurn,
   language: CellLanguage | undefined,
   prepared: PreparedTemplate | undefined,
-  runtimeLoad: RuntimeLoad | undefined
+  runtimeLoad: RuntimeLoad | undefined,
+  runCaption: 'updating' | 'settled' = 'updating'
 ): OutputLabel | undefined {
   if (!checkHasRetainedResult(run, language, prepared)) {
     return describeFirstOutput(run, turn, language);
   }
-  if (run.status === 'running' || turn !== 'not queued') {
+  if (turn !== 'not queued' || (run.status === 'running' && runCaption === 'updating')) {
     return UPDATING_OUTPUT;
   }
   const previous = describePreviousResult(run, reason);

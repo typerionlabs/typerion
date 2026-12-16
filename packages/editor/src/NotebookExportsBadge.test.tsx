@@ -4,7 +4,7 @@ import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
-import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
+import {ExportsCard, NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 
 /*
  * Constants.
@@ -36,16 +36,6 @@ test('a press opens the names with the expanded state told, and closing returns 
   await expect.element(badge).toHaveFocus();
 });
 
-test('a notebook that exports nothing still opens its card, which says so', async () => {
-  const screen = await render(<NotebookExportsBadge names={[]} importText={undefined} />);
-
-  await userEvent.click(screen.getByRole('button', {name: 'No exports'}));
-
-  await expect
-    .element(screen.getByRole('dialog', {name: 'Notebook exports'}))
-    .toHaveTextContent('A notebook shares what its last code cell exports. This one exports nothing.');
-});
-
 test('hovering the badge styles it as pressable and shows no tooltip', async () => {
   const screen = await render(<NotebookExportsBadge names={['stars']} importText={undefined} />);
   const badge = screen.getByRole('button', {name: 'Notebook exports'});
@@ -72,23 +62,22 @@ test('an addressed notebook offers its import line, and Copy tells once that it 
   await expect.element(card).toBeVisible();
 });
 
-test('an addressed notebook that exports nothing says an importer gets nothing', async () => {
-  const screen = await render(<NotebookExportsBadge names={[]} importText={IMPORT_TEXT} />);
-
-  await userEvent.click(screen.getByRole('button', {name: 'No exports'}));
+test('the card of an addressed notebook that exports nothing says so, with no import line', async () => {
+  const screen = await render(<ExportsCard names={[]} importText={IMPORT_TEXT} />);
 
   await expect
-    .element(screen.getByRole('dialog'))
-    .toHaveTextContent('A notebook shares what its last code cell exports. This one exports nothing.');
+    .element(screen.getByText('A notebook shares what its last code cell exports. This one exports nothing.'))
+    .toBeVisible();
+  expect(screen.getByRole('button', {name: 'Copy'}).query()).toBeNull();
 });
 
 test('a badge squeezed narrower than its name stays one line and ends in an ellipsis', async () => {
   const screen = await render(
     <div style={{display: 'flex', width: `${NARROW_WIDTH}px`}}>
-      <NotebookExportsBadge names={[]} importText={undefined} />
+      <NotebookExportsBadge names={['stars']} importText={undefined} />
     </div>
   );
-  const badge = screen.getByRole('button', {name: 'No exports'}).element();
+  const badge = screen.getByRole('button', {name: 'Notebook exports'}).element();
   const text = badge.querySelector('span');
   expect(badge.getBoundingClientRect().width).toBeLessThanOrEqual(NARROW_WIDTH);
   const style = getComputedStyle(badge);

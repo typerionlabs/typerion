@@ -292,9 +292,18 @@ from an obsolete width.
 
 ## Run status and output labels
 
-In Edit, a run shows Running at once. Output stays mounted and adds an updating flag until its
-replacement arrives. After the typing pause, the caption names the reason, such as a code change or
-a changed input. Failed or held replacements say "Previous result". See `ResultOutput`.
+In Edit, a pressed run, or a rerun whose last run took longer than `BUSY_DELAY_MS`, shows Running at
+once. Output stays mounted and adds an updating flag until its replacement arrives. A rerun expected to
+be quick, such as one a control's move starts, paints nothing new: the header and caption keep their
+settled words, and show busy only once the run outlasts `BUSY_DELAY_MS`. A rerun of code edited since
+it last ran can't freshen its result, so its caption keeps "Code changed". After the typing pause,
+the caption names the reason, such as a code change or a changed input. Failed or held replacements
+say "Previous result". See `ResultOutput`.
+
+An empty result says "No exports." only when the output shows nothing else. Above a console or
+controls with no exports, the caption keeps its line without the bare word "Output", so a flag that
+appears later moves nothing. The exports badge marks the notebook's exporting cell once it shares a
+name. The cell's menu still opens the card when it shares none.
 
 In Preview and published pages, a recorded result stays until its replacement arrives. Moving a
 control marks dependent results without visible words, and their accessible description keeps the

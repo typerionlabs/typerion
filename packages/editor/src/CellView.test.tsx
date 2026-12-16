@@ -28,13 +28,14 @@ import {FILE_WAIT_WORDS} from '#/lib/fileWait.ts';
 import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {ReadCell} from '#/ReadCell.tsx';
 import {applyRuntimeLoad, applyRuntimeMessage, IDLE_RUN} from '#/runStates.ts';
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 import {createRunStore, useCellRun} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {ReadyRuntime} from '#/runtimeLoad.fixture.tsx';
 import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
+import {BUSY_DELAY_MS} from '#/statusSettler.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import type {ArticleCell, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
@@ -173,6 +174,30 @@ const SMALL_BUTTON_PX = 28;
 
 /** A desktop window, wide enough for every header's full words. */
 const DESKTOP_PX = {width: 1280, height: 900};
+
+/** A last run well inside the busy delay, which a control's rerun is expected to repeat. */
+const QUICK_RUN_MS = 12;
+
+/** A last run past the busy delay, so the next shows it is busy from its start. */
+const SLOW_RUN_MS = 800;
+
+const RERUN_SOURCE = 'import typerion.input as ui\namount = ui.slider(min=0, max=10, value=5, step=1)';
+
+/** A notice, which leaves the cell runnable and names itself in the header. */
+const UNTYPED_PACKAGE = computeCellProblems(
+  [
+    {
+      kind: 'cell',
+      cell: 'quick',
+      range: undefined,
+      severity: 'warning',
+      code: 'package-untyped',
+      message: 'Check this value.'
+    }
+  ],
+  'quick',
+  RERUN_SOURCE
+)[0]!;
 
 /** Header widths a finished status is walked through, from room for its full form to its short one. */
 const HEADER_WIDEST_PX = 560;
@@ -704,14 +729,61 @@ test.each([DESKTOP_PX, PHONE_PX])(
   }
 );
 
-test('an empty exports state is named separately from the console result', async () => {
+test('a console result without exports draws no empty exports line, and its caption keeps its line unseen', async () => {
   const {screen} = await renderPhoneHeader({...RAN_RUN, logs: [{level: 'log', text: '81'}]}, 'console');
   const output = screen.getByRole('region', {name: 'Output of cell console'});
-  const exports = output.getByRole('group', {name: 'Exports'});
-  await expect.element(exports.getByText('No exports.', {exact: true})).toBeVisible();
-  const consoleOutput = output.getByRole('list', {name: 'Console output'});
-  await expect.element(consoleOutput).toHaveTextContent('81');
-  expect(exports.element().contains(consoleOutput.element())).toBe(false);
+  await expect.element(output.getByRole('list', {name: 'Console output'})).toHaveTextContent('81');
+  expect(output.getByRole('group', {name: 'Exports'}).query()).toBeNull();
+  const label = output.element().querySelector<HTMLElement>('[data-output-label]')!;
+  expect(getComputedStyle(label).visibility).toBe('hidden');
+  expect(label.getBoundingClientRect().height).toBeGreaterThan(0);
+});
+
+test('a quick control rerun keeps its settled output and words until it outlasts the busy delay', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'performance']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const settled: CellRun = {...RAN_RUN, completedRevision: 1, durationMs: QUICK_RUN_MS};
+  const {screen, draw} = await renderRerunCell(settled, [UNTYPED_PACKAGE]);
+  const output = screen.getByRole('region', {name: 'Output of cell quick'});
+  await expect.element(output.getByText('No exports.', {exact: true})).toBeVisible();
+
+  await screen.rerender(draw({...settled, status: 'running'}, [UNTYPED_PACKAGE]));
+  await settleRender();
+  expect(readCaption(output)).toBe('Output');
+  expect(readHeaderStatus(screen)).toBe('1 notice');
+  await expect.element(output.getByText('No exports.', {exact: true})).toBeVisible();
+
+  await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS);
+  await settleRender();
+  expect(readCaption(output)).toBe('Output · Updating…');
+  expect(readHeaderStatus(screen)).toBe('Running…');
+  await expect.element(output.getByText('No exports.', {exact: true})).toBeVisible();
+});
+
+test.each([
+  {cause: 'a slow last run', durationMs: SLOW_RUN_MS, turn: 'not queued'},
+  {cause: 'a press of Run', durationMs: QUICK_RUN_MS, turn: 'requested'}
+] as const)('a rerun after $cause says it is updating at once', async ({durationMs, turn}) => {
+  const settled: CellRun = {...RAN_RUN, completedRevision: 1, durationMs};
+  const {screen, draw} = await renderRerunCell(settled, []);
+  const output = screen.getByRole('region', {name: 'Output of cell quick'});
+
+  await screen.rerender(draw({...settled, status: 'running'}, [], turn));
+  await expect.poll(() => readCaption(output)).toBe('Output · Updating…');
+  await expect.element(output.getByText('No exports.', {exact: true})).toBeVisible();
+});
+
+test('a slow control rerun of code edited since it ran keeps saying the code changed', async () => {
+  const settled: CellRun = {...RAN_RUN, completedRevision: 1, durationMs: SLOW_RUN_MS, outdated: 'code'};
+  const {screen, draw} = await renderRerunCell(settled, []);
+  const output = screen.getByRole('region', {name: 'Output of cell quick'});
+  expect(readCaption(output)).toBe('Output · Code changed');
+
+  await screen.rerender(draw({...settled, status: 'running', runningOutdated: 'code'}, []));
+  await expect.poll(() => readHeaderStatus(screen)).toBe('Running…');
+  expect(readCaption(output)).toBe('Output · Code changed');
 });
 
 test('a code cell held by an empty file input shows the wait in place of its error, and its error once the wait ends', async () => {
@@ -766,7 +838,7 @@ test('on a phone a ran cell keeps its badge and draws no timing, while a long na
   const run = screen.getByRole('button', {name: `Run cell ${LONG_CELL_NAME}`});
   const box = run.element().getBoundingClientRect();
   expect([box.width, box.height]).toEqual([SMALL_BUTTON_PX, SMALL_BUTTON_PX]);
-  await expect.element(screen.getByRole('button', {name: 'No exports'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Notebook exports'})).toBeVisible();
   expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
   const name = screen.getByText(LONG_CELL_NAME, {exact: true}).element();
   expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
@@ -782,13 +854,13 @@ test('on a phone a ran cell keeps its badge and draws no timing, while a long na
     .toHaveTextContent(`Run cell ${LONG_CELL_NAME}`);
 });
 
-test('a wide exports cell says it has no exports only once it has run, without moving its status', async () => {
-  const draw = (run: CellRun) => (
+test('a wide exports cell shows its badge only once it shares a name, without moving its status', async () => {
+  const draw = (run: CellRun, names: readonly string[]) => (
     <Provider store={createEditorStore()}>
       <ReadyRuntime>
         <CellView
           cell={{name: 'last', language: 'ts', source: ''}}
-          notebookExports={{names: [], importText: undefined}}
+          notebookExports={{names, importText: undefined}}
           renderSource={() => undefined}
           links={IDLE_LINKS}
           problems={[]}
@@ -806,16 +878,18 @@ test('a wide exports cell says it has no exports only once it has run, without m
       </ReadyRuntime>
     </Provider>
   );
-  const screen = await renderComponent(draw(IDLE_RUN));
+  const screen = await renderComponent(draw(IDLE_RUN, []));
   await expect.element(screen.getByRole('button', {name: 'Run cell last'})).toBeVisible();
-  expect(screen.getByRole('button', {name: 'No exports'}).query()).toBeNull();
-  const readStatusBox = () =>
-    screen.container.querySelector('header [role="status"]')!.getBoundingClientRect().toJSON();
-  const idleBox = readStatusBox();
+  const readStatusEnd = () =>
+    screen.container.querySelector('header [role="status"]')!.getBoundingClientRect().right;
+  const idleEnd = readStatusEnd();
 
-  await screen.rerender(draw(RAN_RUN));
-  await expect.element(screen.getByRole('button', {name: 'No exports'})).toBeVisible();
-  expect(readStatusBox()).toEqual(idleBox);
+  await screen.rerender(draw(RAN_RUN, []));
+  expect(screen.getByRole('button', {name: 'Notebook exports'}).query()).toBeNull();
+  expect(screen.container.querySelector('header')!.textContent).not.toContain('No exports');
+  await screen.rerender(draw(RAN_RUN, ['answer']));
+  await expect.element(screen.getByRole('button', {name: 'Notebook exports'})).toBeVisible();
+  expect(readStatusEnd()).toBe(idleEnd);
 });
 
 test('on a phone a cell not yet run keeps its status whole, and its badge leaves for the menu', async () => {
@@ -824,7 +898,7 @@ test('on a phone a cell not yet run keeps its status whole, and its badge leaves
 
   const status = header.querySelector('[role="status"][title]')!;
   expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
-  expect(screen.getByRole('button', {name: 'No exports'}).query()).toBeNull();
+  expect(screen.getByRole('button', {name: 'Notebook exports'}).query()).toBeNull();
   expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
   const name = screen.getByText(LONG_CELL_NAME, {exact: true}).element();
   expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
@@ -1602,6 +1676,44 @@ async function waitForEditor(container: HTMLElement): Promise<HTMLElement> {
     }
     return content;
   });
+}
+
+/** A finished `quick` cell, redrawn by `draw` as its run moves on. */
+async function renderRerunCell(run: CellRun, problems: readonly CellProblem[]) {
+  const store = createEditorStore();
+  const draw = (shown: CellRun, shownProblems: readonly CellProblem[], turn: CellTurn = 'not queued') => (
+    <Provider store={store}>
+      <ReadyRuntime>
+        <CellView
+          cell={{name: 'quick', language: 'py', source: RERUN_SOURCE}}
+          notebookExports={undefined}
+          renderSource={() => undefined}
+          links={IDLE_LINKS}
+          problems={shownProblems}
+          run={shown}
+          turn={turn}
+          runBlock={undefined}
+          edits="unedited"
+          view={undefined}
+          figure={undefined}
+          authoring={IDLE_AUTHORING}
+          onStop={() => undefined}
+          onControlChange={() => undefined}
+          onInspectValue={async () => undefined}
+        />
+      </ReadyRuntime>
+    </Provider>
+  );
+  const screen = await renderComponent(draw(run, problems));
+  return {screen, draw};
+}
+
+function readCaption(output: Locator): string | undefined {
+  return output.element().querySelector('[data-output-label]')?.textContent ?? undefined;
+}
+
+function readHeaderStatus(screen: {container: HTMLElement}): string | null | undefined {
+  return screen.container.querySelector('header [role="status"]')?.getAttribute('title');
 }
 
 /** Two frames, by which React has drawn what a timer set. */

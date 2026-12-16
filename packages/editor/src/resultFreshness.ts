@@ -34,8 +34,12 @@ export function trackResultSources(run: NotebookRun, cells: readonly Cell[]): No
   const changed = new Map(run.cells);
   for (const [name, cell] of run.cells) {
     const outdated = describeChangedResult(name, cell.resultInputs, sources);
-    if (!checkAreSameChanges(outdated, cell.outdated)) {
-      changed.set(name, {...cell, outdated});
+    const runningOutdated = describeRunningResult(run, name, cell, sources);
+    if (
+      !checkAreSameChanges(outdated, cell.outdated) ||
+      !checkAreSameChanges(runningOutdated, cell.runningOutdated)
+    ) {
+      changed.set(name, {...cell, outdated, runningOutdated});
     }
   }
   return {...run, cells: changed, resultSources: sources};
@@ -152,6 +156,23 @@ export function checkAreSameChanges(left: CellRun['outdated'], right: CellRun['o
   return (
     left.length === right.length &&
     left.every((input, index) => input.name === right[index]!.name && input.kind === right[index]!.kind)
+  );
+}
+
+/** An edit during a run changes what that run's result will be outdated by. */
+function describeRunningResult(
+  run: NotebookRun,
+  name: string,
+  cell: CellRun,
+  sources: ReadonlyMap<string, string>
+): CellRun['outdated'] {
+  if (cell.status !== 'running' || cell.loadingRunId === undefined) {
+    return cell.runningOutdated;
+  }
+  return describeChangedResult(
+    name,
+    run.resultInputsByRun.get(cell.loadingRunId) ?? cell.resultInputs,
+    sources
   );
 }
 
