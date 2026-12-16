@@ -1,6 +1,6 @@
 {
   "name": "@typerionlabs/typerion",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Run Typerion's notebook editor on your own machine: notebooks are files in a folder you name, and cells run in sandboxes on localhost.",
   "license": "Apache-2.0",
   "repository": {
