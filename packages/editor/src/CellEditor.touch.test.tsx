@@ -54,7 +54,8 @@ test('a touch screen offers the example by its button, not by Tab', async () => 
     expect(action.element().contains(document.elementFromPoint(centreX, y)), `at ${y}`).toBe(true);
   }
   await userEvent.click(action);
-  expect(source.current).toBe(readFirstCellExample('ts'));
+  // A tap before the editor loads queues the example, which arrives when the editor mounts.
+  await expect.poll(() => source.current).toBe(readFirstCellExample('ts'));
   const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
   await expect.element(editor).toHaveFocus();
   const view = EditorView.findFromDOM(editor.element() as HTMLElement)!;
