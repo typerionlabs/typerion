@@ -40,7 +40,7 @@ test.each([
   {platform: 'Win32', expected: 'Ctrl'},
   {platform: 'Linux x86_64', expected: 'Ctrl'},
   {platform: '', expected: 'Ctrl'}
-])('key notation renders safely and holds its box on $platform', async ({platform, expected}) => {
+])('key notation renders safely and fits its own label on $platform', async ({platform, expected}) => {
   const root = document.documentElement;
   const previous = root.getAttribute('data-keyboard-platform');
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
@@ -60,7 +60,6 @@ test.each([
   const screen = await render(<ArticleProse source={source} prepared={prepared} />);
   await document.fonts.ready;
   const key = screen.container.querySelector<HTMLElement>('kbd')!;
-  const before = key.getBoundingClientRect().toJSON();
   const script = document.createElement('script');
   script.textContent = KEYBOARD_PLATFORM_SCRIPT;
   document.head.append(script);
@@ -69,6 +68,8 @@ test.each([
     node => getComputedStyle(node).visibility === 'visible'
   );
   expect(label?.textContent).toBe(expected);
-  expect(key.getBoundingClientRect().toJSON()).toEqual(before);
+  expect(key.querySelector('[data-modifier-key]')!.getBoundingClientRect().width).toBe(
+    label!.getBoundingClientRect().width
+  );
   await expect.element(screen.getByText('Enter', {exact: true})).toBeVisible();
 });

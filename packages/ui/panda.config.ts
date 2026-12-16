@@ -126,17 +126,16 @@ export default defineConfig({
     '.light': {colorScheme: 'light'},
     '.dark': {colorScheme: 'dark'},
     'code, pre': {fontFamily: 'code'},
-    '[data-modifier-key]': {
-      display: 'inline-grid',
-      verticalAlign: 'baseline',
-      whiteSpace: 'nowrap',
-      textAlign: 'center'
-    },
-    '[data-modifier-key] > span': {gridArea: '1 / 1', visibility: 'hidden'},
+    // The head script picks the platform before the body paints, so only the shown label takes room.
+    // Reserving the wider one would leave a gap around ⌘.
+    '[data-modifier-key]': {whiteSpace: 'nowrap'},
+    '[data-modifier-key] > span': {display: 'none', visibility: 'hidden'},
     ':root:not([data-keyboard-platform="mac"]) [data-modifier-key] > [data-keyboard="other"]': {
+      display: 'inline',
       visibility: 'inherit'
     },
     ':root[data-keyboard-platform="mac"] [data-modifier-key] > [data-keyboard="mac"]': {
+      display: 'inline',
       visibility: 'inherit'
     },
     kbd: {

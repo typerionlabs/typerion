@@ -35,8 +35,8 @@ export function EditorKeyboardHint() {
 }
 
 /**
- * Names the run binding without changing the hint's box when static HTML acquires its platform. A touch
- * screen has no keys to press, so it shows nothing there.
+ * Names the run binding in static HTML, before React knows the platform. A touch screen has no keys to
+ * press, so it shows nothing there.
  */
 export function RunHint() {
   return (

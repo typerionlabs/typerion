@@ -12,7 +12,7 @@ test.each([
   {platform: 'mac', key: '⌘', other: 'Ctrl'},
   {platform: 'windows', key: 'Ctrl', other: '⌘'}
 ])(
-  'a $platform modifier reserves both labels and stays hidden with its container',
+  'a $platform modifier takes only the room of its own label and stays hidden with its container',
   async ({platform, key, other}) => {
     const root = document.documentElement;
     const previous = root.getAttribute('data-keyboard-platform');
@@ -26,11 +26,12 @@ test.each([
     root.removeAttribute('data-keyboard-platform');
     const screen = await render(<ModifierKey />);
     const modifier = screen.container.querySelector<HTMLElement>('[data-modifier-key]')!;
-    const before = modifier.getBoundingClientRect().toJSON();
     root.setAttribute('data-keyboard-platform', platform);
     await expect.element(screen.getByText(key, {exact: true})).toBeVisible();
     await expect.element(screen.getByText(other, {exact: true})).not.toBeVisible();
-    expect(modifier.getBoundingClientRect().toJSON()).toEqual(before);
+    expect(modifier.getBoundingClientRect().width).toBe(
+      screen.getByText(key, {exact: true}).element().getBoundingClientRect().width
+    );
     expect((await axe.run(screen.container)).violations).toEqual([]);
     screen.container.style.visibility = 'hidden';
     await expect.element(screen.getByText(key, {exact: true})).not.toBeVisible();

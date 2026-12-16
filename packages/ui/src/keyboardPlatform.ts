@@ -53,7 +53,7 @@ export function readModifierKey(
   return platform === 'mac' ? '⌘' : 'Ctrl';
 }
 
-/** Trusted, platform-neutral markup whose overlapping labels reserve the larger key's width. */
+/** Trusted, platform-neutral markup holding each platform's label, for CSS to pick one. */
 export function writeModifierKeyHtml(): string {
   return `<span data-modifier-key><span data-keyboard="mac">${readModifierKey('mac')}</span><span data-keyboard="other">${readModifierKey('linux')}</span></span>`;
 }
