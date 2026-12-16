@@ -1,13 +1,15 @@
 # @typerionlabs/typerion
 
-Run Typerion's notebook editor on your own machine. Notebooks are files in a folder you name, and
-each one's cells run in a sandbox on `localhost`. Nothing is sent to a Typerion service.
+Run the Typerion notebook editor for TypeScript, Python, R, SQL and Lua on your own machine. Notebooks
+are `.typerion.md` files in a folder you name, and their cells run in a sandbox on `localhost`. Nothing
+is sent to a Typerion service.
 
 ## Quick start
 
 With Node 22 or later:
 
 ```sh
+mkdir -p ~/notebooks
 npx @typerionlabs/typerion ~/notebooks
 ```
 
@@ -23,8 +25,8 @@ Ctrl+C to stop it.
 | `--version`     | Prints the package version.                                                        |
 | `--help`        | Prints usage.                                                                      |
 
-A taken port stops the command with a message rather than moving to another, since your browser keeps
-notebooks per address: the same port finds the same notebooks next time.
+If a port is taken, the command stops and says so. It doesn't move to another port, because the
+browser keeps notebooks per address.
 
 ## Notebooks without a folder
 
@@ -33,7 +35,7 @@ Leave the folder out to keep notebooks in the browser's storage for `http://127.
 
 ## A folder of notebooks
 
-Name a folder that exists to keep notebooks as files in it, or `.` for the current one.
+Name a folder that exists, or `.` for the current one.
 
 - **Listing.** The sidebar lists every `*.typerion.md` file in the folder and its subfolders, after
   any drafts in the browser. It skips `node_modules` and folders whose names start with a dot. A row
@@ -44,18 +46,18 @@ Name a folder that exists to keep notebooks as files in it, or `.` for the curre
 - **Live.** Adding, removing or renaming a file outside the app, in an editor, Finder or git, updates
   the sidebar. An open notebook with nothing unsaved shows a change made on disk. One with unsaved edits
   says the notebook changed, and lets you keep your version, download it, or take the one on disk.
-- **Saving** replaces the file whole, so another program never reads half of it.
+- **Saving** writes the file atomically.
 - **Deleting** a notebook moves its file to the system's trash.
 - **History.** Each notebook's versions, including ones made outside the app, are kept in the cache
-  folder below, not in the notebook folder, so a folder under git gains no files.
+  folder below, outside the notebook folder.
 - **Safety.** Only the app's own page, at `http://127.0.0.1:<port>`, can read or write the folder.
   Notebook sandboxes and other sites can't, and no path reaches outside the folder.
 
 ## Network use
 
 The editor, checking and TypeScript cells work offline. Python and R download their runtimes from
-their CDNs the first time a notebook uses them. The command keeps those files, checked against their
-pinned hashes, in your cache folder, so later runs start them with no network:
+their CDNs the first time a notebook uses them. The command keeps those files in your cache folder,
+checked against their pinned hashes. Later runs need no network for them.
 
 | System  | Folder                                       |
 | ------- | -------------------------------------------- |
@@ -63,10 +65,12 @@ pinned hashes, in your cache folder, so later runs start them with no network:
 | Linux   | `~/.cache/typerion`                          |
 | Windows | `%USERPROFILE%\AppData\Local\typerion\Cache` |
 
-Packages that a notebook imports, such as npm modules and Python wheels, still download from their
+Packages a notebook imports, such as npm modules and Python wheels, still download from their
 registries.
 
-## Try it from a checkout
+## Run it from a clone
+
+From the repository root:
 
 ```sh
 bun install
