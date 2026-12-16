@@ -90,6 +90,7 @@ CI never deploys.
 
 `.github/workflows/continuous-integration.yaml` runs the full set when a maintainer dispatches it by
 hand. The **Scripts reference** workflow checks changes to the scripts table on push.
+Every job runs on a GitHub-hosted `ubuntu-24.04` runner.
 One run finishes while at most one newer run waits. Another queued run replaces the waiting run,
 not the active run.
 
