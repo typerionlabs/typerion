@@ -93,11 +93,11 @@ test('editing a copied cell marks its carried result, and a reload never shows i
   await copyExample(page, '/examples/charts', isMobile);
   const output = page.getByRole('region', {name: 'Output of cell series-plotly', exact: true});
   await expect(output).toContainText('plotly_series');
-  await page
-    .getByRole('region', {name: 'Source of cell series-plotly', exact: true})
-    .getByRole('code')
-    .click();
   const source = page.getByRole('textbox', {name: 'Source of cell series-plotly', exact: true});
+  // The editor replaces its read-only stand-in as soon as its code loads, which can be mid-press. A
+  // reader presses the source in whichever form it has, and either press must land in the editor.
+  await page.getByRole('region', {name: 'Source of cell series-plotly', exact: true}).or(source).click();
+  await expect(source).toBeFocused();
   await source.press('ControlOrMeta+End');
   await source.pressSequentially('\nchanged = 1');
   await expect(output).toHaveAccessibleDescription('This cell’s code changed since this output was made.');
