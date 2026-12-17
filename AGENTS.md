@@ -51,7 +51,7 @@ rule here applies in that app too.
     3. The test files you added or edited, and the existing files that directly exercise the same
        component. One browser, unless the change is about another.
     4. `bun run fallow:audit`, with zero findings.
-  - **The full run belongs to CI,** which maintainers start by hand: every package's tests, its
+  - **The full run belongs to CI,** which runs it on every push to `main`: every package's tests, its
     consumers, the local app's end-to-end suites and every browser. Do not run them locally. A
     failure there gets a fix of its own.
   - **Run wider yourself only** when changing dependencies, the lockfile, root config or shared

@@ -74,7 +74,7 @@ The Card stories use a transparent 1200 × 630 SVG for a blank preview. An image
 
 Before a change lands, run the static checks and only the test files you added or edited, plus existing files that directly exercise the same component. Use one browser unless the change concerns another. Run wider, with `bun run test`, only when you change dependencies, the lockfile, root config or shared tooling.
 
-CI owns the full run, which maintainers start by hand. A CI failure gets a separate fix. The full run is wider because of the dependency graph: `runtime` consumes `ui` and `compiler`, and `editor` and the local app consume `runtime`'s built pages. Those consumers belong in the full run, even when a change needs only one component's tests.
+CI owns the full run, which it starts on every push to `main`. A CI failure gets a separate fix. The full run is wider because of the dependency graph: `runtime` consumes `ui` and `compiler`, and `editor` and the local app consume `runtime`'s built pages. Those consumers belong in the full run, even when a change needs only one component's tests.
 
 Use a separate Git worktree for each concurrent change, and install dependencies there. Set the [test ports](#test-servers) when servers would conflict. Save a failed browser run's log and output directory before another run replaces them. Treat signed-in traces as sensitive: they can contain credentials typed into forms.
 
@@ -158,7 +158,7 @@ Each process prunes responses unused for 30 days, skipping active readers and wr
 
 ## Continuous integration
 
-`.github/workflows/continuous-integration.yaml` runs the full set when a maintainer starts it by hand. CI never deploys. Every job runs on a GitHub-hosted `ubuntu-24.04` runner. One run finishes while at most one newer run waits. A newer queued run replaces the waiting run, never the active one. The **Scripts reference** workflow checks changes to the scripts table on push.
+`.github/workflows/continuous-integration.yaml` runs the full set on every push to `main`, and a maintainer can also start it by hand. CI never deploys. Every job runs on a GitHub-hosted `ubuntu-24.04` runner. Each commit has its own run, and no run cancels or replaces another. The **Scripts reference** workflow checks changes to the scripts table on push.
 
 ### Jobs and shards
 
