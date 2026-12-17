@@ -506,12 +506,19 @@ const figure = css({
   '&[data-pending="true"]': {minHeight: 'var(--reserved-frame-height, 0px)'}
 });
 
+/**
+ * A frame that hasn't reported its height fills the box its figure holds, without adding to it, so it
+ * paints its drawing at that size under the picture. A frame given its first height as it shows would
+ * show nothing until its own paint at that height arrived.
+ */
 const frameBox = css({
   display: 'block',
   gridArea: '1 / 1',
   justifySelf: 'stretch',
+  alignSelf: 'stretch',
+  contain: 'size',
   minWidth: 0,
-  height: 'var(--frame-height, var(--reserved-frame-height, 0px))',
+  height: 'var(--frame-height, auto)',
   '&[data-covered]': {opacity: 0},
   borderWidth: 'none'
 });

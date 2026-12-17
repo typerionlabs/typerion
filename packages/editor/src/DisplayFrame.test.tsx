@@ -430,7 +430,9 @@ test('changed recorded inputs keep the picture in place until the live drawing r
   // The live run's drawing takes the picture's place in the same box.
   await screen.rerender(paint({kind: 'svg', markup: NATIVE_MARKUP.replace('blue', 'red')}, 'matching'));
   expect(figure.getBoundingClientRect()).toEqual(before);
-  await waitForHeight(screen.getByTitle('Figure of cell changed-input'));
+  await expect
+    .element(screen.getByTitle('Figure of cell changed-input'), {timeout: LOAD_TIMEOUT_MS})
+    .not.toHaveAttribute('data-covered');
   expect(screen.container.querySelector('img')).toBeNull();
   expect(figure.getBoundingClientRect().height).toBe(before.height);
   expect(figure.getBoundingClientRect().y).toBe(before.y);
@@ -513,6 +515,25 @@ test('a figure waiting for a live run that failed or was skipped says it couldn�
   await screen.rerender(paint('ended'));
   await expect.element(screen.getByText('The figure couldn’t be drawn.')).toBeVisible();
   expect(screen.getByRole('status', {name: 'Loading the view…'}).query()).toBeNull();
+});
+
+test('a frame still drawing fills its recorded box, so it shows already painted at that size', async () => {
+  const screen = await render(
+    <DisplayFrame
+      cellName="painting"
+      sandboxOrigin={window.location.origin}
+      display={LIVE_FIGURE}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      renderFoot={() => undefined}
+    />
+  );
+  const frame = screen.getByTitle('Figure of cell painting');
+  await expect.element(frame).toBeInTheDocument();
+  await settleViewport();
+  expect(screen.container.querySelector('figure')).toHaveAttribute('data-display-state', 'pending');
+  expect(frame.element().getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
+  expect(screen.container.querySelector('figure')!.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
 });
 
 test('a saved image remains painted until the first live drawing is ready', async () => {
