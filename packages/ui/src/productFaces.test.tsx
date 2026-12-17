@@ -40,6 +40,14 @@ test('the first text a test file lays out is in the design system’s own faces,
   }
 });
 
+test('the faces keep the display their CSS declares once the setup has them in use', () => {
+  const webFamilies = new Set(listWebFaces().map(({family}) => family));
+  const displays = [...document.fonts].filter(face => webFamilies.has(face.family)).map(face => face.display);
+
+  expect(displays.length).toBeGreaterThan(0);
+  expect(new Set(displays)).toEqual(new Set(['optional']));
+});
+
 /*
  * Helpers.
  */
